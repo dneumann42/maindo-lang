@@ -1,0 +1,5 @@
+# Build output and downloaded test dependencies
+/bin/
+
+# Editor backups
+*~
