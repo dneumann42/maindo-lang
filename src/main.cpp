@@ -5,8 +5,7 @@ int main(int argc, char **argv)
 {
     const std::string_view SRC = R"maindo(
 
-      (module maindo)
-      (in-module 'maindo)
+        (print (+ 1 2 3))
 
       )maindo";
 
