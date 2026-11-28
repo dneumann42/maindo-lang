@@ -33,22 +33,30 @@ int main(int argc, char **argv)
         if (ir == "-" && (run || !output.empty()))
             throw std::runtime_error("linking requires an IR file");
 
-        std::ifstream file;
-        if (!input.empty() && input != "-")
+        const bool from_file = !input.empty() && input != "-";
+        std::string text;
+        if (from_file && !ast)
         {
-            file.open(input);
-            if (!file) throw std::runtime_error("unable to open input");
+            text = maindo::compile_file(input, eval_enabled);
         }
-        std::istream &stream = file.is_open() ? file : std::cin;
-        const std::string source{std::istreambuf_iterator<char>(stream), {}};
-        const auto program = Read(source);
-        if (ast)
+        else
         {
-            std::cout << maindo::syntax_text(program) << '\n';
-            return 0;
+            std::ifstream file;
+            if (from_file)
+            {
+                file.open(input);
+                if (!file) throw std::runtime_error("unable to open input");
+            }
+            std::istream &stream = from_file ? file : std::cin;
+            const std::string source{std::istreambuf_iterator<char>(stream), {}};
+            const auto program = Read(source);
+            if (ast)
+            {
+                std::cout << maindo::syntax_text(program) << '\n';
+                return 0;
+            }
+            text = maindo::compile_ir(program, eval_enabled);
         }
-
-        const auto text = maindo::compile_ir(program, eval_enabled);
         if (run && output.empty() && ir.empty())
             return maindo::run_ir(text, eval_enabled);
         if (ir.empty() && !output.empty())

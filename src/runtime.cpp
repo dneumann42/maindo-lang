@@ -4,6 +4,8 @@
 #include <bit>
 #include <cstdint>
 #include <list>
+#include <map>
+#include <set>
 
 namespace maindo
 {
@@ -119,7 +121,14 @@ struct Box
     Boxes::iterator position;
     std::unique_ptr<maindo::Bindings> bindings;
 };
+struct ModuleState
+{
+    std::vector<std::shared_ptr<void>> code;
+    std::map<std::string, Box, std::less<>> slots;
+    std::set<std::string, std::less<>> initialized;
+};
 thread_local Boxes *arena;
+thread_local ModuleState *modules;
 
 Box *box(Object value)
 {
@@ -134,6 +143,43 @@ Object take(Box *entry)
     arena->erase(entry->position);
     return result;
 }
+}
+
+extern "C" Box *md_global(const char *name)
+{
+    auto it = modules->slots.find(name);
+    if (it == modules->slots.end())
+        throw std::runtime_error("module value used before initialization: " + std::string(name));
+    return &it->second;
+}
+
+extern "C" void md_global_set(const char *name, Box *value)
+{
+    modules->slots[name].value = take(value);
+}
+
+extern "C" Box *md_start(const char *name, Box *(*initialize)())
+{
+    if (!modules->initialized.emplace(name).second) return box(Nothing{});
+    try
+    {
+        return initialize();
+    }
+    catch (...)
+    {
+        modules->initialized.erase(name);
+        throw;
+    }
+}
+
+extern "C" void md_initialize(const char *name, Box *(*initialize)())
+{
+    if (!modules->initialized.contains(name)) take(md_start(name, initialize));
+}
+
+void md_keep_code(std::shared_ptr<void> code)
+{
+    if (modules) modules->code.push_back(std::move(code));
 }
 
 extern "C" Box *md_const(const char *data, std::uint64_t size)
@@ -151,6 +197,24 @@ extern "C" Box *md_args() { return box(List{}); }
 extern "C" void md_push(Box *args, Box *value)
 {
     args->value.get_if<List>()->items.push_back(take(value));
+}
+extern "C" Box *md_namespace(Box *args)
+{
+    auto values = take(args);
+    auto &items = values.get_if<List>()->items;
+    Record record;
+    record.namespace_record = true;
+    for (std::size_t i = 0; i < items.size(); i += 2)
+        record.values.emplace(std::move(items[i]), std::move(items[i + 1]));
+    return box(std::move(record));
+}
+extern "C" void md_receiver(Box *args, Box *receiver)
+{
+    auto *record = receiver->value.get_if<Record>();
+    if (record && record->namespace_record)
+        take(receiver);
+    else
+        md_push(args, receiver);
 }
 extern "C" Box *md_pop(Box *args, std::uint64_t index)
 {
@@ -213,6 +277,9 @@ maindo::Bindings md_bindings(void *value)
 
 extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings)
 {
+    ModuleState local_modules;
+    auto *previous_modules = modules;
+    if (!modules) modules = &local_modules;
     Boxes values;
     auto *previous = std::exchange(arena, &values);
     try
@@ -220,10 +287,12 @@ extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindi
         if (auto result = take(static_cast<Box *>(entry(bindings))); output)
             maindo::encode(*output, result);
         arena = previous;
+        modules = previous_modules;
     }
     catch (...)
     {
         arena = previous;
+        modules = previous_modules;
         throw;
     }
 }

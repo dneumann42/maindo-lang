@@ -73,6 +73,7 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
         command.insert(command.end(), {
             (objects / "evaluator.o").string(), (objects / "lowering.o").string(),
             (objects / "compiler.o").string(), (objects / "reader.o").string(),
+            (objects / "libraries.o").string(),
             "-rdynamic", "-ldl"
         });
     }
@@ -105,7 +106,7 @@ int run(const std::filesystem::path &binary)
 
 namespace
 {
-Object run_eval(const Node &expression, Bindings bindings)
+Object run_eval(const std::string &text, Bindings bindings)
 {
     Temporary scratch;
     auto ir = scratch.path / "eval.ll";
@@ -113,7 +114,7 @@ Object run_eval(const Node &expression, Bindings bindings)
     {
         std::ofstream out(ir, std::ios::binary);
         out.exceptions(std::ios::badbit | std::ios::failbit);
-        out << compile_ir(expression, true, bindings);
+        out << text;
         out.close();
     }
     if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC",
@@ -123,7 +124,8 @@ Object run_eval(const Node &expression, Bindings bindings)
     void *handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!handle) throw std::runtime_error(dlerror());
     auto close = [](void *library) { dlclose(library); };
-    std::unique_ptr<void, decltype(close)> loaded(handle, close);
+    std::shared_ptr<void> loaded(handle, close);
+    md_keep_code(loaded);
     auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(loaded.get(), "maindo_entry"));
     if (!entry) throw std::runtime_error("eval library has no entry point");
     std::stringstream result;
@@ -131,59 +133,42 @@ Object run_eval(const Node &expression, Bindings bindings)
     return decode(result);
 }
 
-Node contextual_program(Node expression, const List &definitions)
+Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
 {
-    Node program{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}}};
-    auto definition_name = [](const Node &form) -> std::string_view
-    {
-        if (form.type != Node::Type::List || form.children.size() < 3) return {};
-        const auto &kind = form.children.front();
-        if (kind.type != Node::Type::Symbol || (kind.lexeme != "command" && kind.lexeme != "fun"))
-            return {};
-        return form.children[1].lexeme;
-    };
-    auto &parts = expression.children;
-    const bool sequence = expression.type == Node::Type::List && !parts.empty() &&
-        parts.front().type == Node::Type::Symbol && parts.front().lexeme == "do";
-    for (const auto &definition : definitions.items)
-    {
-        const auto &node = as<Node>(definition);
-        bool shadowed = false;
-        if (sequence)
-            for (std::size_t i = 1; i < parts.size(); ++i)
-                if (definition_name(parts[i]) == definition_name(node)) shadowed = true;
-        if (!shadowed) program.children.push_back(node);
-    }
-    if (sequence)
-        for (std::size_t i = 1; i < parts.size(); ++i) program.children.push_back(std::move(parts[i]));
-    else
-        program.children.push_back(std::move(expression));
-    return program;
-}
-
-Object eval_value(Object value, Bindings bindings, const List &definitions)
-{
+    Node expression;
     if (auto *code = value.get_if<String>())
-        return run_eval(contextual_program(Read(code->text), definitions), std::move(bindings));
-    if (value.get_if<Node>() || value.get_if<Symbol>() || value.get_if<List>())
-        return run_eval(contextual_program(syntax_node(value), definitions), std::move(bindings));
-    return value;
+        expression = Read(code->text);
+    else if (value.get_if<Node>() || value.get_if<Symbol>() || value.get_if<List>())
+        expression = syntax_node(value);
+    else
+        return value;
+    if (expression.type != Node::Type::List || expression.children.empty() ||
+        expression.children[0].type != Node::Type::Symbol || expression.children[0].lexeme != "do")
+        expression = Node{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(expression)}};
+    auto ir = modules ? compile_ir(*modules, true, bindings, &expression)
+                      : compile_ir(expression, true, bindings);
+    return run_eval(ir, std::move(bindings));
 }
 }
 
-Object eval(const Node &expression) { return run_eval(expression, {}); }
+Object eval(const Node &expression) { return run_eval(compile_ir(expression), {}); }
+
+Object eval_library(const SourceLibrary &library)
+{
+    return run_eval(compile_ir(library, true, {}), {});
+}
 
 Object eval(std::string_view source) { return eval(Read(source)); }
 
-Object eval(const Object &value) { return eval_value(value, {}, {}); }
+Object eval(const Object &value) { return eval_value(value, {}, nullptr); }
 }
 
-extern "C" void *md_eval(void *entry, void *context, void *definitions)
+extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_t active)
 {
     auto code = md_take(entry);
     auto bindings = md_bindings(context);
-    auto declarations = md_take(definitions);
-    return md_box(maindo::eval_value(std::move(code), std::move(bindings), maindo::as<List>(declarations)));
+    auto modules = maindo::unpack_library(md_take(library), active);
+    return md_box(maindo::eval_value(std::move(code), std::move(bindings), &modules));
 }
 
 extern "C" void *md_read(void *entry)

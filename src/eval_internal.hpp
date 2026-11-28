@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evaluator.hpp"
+#include "libraries.hpp"
 
 #include <iosfwd>
 
@@ -8,9 +9,13 @@ namespace maindo
 {
 using Bindings = std::vector<std::pair<std::string, void *>>;
 std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bindings);
+std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
+                       const Node *overlay = nullptr);
+Object eval_library(const SourceLibrary &library);
 }
 
 void *md_box(Object &&value);
 Object md_take(void *value);
+void md_keep_code(std::shared_ptr<void> code);
 maindo::Bindings md_bindings(void *value);
 extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings);

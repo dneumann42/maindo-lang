@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Maindo eval works</title>
+<style>
+:root { color-scheme: light dark; --ink:#202928; --paper:#f9f7f0; --panel:#efede4; --accent:#076653; --line:#c6cfc6; }
+@media(prefers-color-scheme:dark) { :root { --ink:#e6ebe7; --paper:#151c1a; --panel:#202b27; --accent:#8bddbd; --line:#52685f; } }
+* { box-sizing:border-box; }
+html { scroll-padding-top:1rem; }
+body { max-width:74rem; margin:auto; padding:clamp(1rem,4vw,4rem); color:var(--ink); background:var(--paper); font:1.06rem/1.62 system-ui,sans-serif; }
+header { padding-bottom:1.5rem; border-bottom:2px solid var(--accent); }
+h1,h2 { line-height:1.15; font-family:Georgia,serif; }
+h1 { font-size:clamp(2.6rem,7vw,5rem); margin:.2em 0; }
+h2 { font-size:clamp(1.8rem,4vw,2.45rem); margin:0 0 .6em; }
+h3 { line-height:1.25; margin-top:1.5em; }
+main section { margin:0 0 3rem; }
+.layout { display:grid; grid-template-columns:12rem minmax(0,1fr); gap:3rem; padding-top:2rem; }
+nav ul { position:sticky; top:1rem; margin:0; padding:0; list-style:none; }
+nav li { margin-bottom:.6em; }
+a { color:var(--accent); text-underline-offset:.2em; }
+pre,.callout,fieldset { background:var(--panel); border:1px solid var(--line); border-radius:.5rem; padding:1rem; }
+pre { overflow:auto; line-height:1.45; }
+code { font-family:ui-monospace,monospace; font-size:.92em; }
+p > code, li > code, td > code { background:var(--panel); padding:.05em .23em; border-radius:.2em; }
+table { border-collapse:collapse; width:100%; }
+td,th { border-bottom:1px solid var(--line); padding:.55em; text-align:left; vertical-align:top; }
+.table-wrap { overflow:auto; }
+.source { font-size:.9em; }
+fieldset { margin:0 0 1.4rem; min-width:0; }
+legend { font-weight:650; padding:0 .35rem; }
+label { display:flex; gap:.6em; align-items:baseline; padding:.3em; cursor:pointer; }
+input { accent-color:var(--accent); }
+button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:.4rem; padding:.45rem .9rem; cursor:pointer; }
+button[type=submit] { background:var(--accent); color:var(--paper); border-color:var(--accent); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.feedback { margin:.65rem .3rem 0; }
+.actions { display:flex; flex-wrap:wrap; gap:.6rem; }
+@media(max-width:720px) { .layout { display:block; } nav { margin-bottom:2rem; } nav ul { display:flex; flex-wrap:wrap; gap:.25rem 1rem; } }
+</style>
+</head>
+<body>
+<header>
+<h1>How Maindo <code>eval</code> works</h1>
+<p>From quoted syntax to LLVM IR, native execution, and a returned <code>Object</code>.</p>
+</header>
+<div class="layout">
+<nav aria-label="Contents"><ul>
+<li><a href="#map">Execution paths</a></li>
+<li><a href="#syntax">Syntax and values</a></li>
+<li><a href="#expansion">Command expansion</a></li>
+<li><a href="#lowering">Runtime lowering</a></li>
+<li><a href="#native">Native execution</a></li>
+<li><a href="#wire">Result encoding</a></li>
+<li><a href="#debug">Debugging lab</a></li>
+<li><a href="#quiz">Quiz</a></li>
+</ul></nav>
+<main>
+<section id="map">
+<h2>Execution paths</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Expression or API</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td><code>eval xs.[0]</code> inside a command, with known caller syntax</td><td>The outer compiler lowers that syntax directly at the expansion site. The emitted instructions run as part of the outer program. No <code>md_eval</code> call is needed for that splice.</td></tr>
+<tr><td><code>eval form</code> with a runtime-dependent operand</td><td>The outer IR calls <code>md_eval</code>. Code-shaped inputs enter the compiler again. Other runtime values take an identity path through <code>eval_value</code>.</td></tr>
+<tr><td><code>maindo::eval(Node)</code> or <code>maindo::eval(std::string_view)</code></td><td>The C++ host compiles and executes a program. The source overload first calls <code>Read</code>. The <code>Object</code> overload instead dispatches by payload through <code>eval_value</code>.</td></tr>
+</tbody></table></div>
+<p class="source"><a href="../src/lowering.cpp">Lowering::expression</a> · <a href="../src/evaluator.cpp">C++ entry points and runtime bridge</a></p>
+</section>
+<section id="syntax">
+<h2>Syntax and values</h2>
+<p>The reader builds a <code>Node</code> with a kind, a lexeme, and child nodes. The four kinds are list, number, symbol, and string. A program is wrapped in a <code>do</code> form. The apostrophe is reader sugar for <code>(quote term)</code>. Lowering <code>quote</code> returns the term as a <code>Node</code> inside an <code>Object</code>. The term’s code remains data until another operation uses it as syntax.</p>
+<pre><code>form := '(+ 20 22)
+echo form                  ; (+ 20 22)
+echo (eval form)           ; 42
+echo (eval (read "(+ 20 22)")) ; 42
+echo (eval (list '+ 20 22)) ; 42</code></pre>
+<p><code>read</code> calls <code>md_read</code>, which expects a string and boxes the result of <code>Read</code>. <code>eval_value</code> parses a top-level <code>String</code> as source. It passes a <code>Node</code>, <code>Symbol</code>, or <code>List</code> through <code>syntax_node</code>. A list is recursively converted into an AST list, so its first item becomes the callee in the resulting expression. Strings <em>inside</em> that list become string literal nodes. Numbers become number nodes, and booleans and <code>nothing</code> become their literal symbol spellings. Unsupported members in a syntax list produce an error. <code>eval_value</code> wraps executable syntax in <code>do</code> when needed.</p>
+<p class="callout">A quoted symbol, a runtime <code>Symbol</code>, and a string are distinct payloads. Quoting ordinary code does not capture its original lexical scope. Dynamic eval uses the scope at the eval call. The caller scope attached to command arguments exists in the compiler’s <code>Static</code> structure, outside the runtime <code>Node</code>.</p>
+<p class="source"><a href="../src/ast.hpp">Node</a> · <a href="../src/reader.cpp">ReadPrimary and Read</a> · <a href="../src/runtime.hpp">syntax_node</a></p>
+</section>
+<section id="expansion">
+<h2>Command expansion and hygiene</h2>
+<pre><code>command twice xs {
+    temp := eval xs.[0]
+    + temp temp
+}
+temp := 21
+echo (twice temp) ; 42</code></pre>
+<ol>
+<li><code>expand</code> creates a fresh command scope with the defining module’s namespace. <code>bind_syntax_arguments</code> associates raw argument nodes and a snapshot of the calling <code>Scope</code>. A single command parameter receives a list of arguments. Multiple parameters receive individual nodes.</li>
+<li><code>stage</code> asks what the compiler already knows. When it indexes <code>xs.[0]</code>, the result carries the selected node and the original caller context. A runtime slot blocks attempts to fold it as a known syntax name.</li>
+<li>The eval lowering branch checks for a staged result with a caller and a <code>Node</code> or <code>List</code> payload. It copies that caller scope and calls <code>expression</code> on the selected AST using the current LLVM code builder. Here the operand <code>temp</code> resolves to the caller’s value, while the command’s temporary and its two reads resolve in the command scope.</li>
+<li>The command body lowers inline. <code>expand</code> creates a result slot and an end block for the command’s own return target. Spliced code uses the target in the captured caller scope. An argument lowered twice can run twice. Binding it to a local as above evaluates it once.</li>
+</ol>
+<p><code>stage</code> and <code>stage_block</code> fold a limited subset, including literals, syntax indexing, some calls, assignments, conditionals, returns, and <code>each-syntax</code>. They abandon folding when required values are unknown. The staging recursion budget defaults to 32, while command expansion has a separate depth limit of 128. A successful splice may still emit a runtime call for something <em>inside</em> the spliced AST.</p>
+<p class="source"><a href="../src/lowering.cpp">Static, Scope, stage, bind_syntax_arguments, stage_block, and expand</a> · <a href="../src/base.maindo">Prelude if and other commands</a></p>
+</section>
+<section id="lowering">
+<h2>What gets lowered for dynamic eval</h2>
+<p>An ordinary quoted expression has no staged caller context, even when the compiler already knows its AST. For example, <code>eval '(+ 20 22)</code> normally emits a runtime eval call. If dynamic eval was disabled at compile time, this branch reports <code>dynamic eval is disabled</code>. <code>read</code> is also disabled by that flag.</p>
+<ol>
+<li>Lowering evaluates the operand normally and obtains an LLVM <code>ptr</code> to a runtime <code>Box</code> holding an <code>Object</code>.</li>
+<li><code>md_context</code> makes a context box. One <code>md_bind</code> call per visible local records its name and the pointer to its existing slot. It borrows slots from the caller rather than copying their objects.</li>
+<li><code>eval_source</code> encodes the library graph into LLVM constant bytes and caches their IR address and length. The graph contains the library and module names and source ASTs. In a nested eval, the packed graph also incorporates the active overlay’s definitions and import directives. The call passes a separate index for the module where this eval appears.</li>
+<li><code>md_eval(operand, context, library, active)</code> consumes the three boxes, reconstructs the graph, and passes the bindings to <code>eval_value</code>. For an executable input, lowering compiles that syntax as an overlay in the active namespace. <code>program_body</code> emits <code>md_import</code> for the indexed bindings. The inner program can write an existing caller local through that slot. A new local created only in the eval is scoped to the eval.</li>
+</ol>
+<pre><code>fun demo {
+    x := 20
+    eval "x := + x 22"
+    x
+}
+echo (demo) ; 42</code></pre>
+<p>In the emitted IR, the bridge call looks like this. The local names shown here stand in for numbered SSA values. The return type is an opaque pointer to the result box.</p>
+<pre><code>%result = call ptr @"md_eval"(
+    ptr %operand, ptr %context, ptr %packed_library, i64 0)</code></pre>
+<p>The final operand selects module index zero here. Inspect the definitions of the first three SSA operands to find where the operand was evaluated, where local slots were registered, and where the encoded source graph was read from constant bytes.</p>
+<p>Module globals use <code>md_global</code> and shared per-run module state, separate from the borrowed local slots. An eval in a module can resolve its existing functions, commands, and imports. The active module’s top-level initializer is skipped when starting an overlay. Other modules still initialize on demand, and initialization state is shared with the outer run. A dynamically supplied <code>require</code> can only refer to libraries in the packed graph.</p>
+<p class="source"><a href="../src/lowering.cpp">eval_source and program_body</a> · <a href="../src/libraries.cpp">pack_library and unpack_library</a> · <a href="../src/runtime.cpp">md_context, md_bind, md_import, and module state</a></p>
+</section>
+<section id="native">
+<h2>From LLVM IR to a result</h2>
+<ol>
+<li><code>run_eval</code> creates a temporary directory with <code>mkdtemp</code> and writes the newly compiled LLVM IR to <code>eval.ll</code>.</li>
+<li>It runs the equivalent of <code>clang++ -Wno-override-module -shared -fPIC -Wl,-Bsymbolic eval.ll -o eval.so</code> via <code>posix_spawnp</code> and waits for it. <code>MAINDO_CLANG</code> can select the driver. This child process is the compiler.</li>
+<li><code>dlopen</code> loads the compiled shared object into the running Maindo process with <code>RTLD_NOW | RTLD_LOCAL</code>. Generated code references runtime symbols in the host, so the eval-enabled binary exports them with <code>-rdynamic</code>. <code>-Bsymbolic</code> binds references to definitions inside the new shared object where applicable. <code>dlsym</code> retrieves the <code>maindo_entry</code> function.</li>
+<li><code>md_run</code> installs a fresh thread-local arena for temporary boxes, invokes the entry pointer with the bindings, takes its result from the arena, and encodes it into a private stream. It restores the previous arena and module-state pointers on success and exception. It reuses existing module state on a nested run.</li>
+<li><code>decode</code> reconstructs the result as a C++ <code>Object</code>. For a call made from Maindo IR, <code>md_eval</code> boxes it in the restored outer arena. Nested shared objects are retained by <code>md_keep_code</code> for the lifetime of the outer module state, so callbacks stored by evaluated code can still reach their compiled instructions.</li>
+</ol>
+<p class="callout">Evaluated code runs in the host process. It can print to stdout, read stdin, and mutate reachable state. Only the result goes into the private stream. Every dynamic code evaluation invokes Clang and loads a fresh shared object. Use command expansion or ordinary functions for repeated work that is already known when compiling.</p>
+<p class="source"><a href="../src/evaluator.cpp">Temporary, execute, build, and run_eval</a> · <a href="../src/runtime.cpp">md_run and md_keep_code</a></p>
+</section>
+<section id="wire">
+<h2>The result stream</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Tag</th><th>Payload</th></tr></thead>
+<tbody>
+<tr><td><code>n</code>, <code>b</code></td><td>Nothing, or a Boolean followed by <code>0</code> or <code>1</code>.</td></tr>
+<tr><td><code>d</code></td><td>A decimal representation of the unsigned integer containing the exact <code>double</code> bits.</td></tr>
+<tr><td><code>s</code>, <code>y</code></td><td>A quoted string or symbol name.</td></tr>
+<tr><td><code>q</code></td><td>A syntax node encoded recursively as kind, quoted lexeme, child count, then children.</td></tr>
+<tr><td><code>l</code>, <code>a</code>, <code>r</code></td><td>A list with item count, an application object with name and argument count, or a record with key–value pair count. Nested values are encoded recursively.</td></tr>
+</tbody></table></div>
+<p>References, callables, types, and environments are outside this format. Unsupported values also fail when nested in a supported container. This is a restriction on results of compiled execution. A runtime <code>eval</code> of an already evaluated scalar or reference can take the identity path without using this stream. Ordinary record contents round-trip, but the namespace-record marker is absent from the format.</p>
+<p class="source"><a href="../src/runtime.cpp">encode, decode, write_node, and read_node</a> · <a href="../src/objects.hpp">Object payloads</a></p>
+</section>
+<section id="debug">
+<h2>Debugging lab</h2>
+<p>Run these commands from the repository root. The first program still works without the embedded compiler because the command argument is spliced. The second emits a call to <code>md_eval</code> and runs the result.</p>
+<pre><code>make
+printf '%s\n' 'command passthrough xs { eval xs.[0] }' \
+  'echo (passthrough (+ 20 22))' | bin/maindo --run --no-eval -
+printf '%s\n' "echo (eval '(+ 20 22))" | \
+  bin/maindo --run --emit-ir /tmp/maindo-eval-guide.ll -
+rg -n 'md_eval|md_context|md_bind|maindo_entry' /tmp/maindo-eval-guide.ll</code></pre>
+<ul>
+<li>For a parsing question, use <code>bin/maindo --ast file.maindo</code> and compare <code>'(+ 1 2)</code> with a list of values. A quoted expression should appear beneath <code>quote</code>.</li>
+<li>For unexpected native compilation, trace the operand through <code>stage</code> and check both its payload and its caller context. In the outer IR, distinguish the actual <code>call</code> to <code>md_eval</code> from its declaration.</li>
+<li>For a missing symbol, check whether it is a caller local, a definition in the active module, or an imported name. Examine the <code>md_bind</code> calls for locals. Check the active module index for definitions and imports.</li>
+<li>For a load error, check Clang’s exit status first, then <code>dlopen</code> diagnostics. In a custom C++ host, link the compiler, lowering, evaluator, reader, libraries, and runtime objects with <code>-rdynamic -ldl</code>.</li>
+<li>For a result error, inspect the outermost value and every nested field against the result tags. Calling <code>echo</code> inside eval changes stdout without supplying the return value.</li>
+</ul>
+<p>Start in C++ with <code>maindo::eval(std::string_view("(+ 20 22)"))</code> and inspect the returned <code>Object</code> with <code>get_if&lt;Number&gt;()</code>. Use <code>compile_ir</code> first when you want to inspect the IR without executing it.</p>
+<p class="source"><a href="../src/evaluator.hpp">Public C++ API</a> · <a href="../tests/compiler_test.cpp">Compiler regression tests</a> · <a href="../tests/libraries_test.cpp">Module and eval regression tests</a></p>
+</section>
+<section id="quiz">
+<h2>Quiz</h2>
+<p>Choose one answer per question. Randomize shuffles the questions and answer choices and clears your responses. Reset clears answers while keeping the current order.</p>
+<noscript><p>The quiz controls require JavaScript. The rest of this guide works without it.</p></noscript>
+<form id="quiz-form" hidden>
+<div id="questions"></div>
+<div class="actions">
+<button type="submit">Check answers</button>
+<button type="button" id="randomize">Randomize</button>
+<button type="button" id="reset">Reset answers</button>
+</div>
+<p id="score" role="status" aria-live="polite"></p>
+</form>
+</section>
+</main>
+</div>
+<script>
+const bank = [
+  { question: "What decides whether eval can splice its operand into the outer program?",
+    answers: ["The file uses --run.", "The staged operand contains syntax and carries a caller scope.", "The operand is a Number."],
+    correct: 1, why: "Lowering requires a caller context and a Node or List payload before it lowers the syntax in place." },
+  { question: "Why does eval of an ordinary quoted expression usually generate md_eval?",
+    answers: ["The quote has no staged caller scope.", "The reader deletes the apostrophe and the AST.", "All quoted statements return nothing."],
+    correct: 0, why: "The compiler knows the AST but an ordinary quote has no provenance that qualifies it for a splice." },
+  { question: "Which binding does a spliced command argument use when the caller and command both define temp?",
+    answers: ["Whichever temp was defined first.", "The command’s temp.", "The caller’s temp."],
+    correct: 2, why: "The argument’s AST lowers in the captured caller scope. The command body uses its own scope." },
+  { question: "How does dynamic eval receive a caller local?",
+    answers: ["It borrows a pointer to the existing Box slot.", "It reparses the caller’s currently executing stack.", "It serializes the local into the LLVM source."],
+    correct: 0, why: "md_bind records a name and slot pointer. The generated overlay imports that pointer through md_import, so updates can reach the caller." },
+  { question: "Where does the evaluated native code run?",
+    answers: ["Inside the Clang child process.", "In a fresh interpreter process.", "In the existing host process after dlopen."],
+    correct: 2, why: "Clang builds a shared object in a child process. The host loads it and calls its entry pointer." },
+  { question: "What happens if evaluated code prints hello and returns 42?",
+    answers: ["eval returns the string hello.", "hello goes to stdout and eval returns Number{42}.", "eval concatenates both into a string."],
+    correct: 1, why: "Program output is independent of the private stream used to encode and decode the return value." },
+  { question: "Can compiled eval return a list containing a callable?",
+    answers: ["Yes, if the callable takes no arguments.", "Yes, lists are always serializable.", "No, encoding recursively reaches the unsupported callable."],
+    correct: 2, why: "The list tag does not make its elements serializable. Callables have no result tag." },
+  { question: "What happens to an initialized module when eval runs in its namespace?",
+    answers: ["Eval starts with the shared module state and skips the active initializer.", "Eval starts over and resets all module globals.", "Eval only sees copied global values."],
+    correct: 0, why: "An overlay runs directly, and nested md_run reuses the existing module state." },
+  { question: "What is still available with --no-eval?",
+    answers: ["Dynamic read and eval use an interpreter.", "Hygienic compile-time splicing of staged command syntax.", "eval of a runtime code string using Clang."],
+    correct: 1, why: "The command splice emits IR in the outer compilation. Dynamic read and eval are rejected." },
+  { question: "Why can a callback assigned by nested eval remain callable after eval returns?",
+    answers: ["The compiler converts every callback to a string.", "The host retains nested shared objects for the outer module state’s lifetime.", "dlclose only unloads LLVM source."],
+    correct: 1, why: "md_keep_code retains the shared object, so code pointers remain valid while the outer run uses them." }
+];
+
+const form = document.querySelector("#quiz-form");
+const questions = document.querySelector("#questions");
+const score = document.querySelector("#score");
+let order;
+
+function shuffle(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function render(message = "") {
+  questions.replaceChildren();
+  order.forEach(({ item, choices }, index) => {
+    const group = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = (index + 1) + ". " + item.question;
+    group.append(legend);
+    choices.forEach(choice => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "q" + index;
+      input.value = choice;
+      label.append(input, document.createTextNode(item.answers[choice]));
+      group.append(label);
+    });
+    const feedback = document.createElement("p");
+    feedback.className = "feedback";
+    feedback.id = "feedback-" + index;
+    feedback.hidden = true;
+    group.setAttribute("aria-describedby", feedback.id);
+    group.append(feedback);
+    questions.append(group);
+  });
+  score.textContent = message;
+}
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  const selections = new FormData(form);
+  let correct = 0;
+  let unanswered = 0;
+  order.forEach(({ item }, index) => {
+    const selected = selections.get("q" + index);
+    const feedback = document.getElementById("feedback-" + index);
+    const right = selected === String(item.correct);
+    if (right) correct++;
+    if (selected === null) unanswered++;
+    feedback.textContent = (selected === null ? "Unanswered. " : right ? "Correct. " : "Incorrect. ")
+      + (right ? "" : "Answer: " + item.answers[item.correct] + " ") + item.why;
+    feedback.hidden = false;
+  });
+  score.textContent = correct + " of " + order.length + " correct."
+    + (unanswered ? " " + unanswered + " unanswered." : "");
+});
+
+document.querySelector("#randomize").addEventListener("click", () => {
+  order = shuffle(bank).map(item => ({ item, choices: shuffle(item.answers.map((_, index) => index)) }));
+  render("Questions and answer choices shuffled.");
+});
+document.querySelector("#reset").addEventListener("click", () => render("Answers cleared."));
+order = bank.map(item => ({ item, choices: item.answers.map((_, index) => index) }));
+render();
+form.hidden = false;
+</script>
+</body>
+</html>

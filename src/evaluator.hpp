@@ -8,6 +8,7 @@
 namespace maindo
 {
 std::string compile_ir(const Node &program, bool enable_eval = true);
+std::string compile_file(const std::filesystem::path &file, bool enable_eval = true);
 void build(const std::filesystem::path &ir, const std::filesystem::path &output,
            bool enable_eval = true);
 

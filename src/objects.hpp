@@ -198,6 +198,7 @@ template <> struct std::hash<Object>
 struct Record
 {
     std::unordered_map<Object, Object> values;
+    bool namespace_record = false;
 
     bool operator==(const Record &) const = default;
 };

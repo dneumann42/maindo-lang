@@ -45,6 +45,36 @@ compiled function. `lambda` builds a callable value and captures used local
 values by value. `^` returns from the enclosing function or command. Named
 functions take inputs through parameters.
 
+## Libraries and modules
+
+A directory of Maindo files is a named library. Each file is a module named
+after its filename with the first letter capitalized. For example,
+`helloWorld.maindo` defines `HelloWorld`. Functions and commands can refer
+to definitions that appear later or are in another module.
+
+```maindo
+use a                         ; a.factorial
+import a                      ; factorial
+import a as b                 ; b.factorial
+use a import [factorial]      ; a.factorial and factorial
+```
+
+`use` and `import` work on your own module too. The capitalized module name
+also works for qualified access within the same library. `export [name ...]`
+selects the public fields. With no export list, all top-level definitions and
+bindings are public. Using a module as a value creates a record of its current
+exports. Qualified commands
+are expanded by the compiler, and functions in module records receive their
+declared arguments without an implicit receiver.
+
+Installed libraries live under `~/.local/maindo/`. For example,
+`~/.local/maindo/mathTools/numbers.maindo` provides
+`mathTools.Numbers` after `require mathTools`. Use
+`require mathTools as math` to give the library another name, and
+`use math.Numbers import [double]` to import a specific export.
+Imports initialize their modules once per program. Cycles can share functions
+and commands, while top-level values can only be read after initialization.
+
 ## Iterators
 
 An iterator is a zero-argument function that returns the next value or
@@ -85,5 +115,5 @@ in `MAINDO_CLANG`. Use `--no-eval` to omit the compiler and reader. Dynamic
 C++ hosts can include `evaluator.hpp` and call
 `maindo::eval(std::string_view("(+ 20 22)"))`, which returns an `Object` holding
 `Number{42}`. Link the host with `compiler.o`, `lowering.o`, `evaluator.o`,
-`reader.o`, and `runtime.o` from `bin/build`, using `-rdynamic -ldl` so
+`reader.o`, `libraries.o`, and `runtime.o` from `bin/build`, using `-rdynamic -ldl` so
 dynamically compiled modules can resolve the runtime functions.

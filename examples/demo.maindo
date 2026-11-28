@@ -1,9 +1,15 @@
-fun factorial n {
-    if (< n 2) {
-        ^ 1
-    } else {
-        ^ * n (factorial (- n 1))
-    }
-}
+use a
+
+echo (a.factorial 5)
+
+import a
+
+echo (factorial 5)
+
+import a as b
+
+echo (b.factorial 5)
+
+use a import [factorial]
 
 echo (factorial 5)
