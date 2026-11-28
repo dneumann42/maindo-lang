@@ -1,7 +1,182 @@
-// Generates llvm IR
-
 #pragma once
 
-struct Compiler
+#include <cstdint>
+#include <iosfwd>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace llvm_ir
 {
+
+class Type
+{
+public:
+  static Type void_type();
+  static Type integer(unsigned bits);
+  static Type f32();
+  static Type f64();
+  static Type pointer();
+
+  bool is_void() const;
+  bool is_integer() const;
+  bool is_float() const;
+  bool is_pointer() const;
+  std::string str() const;
+  bool operator==(const Type &) const = default;
+
+private:
+  enum class Kind { Void, Integer, Float, Pointer };
+  Type(Kind kind, unsigned bits = 0);
+  Kind kind_;
+  unsigned bits_;
+  friend class Value;
+  friend class Block;
 };
+
+class Function;
+class Module;
+
+class Value
+{
+public:
+  // Integers accept signed or unsigned 64-bit literals. Wider types extend
+  // the literal to the requested width.
+  static Value signed_int(Type type, std::int64_t value);
+  static Value unsigned_int(Type type, std::uint64_t value);
+  static Value boolean(bool value);
+  static Value floating(Type type, double value);
+  static Value null_pointer();
+
+  Type type() const;
+
+private:
+  Value(Type type, std::string operand, const Function *owner = nullptr,
+        const Module *global_owner = nullptr);
+  Type type_;
+  std::string operand_;
+  const Function *owner_;
+  const Module *global_owner_;
+  friend class Block;
+  friend class Function;
+  friend class Module;
+};
+
+class Address
+{
+public:
+  // Attach an element type to an opaque pointer, such as a function argument.
+  // The caller supplies the actual layout of externally obtained storage.
+  Address(Type element, Value pointer);
+  Type element() const;
+  const Value &pointer() const;
+
+private:
+  Type element_;
+  Value pointer_;
+};
+
+enum class IntOp { Add, Sub, Mul, UDiv, SDiv, URem, SRem, And, Or, Xor, Shl, LShr, AShr };
+enum class FloatOp { Add, Sub, Mul, Div, Rem };
+enum class IntPredicate { Eq, Ne, Ugt, Uge, Ult, Ule, Sgt, Sge, Slt, Sle };
+enum class FloatPredicate { Oeq, One, Ogt, Oge, Olt, Ole, Ord, Ueq, Une, Ugt, Uge, Ult, Ule, Uno };
+enum class IntCast { Truncate, ZeroExtend, SignExtend };
+
+class Block
+{
+public:
+  Block(const Block &) = delete;
+  Block &operator=(const Block &) = delete;
+
+  Value binary(IntOp op, const Value &lhs, const Value &rhs);
+  Value binary(FloatOp op, const Value &lhs, const Value &rhs);
+  Value compare(IntPredicate predicate, const Value &lhs, const Value &rhs);
+  Value compare(FloatPredicate predicate, const Value &lhs, const Value &rhs);
+  Value integer_cast(IntCast op, const Value &value, Type target);
+  Value select(const Value &condition, const Value &if_true, const Value &if_false);
+
+  Address stack_slot(Type element);
+  Value load(const Address &address);
+  void store(const Value &value, const Address &address);
+  Address offset(const Address &base, const Value &index);
+
+  // Void calls return std::nullopt.
+  std::optional<Value> call(const Function &callee, const std::vector<Value> &args = {});
+
+  void jump(const Block &target);
+  void branch(const Value &condition, const Block &if_true, const Block &if_false);
+  void ret(const Value &value);
+  void ret_void();
+  void unreachable();
+
+private:
+  explicit Block(Function &function, std::string label);
+  std::string operand(const Value &value) const;
+  std::string typed(const Value &value) const;
+  std::string target(const Block &block) const;
+  void require_open() const;
+  Value emit_value(Type type, std::string instruction);
+  void terminate(std::string instruction);
+
+  Function &function_;
+  std::string label_;
+  std::vector<std::string> instructions_;
+  bool terminated_ = false;
+  friend class Function;
+  friend class Module;
+};
+
+class Function
+{
+public:
+  Function(const Function &) = delete;
+  Function &operator=(const Function &) = delete;
+
+  Type result_type() const;
+  Value address() const;
+  Value parameter(std::size_t index) const;
+  // Adding the first block turns a declaration into a definition.
+  Block &add_block();
+
+private:
+  Function(Module &module, std::string name, Type result,
+           std::vector<Type> parameters, bool variadic);
+  std::string signature(bool with_names) const;
+
+  Module &module_;
+  std::string name_;
+  Type result_;
+  std::vector<Type> parameters_;
+  bool variadic_;
+  std::vector<std::unique_ptr<Block>> blocks_;
+  std::size_t next_value_ = 0;
+  friend class Block;
+  friend class Module;
+};
+
+class Module
+{
+public:
+  Module() = default;
+  Module(const Module &) = delete;
+  Module &operator=(const Module &) = delete;
+
+  Function &declare(std::string_view name, Type result,
+                    std::vector<Type> parameters = {}, bool variadic = false);
+
+  Value bytes(std::string_view data);
+
+  // A rejected operation throws std::invalid_argument for invalid operands
+  // or std::logic_error for an invalid construction state.
+  // Clang still verifies SSA dominance and target-specific constraints.
+  void write(std::ostream &out) const;
+  std::string str() const;
+
+private:
+  std::vector<std::unique_ptr<Function>> functions_;
+  std::vector<std::string> constants_;
+};
+
+} // namespace llvm_ir

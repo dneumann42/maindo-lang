@@ -1,0 +1,73 @@
+# Maindo
+
+Build with `make`. Maindo generates textual LLVM IR. Use Clang to compile the
+IR and link the C++ object runtime.
+
+```sh
+bin/maindo --no-eval --emit-ir /tmp/todo.ll examples/todo.maindo
+clang++ -Wno-override-module /tmp/todo.ll bin/build/{program_entry,runtime}.o -o /tmp/todo
+/tmp/todo
+```
+
+The example is a terminal todo list with add, toggle, and delete actions.
+`bin/maindo --no-eval examples/todo.maindo -o /tmp/todo` runs the link step for
+you and leaves the IR in `/tmp/todo.ll`.
+
+Use `--run` to compile to a temporary binary and launch it in the same
+terminal.
+
+```sh
+bin/maindo --run --no-eval examples/todo.maindo
+```
+
+Add `-o path` to keep the executable or `--emit-ir path` to keep the IR.
+
+## Commands and functions
+
+[`base.maindo`](src/base.maindo) is the default prelude. It defines `if`,
+`and`, `or`, `not`, `assert`, `>`, `interpolate`, `print`, `echo`, and
+`clear-screen` in Maindo. The build embeds the file in the compiler so it is
+also available to dynamic eval from other working directories. A program can
+override a prelude definition by declaring the same name.
+
+Declare commands and named functions at program scope. A command with one
+parameter receives a list of unevaluated arguments. With multiple parameters,
+each parameter receives one unevaluated argument. `eval` of a command argument
+inlines its syntax with the caller's bindings. Names introduced by the command
+have their own bindings. An argument is evaluated each time the command
+expands an `eval` of that argument, so bind its result to a local to evaluate
+it once. The prelude defines `if` using `when` and early returns. Its
+variadic commands use `each-syntax` to expand over the unevaluated arguments
+at compile time.
+
+A `fun` evaluates its arguments once, from left to right, and then calls the
+compiled function. `lambda` builds a callable value and captures used local
+values by value. `^` returns from the enclosing function or command. Named
+functions take inputs through parameters.
+
+## References and eval
+
+`shared` and `unique` allocate an object. Copying a shared reference shares
+ownership. Use `move` on a binding to transfer a unique reference and leave
+`nothing` behind. `weak` observes a shared reference without owning it.
+`lock` returns a shared reference while the object lives and `nothing` when
+it expires. Use `read-ref` and `write-ref` to access an owning reference.
+
+Quote with `'form` to retain syntax as an `Object`. `read` parses text into
+syntax. `eval` also accepts code text or lists built from syntax and data.
+Dynamic eval uses the active lexical bindings and top-level command and function
+definitions. It compiles another LLVM IR module with Clang, loads the shared
+object, runs the entry point, and prints its result into a private stream that
+is decoded back to an `Object`. Program output still goes to stdout. References
+and callables cannot cross that result stream.
+
+Dynamic eval is enabled by default. Generated binaries carry the compiler and
+reader and require `clang++` on PATH for dynamic compilation, or a driver path
+in `MAINDO_CLANG`. Use `--no-eval` to omit the compiler and reader. Dynamic
+`eval` and `read` become compile errors. Inlined command arguments still work.
+
+C++ hosts can include `evaluator.hpp` and call
+`maindo::eval(std::string_view("(+ 20 22)"))`, which returns an `Object` holding
+`Number{42}`. Link the host with `compiler.o`, `lowering.o`, `evaluator.o`,
+`reader.o`, and `runtime.o` from `bin/build`, using `-rdynamic -ldl` so
+dynamically compiled modules can resolve the runtime functions.

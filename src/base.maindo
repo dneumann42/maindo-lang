@@ -1,0 +1,72 @@
+command if xs {
+    when (= (length xs) 2) {
+        when (eval xs.[0]) { ^ eval xs.[1] }
+        ^ nothing
+    }
+    when (= (length xs) 4) {
+        when (= xs.[2] 'else) {
+            when (eval xs.[0]) { ^ eval xs.[1] }
+            ^ eval xs.[3]
+        }
+    }
+    fail "if expects a condition and a branch, optionally followed by else and a branch"
+}
+
+fun not value {
+    when value { ^ false }
+    true
+}
+
+fun assert value {
+    when (not value) { fail "assertion failed" }
+}
+
+fun > left right {
+    < right left
+}
+
+command and xs {
+    result := true
+    each-syntax xs form {
+        result := eval form
+        when (not result) { ^ result }
+    }
+    result
+}
+
+command or xs {
+    result := false
+    each-syntax xs form {
+        result := eval form
+        when result { ^ result }
+    }
+    result
+}
+
+command interpolate xs {
+    text := ""
+    each-syntax xs form {
+        text := join-text text (to-text (eval form))
+    }
+    text
+}
+
+command print xs {
+    text := ""
+    each-syntax xs form {
+        text := interpolate text (eval form)
+    }
+    write text
+}
+
+command echo xs {
+    text := ""
+    each-syntax xs form {
+        text := interpolate text (eval form)
+    }
+    write (join-text text "\n")
+}
+
+fun clear-screen {
+    print (byte 27) "[2J" (byte 27) "[H"
+}

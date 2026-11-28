@@ -1,0 +1,53 @@
+fun draw todos {
+  (clear-screen)
+  echo "TODO"
+  echo "----"
+  i := 0
+  while (< i (length todos)) {
+    item := todos.[i]
+    mark := if item.done "x" else " "
+    echo "\(+ i 1). [\(mark)] \(item.text)"
+    i := + i 1
+  }
+  echo ""
+  echo "a: add   t: toggle   d: delete   q: quit"
+}
+
+fun edit todos action target {
+  result := []
+  i := 0
+  while (< i (length todos)) {
+    item := todos.[i]
+    selected := (= (+ i 1) target)
+    when (and selected (= action "t")) {
+      item := record [text :: item.text, done :: (not item.done)]
+    }
+    when (not (and selected (= action "d"))) {
+      result := append result item
+    }
+    i := + i 1
+  }
+  ^ result
+}
+
+todos := shared []
+while true {
+  draw (read-ref todos)
+  print "> "
+  action := (read-line)
+  when (or (= action "q") (= action nothing)) { ^ nothing }
+  when (= action "a") {
+    print "Task: "
+    text := (read-line)
+    when (not (= text nothing)) {
+      write-ref todos (append (read-ref todos) (record [text :: text, done :: false]))
+    }
+  }
+  when (or (= action "t") (= action "d")) {
+    print "Task number: "
+    target := (read-line)
+    when (not (= target nothing)) {
+      write-ref todos (edit (read-ref todos) action (number target))
+    }
+  }
+}

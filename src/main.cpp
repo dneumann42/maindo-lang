@@ -1,91 +1,80 @@
+#include "evaluator.hpp"
 #include "reader.hpp"
+#include "runtime.hpp"
 
-#include <cstdlib>
 #include <fstream>
-#include <iostream>
 #include <iterator>
-#include <stdexcept>
-
-namespace
-{
-void PrintAst(std::ostream &out, const Node &node)
-{
-    switch (node.type)
-    {
-    case Node::Type::List:
-        out << '(';
-        for (auto child = node.children.begin(); child != node.children.end();
-             ++child)
-        {
-            if (child != node.children.begin())
-                out << ' ';
-            PrintAst(out, *child);
-        }
-        out << ')';
-        break;
-    case Node::Type::String:
-        out << '"';
-        for (const char chr : node.lexeme)
-        {
-            switch (chr)
-            {
-            case '\n':
-                out << "\\n";
-                break;
-            case '\r':
-                out << "\\r";
-                break;
-            case '\t':
-                out << "\\t";
-                break;
-            case '\\':
-                out << "\\\\";
-                break;
-            case '"':
-                out << "\\\"";
-                break;
-            default:
-                out << chr;
-                break;
-            }
-        }
-        out << '"';
-        break;
-    case Node::Type::Symbol:
-    case Node::Type::Number:
-        out << node.lexeme;
-        break;
-    }
-}
-} // namespace
 
 int main(int argc, char **argv)
 {
-    if (argc > 2)
-    {
-        std::cerr << "usage: maindo [file|-]\n";
-        return EXIT_FAILURE;
-    }
-
-    const std::string_view path = argc == 2 ? argv[1] : "-";
     try
     {
-        std::ifstream file;
-        if (path != "-")
+        bool eval_enabled = true;
+        bool ast = false;
+        bool run = false;
+        std::filesystem::path input, output, ir;
+        for (int i = 1; i < argc; ++i)
         {
-            file.open(argv[1]);
-            if (!file)
-                throw std::runtime_error("unable to open input");
+            const std::string_view arg = argv[i];
+            if (arg == "--no-eval") eval_enabled = false;
+            else if (arg == "--ast") ast = true;
+            else if (arg == "--run") run = true;
+            else if (arg == "-o" || arg == "--emit-ir")
+            {
+                if (++i == argc) throw std::runtime_error("missing output path");
+                (arg == "-o" ? output : ir) = argv[i];
+            }
+            else if (input.empty() && (arg == "-" || !arg.starts_with("-"))) input = arg;
+            else throw std::runtime_error("usage: maindo [--no-eval] [--ast|--run] [--emit-ir path] [-o binary] [file|-]");
         }
-        std::istream &input = path == "-" ? std::cin : file;
-        const std::string source{std::istreambuf_iterator<char>(input), {}};
-        PrintAst(std::cout, Read(source));
-        std::cout << '\n';
+
+        if (run && ast)
+            throw std::runtime_error("--run cannot be combined with --ast");
+        if (ir == "-" && (run || !output.empty()))
+            throw std::runtime_error("linking requires an IR file");
+
+        std::ifstream file;
+        if (!input.empty() && input != "-")
+        {
+            file.open(input);
+            if (!file) throw std::runtime_error("unable to open input");
+        }
+        std::istream &stream = file.is_open() ? file : std::cin;
+        const std::string source{std::istreambuf_iterator<char>(stream), {}};
+        const auto program = Read(source);
+        if (ast)
+        {
+            std::cout << maindo::syntax_text(program) << '\n';
+            return 0;
+        }
+
+        const auto text = maindo::compile_ir(program, eval_enabled);
+        if (run && output.empty() && ir.empty())
+            return maindo::run_ir(text, eval_enabled);
+        if (ir.empty() && !output.empty())
+            ir = output.string() + ".ll";
+        if (ir == output && !output.empty())
+            throw std::runtime_error("IR and binary need separate output paths");
+        if (ir.empty() || ir == "-")
+            std::cout << text;
+        else
+        {
+            std::ofstream out(ir, std::ios::binary);
+            out.exceptions(std::ios::badbit | std::ios::failbit);
+            out << text;
+            out.close();
+        }
+        if (!output.empty())
+        {
+            maindo::build(ir, output, eval_enabled);
+            if (run) return maindo::run(output);
+        }
+        if (run) return maindo::run_ir(text, eval_enabled, ir);
+        return 0;
     }
     catch (const std::exception &error)
     {
-        std::cerr << (path == "-" ? "<stdin>" : path) << ':' << error.what()
-                  << '\n';
-        return EXIT_FAILURE;
+        std::cerr << "maindo: " << error.what() << '\n';
+        return 1;
     }
 }

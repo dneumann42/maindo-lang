@@ -1,0 +1,74 @@
+(* Maindo surface syntax in EBNF. The start rule is program.
+   Special sequences in ? ... ? describe character classes or lexical conditions.
+   Backslash is literal inside EBNF terminals. *)
+
+program             = sequence, ? end of input ? ;
+sequence            = spacing, [ line_form, [ separator, sequence ] ] ;
+separator           = "," | newline ;
+line_form           = [ "^", line_spacing ], term, line_spacing,
+                      { term, line_spacing } ;
+
+block               = "{", sequence, "}" ;
+list_literal        = "[", sequence, "]" ;
+parenthesized       = "(", spacing, [ delimited_form ], ")" ;
+delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
+
+term                = primary, { suffix } ;
+primary             = parenthesized | block | list_literal | quote
+                    | string | number | symbol ;
+quote               = "'", line_spacing, term ;
+suffix              = ".", ( member_name | "[", spacing, delimited_form, "]" ) ;
+
+string              = '"', { string_character | escape | interpolation }, '"' ;
+interpolation       = "\(", spacing, delimited_form, ")" ;
+escape              = "\", ( "n" | "r" | "t" | '"' | "\" ) ;
+string_character    = ? any source character except double quote and backslash ? ;
+
+number              = [ "+" | "-" ], digits, [ ".", digits ],
+                      ? next character is not a symbol character ? ;
+digits              = digit, { digit } ;
+digit               = "0" | "1" | "2" | "3" | "4"
+                    | "5" | "6" | "7" | "8" | "9" ;
+symbol              = ? does not begin with a digit or a sign followed by a digit ?,
+                      member_name ;
+member_name         = symbol_character, { symbol_character } ;
+symbol_character    = ? any source character except NUL, whitespace, and the
+                      delimiters ( ) [ ] { } ' , . ; " ^ and backslash ? ;
+
+spacing             = { line_spacing_item | newline } ;
+line_spacing        = { line_spacing_item } ;
+line_spacing_item   = horizontal_space | continuation | comment ;
+horizontal_space    = " " | ? tab ? | ? vertical tab ? | ? form feed ? ;
+newline             = ? CRLF, LF, or CR, matching CRLF as one newline ? ;
+continuation        = "\", newline ;
+comment             = ";", { ? any source character except CR and LF ? } ;
+
+(* Lexical rules
+   Symbols, member names, digit runs, and comments consume the longest match.
+   A dot immediately followed by a digit after the integer part starts a
+   decimal fraction. Suffixes attach directly to the preceding primary or
+   suffix with no spacing around the dot. Quotation takes a full term.
+
+   line_spacing keeps a form on the same logical line. A comment ends at
+   the next newline. A backslash followed by a newline continues the line.
+   spacing also accepts unescaped newlines. It is used between forms and
+   inside parentheses, index expressions, and string interpolations.
+
+   Reader interpretation
+   Programs and blocks produce (do ...). A line with one term produces that
+   term. A line with multiple terms produces a call. Parentheses produce an
+   explicit list, with a single list-valued term serving as grouping.
+   A bracket literal produces (list ...). Its plain terms are separate items.
+   A return or postfix call within a bracket literal contributes one item.
+
+   If the second term is a symbol registered as a postfix command, the reader
+   requires at least one term on the right and rewrites the form to
+   (operator left right). The right-hand terms are combined recursively.
+   The default registry contains := and ::. A leading ^ wraps the remaining
+   form as (return ...).
+
+   Quotation produces (quote term). Indexing produces ([] receiver index),
+   and member access produces (. receiver name). An interpolated string
+   produces (interpolate ...) with literal segments and embedded expressions
+   in source order. Command names such as command, fun, lambda, and if are
+   ordinary symbols at the reader level. *)

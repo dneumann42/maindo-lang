@@ -1,8 +1,11 @@
 #pragma once
 
+#include "ast.hpp"
+
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -29,6 +32,12 @@ struct Boolean
     bool truthy{false};
 
     bool operator==(const Boolean &) const = default;
+};
+
+struct String
+{
+    std::string text;
+    bool operator==(const String &) const = default;
 };
 
 struct Symbol
@@ -67,12 +76,60 @@ struct List
     bool operator==(const List &) const = default;
 };
 
+struct SharedRef
+{
+    std::shared_ptr<Object> value;
+    bool operator==(const SharedRef &) const = default;
+};
+
+struct UniqueRef
+{
+    std::unique_ptr<Object> value;
+    explicit UniqueRef(std::unique_ptr<Object> value);
+    ~UniqueRef();
+    UniqueRef(UniqueRef &&) noexcept;
+    UniqueRef &operator=(UniqueRef &&) noexcept;
+    UniqueRef(const UniqueRef &other);
+    UniqueRef &operator=(const UniqueRef &other);
+    bool operator==(const UniqueRef &) const = default;
+};
+
+struct WeakRef
+{
+    std::weak_ptr<Object> value;
+    bool operator==(const WeakRef &other) const
+    {
+        return !value.owner_before(other.value) && !other.value.owner_before(value);
+    }
+};
+
+struct Callable
+{
+    std::shared_ptr<const std::function<Object(std::vector<Object>)>> value;
+    bool operator==(const Callable &) const = default;
+};
+
 struct Object
 {
     Object() = default;
     Object(Nothing value) : value(value) {}
     Object(Number value) : value(value) {}
     Object(Boolean value) : value(value) {}
+    Object(String value) : value(std::move(value)) {}
+    Object(Node value) : value(std::move(value)) {}
+    Object(SharedRef value) : value(std::move(value)) {}
+    Object(UniqueRef value) : value(std::move(value)) {}
+    Object(WeakRef value) : value(std::move(value)) {}
+    Object(Callable value) : value(std::move(value)) {}
+    Object(const Object &) = default;
+    Object(Object &&) noexcept = default;
+    Object &operator=(const Object &other)
+    {
+        if (this != &other)
+            *this = Object(other);
+        return *this;
+    }
+    Object &operator=(Object &&) noexcept = default;
     Object(Symbol value) : value(std::move(value)) {}
     Object(Apply value) : value(std::move(value)) {}
     Object(Type value) : value(std::move(value)) {}
@@ -93,14 +150,42 @@ struct Object
         }
     }
 
+    template <typename T> auto get_if()
+    {
+        if constexpr (std::is_same_v<T, Record>)
+            return static_cast<const Object &>(*this).get_if<T>();
+        else
+            return std::get_if<T>(&value);
+    }
+
     bool operator==(const Object &other) const;
     std::size_t hash() const;
 
   private:
     // Indirection lets Record own an Object map after Object is complete.
     std::variant<Nothing, Number, Boolean, Symbol, Apply, Type, List,
-                 std::shared_ptr<const Record>, std::shared_ptr<Environment>> value;
+                 std::shared_ptr<const Record>, std::shared_ptr<Environment>,
+                 String, Node, SharedRef, UniqueRef, WeakRef, Callable> value;
 };
+
+inline UniqueRef::UniqueRef(std::unique_ptr<Object> value) : value(std::move(value)) {}
+inline UniqueRef::~UniqueRef() = default;
+inline UniqueRef::UniqueRef(UniqueRef &&) noexcept = default;
+inline UniqueRef &UniqueRef::operator=(UniqueRef &&) noexcept = default;
+
+inline UniqueRef::UniqueRef(const UniqueRef &other)
+{
+    if (other.value)
+        throw std::runtime_error("unique reference must be moved");
+}
+
+inline UniqueRef &UniqueRef::operator=(const UniqueRef &other)
+{
+    if (other.value)
+        throw std::runtime_error("unique reference must be moved");
+    value.reset();
+    return *this;
+}
 
 template <> struct std::hash<Object>
 {
@@ -149,6 +234,14 @@ inline std::size_t hash_type(const Type &type)
     return hash;
 }
 
+inline std::size_t hash_node(const Node &node)
+{
+    auto hash = combine(static_cast<std::size_t>(node.type), std::hash<std::string>{}(node.lexeme));
+    for (const auto &child : node.children)
+        hash = combine(hash, hash_node(child));
+    return hash;
+}
+
 inline std::size_t hash_items(const std::vector<Object> &items)
 {
     auto hash = items.size();
@@ -183,6 +276,16 @@ inline std::size_t Object::hash() const
             else if constexpr (std::is_same_v<T, std::shared_ptr<Environment>>)
                 // Scope identity stays stable as its bindings change.
                 return std::hash<T>{}(entry);
+            else if constexpr (std::is_same_v<T, String>)
+                return std::hash<std::string>{}(entry.text);
+            else if constexpr (std::is_same_v<T, Node>)
+                return hash_node(entry);
+            else if constexpr (std::is_same_v<T, SharedRef> || std::is_same_v<T, Callable>)
+                return std::hash<decltype(entry.value)>{}(entry.value);
+            else if constexpr (std::is_same_v<T, UniqueRef>)
+                return std::hash<Object *>{}(entry.value.get());
+            else if constexpr (std::is_same_v<T, WeakRef>)
+                return 0;
             else
             {
                 if (!entry)

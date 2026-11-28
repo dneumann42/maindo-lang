@@ -21,9 +21,22 @@ export NAME
 
 all: $(TARGET)
 
-$(TARGET): $(OBJECTS) Makefile
+$(TARGET): $(OBJECTS) $(BUILD_DIR)/program_entry.o Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) -rdynamic -ldl $(LDLIBS)
+
+$(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
+
+$(BUILD_DIR)/lowering.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
+$(BUILD_DIR)/lowering.o: $(BUILD_DIR)/base.inc
+
+$(BUILD_DIR)/base.inc: src/base.maindo Makefile
+	@mkdir -p "$(@D)"
+	@od -An -v -tu1 "$<" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }' > "$@"
+
+$(BUILD_DIR)/program_entry.o: tools/program_entry.cpp Makefile
+	@mkdir -p "$(@D)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -c "$<" -o "$@"
 
 $(BUILD_DIR)/%.o: src/%.cpp Makefile
 	@mkdir -p "$(@D)"
@@ -39,7 +52,7 @@ test: $(TEST_TARGET)
 	./$(TEST_TARGET)
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LDLIBS)
 
 $(BUILD_DIR)/tests/%.o: tests/%.cpp Makefile | $(DOCTEST_HEADER)
 	@mkdir -p "$(@D)"

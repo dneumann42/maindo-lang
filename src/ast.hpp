@@ -15,4 +15,5 @@ struct Node
     Type type;
     std::string lexeme{};
     std::vector<Node> children;
+    bool operator==(const Node &) const = default;
 };
