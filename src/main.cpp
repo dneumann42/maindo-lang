@@ -1,3 +1,4 @@
+#include "envs.hpp"
 #include <iostream>
 #include <memory>
 
@@ -8,6 +9,8 @@ int main(int argc, char **argv)
         (print (+ 1 2 3))
 
       )maindo";
+
+    auto env = init_environment();
 
     return EXIT_SUCCESS;
 }
