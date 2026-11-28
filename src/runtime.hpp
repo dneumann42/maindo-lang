@@ -1,7 +1,11 @@
 #pragma once
 
 #include "objects.hpp"
+#include "reader.hpp"
 
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -24,65 +28,142 @@ inline bool truth(const Object &value)
     return flag ? flag->truthy : !value.get_if<Nothing>();
 }
 
-inline std::string display(const Object &value);
+inline std::string string_literal(std::string_view value)
+{
+    std::string text = "\"";
+    for (char ch : value)
+    {
+        switch (ch)
+        {
+            case '\n': text += "\\n"; break;
+            case '\r': text += "\\r"; break;
+            case '\t': text += "\\t"; break;
+            case '"': text += "\\\""; break;
+            case '\\': text += "\\\\"; break;
+            default: text += ch;
+        }
+    }
+    return text + '"';
+}
 
-inline std::string syntax_text(const Node &node)
+inline std::string syntax_text(const Node &node, bool source = false)
 {
     if (node.type == Node::Type::String)
-    {
-        std::string text = "\"";
-        for (char ch : node.lexeme)
-        {
-            switch (ch)
-            {
-                case '\n': text += "\\n"; break;
-                case '\r': text += "\\r"; break;
-                case '\t': text += "\\t"; break;
-                case '"': text += "\\\""; break;
-                case '\\': text += "\\\\"; break;
-                default: text += ch;
-            }
-        }
-        return text + '"';
-    }
+        return string_literal(node.lexeme);
     if (node.type != Node::Type::List)
         return node.lexeme;
+    const auto &parts = node.children;
+    if (source && !parts.empty() && parts.front().type == Node::Type::Symbol)
+    {
+        const auto &op = parts.front().lexeme;
+        if (op == "list" || op == "do")
+        {
+            std::string text = op == "list" ? "[" : "{";
+            for (std::size_t i = 1; i < parts.size(); ++i)
+            {
+                if (i > 1) text += ", ";
+                text += syntax_text(parts[i], true);
+            }
+            return text + (op == "list" ? ']' : '}');
+        }
+    }
+    if (source && parts.size() == 3 && parts[0].type == Node::Type::Symbol)
+    {
+        const auto &op = parts[0].lexeme;
+        if (op == "[]")
+            return syntax_text(parts[1], true) + ".[" + syntax_text(parts[2], true) + ']';
+        if (op == ".")
+            return syntax_text(parts[1], true) + "." + syntax_text(parts[2], true);
+        if (op == "::" || op == ":=")
+            return "(" + syntax_text(parts[1], true) + " " + op + " " +
+                   syntax_text(parts[2], true) + ')';
+    }
     std::string text = "(";
-    for (const auto &child : node.children)
+    for (const auto &child : parts)
     {
         if (text.size() > 1)
             text += ' ';
-        text += syntax_text(child);
+        text += syntax_text(child, source);
     }
     return text + ')';
 }
 
+inline bool reads_as(std::string_view text, const Node &node)
+{
+    Reader reader{.source = text};
+    try
+    {
+        return ReadExpr(reader) == node && reader.atEof();
+    }
+    catch (const std::runtime_error &)
+    {
+        return false;
+    }
+}
+
+inline std::string number_literal(double value)
+{
+    if (std::isnan(value)) return "(/ 0 0)";
+    if (std::isinf(value)) return value < 0 ? "(/ -1 0)" : "(/ 1 0)";
+    // Fixed notation is accepted by the reader, including for subnormal values.
+    std::array<char, 512> buffer;
+    const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
+                                      value, std::chars_format::fixed);
+    if (result.ec != std::errc{})
+        throw std::runtime_error("cannot print number as Maindo source");
+    return {buffer.data(), result.ptr};
+}
+
+inline std::string display(const Object &value);
+
+inline std::string pair_text(const Object &key, const Object &value)
+{
+    if (const auto *symbol = key.get_if<Symbol>();
+        symbol && reads_as(symbol->name, Node{Node::Type::Symbol, symbol->name, {}}))
+        return "(" + symbol->name + " :: " + display(value) + ')';
+    return "(" + display(key) + " :: " + display(value) + ')';
+}
+
 inline std::string display(const Object &value)
 {
-    if (auto *s = value.get_if<String>()) return s->text;
-    if (auto *s = value.get_if<Symbol>()) return s->name;
+    if (auto *s = value.get_if<String>()) return string_literal(s->text);
+    if (auto *s = value.get_if<Symbol>()) return "(symbol " + string_literal(s->name) + ')';
     if (auto *b = value.get_if<Boolean>()) return b->truthy ? "true" : "false";
-    if (auto *n = value.get_if<Number>())
+    if (auto *n = value.get_if<Number>()) return number_literal(n->value);
+    if (auto *node = value.get_if<Node>())
     {
-        std::ostringstream out;
-        out << std::setprecision(std::numeric_limits<double>::max_digits10) << n->value;
-        return out.str();
+        auto text = syntax_text(*node, true);
+        if (reads_as(text, *node))
+            return "'" + text;
     }
-    if (auto *node = value.get_if<Node>()) return syntax_text(*node);
     if (auto *list = value.get_if<List>())
     {
         std::string text = "[";
-        for (std::size_t i = 0; i < list->items.size(); ++i)
+        for (const auto &item : list->items)
         {
-            if (i) text += ' ';
-            text += display(list->items[i]);
+            if (text.size() > 1) text += ' ';
+            text += display(item);
         }
         return text + ']';
     }
+    if (auto *record = value.get_if<Record>(); record && !record->namespace_record)
+    {
+        std::vector<std::string> fields;
+        for (const auto &[key, entry] : record->values)
+            fields.push_back(pair_text(key, entry));
+        std::ranges::sort(fields);
+        std::string text = "(record [";
+        for (const auto &field : fields)
+        {
+            if (text.back() != '[') text += ' ';
+            text += field;
+        }
+        return text + "])";
+    }
+    if (auto *pair = value.get_if<Apply>(); pair && pair->ident == "::" && pair->arguments.size() == 2)
+        return pair_text(pair->arguments[0], pair->arguments[1]);
     if (value.get_if<Nothing>()) return "nothing";
-    if (value.get_if<Record>()) return "<record>";
-    if (value.get_if<Callable>()) return "<function>";
-    return "<object>";
+    throw std::runtime_error("value cannot be printed as Maindo source");
 }
 
 inline Object &referent(const Object &ref)
@@ -106,10 +187,23 @@ inline Object invoke(const Object &callable, std::vector<Object> args)
     return (*as<Callable>(callable).value)(std::move(args));
 }
 
+Object file_stream_operations(const std::string &path, std::string_view mode);
+Object string_stream_operations(const std::string &text);
+
 inline Object builtin(std::string_view name, std::vector<Object> args)
 {
+    if (name == "file-stream-operations")
+        return file_stream_operations(as<String>(args[0]).text, as<String>(args[1]).text);
+    if (name == "string-stream-operations")
+        return string_stream_operations(as<String>(args[0]).text);
     if (name == "list") return List{std::move(args)};
-    if (name == "to-text") return String{display(args[0])};
+    if (name == "to-source") return String{display(args[0])};
+    if (name == "to-text")
+    {
+        if (const auto *text = args[0].get_if<String>()) return *text;
+        return String{display(args[0])};
+    }
+    if (name == "symbol") return Symbol{as<String>(args[0]).text};
     if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
     if (name == "write")
     {
@@ -215,7 +309,11 @@ inline Node syntax_node(const Object &value)
     if (auto *symbol = value.get_if<Symbol>()) return {Node::Type::Symbol, symbol->name, {}};
     if (auto *text = value.get_if<String>()) return {Node::Type::String, text->text, {}};
     if (auto *number = value.get_if<Number>())
-        return {Node::Type::Number, display(*number), {}};
+    {
+        if (!std::isfinite(number->value))
+            throw std::runtime_error("non-finite number cannot be used as syntax");
+        return {Node::Type::Number, number_literal(number->value), {}};
+    }
     if (auto *list = value.get_if<List>())
     {
         Node node{Node::Type::List, {}, {}};

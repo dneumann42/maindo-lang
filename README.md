@@ -22,6 +22,11 @@ bin/maindo --run --no-eval examples/todo.maindo
 
 Add `-o path` to keep the executable or `--emit-ir path` to keep the IR.
 
+`to-source` formats a value as Maindo source, including quotes around strings.
+`echo` writes strings directly and uses source formatting for other values.
+Values without a standalone source representation, such as live references
+and callables, raise an error when formatted.
+
 ## Commands and functions
 
 [`base.maindo`](src/base.maindo) is the default prelude. It defines `if`,
@@ -44,6 +49,26 @@ A `fun` evaluates its arguments once, from left to right, and then calls the
 compiled function. `lambda` builds a callable value and captures used local
 values by value. `^` returns from the enclosing function or command. Named
 functions take inputs through parameters.
+
+## Streams
+
+Streams are records with callable `read` and `write` fields.
+`stream-read input` reads one line without its newline and returns `nothing`
+at EOF. `stream-write output text` writes text as given and returns `nothing`.
+You can also write with the method call `output.write text`.
+
+```maindo
+input := open-string-stream "first\nsecond\n"
+stream-write stdout (join-text (stream-read input) "\n")
+output := open-file-stream "result.txt" "w"
+output.write "hello\n"
+```
+
+String streams read from the start and append writes to the end. File modes
+`"r"`, `"w"`, and `"a"` open files for reading, truncating writes, and
+appending writes, respectively. File handles close when their last reference
+is released. The global `stdin` and `stdout` streams are read-only and
+write-only, respectively.
 
 ## Libraries and modules
 
@@ -109,7 +134,7 @@ and callables cannot cross that result stream.
 
 Dynamic eval is enabled by default. Generated binaries carry the compiler and
 reader and require `clang++` on PATH for dynamic compilation, or a driver path
-in `MAINDO_CLANG`. Use `--no-eval` to omit the compiler and reader. Dynamic
+in `MAINDO_CLANG`. Use `--no-eval` to omit the runtime compiler. Dynamic
 `eval` and `read` become compile errors. Inlined command arguments still work.
 
 C++ hosts can include `evaluator.hpp` and call

@@ -66,13 +66,14 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
     const std::filesystem::path objects = MAINDO_BUILD_DIR;
     std::vector<std::string> command{
         clang_driver(), "-Wno-override-module", "-x", "ir", ir.string(), "-x", "none",
-        (objects / "program_entry.o").string(), (objects / "runtime.o").string()
+        (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
+        (objects / "reader.o").string()
     };
     if (enable_eval)
     {
         command.insert(command.end(), {
             (objects / "evaluator.o").string(), (objects / "lowering.o").string(),
-            (objects / "compiler.o").string(), (objects / "reader.o").string(),
+            (objects / "compiler.o").string(),
             (objects / "libraries.o").string(),
             "-rdynamic", "-ldl"
         });

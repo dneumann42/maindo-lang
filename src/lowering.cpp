@@ -114,6 +114,8 @@ public:
         };
         static const Node base = Read(std::string_view(
             reinterpret_cast<const char *>(base_source), sizeof(base_source)));
+        prelude.key = "@prelude";
+        prelude.initialize = &module.declare("maindo.init.prelude", ptr());
         register_definitions(prelude, base, false);
         for (std::size_t i = 0; i < spaces.size(); ++i)
         {
@@ -132,6 +134,7 @@ public:
         for (auto &space : spaces) link_directives(space, space.source->program);
         if (overlay) link_directives(active, *overlay);
         compile_procedures(prelude);
+        program_body(*prelude.initialize, prelude, base, {});
         use_space(active);
 
         auto &entry = module.declare("maindo_entry", ptr(), {ptr()});
@@ -168,7 +171,7 @@ private:
         scope.space = &space;
         for (std::size_t i = 0; i < bindings.size(); ++i)
             scope.slots.emplace(bindings[i].first, runtime(code, "md_import", {function.parameter(0), size(i)}));
-        if (&program == &space.source->program)
+        if (space.source && &program == &space.source->program)
             for (const auto *dependency : space.dependencies)
                 ensure(code, scope, *dependency);
         auto result = constant(code, Nothing{});
@@ -211,7 +214,7 @@ private:
                 entry.definition->space = &space;
                 if (kind == "fun")
                 {
-                    auto linkage = space.key.empty() ? name : space.key + "." + name;
+                    auto linkage = &space == &prelude || space.key.empty() ? name : space.key + "." + name;
                     if (&space != &prelude && space.key.empty() && own(prelude, name))
                         linkage = "main." + linkage;
                     entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
@@ -482,7 +485,16 @@ private:
         if (auto it = scope.syntax.find(symbol(node)); it != scope.syntax.end()) return it->second;
         const auto &parts = node.children;
         const auto op = head(node);
-        if (node.type == Node::Type::Number) return Static{Number{std::stod(node.lexeme)}, {}};
+        if (node.type == Node::Type::Number)
+        {
+            std::string_view text = node.lexeme;
+            if (text.starts_with('+')) text.remove_prefix(1);
+            double value;
+            auto end = text.data() + text.size();
+            const auto result = std::from_chars(text.data(), end, value);
+            check(result.ec == std::errc{} && result.ptr == end, "invalid number literal");
+            return Static{Number{value}, {}};
+        }
         if (node.type == Node::Type::String) return Static{String{node.lexeme}, {}};
         if (symbol(node) == "nothing") return Static{Nothing{}, {}};
         if (symbol(node) == "true" || symbol(node) == "false")
@@ -1016,8 +1028,9 @@ private:
             if (auto known = stage(scope, node)) return constant(code, known->value);
 
         static const std::map<std::string_view, int> primitives{
-            {"list", -1}, {"to-text", 1}, {"join-text", 2}, {"write", 1}, {"read-line", 0},
-            {"number", 1}, {"byte", 1}, {"fail", 1}, {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
+            {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"write", 1}, {"read-line", 0},
+            {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
+            {"file-stream-operations", 2}, {"string-stream-operations", 1},
             {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
             {"[]", 2}, {"+", 2}, {"-", 2}, {"*", 2}, {"/", 2}, {"<", 2}
         };

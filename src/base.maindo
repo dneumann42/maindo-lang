@@ -51,12 +51,41 @@ command interpolate xs {
     text
 }
 
+fun stream read-operation write-operation {
+    record [
+        read :: (lambda self { (read-operation) })
+        write :: (lambda self text { write-operation text })
+    ]
+}
+
+fun open-file-stream path mode {
+    operations := file-stream-operations path mode
+    stream operations.[0] operations.[1]
+}
+
+fun open-string-stream text {
+    operations := string-stream-operations text
+    stream operations.[0] operations.[1]
+}
+
+fun stream-read input {
+    operation := input.read
+    operation input
+}
+
+fun stream-write output text {
+    output.write text
+}
+
+stdin := stream (lambda { (read-line) }) (lambda text { fail "stdin is read-only" })
+stdout := stream (lambda { fail "stdout is write-only" }) (lambda text { write text })
+
 command print xs {
     text := ""
     each-syntax xs form {
         text := interpolate text (eval form)
     }
-    write text
+    stream-write stdout text
 }
 
 command echo xs {
@@ -64,7 +93,7 @@ command echo xs {
     each-syntax xs form {
         text := interpolate text (eval form)
     }
-    write (join-text text "\n")
+    stream-write stdout (join-text text "\n")
 }
 
 fun clear-screen {

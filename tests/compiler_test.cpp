@@ -1,5 +1,6 @@
 #include "evaluator.hpp"
 #include "reader.hpp"
+#include "runtime.hpp"
 
 #include <doctest/doctest.h>
 
@@ -149,4 +150,46 @@ read-ref seen
     const Object expected = List{{Boolean{false}, Number{0}, Number{2}, Number{3}, Number{4}, String{"last"}}};
     CHECK(maindo::eval(std::string_view(source)) == expected);
     CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
+}
+
+TEST_CASE("Printed record source evaluates to the original value")
+{
+    const auto value = maindo::eval(Read(R"maindo(
+record [
+    z :: ["a\"b" "\\(" "\n" true nothing '(+ 1 2) 'xs.[0]]
+    "text key" :: (record [42])
+    7 :: (symbol "two words")
+    scale :: (/ 1 3)
+    special :: [(/ 0 0) (/ 1 0) (/ -1 0)]
+]
+)maindo"));
+    const auto source = maindo::display(value);
+    CHECK(source.starts_with("(record ["));
+    CHECK(maindo::eval(Read(source)) == value);
+    CHECK(maindo::display(Record{}) == "(record [])");
+    CHECK(maindo::eval(Read(R"(to-source "hello")")) == Object{String{R"("hello")"}});
+    CHECK_THROWS_WITH(maindo::display(SharedRef{std::make_shared<Object>(Nothing{})}),
+                      "value cannot be printed as Maindo source");
+
+    const Object tiny = Number{std::numeric_limits<double>::denorm_min()};
+    CHECK(maindo::eval(Read(maindo::display(tiny))) == tiny);
+}
+
+TEST_CASE("Prelude stream records share their cursor across aliases")
+{
+    const auto program = Read(R"maindo(
+assert (= stdout stdout)
+assert (= stdin stdin)
+input := open-string-stream "first\n\nlast"
+alias := input
+assert (= (stream-read input) "first")
+assert (= (stream-read alias) "")
+assert (= (stream-read input) "last")
+assert (= (stream-read alias) nothing)
+alias.write "more\n"
+assert (= (stream-read input) "more")
+stream-write input "again"
+stream-read alias
+)maindo");
+    CHECK(maindo::eval(program) == Object{String{"again"}});
 }
