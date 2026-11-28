@@ -1,4 +1,4 @@
-fun vec3 x y z {
+fun vec3 x (y = 69) (z = 20) {
     record [
         x :: x
         y :: y
@@ -6,6 +6,9 @@ fun vec3 x y z {
     ]
 }
 
-point := vec3 10 20 30
+point := vec3 \
+  10 \
+  (z = 20) \
+  (y = 3)
 
 echo point

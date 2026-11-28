@@ -193,3 +193,62 @@ stream-read alias
 )maindo");
     CHECK(maindo::eval(program) == Object{String{"again"}});
 }
+
+TEST_CASE("Functions bind named arguments and evaluate omitted defaults")
+{
+    const auto source = R"maindo(
+fun vec3 x (y = 69) (z = 20) {
+    record [x :: x, y :: y, z :: z]
+}
+point := vec3 10 (z = 20) (y = 3)
+assert (= point.x 10)
+assert (= point.y 3)
+assert (= point.z 20)
+default-point := vec3 (x = 10)
+assert (= default-point.y 69)
+assert (= default-point.z 20)
+assert (= (vec3 10 3 20) point)
+assert (= (eval '(vec3 10 (z = 20) (y = 3))) point)
+alias := vec3
+assert (= (alias (z = 20) (y = 3) (x = 10)) point)
+
+fun flags first (second = first) { list first second }
+assert (= (flags (= 2 2)) [true true])
+assert (= (flags true (second = nothing)) [true nothing])
+assert (= (to-source '(flags true (second = false))) "'(flags true (second = false))")
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
+TEST_CASE("Named values run in call order and defaults run only when omitted")
+{
+    const auto source = R"maindo(
+fun mark log value {
+    write-ref log (append (read-ref log) value)
+    value
+}
+fun make log offset {
+    lambda first (second = mark log (+ first offset)) (third = fail "third was supplied") {
+        list first second third
+    }
+}
+log := shared []
+call := make log 10
+assert (= (call (mark log 1) (third = mark log 3)) [1 11 3])
+assert (= (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])
+assert (= (read-ref log) [1 3 11 4 5])
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
+TEST_CASE("Functions report invalid named arguments")
+{
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (y = 1)")), "unknown named argument: y");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (x = 1) (x = 2)")), "duplicate argument: x");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf 1 (x = 2)")), "duplicate argument: x");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x (y = 2) { x }\nf (y = 1)")), "missing required argument: x");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x (x = 1) { x }\n(f)")), "duplicate parameter");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (1 = 2)")), "named argument requires a symbol");
+}

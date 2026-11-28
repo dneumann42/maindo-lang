@@ -74,7 +74,7 @@ inline std::string syntax_text(const Node &node, bool source = false)
             return syntax_text(parts[1], true) + ".[" + syntax_text(parts[2], true) + ']';
         if (op == ".")
             return syntax_text(parts[1], true) + "." + syntax_text(parts[2], true);
-        if (op == "::" || op == ":=")
+        if (op == "::" || op == ":=" || (op == "=" && node.lexeme == "="))
             return "(" + syntax_text(parts[1], true) + " " + op + " " +
                    syntax_text(parts[2], true) + ')';
     }
@@ -180,6 +180,36 @@ inline Object move_from(Object &value)
     Object result = std::move(value);
     value = Nothing{};
     return result;
+}
+
+// Positional arguments occupy the leading parameter slots. Named arguments
+// can fill any other slot, regardless of their order at the call site.
+inline std::vector<std::optional<std::size_t>>
+bind_arguments(const std::vector<std::string_view> &parameters,
+               const std::vector<std::string_view> &labels)
+{
+    std::vector<std::optional<std::size_t>> bound(parameters.size());
+    std::size_t positional = 0;
+    for (std::size_t i = 0; i < labels.size(); ++i)
+    {
+        std::size_t index;
+        if (labels[i].empty())
+        {
+            index = positional++;
+            if (index >= bound.size()) throw std::runtime_error("wrong function argument count");
+        }
+        else
+        {
+            const auto parameter = std::ranges::find(parameters, labels[i]);
+            if (parameter == parameters.end())
+                throw std::runtime_error("unknown named argument: " + std::string(labels[i]));
+            index = parameter - parameters.begin();
+        }
+        if (bound[index])
+            throw std::runtime_error("duplicate argument: " + std::string(parameters[index]));
+        bound[index] = i;
+    }
+    return bound;
 }
 
 inline Object invoke(const Object &callable, std::vector<Object> args)

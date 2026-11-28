@@ -64,8 +64,16 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    If the second term is a symbol registered as a postfix command, the reader
    requires at least one term on the right and rewrites the form to
    (operator left right). The right-hand terms are combined recursively.
-   The default registry contains := and ::. A leading ^ wraps the remaining
-   form as (return ...).
+   The default registry contains :=, ::, and =. The postfix form of =
+   is recognized inside parentheses and retains its postfix origin.
+   A leading ^ wraps the remaining form as (return ...).
+
+   In fun and lambda parameter lists, (name = expression) supplies a
+   default. A call can supply (name = expression) to bind a parameter by
+   name. Positional arguments bind the leading parameters in order.
+   Supplied expressions run in call order. Missing defaults run in parameter
+   order in the procedure scope, with earlier parameters already bound.
+   Prefix (= left right) remains an equality expression.
 
    Quotation produces (quote term). Indexing produces ([] receiver index),
    and member access produces (. receiver name). An interpolated string

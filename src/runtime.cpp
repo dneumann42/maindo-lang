@@ -279,10 +279,55 @@ extern "C" Box *md_pop(Box *args, std::uint64_t index)
     auto &list = *args->value.get_if<List>();
     return box(std::move(list.items.at(index)));
 }
-extern "C" void md_arity(Box *args, std::uint64_t expected)
+extern "C" void md_push_named(Box *args, const char *name, Box *value)
 {
-    if (maindo::as<List>(args->value).items.size() != expected)
-        throw std::runtime_error("wrong function argument count");
+    Apply argument{"=", {}};
+    argument.arguments.emplace_back(Symbol{name});
+    argument.arguments.push_back(take(value));
+    args->value.get_if<List>()->items.emplace_back(std::move(argument));
+}
+
+extern "C" void md_bind_arguments(Box *args, Box *signature)
+{
+    auto spec = take(signature);
+    auto &items = args->value.get_if<List>()->items;
+    const auto &parameters = spec.get_if<List>()->items;
+    std::vector<std::string_view> names, labels;
+    for (const auto &parameter : parameters)
+    {
+        if (auto *required = parameter.get_if<Symbol>()) names.push_back(required->name);
+        else names.push_back(maindo::as<String>(parameter).text);
+    }
+    for (const auto &item : items)
+    {
+        const auto *named = item.get_if<Apply>();
+        labels.push_back(named && named->ident == "="
+            ? std::string_view(maindo::as<Symbol>(named->arguments[0]).name) : std::string_view{});
+    }
+    const auto bound = maindo::bind_arguments(names, labels);
+    List ordered;
+    for (std::size_t i = 0; i < parameters.size(); ++i)
+    {
+        if (!bound[i])
+        {
+            if (parameters[i].get_if<Symbol>())
+                throw std::runtime_error("missing required argument: " + std::string(names[i]));
+            ordered.items.emplace_back(Apply{"=", {}});
+            continue;
+        }
+        auto &item = items[*bound[i]];
+        if (labels[*bound[i]].empty()) ordered.items.push_back(std::move(item));
+        else ordered.items.push_back(std::move(item.get_if<Apply>()->arguments[1]));
+    }
+    args->value = std::move(ordered);
+}
+
+extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
+{
+    auto &item = args->value.get_if<List>()->items.at(index);
+    const auto *missing = item.get_if<Apply>();
+    return missing && missing->ident == "=" && missing->arguments.empty()
+        ? nullptr : box(std::move(item));
 }
 extern "C" Box *md_builtin(const char *name, Box *args)
 {

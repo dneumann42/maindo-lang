@@ -128,9 +128,11 @@ bool IsNamed(const Node &node, std::string_view name)
     return node.type == Type::Symbol && node.lexeme == name;
 }
 
-bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
+bool HasPostfix(const Reader &reader, const std::vector<Node> &terms,
+                bool parenthesized = false)
 {
     return terms.size() >= 2 && terms[1].type == Type::Symbol &&
+           (parenthesized || !IsNamed(terms[1], "=")) &&
            std::ranges::find(reader.postfixCommands, terms[1].lexeme) !=
                reader.postfixCommands.end();
 }
@@ -145,13 +147,16 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         terms.erase(terms.begin());
         return Form("return", {Combine(reader, std::move(terms))});
     }
-    if (HasPostfix(reader, terms))
+    std::string postfix;
+    if (HasPostfix(reader, terms, parenthesized))
     {
         if (terms.size() == 2)
             Fail(reader,
                  "expected an expression after '" + terms[1].lexeme + "'");
         Node left = std::move(terms[0]);
         Node command = std::move(terms[1]);
+        // A call argument can distinguish this form from prefix equality.
+        if (IsNamed(command, "=")) postfix = "=";
         terms.erase(terms.begin(), terms.begin() + 2);
         Node right = Combine(reader, std::move(terms));
         terms.clear();
@@ -162,7 +167,7 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     if (terms.size() == 1 &&
         (!parenthesized || terms.front().type == Type::List))
         return std::move(terms.front());
-    return {.type = Type::List, .children = std::move(terms)};
+    return {.type = Type::List, .lexeme = std::move(postfix), .children = std::move(terms)};
 }
 
 Node ReadTerm(Reader &reader);

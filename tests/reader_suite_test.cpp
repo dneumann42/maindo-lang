@@ -181,3 +181,20 @@ TEST_SUITE("Reader")
         CHECK_THROWS_WITH(Read("echo 1\r\n)"), "2:1: expected an expression");
     }
 }
+
+TEST_CASE("Parenthesized postfix equals keeps its origin through the rewrite")
+{
+    Reader reader{.source = "(z = + 10 10)"};
+    const auto postfix = ReadExpr(reader);
+    REQUIRE(postfix.has_value());
+    REQUIRE(postfix->children.size() == 3);
+    CHECK(postfix->children[0].lexeme == "=");
+    CHECK(postfix->children[1].lexeme == "z");
+    CHECK(postfix->children[2].children.front().lexeme == "+");
+
+    Reader prefix_reader{.source = "(= z (+ 10 10))"};
+    const auto prefix = ReadExpr(prefix_reader);
+    REQUIRE(prefix.has_value());
+    CHECK(postfix->children == prefix->children);
+    CHECK(*postfix != *prefix);
+}

@@ -59,10 +59,22 @@ struct Scope
     const Space *space = nullptr;
 };
 
+struct Parameter
+{
+    std::string name;
+    const Node *fallback = nullptr;
+};
+
+bool named_argument(const Node &node)
+{
+    return node.type == Node::Type::List && node.lexeme == "=" &&
+           node.children.size() == 3 && head(node) == "=";
+}
+
 struct Definition
 {
     const Node *body;
-    std::vector<std::string> parameters;
+    std::vector<Parameter> parameters;
     const Space *space = nullptr;
 };
 
@@ -210,7 +222,7 @@ private:
             Entry entry{&space, name, &form, {}, nullptr};
             if (procedure)
             {
-                entry.definition = define(parts, 2);
+                entry.definition = define(parts, 2, kind == "fun");
                 entry.definition->space = &space;
                 if (kind == "fun")
                 {
@@ -384,17 +396,21 @@ private:
         }
     }
 
-    static Definition define(const std::vector<Node> &parts, std::size_t first)
+    static Definition define(const std::vector<Node> &parts, std::size_t first,
+                             bool allow_defaults = true)
     {
         check(parts.size() > first, "missing procedure body");
         Definition result{&parts.back(), {}};
         for (std::size_t i = first; i + 1 < parts.size(); ++i)
         {
-            auto name = symbol(parts[i]);
+            const auto &parameter = parts[i];
+            const bool optional = named_argument(parameter);
+            check(!optional || allow_defaults, "command parameters cannot have defaults");
+            auto name = symbol(optional ? parameter.children[1] : parameter);
             check(!name.empty(), "parameter must be a symbol");
             for (const auto &previous : result.parameters)
-                check(previous != name, "duplicate parameter");
-            result.parameters.emplace_back(name);
+                check(previous.name != name, "duplicate parameter");
+            result.parameters.push_back({std::string(name), optional ? &parameter.children[2] : nullptr});
         }
         return result;
     }
@@ -539,12 +555,43 @@ private:
         }
         else
         {
-            if (parts.size() != definition.parameters.size() + 1) return {};
-            for (std::size_t i = 0; i < definition.parameters.size(); ++i)
+            std::vector<std::string_view> names, labels;
+            for (const auto &parameter : definition.parameters) names.push_back(parameter.name);
+            for (std::size_t i = 1; i < parts.size(); ++i)
             {
-                auto value = stage(scope, parts[i + 1], fuel);
+                const auto &argument = parts[i];
+                if (!named_argument(argument))
+                {
+                    labels.emplace_back();
+                    continue;
+                }
+                const auto name = symbol(argument.children[1]);
+                if (name.empty()) return {};
+                labels.push_back(name);
+            }
+            std::vector<std::optional<std::size_t>> bound;
+            try { bound = bind_arguments(names, labels); }
+            catch (const std::runtime_error &) { return {}; }
+
+            std::vector<Static> values;
+            for (std::size_t i = 1; i < parts.size(); ++i)
+            {
+                auto value = stage(scope, labels[i - 1].empty() ? parts[i] : parts[i].children[2], fuel);
                 if (!value) return {};
-                local.syntax.emplace(definition.parameters[i], std::move(*value));
+                values.push_back(std::move(*value));
+            }
+            for (std::size_t i = 0; i < bound.size(); ++i)
+            {
+                const auto &parameter = definition.parameters[i];
+                if (bound[i])
+                    local.syntax.emplace(parameter.name, std::move(values[*bound[i]]));
+                else
+                {
+                    if (!parameter.fallback) return {};
+                    auto value = stage(local, *parameter.fallback, fuel);
+                    if (!value) return {};
+                    local.syntax.emplace(parameter.name, std::move(*value));
+                }
             }
         }
         if (auto folded = stage_block(local, *definition.body, fuel)) return folded->value;
@@ -560,13 +607,13 @@ private:
         {
             List args;
             for (std::size_t i = 1; i < parts.size(); ++i) args.items.emplace_back(parts[i]);
-            scope.syntax.emplace(definition.parameters.front(), Static{std::move(args), context});
+            scope.syntax.emplace(definition.parameters.front().name, Static{std::move(args), context});
         }
         else
         {
             if (parts.size() != definition.parameters.size() + 1) return false;
             for (std::size_t i = 0; i < definition.parameters.size(); ++i)
-                scope.syntax.emplace(definition.parameters[i], Static{parts[i + 1], context});
+                scope.syntax.emplace(definition.parameters[i].name, Static{parts[i + 1], context});
         }
         return true;
     }
@@ -702,19 +749,45 @@ private:
         Scope scope;
         scope.space = definition.space;
         auto args = function.parameter(0);
-        effect(code, "md_arity", {args, size(definition.parameters.size())});
-        auto bind = [&](const auto &names, Value source)
+        List signature;
+        for (const auto &parameter : definition.parameters)
         {
-            for (std::size_t i = 0; i < names.size(); ++i)
+            if (parameter.fallback) signature.items.emplace_back(String{parameter.name});
+            else signature.items.emplace_back(Symbol{parameter.name});
+        }
+        effect(code, "md_bind_arguments", {args, constant(code, signature)});
+        for (std::size_t i = 0; i < captures.size(); ++i)
+        {
+            auto slot = runtime(code, "md_pop", {function.parameter(1), size(i)});
+            scope.slots.emplace(captures[i], slot);
+            code.locals.push_back(slot);
+        }
+        for (std::size_t i = 0; i < definition.parameters.size(); ++i)
+        {
+            const auto &parameter = definition.parameters[i];
+            auto slot = runtime(code, "md_pop_argument", {args, size(i)});
+            if (parameter.fallback)
             {
-                auto slot = runtime(code, "md_pop", {source, size(i)});
-                scope.slots.insert_or_assign(names[i], slot);
-                code.locals.push_back(slot);
+                auto storage = code.block->stack_slot(ptr());
+                code.block->store(slot, storage);
+                auto &use_default = function.add_block();
+                auto &ready = function.add_block();
+                auto missing = code.block->compare(llvm_ir::IntPredicate::Eq, slot, null());
+                code.block->branch(missing, use_default, ready);
+                code.block = &use_default;
+                auto default_scope = scope;
+                const auto depth = code.locals.size();
+                auto value = expression(code, default_scope, *parameter.fallback);
+                code.block->store(value, storage);
+                cleanup(code, depth);
+                code.locals.resize(depth, null());
+                code.block->jump(ready);
+                code.block = &ready;
+                slot = ready.load(storage);
             }
-        };
-        if (!captures.empty())
-            bind(captures, function.parameter(1));
-        bind(definition.parameters, args);
+            scope.slots.insert_or_assign(parameter.name, slot);
+            code.locals.push_back(slot);
+        }
         effect(code, "md_drop", {args});
         if (!captures.empty()) effect(code, "md_drop", {function.parameter(1)});
         auto result = constant(code, Nothing{});
@@ -742,11 +815,20 @@ private:
         std::vector<std::string> names;
         for (const auto &[name, slot] : scope.slots)
         {
-            if (!mentions(*definition.body, name)) continue;
-            bool parameter = false;
-            for (const auto &argument : definition.parameters)
-                if (name == argument) parameter = true;
-            if (!parameter) names.push_back(name);
+            bool used_in_default = false;
+            bool shadowed = false;
+            for (const auto &parameter : definition.parameters)
+            {
+                if (parameter.fallback && mentions(*parameter.fallback, name))
+                    used_in_default = true;
+                if (parameter.name == name)
+                {
+                    shadowed = true;
+                    break;
+                }
+            }
+            if (used_in_default || (!shadowed && mentions(*definition.body, name)))
+                names.push_back(name);
         }
         auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
         auto local = definition;
@@ -837,6 +919,23 @@ private:
             effect(code, "md_push", {args, module_value(code, scope, space)});
         }
         return runtime(code, "md_namespace", {args});
+    }
+
+    void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts)
+    {
+        for (std::size_t i = 1; i < parts.size(); ++i)
+        {
+            const auto &argument = parts[i];
+            if (named_argument(argument))
+            {
+                const auto name = symbol(argument.children[1]);
+                check(!name.empty(), "named argument requires a symbol");
+                auto value = expression(code, scope, argument.children[2]);
+                effect(code, "md_push_named", {args, module.bytes(name), value});
+            }
+            else
+                effect(code, "md_push", {args, expression(code, scope, argument)});
+        }
     }
 
     Value expression(Code &code, Scope &scope, const Node &node, bool top = false)
@@ -1037,8 +1136,7 @@ private:
         auto args = runtime(code, "md_args");
         if (target && target->function)
         {
-            for (std::size_t i = 1; i < p.size(); ++i)
-                effect(code, "md_push", {args, expression(code, scope, p[i])});
+            push_arguments(code, scope, args, p);
             ensure(code, scope, *target->space);
             return *code.block->call(*target->function, {args, null()});
         }
@@ -1067,8 +1165,7 @@ private:
         }
         else
             callable = expression(code, scope, p.front());
-        for (std::size_t i = 1; i < p.size(); ++i)
-            effect(code, "md_push", {args, expression(code, scope, p[i])});
+        push_arguments(code, scope, args, p);
         return runtime(code, "md_invoke", {callable, args});
     }
 

@@ -5,7 +5,7 @@
 #include <span>
 #include <string_view>
 
-inline constexpr std::string_view DefaultPostfixCommands[]{":=", "::"};
+inline constexpr std::string_view DefaultPostfixCommands[]{":=", "::", "="};
 
 struct Reader
 {
