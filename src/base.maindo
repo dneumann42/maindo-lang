@@ -70,3 +70,38 @@ command echo xs {
 fun clear-screen {
     print (byte 27) "[2J" (byte 27) "[H"
 }
+
+fun items values {
+    index := shared 0
+    end := length values
+    lambda {
+        current := read-ref index
+        when (not (< current end)) { ^ nothing }
+        value := values.[current]
+        when (= value nothing) {
+            write-ref index end
+            ^ nothing
+        }
+        write-ref index (+ current 1)
+        value
+    }
+}
+
+fun range start end {
+    cursor := shared start
+    lambda {
+        current := read-ref cursor
+        when (not (< current end)) { ^ nothing }
+        next := + current 1
+        write-ref cursor (if (< current next) next else end)
+        current
+    }
+}
+
+fun for next consume {
+    while true {
+        value := (next)
+        when (= value nothing) { ^ nothing }
+        consume value
+    }
+}

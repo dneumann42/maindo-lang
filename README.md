@@ -45,6 +45,22 @@ compiled function. `lambda` builds a callable value and captures used local
 values by value. `^` returns from the enclosing function or command. Named
 functions take inputs through parameters.
 
+## Iterators
+
+An iterator is a zero-argument function that returns the next value or
+`nothing` at the end. `items values` iterates through a list in order.
+`range start end` increments by one from `start` up to but excluding `end`.
+Each call to `items` or `range` creates an independent iterator.
+
+```maindo
+for (items ["first" "second"]) (lambda value { echo value })
+for (range 0 3) (lambda index { echo index })
+```
+
+`for iterator action` calls the action once per item and returns `nothing`.
+An item of `nothing` ends iteration. Values such as `false` and `0` are
+passed through.
+
 ## References and eval
 
 `shared` and `unique` allocate an object. Copying a shared reference shares

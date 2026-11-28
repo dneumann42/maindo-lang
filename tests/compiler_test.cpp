@@ -98,3 +98,55 @@ TEST_CASE("Program definitions can override prelude commands")
 {
     CHECK(maindo::eval(Read("command if xs { 42 }\n(if)")) == Object{Number{42}});
 }
+
+TEST_CASE("Prelude iterators are independent and stay exhausted")
+{
+    const auto source = R"maindo(
+first := items [false 0 42]
+second := items [9]
+assert (= (first) false)
+assert (= (second) 9)
+assert (= (first) 0)
+assert (= (second) nothing)
+assert (= (first) 42)
+assert (= (first) nothing)
+assert (= (first) nothing)
+empty := items []
+assert (= (empty) nothing)
+sentinel := items [nothing 8]
+assert (= (sentinel) nothing)
+assert (= (sentinel) nothing)
+next := range -2 1
+assert (= (next) -2)
+assert (= (next) -1)
+assert (= (next) 0)
+assert (= (next) nothing)
+assert (= (next) nothing)
+empty-range := range 1 0
+assert (= (empty-range) nothing)
+true
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Boolean{true}});
+}
+
+TEST_CASE("For consumes any iterator up to the first nothing")
+{
+    const auto source = R"maindo(
+seen := shared []
+save := lambda value { write-ref seen (append (read-ref seen) value) }
+for (items [false 0]) save
+for (range 2 5) save
+for (items []) (lambda value { fail "called for empty iterator" })
+calls := shared 0
+custom := lambda {
+    write-ref calls (+ (read-ref calls) 1)
+    if (= (read-ref calls) 1) "last" else nothing
+}
+assert (= (for custom save) nothing)
+assert (= (read-ref calls) 2)
+read-ref seen
+)maindo";
+    const Object expected = List{{Boolean{false}, Number{0}, Number{2}, Number{3}, Number{4}, String{"last"}}};
+    CHECK(maindo::eval(std::string_view(source)) == expected);
+    CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
+}
