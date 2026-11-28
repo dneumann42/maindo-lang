@@ -90,4 +90,94 @@ TEST_SUITE("Reader")
         CHECK(expr->children[1].children[1].type == Node::Type::Number);
         CHECK(expr->children[1].children[1].lexeme == "3");
     }
+
+    TEST_CASE("reads statements, continuations, blocks, and returns")
+    {
+        const auto ast = Read(R"maindo(
+            ;; Leading comment
+            command pick xs {
+                x := or (xs.[0]) \
+                        nothing
+                echo 'else, ^ eval x ; trailing comment
+            }
+        )maindo");
+
+        REQUIRE(ast.children.size() == 2);
+        CHECK(ast.children.front().lexeme == "do");
+        const auto &command = ast.children.at(1).children;
+        CHECK(command.at(0).lexeme == "command");
+        const auto &body = command.at(3).children;
+        REQUIRE(body.size() == 4);
+        CHECK(body.at(0).lexeme == "do");
+        const auto &assignment = body.at(1).children;
+        CHECK(assignment.at(0).lexeme == ":=");
+        CHECK(assignment.at(1).lexeme == "x");
+        const auto &fallback = assignment.at(2).children;
+        CHECK(fallback.at(0).lexeme == "or");
+        const auto &index = fallback.at(1).children;
+        CHECK(index.at(0).lexeme == "[]");
+        CHECK(index.at(1).lexeme == "xs");
+        CHECK(index.at(2).lexeme == "0");
+        CHECK(fallback.at(2).lexeme == "nothing");
+        const auto &quote = body.at(2).children.at(1).children;
+        CHECK(quote.at(0).lexeme == "quote");
+        CHECK(quote.at(1).lexeme == "else");
+        const auto &returned = body.at(3).children;
+        CHECK(returned.at(0).lexeme == "return");
+        CHECK(returned.at(1).children.at(0).lexeme == "eval");
+    }
+
+    TEST_CASE("reads a list with tuple entries and interpolated strings")
+    {
+        const auto ast = Read(R"maindo(
+            record [1 2, 3
+                text :: "Hello, \(person.name)!\n"
+            ]
+        )maindo");
+
+        const auto &list = ast.children.at(1).children.at(1).children;
+        REQUIRE(list.size() == 5);
+        CHECK(list.at(0).lexeme == "list");
+        CHECK(list.at(1).lexeme == "1");
+        CHECK(list.at(2).lexeme == "2");
+        CHECK(list.at(3).lexeme == "3");
+        const auto &tuple = list.at(4).children;
+        CHECK(tuple.at(0).lexeme == "::");
+        CHECK(tuple.at(1).lexeme == "text");
+        const auto &parts = tuple.at(2).children;
+        CHECK(parts.at(0).lexeme == "interpolate");
+        CHECK(parts.at(1).type == Node::Type::String);
+        CHECK(parts.at(1).lexeme == "Hello, ");
+        const auto &member = parts.at(2).children;
+        CHECK(member.at(0).lexeme == ".");
+        CHECK(member.at(1).lexeme == "person");
+        CHECK(member.at(2).lexeme == "name");
+        CHECK(parts.at(3).lexeme == "!\n");
+    }
+
+    TEST_CASE("accepts a reader-specific postfix command registry")
+    {
+        constexpr std::string_view commands[]{"=>"};
+        Reader reader{.source = "x => parse input",
+                      .postfixCommands = commands};
+        const auto ast = Read(reader);
+        const auto &call = ast.children.at(1).children;
+        CHECK(call.at(0).lexeme == "=>");
+        CHECK(call.at(1).lexeme == "x");
+        CHECK(call.at(2).children.at(0).lexeme == "parse");
+    }
+
+    TEST_CASE("rejects incomplete or mismatched syntax")
+    {
+        CHECK(Read("()").children.at(1).children.empty());
+        CHECK_THROWS(Read("("));
+        CHECK_THROWS(Read("[)"));
+        CHECK_THROWS(Read("{"));
+        CHECK_THROWS(Read("x :="));
+        CHECK_THROWS(Read("x.[]"));
+        CHECK_THROWS(Read("^"));
+        CHECK_THROWS(Read("'"));
+        CHECK_THROWS(Read("\"unterminated"));
+        CHECK_THROWS_WITH(Read("echo 1\r\n)"), "2:1: expected an expression");
+    }
 }

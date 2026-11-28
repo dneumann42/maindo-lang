@@ -1,7 +1,6 @@
 #pragma once
 
-#include <memory>
-#include <string_view>
+#include <string>
 #include <vector>
 
 struct Node
@@ -11,8 +10,9 @@ struct Node
         List,
         Number,
         Symbol,
+        String,
     };
     Type type;
-    std::string_view lexeme;
+    std::string lexeme{};
     std::vector<Node> children;
 };
