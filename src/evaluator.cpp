@@ -17,12 +17,29 @@ namespace maindo
 {
 namespace
 {
+std::filesystem::path project_root(const std::filesystem::path &source)
+{
+    namespace fs = std::filesystem;
+    const auto cwd = fs::current_path();
+    const auto start = source.empty() || source == "-"
+        ? cwd : fs::absolute(source).lexically_normal().parent_path();
+    for (auto directory = start;; directory = directory.parent_path())
+    {
+        if (fs::exists(directory / ".git")) return directory;
+        if (directory == directory.root_path()) break;
+    }
+    const auto relative = start.lexically_relative(cwd);
+    return !relative.empty() && *relative.begin() != ".." ? cwd : start;
+}
+
 class Temporary
 {
 public:
-    Temporary()
+    explicit Temporary(const std::filesystem::path &source = {})
     {
-        auto pattern = (std::filesystem::temp_directory_path() / "maindo-XXXXXX").string();
+        const auto cache = project_root(source) / ".maindocache";
+        std::filesystem::create_directories(cache);
+        auto pattern = (cache / "build-XXXXXX").string();
         if (!mkdtemp(pattern.data()))
             throw std::system_error(errno, std::generic_category(), "mkdtemp");
         path = std::move(pattern);
@@ -36,6 +53,14 @@ public:
 
     std::filesystem::path path;
 };
+
+void write_ir(const std::filesystem::path &path, std::string_view text)
+{
+    std::ofstream out(path, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out << text;
+    out.close();
+}
 
 int execute(std::vector<std::string> command)
 {
@@ -83,18 +108,22 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
         throw std::runtime_error("Clang failed to link the program");
 }
 
-int run_ir(std::string_view text, bool enable_eval, const std::filesystem::path &existing_ir)
+void build_ir(std::string_view text, const std::filesystem::path &output,
+              bool enable_eval, const std::filesystem::path &source)
 {
-    Temporary scratch;
+    Temporary scratch(source);
+    const auto ir = scratch.path / "program.ll";
+    write_ir(ir, text);
+    build(ir, output, enable_eval);
+}
+
+int run_ir(std::string_view text, bool enable_eval, const std::filesystem::path &existing_ir,
+           const std::filesystem::path &source)
+{
+    Temporary scratch(source);
     const auto ir = existing_ir.empty() ? scratch.path / "program.ll" : existing_ir;
     const auto binary = scratch.path / "program";
-    if (existing_ir.empty())
-    {
-        std::ofstream out(ir, std::ios::binary);
-        out.exceptions(std::ios::badbit | std::ios::failbit);
-        out << text;
-        out.close();
-    }
+    if (existing_ir.empty()) write_ir(ir, text);
     build(ir, binary, enable_eval);
     return run(binary);
 }
@@ -112,12 +141,7 @@ Object run_eval(const std::string &text, Bindings bindings)
     Temporary scratch;
     auto ir = scratch.path / "eval.ll";
     auto library = scratch.path / "eval.so";
-    {
-        std::ofstream out(ir, std::ios::binary);
-        out.exceptions(std::ios::badbit | std::ios::failbit);
-        out << text;
-        out.close();
-    }
+    write_ir(ir, text);
     if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC",
                  "-Wl,-Bsymbolic", ir.string(), "-o", library.string()}) != 0)
         throw std::runtime_error("Clang failed to compile eval");

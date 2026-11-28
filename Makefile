@@ -48,8 +48,9 @@ clean:
 run: all
 	./bin/maindo
 
-test: $(TEST_TARGET)
+test: $(TEST_TARGET) $(TARGET)
 	./$(TEST_TARGET)
+	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LDLIBS)

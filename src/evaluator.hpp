@@ -12,7 +12,10 @@ std::string compile_file(const std::filesystem::path &file, bool enable_eval = t
 void build(const std::filesystem::path &ir, const std::filesystem::path &output,
            bool enable_eval = true);
 
-int run_ir(std::string_view text, bool enable_eval, const std::filesystem::path &ir = {});
+void build_ir(std::string_view text, const std::filesystem::path &output,
+              bool enable_eval, const std::filesystem::path &source);
+int run_ir(std::string_view text, bool enable_eval, const std::filesystem::path &ir = {},
+           const std::filesystem::path &source = {});
 int run(const std::filesystem::path &binary);
 
 Object eval(const Node &expression);

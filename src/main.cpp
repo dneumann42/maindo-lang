@@ -57,10 +57,15 @@ int main(int argc, char **argv)
             }
             text = maindo::compile_ir(program, eval_enabled);
         }
-        if (run && output.empty() && ir.empty())
-            return maindo::run_ir(text, eval_enabled);
-        if (ir.empty() && !output.empty())
-            ir = output.string() + ".ll";
+        if (ir.empty())
+        {
+            if (!output.empty())
+            {
+                maindo::build_ir(text, output, eval_enabled, input);
+                return run ? maindo::run(output) : 0;
+            }
+            if (run) return maindo::run_ir(text, eval_enabled, {}, input);
+        }
         if (ir == output && !output.empty())
             throw std::runtime_error("IR and binary need separate output paths");
         if (ir.empty() || ir == "-")
@@ -77,7 +82,7 @@ int main(int argc, char **argv)
             maindo::build(ir, output, eval_enabled);
             if (run) return maindo::run(output);
         }
-        if (run) return maindo::run_ir(text, eval_enabled, ir);
+        if (run) return maindo::run_ir(text, eval_enabled, ir, input);
         return 0;
     }
     catch (const std::exception &error)

@@ -11,4 +11,4 @@ point := vec3 \
   (z = 20) \
   (y = 3)
 
-echo point
+echo (+ point.x point.y)

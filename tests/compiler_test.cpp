@@ -252,3 +252,57 @@ TEST_CASE("Functions report invalid named arguments")
     CHECK_THROWS_WITH(maindo::eval(Read("fun f x (x = 1) { x }\n(f)")), "duplicate parameter");
     CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (1 = 2)")), "named argument requires a symbol");
 }
+
+TEST_CASE("Generated IR binds named arguments for direct and indirect calls")
+{
+    const auto program = Read(R"maindo(
+fun pair first (second = first) { list first second }
+alias := pair
+pair 20 (second = 22)
+alias (second = 22) (first = 20)
+)maindo");
+    const auto ir = maindo::compile_ir(program, false);
+    CHECK(ir == maindo::compile_ir(program, false));
+
+    const auto entry = ir.find("define ptr @\"maindo_entry\"");
+    REQUIRE(entry != std::string::npos);
+    const auto first_named = ir.find("call void @\"md_push_named\"", entry);
+    const auto direct = ir.find("call ptr @\"maindo.fun.pair\"", entry);
+    const auto indirect = ir.find("call ptr @\"md_invoke\"", entry);
+    REQUIRE(first_named != std::string::npos);
+    REQUIRE(direct != std::string::npos);
+    REQUIRE(indirect != std::string::npos);
+    CHECK(first_named < direct);
+    CHECK(direct < indirect);
+
+    const auto next_named = ir.find("call void @\"md_push_named\"", direct);
+    REQUIRE(next_named != std::string::npos);
+    const auto last_named = ir.find("call void @\"md_push_named\"", next_named + 1);
+    REQUIRE(last_named != std::string::npos);
+    CHECK(next_named < indirect);
+    CHECK(last_named < indirect);
+}
+
+TEST_CASE("Generated IR guards default expressions with an argument presence check")
+{
+    const auto ir = maindo::compile_ir(Read(R"maindo(
+fun make-default { 42 }
+fun optional (value = (make-default)) { value }
+(optional)
+)maindo"), false);
+    const auto begin = ir.find("define ptr @\"maindo.fun.optional\"");
+    REQUIRE(begin != std::string::npos);
+    const auto end = ir.find("\n}", begin);
+    REQUIRE(end != std::string::npos);
+    const auto body = ir.substr(begin, end - begin);
+    const auto bind = body.find("call void @\"md_bind_arguments\"");
+    const auto pop = body.find("call ptr @\"md_pop_argument\"");
+    const auto missing = body.find("icmp eq ptr");
+    const auto branch = body.find("br i1");
+    const auto fallback = body.find("call ptr @\"maindo.fun.make-default\"");
+    REQUIRE(fallback != std::string::npos);
+    CHECK(bind < pop);
+    CHECK(pop < missing);
+    CHECK(missing < branch);
+    CHECK(branch < fallback);
+}

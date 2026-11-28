@@ -11,7 +11,7 @@ clang++ -Wno-override-module /tmp/todo.ll bin/build/{program_entry,runtime}.o -o
 
 The example is a terminal todo list with add, toggle, and delete actions.
 `bin/maindo --no-eval examples/todo.maindo -o /tmp/todo` runs the link step for
-you and leaves the IR in `/tmp/todo.ll`.
+you and writes the executable to `/tmp/todo`.
 
 Use `--run` to compile to a temporary binary and launch it in the same
 terminal.
@@ -19,6 +19,12 @@ terminal.
 ```sh
 bin/maindo --run --no-eval examples/todo.maindo
 ```
+
+Maindo builds implicit IR, temporary executables, and dynamic eval artifacts
+in per-build directories under `.maindocache` and removes those directories
+after use. For a source file, Maindo uses its nearest Git root. Outside Git it
+uses the current directory for files under it and the source directory for
+other files. Builds from stdin and dynamic eval start from the current directory.
 
 Add `-o path` to keep the executable or `--emit-ir path` to keep the IR.
 
