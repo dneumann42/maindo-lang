@@ -16,7 +16,7 @@ parser := command-line {
     operand "source" "PATH" "Maindo source (use - to read stdin)"
 }
 
-fun dispatch parsed {
+fun dispatch parsed<Record> {
     options := parsed.values
     when options.help {
         print (usage parser "maindo [OPTIONS] [PATH] [-- ARGS...]")

@@ -1,9 +1,11 @@
-fun method-entry operation implementation { [operation implementation] }
+fun method-entry operation<Generic> implementation<Callable> {
+    [operation implementation]
+}<List>
 
 command class name capabilities body {
-    label  := syntax-symbol-name name
-    bases  := eval capabilities
-    fields := []
+    label<String> := syntax-symbol-name name
+    bases<List Class> := eval capabilities
+    fields<List List> := []
     each-syntax body entry {
         field  := field-specification entry
         fields := append (move fields) field
@@ -12,25 +14,25 @@ command class name capabilities body {
 }
 
 command method forms {
-    operation := eval forms.[0]
+    operation<Generic> := eval forms.[0]
     when (typed-method-syntax forms) {
         register-typed-method operation (method-types forms) \
             (eval (syntax-with-head 'lambda forms 1))
         ^ nothing
     }
-    target    := eval forms.[1]
+    target<Class> := eval forms.[1]
     register-method target operation (eval (syntax-with-head 'lambda forms 2))
 }
 
 fun not value {
     when value { ^ false }
     true
-}
+}<Boolean>
 
 fun assert value {
     when (not value) { fail "assertion failed" }
 }
 
-fun > left right {
+fun > left<Number> right<Number> {
     < right left
-}
+}<Boolean>

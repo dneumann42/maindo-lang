@@ -12,9 +12,9 @@ fun items values {
         write-ref index (+ current 1)
         value
     }
-}
+}<Callable>
 
-fun range start end {
+fun range start<Number> end<Number> {
     cursor := shared start
     lambda {
         current := read-ref cursor
@@ -23,9 +23,9 @@ fun range start end {
         write-ref cursor (if (< current next) next else end)
         current
     }
-}
+}<Callable>
 
-fun for next consume {
+fun for next<Callable> consume<Callable> {
     while true {
         value := (next)
         when (= value nothing) { ^ nothing }
@@ -35,7 +35,7 @@ fun for next consume {
 
 fun args {
     items (program-arguments)
-}
+}<Callable>
 
 command into-list forms {
     when (not (= (length forms) 1)) { ^ fail "into-list expects one iterator" }

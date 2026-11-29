@@ -3,7 +3,7 @@ export [start-repl]
 maindo_version := "0.0.0"
 repl_version := "0.0.0"
 
-fun evaluate line {
+fun evaluate line<String> {
     try {
         result := eval line
         echo result

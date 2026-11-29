@@ -682,6 +682,10 @@ private:
             alternative.top_level = false;
             if (op != "while") narrow(p[1], branch, alternative);
             auto yes = expression(p[2], branch);
+            // A literal true loop has no fall-through. Explicit returns
+            // have already been collected while checking its body.
+            if (op == "while" && symbol(p[1]) == "true" && !scope.names.contains("true"))
+                return bottom;
             auto no = op == "if" && p.size() == 5 ? expression(p[4], alternative) : none;
             for (auto &[name, binding] : scope.names)
             {

@@ -1,8 +1,8 @@
 export [ansi clear-screen clear-line move-cursor hide-cursor show-cursor reset-style]
 
-fun ansi sequence {
+fun ansi sequence<String> {
     join-text (byte 27) (join-text "[" sequence)
-}
+}<String>
 
 fun clear-screen {
     print (ansi "2J") (ansi "H")
@@ -12,7 +12,7 @@ fun clear-line {
     print (ansi "2K")
 }
 
-fun move-cursor row column {
+fun move-cursor row<Number> column<Number> {
     print (ansi (interpolate row ";" column "H"))
 }
 
