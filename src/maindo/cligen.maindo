@@ -1,0 +1,149 @@
+export [command-line flag option operand parse-args usage]
+
+parse-args := generic "parse-args" 2
+usage := generic "usage" 2
+matches := generic "matches-option" 2
+
+switch-class := class "CliOption" [] [
+    (method matches (lambda self argument {
+        next := items self.names
+        while true {
+            name := (next)
+            when (= name nothing) { ^ false }
+            when (= name argument) { ^ true }
+        }
+    }))
+]
+
+operand-class := class "CliOperand" [] []
+
+fun make-option key names label description {
+    struct switch-class (record [key :: (symbol key), names :: names, label :: label, description :: description])
+}
+
+command flag key names description {
+    make-option (eval key) (eval names) nothing (eval description)
+}
+
+command option key names label description {
+    make-option (eval key) (eval names) (eval label) (eval description)
+}
+
+command operand key label description {
+    struct operand-class (record [key :: (symbol (eval key)), label :: (eval label), description :: (eval description)])
+}
+
+fun find-option options argument {
+    next := items options
+    while true {
+        spec := (next)
+        when (= spec nothing) { ^ nothing }
+        when (matches spec argument) { ^ spec }
+    }
+}
+
+fun parse switches operands arguments {
+    values := []
+    defaults := items switches
+    spec := (defaults)
+    while spec {
+        values := append (move values) (spec.key :: nothing)
+        spec := (defaults)
+    }
+    defaults := items operands
+    spec := (defaults)
+    while spec {
+        values := append (move values) (spec.key :: nothing)
+        spec := (defaults)
+    }
+
+    next := items arguments
+    position := 0
+    while true {
+        argument := (next)
+        when (or (= argument nothing) (= argument "--")) { ^ record [
+            values :: (record values)
+            rest :: (into-list next)
+        ] }
+        spec := find-option switches argument
+        when spec {
+            value := true
+            when spec.label {
+                value := (next)
+                when (or (= value nothing) (= value "--") (find-option switches value)) {
+                    fail (interpolate argument " expects " spec.label)
+                }
+            }
+            values := append (move values) (spec.key :: (move value))
+        }
+        when (not spec) {
+            when (and (not (= argument "-")) (starts-with argument "-")) {
+                fail (interpolate "unknown option " argument)
+            }
+            when (not (< position (length operands))) {
+                fail (interpolate "unexpected argument " (to-source argument))
+            }
+            slot := operands.[position]
+            values := append (move values) (slot.key :: (move argument))
+            position := + position 1
+        }
+    }
+}
+
+fun describe switches operands synopsis {
+    text := interpolate "Usage: " synopsis "\n\n"
+    next := items switches
+    while true {
+        spec := (next)
+        when (= spec nothing) {
+            inputs := items operands
+            while true {
+                input := (inputs)
+                when (= input nothing) { ^ move text }
+                text := interpolate text "  " input.label "\t" input.description "\n"
+            }
+        }
+        names := items spec.names
+        text := interpolate text "  " (names)
+        alias := (names)
+        while alias {
+            text := interpolate text ", " alias
+            alias := (names)
+        }
+        when spec.label { text := interpolate text " " spec.label }
+        text := interpolate text "\t" spec.description "\n"
+    }
+}
+
+parser-class := class "CliParser" [] [
+    (method parse-args (lambda self arguments { parse self.switches self.operands arguments }))
+    (method usage (lambda self synopsis { describe self.switches self.operands synopsis }))
+]
+
+fun make-parser specs {
+    switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]
+    operands := []
+    next := items specs
+    while true {
+        spec := (next)
+        when (= spec nothing) { ^ struct parser-class (record [switches :: switches, operands :: operands]) }
+        when (= spec.key (symbol "help")) { fail "help is reserved by command-line" }
+        if (= (class-of spec) operand-class) {
+            operands := append (move operands) (move spec)
+        } else {
+            when (or (matches spec "--help") (matches spec "-h")) {
+                fail "--help and -h are reserved by command-line"
+            }
+            switches := append (move switches) (move spec)
+        }
+    }
+}
+
+command command-line forms {
+    when (not (= (length forms) 1)) { ^ fail "command-line expects a block" }
+    specs := []
+    each-syntax forms.[0] form {
+        specs := append (move specs) (eval form)
+    }
+    make-parser (move specs)
+}

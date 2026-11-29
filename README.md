@@ -6,9 +6,19 @@ native executables.
 
 ## Build and run
 
-Build with `make` using a C++23 compiler. Put `clang++` on your PATH, or set
-`MAINDO_CLANG` to its path. To run an example from the repository root, use
-`bin/maindo --run --no-eval examples/todo.maindo`.
+Build with `make` using a C++23 compiler and `clang++`. Set `CLANGXX` for
+a different build-time Clang and `MAINDO_CLANG` to select Clang at runtime.
+
+- `bin/maindo` opens the REPL. You can also use `--repl` (`-i`). Enter
+  `quit` or press Ctrl+D to exit. Each line is evaluated independently.
+  Use `bin/maindo -` to compile source from stdin.
+- `bin/maindo --run examples/todo.maindo` (`-r`) compiles and runs a program.
+- `bin/maindo --build examples/todo.maindo` (`-b`) builds an executable.
+  The default output is `a.out`.
+- `bin/maindo --help` (`-h`) lists the available options.
+
+The CLI and the `std.Cligen` parser it uses are written in Maindo. Their
+sources live in `src/maindo/` alongside the other bundled modules.
 
 Use `-o path` to save an executable, `--emit-ir path` to save LLVM IR, and
 `--ast` to inspect parsed source. `--run` can also pass program arguments

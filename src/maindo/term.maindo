@@ -1,0 +1,29 @@
+export [ansi clear-screen clear-line move-cursor hide-cursor show-cursor reset-style]
+
+fun ansi sequence {
+    join-text (byte 27) (join-text "[" sequence)
+}
+
+fun clear-screen {
+    print (ansi "2J") (ansi "H")
+}
+
+fun clear-line {
+    print (ansi "2K")
+}
+
+fun move-cursor row column {
+    print (ansi (interpolate row ";" column "H"))
+}
+
+fun hide-cursor {
+    print (ansi "?25l")
+}
+
+fun show-cursor {
+    print (ansi "?25h")
+}
+
+fun reset-style {
+    print (ansi "0m")
+}

@@ -28,7 +28,7 @@ std::string_view object_type(const Object &value) noexcept
 std::span<const Primitive> primitives()
 {
     static constexpr Primitive table[]{
-        {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"write", 1}, {"read-input-line", 1},
+        {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
@@ -87,6 +87,8 @@ Object builtin(std::string_view name, std::vector<Object> args)
     }
     if (name == "symbol") return Symbol{as<String>(args[0]).text};
     if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
+    if (name == "starts-with")
+        return Boolean{as<String>(args[0]).text.starts_with(as<String>(args[1]).text)};
     if (name == "write")
     {
         std::cout << as<String>(args[0]).text;

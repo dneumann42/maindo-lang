@@ -1,0 +1,16 @@
+fun method operation implementation {
+    [operation implementation]
+}
+
+fun not value {
+    when value { ^ false }
+    true
+}
+
+fun assert value {
+    when (not value) { fail "assertion failed" }
+}
+
+fun > left right {
+    < right left
+}

@@ -104,7 +104,7 @@ std::string stack_trace()
     if (frames.empty()) return {};
     std::ostringstream out;
     auto origin = std::find_if(frames.rbegin(), frames.rend(), [](const Frame &frame) {
-        return frame.offset != no_offset && std::string_view(frame.file) != "<prelude>";
+        return frame.offset != no_offset && !std::string_view(frame.file).starts_with("<builtin>/maindo/");
     });
     if (origin == frames.rend())
         origin = std::find_if(frames.rbegin(), frames.rend(), [](const Frame &frame) {

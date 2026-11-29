@@ -1,3 +1,6 @@
+require std
+use std.Term import [clear-screen]
+
 fun draw todos {
   (clear-screen)
   echo "TODO"

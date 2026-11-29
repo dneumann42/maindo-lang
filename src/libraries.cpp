@@ -41,6 +41,7 @@ public:
         const auto root = path.parent_path();
         auto name = root.filename().string();
         if (name.empty()) name = "Main";
+        if (name == "maindo" || name == "std") name.insert(0, "@");
         directories.emplace(name, root);
         result.entry = add(path, name);
         directory(root, name);
@@ -105,7 +106,7 @@ private:
         const fs::path component(name);
         if (name.empty() || name == "." || name == ".." || component.filename() != component)
             throw std::runtime_error("invalid library name " + name);
-        if (directories.contains(name)) return;
+        if (name == "maindo" || name == "std" || directories.contains(name)) return;
         if (!installed.empty())
         {
             const auto root = installed / name;

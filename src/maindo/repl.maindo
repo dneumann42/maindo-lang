@@ -1,27 +1,27 @@
+export [start-repl]
+
 maindo_version := "0.0.0"
 repl_version := "0.0.0"
-
-echo "Maindo repl"
-echo "Maindo version: \(maindo_version)"
-echo "Repl version: \(repl_version)"
 
 fun evaluate line {
     try {
         result := eval line
         echo result
     } catch error {
-        print (error-details error)
+        details := error-details error
+        if details { print details } else { echo error }
     }
 }
 
-fun start {
+fun start-repl {
+    echo "Maindo repl"
+    echo "Maindo version: \(maindo_version)"
+    echo "Repl version: \(repl_version)"
     while true {
         line := read-line ">> "
         when (or (= line nothing) (= line "q") (= line "quit")) {
             ^ nothing
         }
-        evaluate line
+        when (not (= line "")) { evaluate line }
     }
 }
-
-(start)

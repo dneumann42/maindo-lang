@@ -598,7 +598,12 @@ Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shar
     return run(entry, &bindings, 0, nullptr, std::move(code));
 }
 
+Object maindo::run_program(void *(*entry)(void *), int argc, char **argv)
+{
+    return run(entry, nullptr, argc, argv, {});
+}
+
 extern "C" void md_run(void *(*entry)(void *), int argc, char **argv)
 {
-    run(entry, nullptr, argc, argv, {});
+    maindo::run_program(entry, argc, argv);
 }

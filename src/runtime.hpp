@@ -32,6 +32,7 @@ const T &as(const Object &value)
         if constexpr (std::is_same_v<T, String>) return "string";
         if constexpr (std::is_same_v<T, Symbol>) return "symbol";
         if constexpr (std::is_same_v<T, List>) return "list";
+        if constexpr (std::is_same_v<T, Record>) return "record";
         if constexpr (std::is_same_v<T, Node>) return "syntax";
         if constexpr (std::is_same_v<T, SharedRef>) return "shared reference";
         if constexpr (std::is_same_v<T, WeakRef>) return "weak reference";

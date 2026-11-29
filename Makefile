@@ -1,6 +1,8 @@
 CACHE_DIR := .maindocache
 BUILD_DIR := $(CACHE_DIR)/build
 TARGET := bin/maindo
+CLANGXX ?= clang++
+CLI_DIR := $(BUILD_DIR)/cli
 
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 
@@ -14,7 +16,8 @@ DOCTEST_HEADER := $(DOCTEST_DIR)/doctest/doctest.h
 DOCTEST_SHA256 := 94029a7d32da24a56249658147dbd2b33ff0b9ed665295cbbaf19aafff5b0ced
 TEST_TARGET := $(BUILD_DIR)/tests/maindo-tests
 TEST_OBJECTS := $(patsubst tests/%.cpp,$(BUILD_DIR)/tests/%.o,$(wildcard tests/*.cpp))
-TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
+CORE_OBJECTS := $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
+TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(CORE_OBJECTS)
 
 export NAME
 
@@ -22,18 +25,37 @@ export NAME
 
 all: $(TARGET)
 
-$(TARGET): $(OBJECTS) $(BUILD_DIR)/program_entry.o Makefile
+$(TARGET): $(OBJECTS) $(CLI_DIR)/entry.o $(BUILD_DIR)/program_entry.o Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) -rdynamic -ldl $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(CLI_DIR)/entry.o -rdynamic -ldl $(LDLIBS)
+
+$(CLI_DIR)/compile: tools/compile_cli.cpp $(CORE_OBJECTS) Makefile
+	@mkdir -p "$(@D)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(LDLIBS)
+
+$(CLI_DIR)/entry.ll: src/maindo/cli.maindo $(CLI_DIR)/compile
+	$(CLI_DIR)/compile "$<" > "$@.tmp"
+	mv "$@.tmp" "$@"
+
+$(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
+	$(CLANGXX) -Wno-override-module -c "$<" -o "$@"
 
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
 $(BUILD_DIR)/lowering.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
-$(BUILD_DIR)/lowering.o: $(BUILD_DIR)/base.inc
+$(BUILD_DIR)/lowering.o: $(BUILD_DIR)/builtin_modules.inc
 
-$(BUILD_DIR)/base.inc: src/base.maindo Makefile
+STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
+BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo,$(wildcard src/maindo/*.maindo))
+
+$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) src/maindo Makefile
 	@mkdir -p "$(@D)"
-	@od -An -v -tu1 "$<" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }' > "$@"
+	@set -e; for file in $(BASE_MODULES) $(STD_MODULES); do \
+	  case ' $(STD_MODULES) ' in *" $$file "*) library=std;; *) library=maindo;; esac; \
+	  printf 'add_builtin("%s", "%s", {' "$$library" "$$file"; \
+	  od -An -v -tu1 "$$file" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }'; \
+	  printf '});\n'; \
+	done > "$@"
 
 $(BUILD_DIR)/program_entry.o: tools/program_entry.cpp src/diagnostics.hpp Makefile
 	@mkdir -p "$(@D)"

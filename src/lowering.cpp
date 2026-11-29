@@ -110,7 +110,7 @@ struct Space
     std::map<std::string, const Entry *, std::less<>> imports;
     std::map<std::string, const Space *, std::less<>> aliases;
     std::map<std::string, std::string, std::less<>> foreign;
-    std::set<std::string, std::less<>> exports;
+    std::map<std::string, const Entry *, std::less<>> exports;
     std::vector<const Space *> dependencies;
     Function *initialize = nullptr;
 };
@@ -137,21 +137,28 @@ public:
         source = &library;
         eval_overlay = overlay;
         eval_document = overlay_source;
-        spaces.resize(library.modules.size());
-        static constexpr unsigned char base_source[]{
-#include "base.inc"
-        };
-        static const SourceText base_document{"<prelude>", std::string(
-            reinterpret_cast<const char *>(base_source), sizeof(base_source))};
-        static const Node base = Read(base_document.text, base_document.name);
-        prelude_document = &base_document;
-        prelude.key = "@prelude";
-        prelude.initialize = &module.declare("maindo.init.prelude", ptr());
-        register_definitions(prelude, base, false);
-        for (std::size_t i = 0; i < spaces.size(); ++i)
+        static const auto builtins = []
         {
-            auto &space = spaces[i];
-            space.source = &library.modules[i];
+            std::vector<SourceModule> modules;
+            auto add_builtin = [&](const char *library, const char *filename, std::initializer_list<unsigned char> bytes)
+            {
+                const std::filesystem::path path(filename);
+                std::string text(bytes.begin(), bytes.end());
+                const auto document = std::string("<builtin>/") + library + "/" + path.filename().string();
+                modules.push_back({library, capital_name(path.stem().string()),
+                                   Read(text, document), {document, std::move(text)}});
+            };
+#include "builtin_modules.inc"
+            return modules;
+        }();
+        spaces.reserve(library.modules.size() + builtins.size());
+        for (const auto &definition : library.modules)
+            spaces.emplace_back().source = &definition;
+        for (const auto &definition : builtins)
+            if (!find_module(definition.library, definition.name))
+                spaces.emplace_back().source = &definition;
+        for (auto &space : spaces)
+        {
             if (!space.source->name.empty())
             {
                 space.key = space.source->library + ":" + space.source->name;
@@ -159,19 +166,20 @@ public:
             }
             register_definitions(space, space.source->program, false);
         }
+        base = find_module("maindo", "Base");
         auto &active = spaces.at(library.entry);
         if (overlay) register_definitions(active, *overlay, true);
-        for (auto &space : spaces) link(space);
+        for (auto &space : spaces) link_exports(space);
+        for (auto &space : spaces) space.foreign.emplace("maindo", "maindo");
         for (auto &space : spaces) link_directives(space, space.source->program);
         if (overlay) link_directives(active, *overlay);
-        compile_procedures(prelude);
-        program_body(*prelude.initialize, prelude, base, {}, prelude_document);
         use_space(active);
 
         auto &entry = module.declare("maindo_entry", ptr(), {ptr()});
         if (active.initialize && !overlay)
         {
             Code code{entry, &entry.add_block(), {}};
+            ensure(code, Scope{}, *base);
             code.block->ret(runtime(code, "md_start", {module.bytes(active.key), active.initialize->address()}));
         }
         else
@@ -207,7 +215,8 @@ private:
         trace_enter(code, code.function_name, document);
         for (std::size_t i = 0; i < bindings.size(); ++i)
             scope.slots.emplace(bindings[i].first, runtime(code, "md_import", {function.parameter(0), size(i)}));
-        if (space.source && &program == &space.source->program)
+        if (!space.initialize || &program == eval_overlay) ensure(code, scope, *base);
+        if (&program == &space.source->program)
             for (const auto *dependency : space.dependencies)
                 ensure(code, scope, *dependency);
         auto result = constant(code, Nothing{});
@@ -224,7 +233,7 @@ private:
 
     static bool directive(std::string_view name)
     {
-        return name == "export" || name == "use" || name == "import" || name == "require";
+        return name == "include" || name == "export" || name == "use" || name == "import" || name == "require";
     }
 
     template<class Operation>
@@ -244,8 +253,7 @@ private:
     void register_definitions(Space &space, const Node &program, bool overlay)
     {
         if (head(program) != "do") return;
-        const auto *default_document = overlay ? eval_document :
-            space.source ? &space.source->source : prelude_document;
+        const auto *default_document = overlay ? eval_document : &space.source->source;
         std::set<std::string, std::less<>> seen;
         for (const auto &form : program.children)
         {
@@ -275,9 +283,7 @@ private:
                     entry.definition->document = document;
                     if (kind == "fun")
                     {
-                        auto linkage = &space == &prelude || space.key.empty() ? name : space.key + "." + name;
-                        if (&space != &prelude && space.key.empty() && own(prelude, name))
-                            linkage = "main." + linkage;
+                        auto linkage = space.key.empty() ? name : space.key + "." + name;
                         entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
                     }
                 }
@@ -307,7 +313,13 @@ private:
             if (auto *entry = own(*scope.space, name)) return entry;
             if (auto it = scope.space->imports.find(name); it != scope.space->imports.end()) return it->second;
         }
-        return own(prelude, name);
+        if (auto it = base->exports.find(name); it != base->exports.end()) return it->second;
+        return nullptr;
+    }
+
+    Space *find_module(std::string_view library, std::string_view name)
+    {
+        return const_cast<Space *>(std::as_const(*this).find_module(library, name));
     }
 
     const Space *find_module(std::string_view library, std::string_view name) const
@@ -348,14 +360,16 @@ private:
         return find_module(scope.space->source ? scope.space->source->library : "", name);
     }
 
-    const Entry *member(const Scope &scope, const Node &node) const
+    const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr) const
     {
         if (head(node) != "." || node.children.size() != 3) return nullptr;
         auto *space = module_ref(scope, node.children[1]);
         if (!space) return nullptr;
         auto name = symbol(node.children[2]);
-        check(space->exports.contains(name), "module " + space->key + " does not export " + std::string(name));
-        return own(*space, name);
+        const auto entry = space->exports.find(name);
+        check(entry != space->exports.end(), "module " + space->key + " does not export " + std::string(name));
+        if (owner) *owner = space;
+        return entry->second;
     }
 
     static std::string_view name_of(const Node &node)
@@ -363,26 +377,53 @@ private:
         return node.type == Node::Type::String ? std::string_view(node.lexeme) : symbol(node);
     }
 
-    void link(Space &space)
+    void link_exports(Space &space)
     {
+        if (linked.contains(&space)) return;
+        check(linking.insert(&space).second, "cyclic include of " + space.key);
+        const auto &program = space.source->program;
+        const auto *document = &space.source->source;
+        for (const auto &form : program.children)
+        {
+            if (head(form) != "include") continue;
+            at_form(document, form, "module linkage", [&] {
+                const auto &parts = form.children;
+                check(parts.size() == 2, "include expects a module name");
+                auto *target = find_module(space.source->library, name_of(parts[1]));
+                check(target, "unknown module " + syntax_text(parts[1]));
+                link_exports(*target);
+                space.dependencies.push_back(target);
+                for (const auto &[name, entry] : target->exports)
+                {
+                    auto [it, inserted] = space.imports.try_emplace(name, entry);
+                    check(inserted || it->second == entry || own(space, name),
+                          "ambiguous include of " + name);
+                }
+            });
+        }
+
+        auto definitions = space.imports;
+        for (const auto &[name, entry] : space.entries) definitions.insert_or_assign(name, &entry);
         bool explicit_exports = false;
-        for (const auto &form : space.source->program.children)
+        for (const auto &form : program.children)
         {
             if (head(form) != "export") continue;
-            at_form(&space.source->source, form, "module linkage", [&] {
+            at_form(document, form, "module linkage", [&] {
                 const auto &parts = form.children;
                 check(parts.size() == 2 && head(parts[1]) == "list", "export expects a list of names");
                 explicit_exports = true;
                 for (std::size_t i = 1; i < parts[1].children.size(); ++i)
                 {
-                    auto name = symbol(parts[1].children[i]);
-                    check(own(space, name), "cannot export undefined name " + std::string(name));
-                    space.exports.emplace(name);
+                    std::string name(symbol(parts[1].children[i]));
+                    auto entry = definitions.find(name);
+                    check(entry != definitions.end(), "cannot export undefined name " + name);
+                    space.exports.insert(*entry);
                 }
             });
         }
-        if (!explicit_exports)
-            for (const auto &[name, entry] : space.entries) space.exports.insert(name);
+        if (!explicit_exports) space.exports = std::move(definitions);
+        linking.erase(&space);
+        linked.insert(&space);
     }
 
     void link_directives(Space &space, const Node &program)
@@ -390,6 +431,10 @@ private:
         const auto *document = &program == eval_overlay ? eval_document : &space.source->source;
         for (const auto &form : program.children)
         {
+            if (head(form) == "include" && &program == eval_overlay)
+                at_form(document, form, "module linkage", [] {
+                    throw std::runtime_error("include belongs in a source module");
+                });
             if (head(form) != "require") continue;
             at_form(document, form, "module linkage", [&] {
                 const auto &p = form.children;
@@ -438,12 +483,12 @@ private:
                 auto import = [&](std::string_view name)
                 {
                     check(target->exports.contains(name), "module " + target->key + " does not export " + std::string(name));
-                    auto *entry = own(*target, name);
+                    auto *entry = target->exports.at(std::string(name));
                     auto [it, inserted] = space.imports.try_emplace(std::string(name), entry);
                     check(inserted || it->second == entry || own(space, name), "ambiguous import of " + std::string(name));
                 };
                 if (kind == "import" && option.empty())
-                    for (const auto &name : target->exports) import(name);
+                    for (const auto &[name, entry] : target->exports) import(name);
                 if (option == "import")
                 {
                     check(head(p[3]) == "list", "selective import expects a list");
@@ -650,7 +695,7 @@ private:
         if (parts.empty()) return {};
         auto *entry = op.empty() ? member(scope, parts.front()) : resolve(scope, op);
         if (!entry || !entry->definition ||
-            (entry->space != scope.space && entry->space != &prelude))
+            (entry->space != scope.space && entry->space->source->library != "maindo"))
             return {};
         const auto &definition = *entry->definition;
         Scope local;
@@ -1045,9 +1090,11 @@ private:
                     origin = copy;
                 }
                 for (const auto &form : eval_overlay->children)
-                    if (directive(head(form)) && head(form) != "export")
+                    if (directive(head(form)) && head(form) != "export" && head(form) != "include")
                         program.children.push_back(form);
             }
+            for (std::size_t i = source->modules.size(); i < spaces.size(); ++i)
+                context.modules.push_back(*spaces[i].source);
             std::ostringstream out;
             encode(out, pack_library(context));
             auto text = out.str();
@@ -1089,10 +1136,10 @@ private:
     {
         ensure(code, scope, space);
         auto args = runtime(code, "md_args");
-        for (const auto &name : space.exports)
+        for (const auto &[name, entry] : space.exports)
         {
             effect(code, "md_push", {args, constant(code, Symbol{name})});
-            effect(code, "md_push", {args, entry_value(code, scope, *own(space, name))});
+            effect(code, "md_push", {args, entry_value(code, scope, *entry)});
         }
         return runtime(code, "md_namespace", {args});
     }
@@ -1204,7 +1251,12 @@ private:
         }
         if (directive(op)) throw std::runtime_error("module directives belong at file scope");
         if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
-        if (auto *entry = member(scope, node)) return entry_value(code, scope, *entry);
+        const Space *owner = nullptr;
+        if (auto *entry = member(scope, node, &owner))
+        {
+            if (owner != entry->space) ensure(code, scope, *owner);
+            return entry_value(code, scope, *entry);
+        }
         if (op == "quote")
         {
             arity(1);
@@ -1238,7 +1290,7 @@ private:
                 effect(code, "md_bind", {context, module.bytes(name), slot});
             auto active = source->entry;
             if (scope.space && scope.space->source)
-                active = static_cast<std::size_t>(scope.space->source - source->modules.data());
+                active = static_cast<std::size_t>(scope.space - spaces.data());
             return runtime(code, "md_eval", {value, context, eval_source(code), size(active)});
         }
         if (op == ":=")
@@ -1372,9 +1424,10 @@ private:
         }
         if (op == "fun" || op == "command")
             throw std::runtime_error("definitions belong at program scope");
-        auto *target = op.empty() ? member(scope, p.front()) : resolve(scope, op);
+        auto *target = op.empty() ? member(scope, p.front(), &owner) : resolve(scope, op);
         if (target && target->is_command())
         {
+            if (owner && owner != target->space) ensure(code, scope, *owner);
             ensure(code, scope, *target->space);
             return expand(code, scope, *target->definition, p);
         }
@@ -1386,6 +1439,7 @@ private:
         if (target && target->function)
         {
             push_arguments(code, scope, args, p);
+            if (owner && owner != target->space) ensure(code, scope, *owner);
             ensure(code, scope, *target->space);
             trace_site(code);
             return *emit_call(code, *target->function, {args, null()});
@@ -1425,10 +1479,10 @@ private:
     const SourceLibrary *source = nullptr;
     const Node *eval_overlay = nullptr;
     const SourceText *eval_document = nullptr;
-    const SourceText *prelude_document = nullptr;
     std::map<const SourceText *, std::vector<Value>> documents;
     std::optional<std::pair<Value, Value>> packed_source;
-    Space prelude;
+    const Space *base = nullptr;
+    std::set<const Space *> linking, linked;
     std::vector<Space> spaces;
     std::set<const Space *> used;
     std::vector<const Space *> pending;

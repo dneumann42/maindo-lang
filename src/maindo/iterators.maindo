@@ -1,0 +1,49 @@
+fun items values {
+    index := shared 0
+    end := length values
+    lambda {
+        current := read-ref index
+        when (not (< current end)) { ^ nothing }
+        value := values.[current]
+        when (= value nothing) {
+            write-ref index end
+            ^ nothing
+        }
+        write-ref index (+ current 1)
+        value
+    }
+}
+
+fun range start end {
+    cursor := shared start
+    lambda {
+        current := read-ref cursor
+        when (not (< current end)) { ^ nothing }
+        next := + current 1
+        write-ref cursor (if (< current next) next else end)
+        current
+    }
+}
+
+fun for next consume {
+    while true {
+        value := (next)
+        when (= value nothing) { ^ nothing }
+        consume value
+    }
+}
+
+fun args {
+    items (program-arguments)
+}
+
+command into-list forms {
+    when (not (= (length forms) 1)) { ^ fail "into-list expects one iterator" }
+    next := eval forms.[0]
+    values := []
+    while true {
+        value := (next)
+        when (= value nothing) { ^ move values }
+        values := append (move values) (move value)
+    }
+}

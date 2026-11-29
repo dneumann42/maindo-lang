@@ -450,8 +450,6 @@ result := nothing
 
 `print` writes its arguments without adding a separator or newline.
 `echo` adds a newline. The lower-level `write` takes a single string.
-`(clear-screen)` writes ANSI escape sequences to clear the terminal and
-move the cursor home.
 
 ```maindo
 write "start "
@@ -459,10 +457,20 @@ print "value=" 42
 echo " done"                  ; start value=42 done
 ```
 
+The standard library's `Term` module writes ANSI escape sequences.
+`(clear-screen)` clears the screen and moves the cursor home.
+
 ```maindo
+require std
+use std.Term import [clear-screen]
 (clear-screen)
 echo "Ready"
 ```
+
+`Term.move-cursor row column` uses one-based coordinates. The module also
+provides `clear-line`, `hide-cursor`, `show-cursor`, and `reset-style`.
+`Term.ansi sequence` returns a string prefixed with the ANSI control
+sequence introducer.
 
 `read-line "Name: "` displays a prompt and returns the input as a string
 without its newline. Press Ctrl+C to cancel the read and return `nothing`.
@@ -531,7 +539,13 @@ When compiling a file, Maindo reads the `.maindo` files in the same
 directory as modules of the current library. A module's name comes from
 its filename stem. An initial lowercase ASCII letter is capitalized. `export` selects
 public definitions. Without an export list, all top-level definitions
-and bindings are public.
+and bindings are public. `include module` makes a sibling module's public
+names available in the including module and re-exports them. An explicit
+export list can select among local and included names.
+
+Maindo automatically loads `maindo.Base`. Its exports, including
+`if`, `echo`, and `range`, are available by name or through `maindo.Base`.
+The bundled standard library is available with `require std`.
 
 Each imported module's top-level statements run once per program. Functions
 and commands can refer to later definitions. A top-level value must be
@@ -577,6 +591,36 @@ To share `numbers.maindo` across projects, install it as
 `tools`. Then `use tools.Numbers import [double]` makes `double` available
 without qualification. A library can also be a single installed file named
 `~/.local/maindo/tutorialTools.maindo`.
+
+## Declare a command line
+
+The bundled `std.Cligen` module builds a parser from `flag`, `option`, and
+`operand` declarations inside a `command-line` block. Flags take no value,
+options consume the following argument, and operands are filled in order.
+Each declaration names a field in the result's `values` record. Unset
+fields contain `nothing`. The `rest` list contains arguments after `--`.
+
+```maindo
+require std
+import std.Cligen
+
+parser := command-line {
+    flag "verbose" ["--verbose" "-v"] "Print progress"
+    option "output" ["--output" "-o"] "FILE" "Save results to FILE"
+    operand "source" "PATH" "Input file"
+}
+
+result := parse-args parser ["-v" "-o" "result.txt" "input.txt" "--" "--extra"]
+assert result.values.verbose
+assert (= result.values.output "result.txt")
+assert (= result.values.source "input.txt")
+assert (= result.rest ["--extra"])
+assert (parse-args parser ["-h"]).values.help
+```
+
+Pass the parser and a synopsis to `usage` to generate help text from the
+same declarations. Cligen adds `--help` and `-h` to every parser and sets
+`result.values.help` when either flag is present.
 
 ## Run another program
 

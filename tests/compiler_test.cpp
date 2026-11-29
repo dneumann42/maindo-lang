@@ -112,7 +112,7 @@ read-ref calls
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{2}});
     const auto ir = maindo::compile_ir(Read(source), false);
     CHECK(ir.find("md_eval") == std::string::npos);
-    CHECK(ir.find("maindo.fun.not") != std::string::npos);
+    CHECK(ir.find("maindo.fun.maindo:Core.not") != std::string::npos);
     CHECK(maindo::eval(Read("eval '(if false 1 else 42)")) == Object{Number{42}});
 }
 

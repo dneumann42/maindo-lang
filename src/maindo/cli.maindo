@@ -1,0 +1,65 @@
+require std
+import std.Cligen
+use maindo.Repl import [start-repl]
+
+parser := command-line {
+    flag "repl" ["--repl" "-i"] "Start an interactive REPL"
+    flag "run" ["--run" "-r"] "Compile and run the source"
+    flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
+    flag "ast" ["--ast"] "Print parsed source"
+    flag "no-eval" ["--no-eval"] "Build without dynamic evaluation"
+    flag "keep-ir" ["--keep-ir"] "Keep intermediate LLVM IR in the cache"
+    option "output" ["-o"] "FILE" "Save an executable to FILE"
+    option "ir" ["--emit-ir"] "FILE" "Write LLVM IR to FILE (use - for stdout)"
+    operand "source" "PATH" "Maindo source (use - to read stdin)"
+}
+
+fun dispatch parsed {
+    options := parsed.values
+    when options.help {
+        print (usage parser "maindo [OPTIONS] [PATH] [-- ARGS...]")
+        ^ nothing
+    }
+    actions := 0
+    when options.repl { actions := + actions 1 }
+    when options.run { actions := + actions 1 }
+    when options.build { actions := + actions 1 }
+    when options.ast { actions := + actions 1 }
+    when (> actions 1) { fail "choose one of --repl, --run, --build, or --ast" }
+    when (and (not options.run) (> (length parsed.rest) 0)) {
+        fail "program arguments require --run"
+    }
+    when options.repl {
+        when (or options.source options.output options.ir options.no-eval options.keep-ir) {
+            fail "--repl does not accept a source path or build options"
+        }
+        ^ (start-repl)
+    }
+
+    when (and options.run (not options.source)) { fail "--run expects PATH" }
+    output := options.output
+    when (and options.build (not output)) { output := "a.out" }
+    when (and (= options.ir "-") (or options.run output)) {
+        fail "linking requires an IR file"
+    }
+    when (and options.ir (= options.ir output)) {
+        fail "IR and binary need separate output paths"
+    }
+    record [
+        source :: (or options.source "-")
+        ast :: options.ast
+        run :: options.run
+        eval-enabled :: (not options.no-eval)
+        output :: (or output "")
+        ir :: (or options.ir "")
+        keep-ir :: options.keep-ir
+        arguments :: parsed.rest
+    ]
+}
+
+arguments := (program-arguments)
+if (= (length arguments) 0) {
+    (start-repl)
+} else {
+    dispatch (parse-args parser arguments)
+}

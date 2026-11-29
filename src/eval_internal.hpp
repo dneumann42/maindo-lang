@@ -17,6 +17,7 @@ std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bi
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
                        const Node *overlay = nullptr, const SourceText *overlay_source = nullptr);
 Object eval_library(const SourceLibrary &library);
+Object run_program(void *(*entry)(void *), int argc, char **argv);
 }
 
 void *md_box(Object &&value);

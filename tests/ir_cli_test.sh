@@ -135,3 +135,51 @@ fi
 grep -F 'malformed.maindo:2:1' "$fixture/error" >/dev/null
 grep -F '2 | )' "$fixture/error" >/dev/null
 grep -F 'at parse (' "$fixture/error" >/dev/null
+
+mkdir -p "$fixture/terminal"
+cat > "$fixture/terminal/helpers.maindo" <<'MAINDO'
+export [answer]
+fun answer value { value }
+MAINDO
+cat > "$fixture/terminal/facade.maindo" <<'MAINDO'
+include helpers
+export [answer]
+MAINDO
+cat > "$fixture/terminal/main.maindo" <<'MAINDO'
+require std
+use std.Term import [clear-screen]
+import facade
+assert (= (answer 42) 42)
+assert (= (Facade.answer 42) 42)
+assert (= (maindo.Base.if true 42 else 0) 42)
+assert (= (eval '(maindo.Base.if false 0 else 42)) 42)
+(clear-screen)
+Term.move-cursor 3 5
+MAINDO
+[ "$("$maindo" --run "$fixture/terminal/main.maindo")" = "$(printf '\033[2J\033[H\033[3;5H')" ]
+
+[ "$("$maindo" -r --no-eval "$source")" = 42 ]
+"$maindo" --build --no-eval -o "$fixture/build-long" "$source"
+[ "$("$fixture/build-long")" = 42 ]
+"$maindo" -b --no-eval "$source"
+[ "$(./a.out)" = 42 ]
+
+check_repl() {
+    output=$(printf '%s\n' '+ 20 22' 'quit' | "$maindo" "$@")
+    printf '%s\n' "$output" | grep -F 'Maindo repl' >/dev/null
+    printf '%s\n' "$output" | grep -F '>> 42' >/dev/null
+}
+check_repl
+check_repl --repl
+check_repl -i
+[ "$(printf 'echo 42\n' | "$maindo" --run -)" = 42 ]
+
+"$maindo" --help > "$fixture/help"
+grep -F -- '--build, -b' "$fixture/help" >/dev/null
+grep -F -- '--help, -h' "$fixture/help" >/dev/null
+"$maindo" -h > "$fixture/short-help"
+cmp "$fixture/help" "$fixture/short-help"
+if "$maindo" --unknown > "$fixture/output" 2> "$fixture/error"; then
+    exit 1
+fi
+grep -F -- 'unknown option --unknown' "$fixture/error" >/dev/null
