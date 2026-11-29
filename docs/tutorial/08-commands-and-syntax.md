@@ -71,3 +71,22 @@ command add-instead forms {
 value := 40
 assert (= (add-instead (- value 2)) 42)
 ```
+
+### Postfix commands
+
+Declare a `postfix-command` at file scope to put its name after the
+first operand. The remaining terms form a single right-hand expression,
+so `40 plus-by + 1 1` passes `40` and `(+ 1 1)` to the command.
+The postfix spelling is available throughout the declaring file.
+
+```maindo
+postfix-command plus-by left right { + (eval left) (eval right) }
+assert (= (40 plus-by + 1 1) 42)
+
+total := 40
+total += 2
+assert (= total 42)
+```
+
+The base module provides `+=`, `*=`, `/=`, and `-=` for updating
+bindings and record fields.

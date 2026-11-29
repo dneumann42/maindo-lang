@@ -43,14 +43,19 @@ $(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
 $(BUILD_DIR)/lowering.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
-$(BUILD_DIR)/lowering.o: $(BUILD_DIR)/builtin_modules.inc
+$(BUILD_DIR)/lowering.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
+$(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
+$(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc
 
 STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
-BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo,$(wildcard src/maindo/*.maindo))
+BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
 
 $(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) src/maindo Makefile
+$(BUILD_DIR)/builtin_base.inc: src/maindo/base.maindo Makefile
+
+$(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:
 	@mkdir -p "$(@D)"
-	@set -e; for file in $(BASE_MODULES) $(STD_MODULES); do \
+	@set -e; for file in $(filter %.maindo,$^); do \
 	  case ' $(STD_MODULES) ' in *" $$file "*) library=std;; *) library=maindo;; esac; \
 	  printf 'add_builtin("%s", "%s", {' "$$library" "$$file"; \
 	  od -An -v -tu1 "$$file" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }'; \

@@ -4,3 +4,19 @@ include errors
 include tostring
 include io
 include iterators
+
+postfix-command += target value {
+    eval (syntax-call ':= target (syntax-call '+ target value))
+}
+
+postfix-command *= target value {
+    eval (syntax-call ':= target (syntax-call '* target value))
+}
+
+postfix-command /= target value {
+    eval (syntax-call ':= target (syntax-call '/ target value))
+}
+
+postfix-command -= target value {
+    eval (syntax-call ':= target (syntax-call '- target value))
+}

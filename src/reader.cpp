@@ -173,9 +173,12 @@ bool IsNamed(const Node &node, std::string_view name)
     return node.type == Type::Symbol && node.lexeme == name;
 }
 
+constexpr std::string_view DefaultPostfixCommands[]{":=", "="};
+
 bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
 {
     return terms.size() >= 2 && terms[1].type == Type::Symbol &&
+           !(terms.front().type == Type::Symbol && is_command_declaration(terms.front().lexeme)) &&
            !terms[1].annotation &&
            std::ranges::find(reader.postfixCommands, terms[1].lexeme) !=
                reader.postfixCommands.end();
@@ -556,6 +559,40 @@ Node ReadTerm(Reader &reader)
 }
 } // namespace
 
+void CollectPostfixCommands(const Node &program, std::vector<std::string_view> &commands)
+{
+    for (const auto &form : program.children)
+    {
+        const auto &parts = form.children;
+        if (parts.size() >= 3 && IsNamed(parts.front(), "postfix-command") &&
+            parts[1].type == Node::Type::Symbol)
+            commands.push_back(parts[1].lexeme);
+    }
+}
+
+std::span<const std::string_view> BuiltinPostfixCommands()
+{
+    static const auto base = [] {
+        Node program;
+        const auto add_builtin = [&](const char *, const char *filename,
+                                     std::initializer_list<unsigned char> bytes) {
+            const std::string source(bytes.begin(), bytes.end());
+            Reader reader{.source = source, .postfixCommands = DefaultPostfixCommands,
+                          .filename = filename};
+            program = ReadSequence(reader, '\0', false);
+        };
+#include "builtin_base.inc"
+        return program;
+    }();
+    static const auto commands = [] {
+        std::vector<std::string_view> names(std::begin(DefaultPostfixCommands),
+                                            std::end(DefaultPostfixCommands));
+        CollectPostfixCommands(base, names);
+        return names;
+    }();
+    return commands;
+}
+
 Node ReadList(Reader &reader)
 {
     if (reader.chr() != '(')
@@ -609,7 +646,23 @@ Node Read(Reader &reader)
 {
     if (reader.source.size() >= maindo::no_offset)
         throw std::runtime_error("source exceeds the 32-bit location range");
-    auto program = ReadSequence(reader, '\0', false);
+    // Discover file-scope declarations before grouping expressions, including
+    // uses in earlier forms and inside command bodies.
+    auto parser = reader;
+    Node declarations;
+    std::vector<std::string_view> commands;
+    if (parser.source.substr(parser.index).find("postfix-command") != std::string_view::npos)
+    {
+        auto discovery = parser;
+        discovery.postfixCommands = DefaultPostfixCommands;
+        discovery.parts = nullptr;
+        declarations = ReadSequence(discovery, '\0', false);
+        commands.assign(parser.postfixCommands.begin(), parser.postfixCommands.end());
+        CollectPostfixCommands(declarations, commands);
+        parser.postfixCommands = commands;
+    }
+    auto program = ReadSequence(parser, '\0', false);
+    reader.index = parser.index;
     program.offset = 0;
     return program;
 }

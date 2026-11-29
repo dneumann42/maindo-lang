@@ -85,3 +85,8 @@ inline bool is_type_node(const Node &node)
 {
     return node.type == Node::Type::TypeLiteral && bool(node.annotation);
 }
+
+inline bool is_command_declaration(std::string_view name)
+{
+    return name == "command" || name == "postfix-command";
+}

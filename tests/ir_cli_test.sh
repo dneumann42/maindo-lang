@@ -371,3 +371,30 @@ grep -q '^>> nothing$' "$repl" &&
     grep -q '^>> 42$' "$repl" &&
     grep -q '^>> 41$' "$repl" ||
     { echo "repl environment test failed"; cat "$repl"; exit 1; }
+
+postfix_source="$fixture/postfix/main.maindo"
+mkdir -p "$fixture/postfix"
+cat > "$postfix_source" <<'MAINDO'
+fun calculate input {
+    value Number := input
+    value += + 1 2
+    value *= 4
+    value /= 2
+    value -= -1
+    value
+}
+assert (= (calculate 2) 11)
+assert (= (40 plus-by 2) 42)
+postfix-command plus-by left right { + (eval left) (eval right) }
+
+state := record [(value = 40)]
+state.value += 2
+assert (= state.value 42)
+MAINDO
+"$maindo" --run --no-eval "$postfix_source"
+cat >> "$postfix_source" <<'MAINDO'
+assert (= (eval "40 plus-by 2") 42)
+eval "state.value -= 2"
+assert (= state.value 40)
+MAINDO
+"$maindo" --run "$postfix_source"

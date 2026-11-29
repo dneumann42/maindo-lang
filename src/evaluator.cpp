@@ -213,9 +213,20 @@ namespace
     raise_value(std::move(value), error.what());
 }
 
-Node read_eval_syntax(const SourceText &source)
+Node read_eval_syntax(const SourceText &source, const Node *program = nullptr)
 {
-    try { return Read(source.text, source.name); }
+    try
+    {
+        Reader reader{.source = source.text, .filename = source.name};
+        std::vector<std::string_view> commands;
+        if (program)
+        {
+            commands.assign(reader.postfixCommands.begin(), reader.postfixCommands.end());
+            CollectPostfixCommands(*program, commands);
+            reader.postfixCommands = commands;
+        }
+        return Read(reader);
+    }
     catch (const std::runtime_error &error) { raise_eval_error("syntax-error", error); }
 }
 
@@ -288,7 +299,7 @@ Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules,
     if (auto *code = value.get_if<String>())
     {
         document = std::make_shared<const SourceText>(SourceText{"<eval>", code->text});
-        expression = read_eval_syntax(*document);
+        expression = read_eval_syntax(*document, modules ? &modules->modules.at(modules->entry).program : nullptr);
     }
     else if (value.get_if<Node>() || value.get_if<Symbol>() || value.get_if<List>())
     {

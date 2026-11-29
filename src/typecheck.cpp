@@ -437,7 +437,7 @@ private:
         {
             functions.try_emplace(std::string(symbol(p[1])), signature(form, 2));
         }
-        else if (head(form) == "command" && p.size() >= 3)
+        else if (is_command_declaration(head(form)) && p.size() >= 3)
             commands.emplace(symbol(p[1]));
         else if (head(form) == "method" && p.size() >= 3)
             local_methods.emplace(symbol(p[1]));
@@ -857,7 +857,7 @@ private:
         if (op.empty() && !p.empty() && p.front().type == Node::Type::TypeLiteral &&
             p.front().annotation && p.front().annotation->subclass.empty())
             op = p.front().annotation->name;
-        if (op == "quote" || op == "command" || op == "class" ||
+        if (op == "quote" || is_command_declaration(op) || op == "class" ||
             op == "require" || op == "include" || op == "import" || op == "use" || op == "export")
             return dynamic;
         if (op == "fun" && p.size() >= 3)
@@ -968,13 +968,13 @@ private:
             const auto *definition = resolve_call(p.front());
             if (definition && head(*definition) == "fun")
                 return imported_call(*definition, node, scope);
-            if (definition && head(*definition) == "command")
+            if (definition && is_command_declaration(head(*definition)))
             {
                 const auto &body = definition->children.back();
                 if (head(body) == "do" && body.children.size() == 3)
                     constructs_struct = head(body.children[2]) == "make-struct";
             }
-            if (definition && head(*definition) == "command" &&
+            if (definition && is_command_declaration(head(*definition)) &&
                 op != "echo" && op != "print" && op != "assert" && op != "and" &&
                 op != "or" && op != "try" && op != "cond" && !constructs_struct)
                 return dynamic;

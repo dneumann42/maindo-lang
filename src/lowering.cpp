@@ -168,6 +168,7 @@ public:
                 modules.push_back({library, capital_name(path.stem().string()),
                                    Read(text, document), {document, std::move(text)}});
             };
+#include "builtin_base.inc"
 #include "builtin_modules.inc"
             return modules;
         }();
@@ -336,7 +337,7 @@ private:
             }
             at_form(document, form, "definition", [&] {
                 const auto kind = head(form);
-                const bool procedure = kind == "command" || kind == "fun";
+                const bool procedure = is_command_declaration(kind) || kind == "fun";
                 if (kind == ":=" && form.children.size() == 3 && head(form.children[1]) == ".")
                     return;
                 const bool class_binding = kind == ":=" && form.children.size() == 3 &&
@@ -733,7 +734,7 @@ private:
         auto result = constant(code, Nothing{});
         for (std::size_t i = 1; i < parts.size() && !code.returned; ++i)
         {
-            if (top && (head(parts[i]) == "command" || head(parts[i]) == "fun" || directive(head(parts[i])))) continue;
+            if (top && (is_command_declaration(head(parts[i])) || head(parts[i]) == "fun" || directive(head(parts[i])))) continue;
             if (stage_statement(scope, parts[i]))
             {
                 if (i + 1 == parts.size())
@@ -786,6 +787,26 @@ private:
             return Static{Boolean{symbol(node) == "true"}, {}};
         if (op == "quote" && parts.size() == 2)
             return Static{parts[1], scope.command ? std::make_shared<const Scope>(scope) : nullptr};
+        if (op == "syntax-call" && parts.size() >= 3)
+        {
+            auto operation = stage(scope, parts[1], fuel);
+            const auto *name = operation ? operation->value.get_if<Node>() : nullptr;
+            if (!name || name->type != Node::Type::Symbol) return {};
+            Node form{Node::Type::List, {}, {*name}};
+            std::shared_ptr<const Scope> caller;
+            for (std::size_t i = 2; i < parts.size(); ++i)
+            {
+                auto operand = stage(scope, parts[i], fuel);
+                const auto *syntax = operand ? operand->value.get_if<Node>() : nullptr;
+                if (!syntax || !operand->caller || (caller && caller != operand->caller))
+                    return {};
+                caller = operand->caller;
+                if (i == 2) form.offset = syntax->offset;
+                form.children.push_back(*syntax);
+            }
+            form.children.front().offset = form.offset;
+            return Static{std::move(form), std::move(caller)};
+        }
         if (op == "syntax-with-head" && parts.size() == 4)
         {
             auto replacement = stage(scope, parts[1], fuel);
@@ -1310,7 +1331,7 @@ private:
                     program = Node{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}}};
                 std::erase_if(program.children, [](const Node &form)
                 {
-                    return head(form) == "fun" || head(form) == "command";
+                    return head(form) == "fun" || is_command_declaration(head(form));
                 });
                 std::map<const SourceText *, std::shared_ptr<const SourceText>> copied_documents;
                 for (const auto &[name, entry] : spaces[context.entry].entries)
@@ -1504,6 +1525,12 @@ private:
         {
             if (owner != entry->space) ensure(code, scope, *owner);
             return entry_value(code, scope, *entry);
+        }
+        if (op == "syntax-call")
+        {
+            auto known = stage(scope, node);
+            check(known.has_value(), "syntax-call expects a quoted name and staged operands from one scope");
+            return constant(code, known->value);
         }
         if (op == "syntax-with-head")
         {
@@ -1729,7 +1756,7 @@ private:
                   "declarations belong at program scope");
             return constant(code, Nothing{});
         }
-        if (op == "fun" || op == "command")
+        if (op == "fun" || is_command_declaration(op))
             throw std::runtime_error("definitions belong at program scope");
         auto *target = op.empty() ? member(scope, p.front(), &owner) : resolve(scope, op);
         if (target && target->is_command())

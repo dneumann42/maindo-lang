@@ -5,7 +5,8 @@
 #include <span>
 #include <string_view>
 
-inline constexpr std::string_view DefaultPostfixCommands[]{":=", "="};
+std::span<const std::string_view> BuiltinPostfixCommands();
+void CollectPostfixCommands(const Node &program, std::vector<std::string_view> &commands);
 
 // Optional lossless structure for source tooling. Offsets refer to the input.
 struct SourcePart
@@ -20,7 +21,7 @@ struct Reader
 {
     std::string_view source;
     std::size_t index{0};
-    std::span<const std::string_view> postfixCommands{DefaultPostfixCommands};
+    std::span<const std::string_view> postfixCommands = BuiltinPostfixCommands();
 
     std::string_view filename = "<input>";
     unsigned nesting = 0;
