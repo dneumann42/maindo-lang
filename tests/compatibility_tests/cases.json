@@ -2734,6 +2734,18 @@
     ]
   },
   {
+    "name": "terminal-styles",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "terminal-styles.maindo"
+      }
+    ]
+  },
+  {
     "name": "library-cyclic-imports",
     "steps": [
       {

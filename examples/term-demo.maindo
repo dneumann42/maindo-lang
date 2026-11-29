@@ -1,0 +1,296 @@
+; Demonstrates every part of std.
+; Run in a terminal for the animated and interactive sections:
+;   bin/maindo --run examples/term-demo.maindo
+; A pipe still works; the escape sequences are simply printed as data.
+
+require std
+import std.Term
+
+fun pause seconds Number {
+    exec { sleep (tostring seconds) }
+}
+
+fun has-tty {Boolean
+    try {
+        exec { test -t 0 }
+        true
+    } catch error {
+        false
+    }
+}
+
+tty := (has-tty)
+
+fun beat {
+    when tty { (pause 0.4) }
+}
+
+fun section name String {
+    echo ""
+    echo (styled (join-style bright-cyan bold) name)
+}
+
+fun swatch label String spec Record {
+    echo (interpolate "  " (styled spec (join-text label "  sample")))
+}
+
+; ---------------------------------------------------------------------------
+; 1. Escape sequence primitives
+; ---------------------------------------------------------------------------
+(section "1. ANSI building blocks")
+echo (interpolate "  ansi:        " (to-source (ansi "31m")))
+echo (interpolate "  sgr:         " (to-source (sgr [1 31])))
+echo (interpolate "  sgr reset:   " (to-source (sgr [])))
+echo (interpolate "  style-seq:   " (to-source (style-sequence (join-style red bold))))
+echo (interpolate "  paint code:  " (to-source (paint red "x")))
+
+; ---------------------------------------------------------------------------
+; 2. Styles, colors, attributes, and the styled-output API
+; ---------------------------------------------------------------------------
+(section "2. Styles and colors")
+
+(swatch "black" black)
+(swatch "red" red)
+(swatch "green" green)
+(swatch "yellow" yellow)
+(swatch "blue" blue)
+(swatch "magenta" magenta)
+(swatch "cyan" cyan)
+(swatch "white" white)
+(swatch "bright-black" bright-black)
+(swatch "bright-red" bright-red)
+(swatch "bright-green" bright-green)
+(swatch "bright-yellow" bright-yellow)
+(swatch "bright-blue" bright-blue)
+(swatch "bright-magenta" bright-magenta)
+(swatch "bright-cyan" bright-cyan)
+(swatch "bright-white" bright-white)
+
+(swatch "on-black" on-black)
+(swatch "on-red" on-red)
+(swatch "on-green" on-green)
+(swatch "on-yellow" on-yellow)
+(swatch "on-blue" on-blue)
+(swatch "on-magenta" on-magenta)
+(swatch "on-cyan" on-cyan)
+(swatch "on-white" on-white)
+(swatch "on-bright-black" on-bright-black)
+(swatch "on-bright-red" on-bright-red)
+(swatch "on-bright-green" on-bright-green)
+(swatch "on-bright-yellow" on-bright-yellow)
+(swatch "on-bright-blue" on-bright-blue)
+(swatch "on-bright-magenta" on-bright-magenta)
+(swatch "on-bright-cyan" on-bright-cyan)
+(swatch "on-bright-white" on-bright-white)
+
+(swatch "bold" bold)
+(swatch "dim" dim)
+(swatch "italic" italic)
+(swatch "underline" underline)
+(swatch "blink" blink)
+(swatch "reverse" reverse)
+(swatch "hidden" hidden)
+(swatch "strike" strike)
+
+(swatch "fg 33" (fg 33))
+(swatch "bg 46" (bg 46))
+(swatch "color 208" (color 208))
+(swatch "color 9" (color 9))
+(swatch "on-color 21" (on-color 21))
+(swatch "on-color 9" (on-color 9))
+(swatch "rgb 255 120 80" (rgb 255 120 80))
+(swatch "on-rgb 30 60 90" (on-rgb 30 60 90))
+
+(echo-styled red "echo-styled: red")
+(print-styled green "print-styled: green ")
+echo "-> same line"
+echo (paint red underline "paint: red underline")
+echo (styled (style [4 38 5 201]) "custom style: underline + 256-color")
+echo (styled (join-style (join-style red bold) no-bold) "red + bold + no-bold: only red")
+echo (styled (join-style (join-style red on-blue) default-background) "red + blue bg + default bg")
+(reset-style)
+echo "reset-style applied"
+
+; ---------------------------------------------------------------------------
+; 3. Screen control, cursor movement, and clearing
+; ---------------------------------------------------------------------------
+(section "3. Cursor and erasing")
+(enter-alternate-screen)
+(clear-screen)
+(hide-cursor)
+(cursor-home)
+
+row := 1
+while (< row 7) {
+    (move-cursor row 1)
+    (print (interpolate "row \(row) ........................................"))
+    row := + row 1
+}
+(move-cursor 8 1)
+echo "Relative and absolute cursor moves:"
+(beat)
+
+(move-cursor 2 10)
+(print-styled red "R")
+(beat)
+(cursor-down 1)
+(print-styled green "G")
+(beat)
+(cursor-right 3)
+(print-styled blue "B")
+(beat)
+(cursor-up 1)
+(cursor-left 2)
+(print-styled yellow "Y")
+(beat)
+
+(cursor-column 35)
+(print-styled magenta "C")
+(cursor-row 4)
+(print-styled cyan "L")
+(cursor-next-line 1)
+print "N"
+(cursor-previous-line 1)
+(cursor-forward 2)
+print "F"
+(cursor-back 1)
+print "K"
+(beat)
+
+(save-cursor)
+(move-cursor 6 40)
+(print-styled bright-red "S")
+(restore-cursor)
+(print-styled bright-green "R")
+(beat)
+
+(move-cursor 3 12)
+print "erase to end of line"
+(beat)
+(clear-line-to-end)
+(beat)
+
+(move-cursor 4 1)
+print "erase from start of line"
+(move-cursor 4 16)
+(clear-line-to-start)
+(beat)
+
+(move-cursor 5 1)
+print "erase whole line"
+(beat)
+(clear-line)
+
+(move-cursor 6 1)
+print "clear-row erases this line"
+(beat)
+(clear-row 6)
+
+(move-cursor 7 1)
+print "everything below goes away"
+(beat)
+(clear-below)
+
+(move-cursor 2 1)
+print "everything above goes away"
+(beat)
+(clear-above)
+(clear-scrollback)
+
+(set-scroll-region 2 5)
+row := 2
+while (< row 6) {
+    (move-cursor row 1)
+    (print (interpolate "scroll line \(row)"))
+    row := + row 1
+}
+(beat)
+(scroll-up 1)
+(beat)
+(scroll-down 2)
+(reset-scroll-region)
+(beat)
+
+(erase-display)
+(clear-screen)
+(reset-style)
+(show-cursor)
+(exit-alternate-screen)
+echo "Cursor and clearing demo finished."
+
+; ---------------------------------------------------------------------------
+; 4. Raw mode, single-byte reads, and parsed keys
+; ---------------------------------------------------------------------------
+(section "4. Raw mode and key reading")
+(with-raw-mode (lambda {
+    if (raw-mode-active) {
+        (clear-screen)
+        (echo-styled (join-style bright-yellow bold) "RAW MODE")
+        echo "Press two plain keys for read-byte/read-char, then arrows move @ (q quits)."
+        arrow-name := (key-sequence-name "[A")
+        echo (interpolate "  key-sequence-name [A] -> " arrow-name)
+
+        first := (read-byte)
+        echo (interpolate "  read-byte -> " (to-source first) " name=" (key-name first))
+        second := (read-char)
+        echo (interpolate "  read-char -> " (to-source second) " name=" (key-name second))
+        (pause 0.5)
+        (clear-screen)
+        echo "Arrows move the marker; letters are echoed as key names. q quits."
+
+        row  := 12
+        col  := 20
+        done := false
+        while (not done) {
+            key := (read-key)
+            old-row := row
+            old-col := col
+            cond {
+                (= key.name "up")    = { row := - row 1 }
+                (= key.name "down")  = { row := + row 1 }
+                (= key.name "left")  = { col := - col 1 }
+                (= key.name "right") = { col := + col 1 }
+                (= key.name "q")     = { done := true }
+                (= key.name "eof")   = { done := true }
+                (= key.name "ctrl-c") = { done := true }
+                (= key.name "ctrl-d") = { done := true }
+                true                 = nothing
+            }
+            when (< row 3)  { row := 3 }
+            when (> row 22) { row := 22 }
+            when (< col 2)  { col := 2 }
+            when (> col 60) { col := 60 }
+
+            (save-cursor)
+            (move-cursor old-row old-col)
+            print " "
+            (move-cursor row col)
+            (print-styled (join-style bright-green bold) "@")
+            (move-cursor 1 1)
+            (clear-line)
+            (print (interpolate "key=\(key.name) text=\(to-source key.text) pos=\(row),\(col)  q=quit"))
+            (restore-cursor)
+        }
+        (reset-style)
+        (clear-screen)
+        (cursor-home)
+        echo "Raw mode restored."
+    } else {
+        echo "No TTY: interactive key demo skipped."
+    }
+}))
+
+session := (enter-raw-mode)
+if session {
+    active := (raw-mode-active)
+    echo (interpolate "explicit enter-raw-mode -> active \(active)")
+    restore := session.restore
+    (restore)
+    active := (raw-mode-active)
+    echo (interpolate "restore -> active \(active)")
+} else {
+    echo "No TTY: enter-raw-mode returned nothing."
+}
+
+(section "Done")
+echo "Term demo complete."

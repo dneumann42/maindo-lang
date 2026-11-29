@@ -1,19 +1,327 @@
-export [ansi clear-screen clear-line move-cursor hide-cursor show-cursor reset-style]
+export [
+    ansi sgr style-sequence style join-style styled print-styled echo-styled paint
+    fg bg color on-color rgb on-rgb
+    black red green yellow blue magenta cyan white
+    bright-black bright-red bright-green bright-yellow bright-blue bright-magenta
+    bright-cyan bright-white
+    on-black on-red on-green on-yellow on-blue on-magenta on-cyan on-white
+    on-bright-black on-bright-red on-bright-green on-bright-yellow on-bright-blue
+    on-bright-magenta on-bright-cyan on-bright-white
+    bold dim italic underline blink reverse hidden strike
+    no-bold no-dim no-italic no-underline no-blink no-reverse no-hidden no-strike
+    default-foreground default-background
+    clear-screen erase-display clear-line clear-line-to-start clear-line-to-end
+    clear-below clear-above clear-scrollback clear-row
+    move-cursor cursor-home cursor-up cursor-down cursor-left cursor-right
+    cursor-forward cursor-back cursor-column cursor-row cursor-next-line
+    cursor-previous-line save-cursor restore-cursor hide-cursor show-cursor
+    scroll-up scroll-down set-scroll-region reset-scroll-region
+    enter-alternate-screen exit-alternate-screen
+    enter-raw-mode exit-raw-mode with-raw-mode raw-mode-active
+    read-byte read-char read-key key-name key-sequence-name reset-style
+]
+
+; Styles are composable records. Examples:
+;   (paint red bold "error")                       ; styled text + reset
+;   (print-styled (join-style cyan on-blue) "info")
+;   (with-raw-mode (lambda { ... read-key ... }))  ; restores terminal on exit
+
+; ---------------------------------------------------------------------------
+; Escape sequence building blocks
+; ---------------------------------------------------------------------------
+
+escape-prefix := byte 27
 
 fun ansi sequence String {String
-    join-text (byte 27) (join-text "[" sequence)
+    join-text escape-prefix (join-text "[" sequence)
+}
+
+reset-sequence := ansi "0m"
+
+fun count-parameter count Number {String
+    if (> count 1) (tostring count) else ""
+}
+
+fun number-parameters parameters (List Number) {String
+    text  := ""
+    first := true
+    next  := items parameters
+    while true {
+        parameter := (next)
+        when (= parameter nothing) { ^ text }
+        when (not first) { text := join-text text ";" }
+        text  := join-text text (tostring parameter)
+        first := false
+    }
+}
+
+fun sgr parameters (List Number) {String
+    when (= (length parameters) 0) { ^ reset-sequence }
+    ansi (join-text (number-parameters parameters) "m")
+}
+
+; A style is a record whose "parameters" field holds raw SGR numbers.
+; Styles compose by concatenation, so constants and custom colors can be
+; mixed freely with `join-style` or the `paint` command.
+fun style parameters (List Number) {Record
+    record [parameters = parameters]
+}
+
+fun concat-numbers left (List Number) right (List Number) {(List Number)
+    result := []
+    index  := 0
+    while (< index (length left)) {
+        result := append result left.[index]
+        index  := + index 1
+    }
+    index := 0
+    while (< index (length right)) {
+        result := append result right.[index]
+        index  := + index 1
+    }
+    result
+}
+
+fun join-style left Record right Record {Record
+    style (concat-numbers left.parameters right.parameters)
+}
+
+fun style-sequence spec Record {String
+    sgr spec.parameters
+}
+
+fun styled spec Record text String {String
+    join-text (style-sequence spec) (join-text text reset-sequence)
+}
+
+fun print-styled spec Record text String {
+    print (styled spec text)
+}
+
+fun echo-styled spec Record text String {
+    echo (styled spec text)
+}
+
+command paint forms {
+    when (< (length forms) 1) { ^ fail "paint expects at least one argument" }
+    parameters := []
+    index := 0
+    while (< index (length forms)) {
+        when (= index (- (length forms) 1)) {
+            ^ styled (style parameters) (tostring (eval forms.[index]))
+        }
+        spec := eval forms.[index]
+        parameters := concat-numbers parameters spec.parameters
+        index := + index 1
+    }
+    fail "paint expects a text as its last argument"
+}
+
+; ---------------------------------------------------------------------------
+; Colors and text attributes
+; ---------------------------------------------------------------------------
+
+fun fg code Number {Record
+    style [code]
+}
+
+fun bg code Number {Record
+    style [code]
+}
+
+fun color index Number {Record
+    when (and (>= index 0) (< index 8)) { ^ style [(+ 30 index)] }
+    when (and (>= index 8) (< index 16)) { ^ style [(+ 82 index)] }
+    when (and (>= index 16) (< index 256)) { ^ style [38 5 index] }
+    fail "color expects an index from 0 to 255"
+}
+
+fun on-color index Number {Record
+    when (and (>= index 0) (< index 8)) { ^ style [(+ 40 index)] }
+    when (and (>= index 8) (< index 16)) { ^ style [(+ 92 index)] }
+    when (and (>= index 16) (< index 256)) { ^ style [48 5 index] }
+    fail "on-color expects an index from 0 to 255"
+}
+
+fun rgb red Number green Number blue Number {Record
+    style [38 2 red green blue]
+}
+
+fun on-rgb red Number green Number blue Number {Record
+    style [48 2 red green blue]
+}
+
+black          := fg 30
+red            := fg 31
+green          := fg 32
+yellow         := fg 33
+blue           := fg 34
+magenta        := fg 35
+cyan           := fg 36
+white          := fg 37
+bright-black   := fg 90
+bright-red     := fg 91
+bright-green   := fg 92
+bright-yellow  := fg 93
+bright-blue    := fg 94
+bright-magenta := fg 95
+bright-cyan    := fg 96
+bright-white   := fg 97
+
+on-black          := bg 40
+on-red            := bg 41
+on-green          := bg 42
+on-yellow         := bg 43
+on-blue           := bg 44
+on-magenta        := bg 45
+on-cyan           := bg 46
+on-white          := bg 47
+on-bright-black   := bg 100
+on-bright-red     := bg 101
+on-bright-green   := bg 102
+on-bright-yellow  := bg 103
+on-bright-blue    := bg 104
+on-bright-magenta := bg 105
+on-bright-cyan    := bg 106
+on-bright-white   := bg 107
+
+bold       := style [1]
+dim        := style [2]
+italic     := style [3]
+underline  := style [4]
+blink      := style [5]
+reverse    := style [7]
+hidden     := style [8]
+strike     := style [9]
+
+no-bold            := style [22]
+no-dim             := style [22]
+no-italic          := style [23]
+no-underline       := style [24]
+no-blink           := style [25]
+no-reverse         := style [27]
+no-hidden          := style [28]
+no-strike          := style [29]
+default-foreground := style [39]
+default-background := style [49]
+
+; ---------------------------------------------------------------------------
+; Erasing and scrolling
+; ---------------------------------------------------------------------------
+
+fun erase-display {
+    print (ansi "2J")
 }
 
 fun clear-screen {
     print (ansi "2J") (ansi "H")
 }
 
+fun clear-line-to-start {
+    print (ansi "1K")
+}
+
+fun clear-line-to-end {
+    print (ansi "0K")
+}
+
 fun clear-line {
     print (ansi "2K")
 }
 
+fun clear-below {
+    print (ansi "0J")
+}
+
+fun clear-above {
+    print (ansi "1J")
+}
+
+fun clear-scrollback {
+    print (ansi "3J")
+}
+
+fun clear-row row Number {
+    (save-cursor)
+    (move-cursor row 1)
+    (clear-line)
+    (restore-cursor)
+}
+
+fun scroll-up (lines Number = 1) {
+    print (ansi (join-text (count-parameter lines) "S"))
+}
+
+fun scroll-down (lines Number = 1) {
+    print (ansi (join-text (count-parameter lines) "T"))
+}
+
+fun set-scroll-region top Number bottom Number {
+    print (ansi (interpolate top ";" bottom "r"))
+}
+
+fun reset-scroll-region {
+    print (ansi "r")
+}
+
+; ---------------------------------------------------------------------------
+; Cursor movement
+; ---------------------------------------------------------------------------
+
+fun cursor-home {
+    print (ansi "H")
+}
+
 fun move-cursor row Number column Number {
     print (ansi (interpolate row ";" column "H"))
+}
+
+fun cursor-up (lines Number = 1) {
+    print (ansi (join-text (count-parameter lines) "A"))
+}
+
+fun cursor-down (lines Number = 1) {
+    print (ansi (join-text (count-parameter lines) "B"))
+}
+
+fun cursor-right (columns Number = 1) {
+    print (ansi (join-text (count-parameter columns) "C"))
+}
+
+fun cursor-left (columns Number = 1) {
+    print (ansi (join-text (count-parameter columns) "D"))
+}
+
+fun cursor-forward (columns Number = 1) {
+    (cursor-right columns)
+}
+
+fun cursor-back (columns Number = 1) {
+    (cursor-left columns)
+}
+
+fun cursor-column column Number {
+    print (ansi (interpolate column "G"))
+}
+
+fun cursor-row row Number {
+    print (ansi (interpolate row "d"))
+}
+
+fun cursor-next-line (lines Number = 1) {
+    print (ansi (join-text (count-parameter lines) "E"))
+}
+
+fun cursor-previous-line (lines Number = 1) {
+    print (ansi (join-text (count-parameter lines) "F"))
+}
+
+fun save-cursor {
+    print (ansi "s")
+}
+
+fun restore-cursor {
+    print (ansi "u")
 }
 
 fun hide-cursor {
@@ -24,6 +332,212 @@ fun show-cursor {
     print (ansi "?25h")
 }
 
+fun enter-alternate-screen {
+    print (ansi "?1049h")
+}
+
+fun exit-alternate-screen {
+    print (ansi "?1049l")
+}
+
 fun reset-style {
-    print (ansi "0m")
+    print reset-sequence
+}
+
+; ---------------------------------------------------------------------------
+; Raw mode and key reading
+; ---------------------------------------------------------------------------
+
+; Terminal state is process-wide, so a single saved setting is enough.
+saved-terminal := nothing
+raw-active     := false
+
+fun drop-last-character text String {String
+    result := ""
+    index  := 0
+    limit  := - (length text) 1
+    while (< index limit) {
+        result := join-text result (tostring text.[index])
+        index  := + index 1
+    }
+    result
+}
+
+fun trim-line-ending text String {String
+    while (and (> (length text) 0) (= text.[(- (length text) 1)] #"\n")) {
+        text := drop-last-character text
+    }
+    text
+}
+
+fun exit-raw-mode {
+    when (not raw-active) { ^ nothing }
+    when (not (= saved-terminal nothing)) {
+        try {
+            exec { stty (tostring saved-terminal) }
+        } catch error {
+            nothing
+        }
+    }
+    saved-terminal := nothing
+    raw-active     := false
+    nothing
+}
+
+fun enter-raw-mode {
+    when raw-active {
+        ^ record [restore = lambda { nothing }]
+    }
+    settings := nothing
+    settings := try {
+        trim-line-ending (exec { stty -g })
+    } catch error {
+        nothing
+    }
+    when (= settings nothing) { ^ nothing }
+    exec { stty raw -echo min 1 time 0 }
+    saved-terminal := settings
+    raw-active     := true
+    record [restore = lambda { (exit-raw-mode) }]
+}
+
+fun raw-mode-active {Boolean
+    raw-active
+}
+
+fun with-raw-mode action Callable {
+    session := (enter-raw-mode)
+    when (= session nothing) { ^ (action) }
+    result  := nothing
+    failure := nothing
+    try {
+        result := (action)
+    } catch error {
+        failure := error
+    }
+    restore := session.restore
+    (restore)
+    when (not (= failure nothing)) { ^ (raise failure) }
+    result
+}
+
+fun read-byte {String
+    exec { head -c 1 }
+}
+
+fun read-char {String
+    (read-byte)
+}
+
+fun read-tail count Number {String
+    text    := ""
+    failure := nothing
+    exec { stty min 0 time 1 }
+    done := false
+    try {
+        index := 0
+        while (and (not done) (< index count)) {
+            next := (read-byte)
+            if (= next "") {
+                done := true
+            } else {
+                text  := join-text text next
+                index := + index 1
+            }
+        }
+    } catch error {
+        failure := error
+    }
+    exec { stty min 1 time 0 }
+    when (not (= failure nothing)) { (raise failure) }
+    text
+}
+
+fun digit-character character Char {Boolean
+    code := (codepoint character)
+    and (>= code 48) (<= code 57)
+}
+
+fun key-name text String {String
+    when (= text "") { ^ "eof" }
+    cond {
+        (= text "\t")             = "tab"
+        (= text " ")              = "space"
+        (= text (byte 13))        = "enter"
+        (= text (byte 10))        = "enter"
+        (= text (byte 8))         = "backspace"
+        (= text (byte 127))       = "backspace"
+        (= text (byte 27))        = "escape"
+        (= text (byte 0))         = "eof"
+        (= text (byte 3))         = "ctrl-c"
+        (= text (byte 4))         = "ctrl-d"
+        (= text (byte 1))         = "ctrl-a"
+        (= text (byte 5))         = "ctrl-e"
+        true                      = text
+    }
+}
+
+fun key-sequence-name tail String {String
+    cond {
+        (= tail "[A")   = "up"
+        (= tail "[B")   = "down"
+        (= tail "[C")   = "right"
+        (= tail "[D")   = "left"
+        (= tail "[H")   = "home"
+        (= tail "[F")   = "end"
+        (= tail "[Z")   = "shift-tab"
+        (= tail "[1~")  = "home"
+        (= tail "[2~")  = "insert"
+        (= tail "[3~")  = "delete"
+        (= tail "[4~")  = "end"
+        (= tail "[5~")  = "page-up"
+        (= tail "[6~")  = "page-down"
+        (= tail "[11~") = "f1"
+        (= tail "[12~") = "f2"
+        (= tail "[13~") = "f3"
+        (= tail "[14~") = "f4"
+        (= tail "[15~") = "f5"
+        (= tail "[17~") = "f6"
+        (= tail "[18~") = "f7"
+        (= tail "[19~") = "f8"
+        (= tail "[20~") = "f9"
+        (= tail "[21~") = "f10"
+        (= tail "[23~") = "f11"
+        (= tail "[24~") = "f12"
+        (= tail "OP")   = "f1"
+        (= tail "OQ")   = "f2"
+        (= tail "OR")   = "f3"
+        (= tail "OS")   = "f4"
+        true            = "escape"
+    }
+}
+
+fun read-key {Record
+    first := (read-byte)
+    when (= first "") {
+        ^ record [text = "", name = "eof"]
+    }
+    when (not (= first (byte 27))) {
+        ^ record [text = first, name = (key-name first)]
+    }
+    introducer := (read-tail 1)
+    when (= introducer "") {
+        ^ record [text = first, name = "escape"]
+    }
+    tail := introducer
+    when (or (= introducer "[") (= introducer "O")) {
+        final := (read-tail 1)
+        tail := join-text introducer final
+        when (and (= introducer "[") (> (length final) 0) (digit-character final.[0])) {
+            extra := (read-tail 1)
+            tail := join-text tail extra
+            when (and (> (length extra) 0) (digit-character extra.[0])) {
+                tail := join-text tail (read-tail 1)
+            }
+        }
+    }
+    record [
+        text = (join-text first tail)
+        name = (key-sequence-name tail)
+    ]
 }
