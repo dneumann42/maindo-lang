@@ -45,7 +45,7 @@ sections show the usual way to call them.
 
 | Area | Operations |
 | --- | --- |
-| Arithmetic | `number-add`, `number-subtract`, `number-multiply`, `number-divide`, `number-remainder`, `number-floor-divide`, and `number-power` |
+| Arithmetic | `number-add`, `number-subtract`, `number-multiply`, `number-divide`, `number-remainder`, `number-floor-divide`, and `real-power` |
 | Comparison | `<`, `=`, and `number-less-or-equal` |
 | Collection access | `.` and `[]` implement the member and index suffixes |
 | I/O and errors | `read-input-line` takes a prompt, and `raise-value` raises the supplied value |

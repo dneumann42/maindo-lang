@@ -144,10 +144,12 @@ Object class_declarations(const List &args, bool constructor)
         parameters.push_back(std::move(body));
         result.items.emplace_back(syntax_form("fun", std::move(parameters)));
         auto self = syntax_atom(SyntaxType::Symbol, "self");
-        auto tostring = syntax_form(".", {syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
-                                                             syntax_atom(SyntaxType::Symbol, "Tostring")}),
-                                          syntax_atom(SyntaxType::Symbol, "tostring")});
-        auto formatter = syntax_form("lambda", {self, syntax_form("collection-text", {tostring, self})});
+        auto module = syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
+                                        syntax_atom(SyntaxType::Symbol, "Tostring")});
+        auto tostring = syntax_form(".", {module, syntax_atom(SyntaxType::Symbol, "tostring")});
+        auto collection = syntax_form(".", {std::move(module), syntax_atom(SyntaxType::Symbol, "collection-text")});
+        Node call{SyntaxType::List, {}, {std::move(collection), tostring, self}};
+        auto formatter = syntax_form("lambda", {self, std::move(call)});
         result.items.emplace_back(syntax_form("register-method", {binding, tostring, std::move(formatter)}));
     }
     return result;
@@ -163,66 +165,56 @@ bool contains_unique_value(const Object &value)
     return false;
 }
 
-String collection_text(const GenericRef &tostring, const Object &value)
+Object collection_parts(const GenericRef &tostring, const Object &value)
 {
-    const auto render = [&](const Object &item) {
-        // Formatting a borrowed field must leave ownership with its container.
+    const auto render = [&](const Object &item) -> Object {
+        // Borrowed collection fields can contain unique references.
         if (contains_unique_value(item))
         {
-            if (item.get_if<UniqueRef>()) return std::string("<unique reference>");
-            return collection_text(tostring, item).text;
+            if (item.get_if<UniqueRef>()) return String{"<unique reference>"};
+            return collection_parts(tostring, item);
         }
-        if (item.get_if<Char>()) return display(item);
+        if (item.get_if<Char>()) return String{display(item)};
         auto text = as<String>(dispatch(tostring, {item})).text;
-        return item.get_if<String>() ? string_literal(text) : text;
+        return String{item.get_if<String>() ? string_literal(text) : std::move(text)};
     };
     const auto pair = [&](const Object &key, const Object &item) {
         const auto *symbol = key.get_if<Symbol>();
         auto label = symbol && reads_as(symbol->name, syntax_atom(SyntaxType::Symbol, symbol->name))
-            ? symbol->name : render(key);
-        return "(" + label + " = " + render(item) + ")";
+            ? Object{String{symbol->name}} : render(key);
+        return List{{String{"pair"}, Nothing{}, List{{std::move(label), render(item)}}}};
     };
-    const auto join = [](std::string text, const std::vector<std::string> &items) {
-        for (std::size_t i = 0; i < items.size(); ++i)
-        {
-            if (i) text += ' ';
-            text += items[i];
-        }
-        return text;
+    const auto sequence = [&](std::string kind, Object label, const std::vector<Object> &values) {
+        List items;
+        items.items.reserve(values.size());
+        for (const auto &item : values) items.items.push_back(render(item));
+        return List{{String{std::move(kind)}, std::move(label), std::move(items)}};
     };
 
     if (const auto *list = value.get_if<List>())
-    {
-        std::vector<std::string> items;
-        items.reserve(list->items.size());
-        for (const auto &item : list->items) items.push_back(render(item));
-        return {join("[", items) + "]"};
-    }
+        return sequence("list", Nothing{}, list->items);
     if (const auto *tuple = value.get_if<Apply>())
     {
         if (tuple->ident == "=" && tuple->arguments.size() == 2)
-            return {pair(tuple->arguments[0], tuple->arguments[1])};
-        std::vector<std::string> items;
-        items.reserve(tuple->arguments.size());
-        for (const auto &item : tuple->arguments) items.push_back(render(item));
-        return {join("(" + tuple->ident + (items.empty() ? "" : " "), items) + ")"};
+            return pair(tuple->arguments[0], tuple->arguments[1]);
+        return sequence("tuple", String{tuple->ident}, tuple->arguments);
     }
     const auto *instance = value.get_if<Struct>();
     const auto &record = instance ? instance->fields : as<Record>(value);
-    if (record.namespace_record) return {"<module>"};
-    std::vector<std::string> fields;
-    fields.reserve(record.values.size());
-    for (const auto &[key, item] : record.values) fields.push_back(pair(key, item));
-    std::ranges::sort(fields);
-    return {join(instance ? "(" + instance->klass->name + (fields.empty() ? "" : " ") : "(record [", fields)
-            + (instance ? ")" : "])")};
+    if (record.namespace_record) return String{"<module>"};
+    List fields;
+    fields.items.reserve(record.values.size());
+    for (const auto &[key, item] : record.values) fields.items.emplace_back(pair(key, item));
+    if (instance) return List{{String{"struct"}, String{instance->klass->name}, std::move(fields)}};
+    return List{{String{"record"}, Nothing{}, std::move(fields)}};
 }
+
 }
 
 std::span<const Primitive> primitives()
 {
     static constexpr Primitive table[]{
-        {"list", -1}, {"collection-text", 2}, {"opaque-text", 1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
+        {"list", -1}, {"collection-parts", 2}, {"sort-text", 1}, {"opaque-text", 1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"char", 1}, {"codepoint", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
         {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"syntax-atom-text", 1}, {"field-specification", 1},
@@ -236,7 +228,7 @@ std::span<const Primitive> primitives()
         {"typed-method-syntax", 1}, {"method-types", 1}, {"typed-method-lambda", 1}, {"register-typed-method", 3},
         {"[]", 2}, {"number-add", 2}, {"number-subtract", 2},
         {"number-multiply", 2}, {"number-divide", 2}, {"number-remainder", 2},
-        {"number-floor-divide", 2}, {"number-power", 2}, {"<", 2}, {"number-less-or-equal", 2}
+        {"number-floor-divide", 2}, {"real-power", 2}, {"<", 2}, {"number-less-or-equal", 2}
     };
     return table;
 }
@@ -430,7 +422,16 @@ Object builtin(std::string_view name, std::vector<Object> args)
         return String{error->message + '\n' + error->trace};
     }
     if (name == "to-source") return String{display(args[0])};
-    if (name == "collection-text") return collection_text(as<GenericRef>(args[0]), args[1]);
+    if (name == "collection-parts") return collection_parts(as<GenericRef>(args[0]), args[1]);
+    if (name == "sort-text")
+    {
+        as<List>(args[0]);
+        auto &items = args[0].get_if<List>()->items;
+        const auto text = [](const Object &item) -> const std::string & { return as<String>(item).text; };
+        for (const auto &item : items) text(item);
+        std::ranges::sort(items, {}, text);
+        return std::move(args[0]);
+    }
     if (name == "opaque-text")
     {
         if (args[0].get_if<Callable>()) return String{display(args[0])};
@@ -481,7 +482,13 @@ Object builtin(std::string_view name, std::vector<Object> args)
                      binding.annotation ? Object{*binding.annotation} : Object{Nothing{}}}};
     }
     if (name == "symbol") return Symbol{as<String>(args[0]).text};
-    if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
+    if (name == "join-text")
+    {
+        as<String>(args[0]);
+        auto &text = *args[0].get_if<String>();
+        text.text += as<String>(args[1]).text;
+        return String{std::move(text)};
+    }
     if (name == "starts-with")
     {
         const auto &text = as<String>(args[0]).text;
@@ -879,18 +886,6 @@ Object builtin(std::string_view name, std::vector<Object> args)
             if (name == "number-remainder") return Int{remainder};
             return Int{lhs / rhs - (remainder != 0 && ((remainder < 0) != (rhs < 0)))};
         }
-        if (name == "number-power" && rhs >= 0)
-        {
-            auto base = lhs;
-            result = 1;
-            for (auto exponent = rhs; exponent > 0;)
-            {
-                if (exponent % 2 != 0) result = multiply_integers(result, base);
-                exponent /= 2;
-                if (exponent != 0) base = multiply_integers(base, base);
-            }
-            return Int{result};
-        }
     }
     const auto lhs = as_real(args[0]);
     const auto rhs = as_real(args[1]);
@@ -900,7 +895,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "number-divide") return Real{lhs / rhs};
     if (name == "number-remainder") return Real{std::fmod(lhs, rhs)};
     if (name == "number-floor-divide") return Real{std::floor(lhs / rhs)};
-    if (name == "number-power") return Real{std::pow(lhs, rhs)};
+    if (name == "real-power") return Real{std::pow(lhs, rhs)};
     throw std::runtime_error("unknown primitive");
 }
 

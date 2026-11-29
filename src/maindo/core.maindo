@@ -129,3 +129,20 @@ fun one-of value Any options List -> Boolean {
     }
     false
 }
+
+fun number-power left Number right Number -> Number {
+    when (and (is left Int) (is right Int) (not (< right 0))) {
+        result := 1
+        base := left
+        exponent := right
+        while (> exponent 0) {
+            when (not (= (number-remainder exponent 2) 0)) {
+                result := number-multiply result base
+            }
+            exponent := number-floor-divide exponent 2
+            when (> exponent 0) { base := number-multiply base base }
+        }
+        ^ result
+    }
+    real-power left right
+}

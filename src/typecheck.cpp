@@ -28,7 +28,8 @@ bool numeric(const Type &type)
 Type arithmetic_result(std::string_view op, const Type &left, const Type &right,
                        const Node *exponent = nullptr)
 {
-    if (op == "/" || op == "number-divide" || left == real || right == real) return real;
+    if (op == "/" || op == "number-divide" || op == "real-power" ||
+        left == real || right == real) return real;
     if (op == "**" || op == "number-power")
     {
         if (exponent && exponent->type == Node::Type::Number && right == integer)
@@ -1094,7 +1095,8 @@ private:
         if (numeric_comparison || op == "-" || op == "*" || op == "/" ||
             op == "number-add" || op == "number-subtract" ||
             op == "number-multiply" || op == "number-divide" ||
-            op == "number-remainder" || op == "number-floor-divide" || op == "number-power")
+            op == "number-remainder" || op == "number-floor-divide" ||
+            op == "number-power" || op == "real-power")
         {
             if (args.size() != 2) return numeric_comparison ? boolean : number;
             require(args[0], number, p[1]);

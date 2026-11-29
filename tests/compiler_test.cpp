@@ -421,6 +421,9 @@ assert (is (+ 3 4) Int)
 assert (is (/ 4 2) Real)
 assert (is (** 3 2) Int)
 assert (is (** 3 -2) Real)
+assert (= (number-power -2 63) -9223372036854775808)
+assert (= (number-power -1 9223372036854775807) -1)
+assert (is (number-power 3 0.0) Real)
 assert (is (// -7 2) Int)
 assert (is (% 7.0 2) Real)
 assert (= (number "9007199254740993") integral)
@@ -440,6 +443,7 @@ integral
     CHECK(result.get_if<Int>()->value == 9007199254740993);
     CHECK_THROWS_WITH_AS(maindo::builtin("number-add", {Int{INT64_MAX}, Int{1}}),
                          "integer overflow", std::runtime_error);
+    CHECK_THROWS_WITH(maindo::eval(std::string_view("** 2 63")), "integer overflow");
 }
 
 TEST_CASE("Additional numeric operators support equality, negatives, and fractional operands")
@@ -512,6 +516,7 @@ assert (is (List Number) ToString)
 assert (is (Record Symbol Number) ToString)
 assert (= (tostring [nothing 42 "text"]) "[nothing 42 \"text\"]")
 assert (= (tostring (record [value = [nothing 42]])) "(record [(value = [nothing 42])])")
+assert (= (tostring (record [z = #"a", a = "text"])) "(record [(a = \"text\") (z = #\"a\")])")
 assert (= (tostring (shared 42)) "<shared reference>")
 assert (= (tostring (unique 42)) "<unique reference>")
 assert (= (tostring [[(unique 42)]]) "[[<unique reference>]]")

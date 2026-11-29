@@ -15,12 +15,12 @@ method tostring self Tuple { collection-text tostring (move self) }
 
 fun join-with values List separator String -> String {
     result := ""
-    first := true
+    items := ref values
+    count := length values
     index := 0
-    while (< index (length values)) {
-        when (not first) { result := join-text result separator }
-        result := join-text result (tostring values.[index])
-        first := false
+    while (< index count) {
+        when (> index 0) { result := join-text (move result) separator }
+        result := join-text (move result) (tostring items.[index])
         index := + index 1
     }
     result
@@ -58,4 +58,36 @@ fun number-or text String fallback Number -> Number {
     value := (number text)
     if (= value nothing) { ^ fallback }
     value
+}
+
+fun render-collection-parts part -> String {
+    when (is part String) { ^ part }
+    kind := part.[0]
+    label := part.[1]
+    parts := part.[2]
+    when (= kind "pair") {
+        key := render-collection-parts parts.[0]
+        value := render-collection-parts parts.[1]
+        ^ interpolate "(" key " = " value ")"
+    }
+    rendered := []
+    items := ref parts
+    count := length parts
+    index := 0
+    while (< index count) {
+        rendered := append (move rendered) (render-collection-parts items.[index])
+        index += 1
+    }
+    when (or (= kind "record") (= kind "struct")) {
+        rendered := sort-text (move rendered)
+    }
+    text := join-with rendered " "
+    when (= kind "list") { ^ interpolate "[" text "]" }
+    when (= kind "record") { ^ interpolate "(record [" text "])" }
+    when (= count 0) { ^ interpolate "(" label ")" }
+    interpolate "(" label " " text ")"
+}
+
+fun collection-text render Generic value -> String {
+    render-collection-parts (collection-parts render (move value))
 }
