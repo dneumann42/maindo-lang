@@ -21,6 +21,26 @@ SUITE = Path(__file__).resolve().parent
 SNAPSHOTS = SUITE / "expected.json"
 
 
+def ir_linker(root):
+    wrapper = root / "link-exported-ir"
+    # Use the compiler's own link command and runtime objects, with the
+    # previously exported IR in place of the temporary program's IR.
+    wrapper.write_text("""#!/bin/sh
+set -eu
+for argument do
+    case "$argument" in
+        */program.ll)
+            cp "$MAINDO_TEST_EXPORTED_IR" "$argument"
+            exec "$MAINDO_TEST_CLANG" "$@"
+            ;;
+    esac
+done
+exec "$MAINDO_TEST_CLANG" "$@"
+""")
+    wrapper.chmod(0o755)
+    return str(wrapper)
+
+
 def capture(command, root, environment, stdin, timeout):
     with subprocess.Popen(
         command, cwd=root, env=environment, stdin=subprocess.PIPE,
@@ -97,14 +117,30 @@ def run_case(case, compiler, clang, timeout):
             else:
                 stdin = step.get("stdin", "").encode()
             executable = root / step["program"] if "program" in step else compiler
+            step_environment = environment | step.get("env", {})
+            if "link_ir" in step:
+                ir = root / step["link_ir"]
+                if not ir.is_file() or ir.stat().st_size == 0:
+                    raise RuntimeError(f"missing or empty exported IR: {step['link_ir']}")
+                step_environment |= {
+                    "MAINDO_CLANG": ir_linker(root),
+                    "MAINDO_TEST_CLANG": clang,
+                    "MAINDO_TEST_EXPORTED_IR": str(ir),
+                }
             status, stdout, stderr = capture(
                 [str(executable), *step.get("args", [])], root,
-                environment | step.get("env", {}), stdin, timeout,
+                step_environment, stdin, timeout,
             )
             previous_stdout = stdout
+            if "save_stdout_ir" in step:
+                destination = step["save_stdout_ir"]
+                (root / destination).write_bytes(stdout)
+                stdout_observation = {"llvm_ir": destination}
+            else:
+                stdout_observation = snapshot(stdout, root)
             result = {
                 "exit": status,
-                "stdout": snapshot(stdout, root),
+                "stdout": stdout_observation,
                 "stderr": snapshot(stderr, root),
             }
             if "artifacts" in step:

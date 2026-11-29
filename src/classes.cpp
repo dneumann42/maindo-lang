@@ -17,10 +17,17 @@ ClassRef class_of(const Object &value)
                                 "weak-reference", "callable", "type", "environment", "class", "generic"})
             result.emplace(name, std::make_shared<const Class>(Class{name, {}, {}}));
 
-        auto algebraic = std::make_shared<const Class>(Class{"algebraic", {}, {}});
-        result.emplace("number", std::make_shared<const Class>(Class{"number", {algebraic}, {}}));
+        std::vector<ClassRef> numeric_capabilities;
+        for (const auto name : {"Additive", "Subtractive", "Multiplicative", "Divisible", "Algebraic",
+                                "Ordered", "Equatable", "Remainder", "FloorDivisible", "Exponentiable"})
+            numeric_capabilities.push_back(std::make_shared<const Class>(Class{name, {}, {}}));
+        auto number = std::make_shared<const Class>(Class{"Number", std::move(numeric_capabilities), {}});
+        result.emplace("Int", std::make_shared<const Class>(Class{"Int", {number}, {}}));
+        result.emplace("Real", std::make_shared<const Class>(Class{"Real", {number}, {}}));
         return result;
     }();
+    if (value.get_if<Int>()) return classes.at("Int");
+    if (value.get_if<Real>()) return classes.at("Real");
     if (value.get_if<SharedRef>()) return classes.at("shared-reference");
     if (value.get_if<UniqueRef>()) return classes.at("unique-reference");
     if (value.get_if<WeakRef>()) return classes.at("weak-reference");
@@ -34,6 +41,7 @@ std::recursive_mutex method_mutex;
 Type value_type(const Object &value)
 {
     if (const auto *instance = value.get_if<Struct>()) return {instance->klass->name, {}};
+    if (is_number(value)) return {class_of(value)->name, {}};
     const auto kind = object_type(value);
     for (const auto &[spelling, type] : {std::pair{"shared reference", "SharedRef"},
                                         {"unique reference", "UniqueRef"}, {"weak reference", "WeakRef"},
@@ -147,6 +155,8 @@ bool is_subtype(const Type &actual, const Type &expected)
         return std::ranges::all_of(actual.subclass, [&](const auto &type) { return is_subtype(type, expected); });
     if (expected.name == "Intersection")
         return std::ranges::all_of(expected.subclass, [&](const auto &type) { return is_subtype(actual, type); });
+    if (actual == Type{"Number", {}} && expected.name == "Union")
+        return is_subtype(Type{"Int", {}}, expected) && is_subtype(Type{"Real", {}}, expected);
     if (expected.name == "Union")
         return std::ranges::any_of(expected.subclass, [&](const auto &type) { return is_subtype(actual, type); });
     if (actual.name == "Intersection")
@@ -167,6 +177,14 @@ bool is_subtype(const Type &actual, const Type &expected)
         for (std::size_t i = 0; i < actual.subclass.size(); ++i)
             if (!is_subtype(actual.subclass[i], expected.subclass[i])) return false;
         return true;
+    }
+    if (actual.subclass.empty() && expected.subclass.empty())
+    {
+        const Class *numeric = nullptr;
+        if (actual.name == "Int") numeric = class_of(Int{}).get();
+        if (actual.name == "Real") numeric = class_of(Real{}).get();
+        if (actual.name == "Number") numeric = class_of(Int{})->capabilities.front().get();
+        if (numeric && class_named(*numeric, expected.name)) return true;
     }
     if (expected.name == "Record" && expected.subclass.empty())
         if (const auto source = declared_class(actual.name); source && source->fields && !source->fields->empty())
@@ -271,6 +289,10 @@ bool has_type(const Object &value, const Type &type)
             })));
     }
     if (!type.subclass.empty()) return false;
+    if (type.name == "Int") return value.get_if<Int>();
+    if (type.name == "Real") return value.get_if<Real>();
+    if (type.name == "Number") return is_number(value);
+    if (is_number(value) && class_named(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {
         using Query = std::pair<const Object *, const Class *>;
@@ -297,7 +319,7 @@ bool has_type(const Object &value, const Type &type)
     }
     const auto actual = object_type(value);
     static constexpr std::pair<std::string_view, std::string_view> builtins[]{
-        {"Nothing", "nothing"}, {"Boolean", "boolean"}, {"Number", "number"},
+        {"Nothing", "nothing"}, {"Boolean", "boolean"},
         {"String", "string"}, {"Symbol", "symbol"}, {"Syntax", "syntax"},
         {"Record", "record"}, {"Tuple", "tuple"}, {"SharedRef", "shared reference"},
         {"Ref", "reference"}, {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"},

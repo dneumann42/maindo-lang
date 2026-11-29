@@ -3,6 +3,7 @@
 #include "ast.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -36,15 +37,25 @@ struct Syntax
     std::shared_ptr<const maindo::SourceText> source;
 };
 
-struct Number
+struct Int
+{
+    std::int64_t value{};
+
+    bool operator==(const Int &) const = default;
+};
+
+struct Real
 {
     double value{0.0};
 
-    bool operator==(const Number &other) const
+    bool operator==(const Real &other) const
     {
         return value == other.value || (std::isnan(value) && std::isnan(other.value));
     }
 };
+
+// Keep the existing C++ floating-point constructor available to embedders.
+using Number = Real;
 
 struct Boolean
 {
@@ -154,7 +165,8 @@ struct Object
 {
     Object() = default;
     Object(Nothing value) : value(value) {}
-    Object(Number value) : value(value) {}
+    Object(Int value) : value(value) {}
+    Object(Real value) : value(value) {}
     Object(Boolean value) : value(value) {}
     Object(String value) : value(std::move(value)) {}
     Object(Node value, std::shared_ptr<const maindo::SourceText> source = {})
@@ -220,7 +232,7 @@ struct Object
 
   private:
     // Indirection lets Record own an Object map after Object is complete.
-    std::variant<Nothing, Number, Boolean, Symbol, Apply, Type, List,
+    std::variant<Nothing, Int, Real, Boolean, Symbol, Apply, Type, List,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
                  String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, BorrowedRef, Callable,
                  ClassRef, GenericRef, std::shared_ptr<const Struct>> value;
@@ -295,8 +307,21 @@ inline Object::Object(Record value)
 {
 }
 
+inline std::optional<std::int64_t> exact_integer(double value)
+{
+    if (value >= -0x1p63 && value < 0x1p63 && value == std::trunc(value))
+        return static_cast<std::int64_t>(value);
+    return {};
+}
+
 inline bool Object::operator==(const Object &other) const
 {
+    if (const auto *integer = get_if<Int>())
+        if (const auto *real = other.get_if<Real>())
+            return exact_integer(real->value) == integer->value;
+    if (const auto *real = get_if<Real>())
+        if (const auto *integer = other.get_if<Int>())
+            return exact_integer(real->value) == integer->value;
     if (const auto *record = std::get_if<std::shared_ptr<const Record>>(&value))
     {
         const auto *other_record =
@@ -361,14 +386,23 @@ inline std::size_t hash_record(const Record &record)
 inline std::size_t Object::hash() const
 {
     using namespace object_detail;
+    // Int and exactly equivalent Real keys must hash together.
+    if (const auto *integer = get_if<Int>())
+        return std::hash<std::int64_t>{}(integer->value);
+    if (const auto *real = get_if<Real>())
+    {
+        if (const auto integer = exact_integer(real->value))
+            return std::hash<std::int64_t>{}(*integer);
+        return std::isnan(real->value) ? 0 : std::hash<double>{}(real->value);
+    }
     const auto payload_hash = std::visit(
         [](const auto &entry) -> std::size_t
         {
             using T = std::decay_t<decltype(entry)>;
             if constexpr (std::is_same_v<T, Nothing>)
                 return 0;
-            else if constexpr (std::is_same_v<T, Number>)
-                return std::isnan(entry.value) ? 0 : std::hash<double>{}(entry.value);
+            else if constexpr (std::is_same_v<T, Int> || std::is_same_v<T, Real>)
+                return 0;
             else if constexpr (std::is_same_v<T, Boolean>)
                 return std::hash<bool>{}(entry.truthy);
             else if constexpr (std::is_same_v<T, Symbol>)

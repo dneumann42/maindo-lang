@@ -1,12 +1,12 @@
 struct Reader [
     source String = ""
     filename String = "<input>"
-    index Number = 0, nesting Number = 0
+    index Int = 0, nesting Int = 0
     postfixCommands (List String) = []
     parts (List String) = []
 ]
 
-specialChars           := "()[]{}',.;\"^\\" ;
+specialChars           := "()[]{}',.;\"^\\"
 defaultPostfixCommands := [":=", "="]
 
 fun atEof self Reader { >= self.index (length self.source) }

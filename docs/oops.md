@@ -82,8 +82,11 @@ and `number-divide`. User methods register on those same generic values.
 The arithmetic signatures accept heterogeneous overloads. The library also
 defines `Stringable` (`tostring`), `Named` (`name`), `Character`
 (`name` and `is-character`), `Sized` (`size`), and `Ordered`
-(`less-than`). Native types such as `Number`, `Boolean`, `String`,
-`List`, and `Record` are available directly as type literals.
+(`less-than`). `Number` is the class of `Int` and `Real`. Both implement
+`Algebraic`, `Ordered`, `Equatable`, and `Stringable`, as well as `Remainder` (`%`),
+`FloorDivisible` (`//`), and `Exponentiable` (`**`). Native types such as
+`Int`, `Real`, `Boolean`, `String`, `List`, and `Record` are available directly
+as type literals.
 
 ## Passing functions
 

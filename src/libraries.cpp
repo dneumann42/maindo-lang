@@ -150,7 +150,7 @@ Object pack_library(const SourceLibrary &library)
         {
             auto [entry, added] = indices.try_emplace(source.get(), documents.items.size());
             if (added) documents.items.emplace_back(List{{String{source->name}, String{source->text}}});
-            definitions.items.emplace_back(List{{String{name}, Number{double(entry->second)}}});
+            definitions.items.emplace_back(List{{String{name}, Int{static_cast<std::int64_t>(entry->second)}}});
         }
         modules.items.emplace_back(List{{String{module.library}, String{module.name}, module.program,
                                          String{module.source.name}, String{module.source.text},
@@ -180,7 +180,7 @@ SourceLibrary unpack_library(const Object &value, std::size_t entry)
         {
             const auto &definition = as<List>(item).items;
             if (definition.size() != 2) throw std::runtime_error("invalid eval definition record");
-            const auto index = as<Number>(definition[1]).value;
+            const auto index = as_real(definition[1]);
             if (!std::isfinite(index) || index < 0 || index != std::floor(index) || index >= documents.size())
                 throw std::runtime_error("invalid eval source index");
             module.definition_sources.emplace(as<String>(definition[0]).text,

@@ -4,3 +4,4 @@ reply := cond {
     (= name "") = "Who are you?"
     true = "Hello!"
 }
+assert (= reply "Hello, Ada!")

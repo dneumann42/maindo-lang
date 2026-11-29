@@ -761,13 +761,15 @@ private:
         const auto op = head(node);
         if (node.type == Node::Type::Number)
         {
-            std::string_view text = node.lexeme;
-            if (text.starts_with('+')) text.remove_prefix(1);
-            double value;
-            auto end = text.data() + text.size();
-            const auto result = std::from_chars(text.data(), end, value);
-            check(result.ec == std::errc{} && result.ptr == end, "invalid number literal");
-            return Static{Number{value}, {}};
+            if (integer_spelling(node.lexeme))
+            {
+                const auto value = parse_numeric<std::int64_t>(node.lexeme);
+                check(value.has_value(), "integer literal out of range");
+                return Static{Int{*value}, {}};
+            }
+            const auto value = parse_numeric<double>(node.lexeme);
+            check(value.has_value(), "invalid number literal");
+            return Static{Real{*value}, {}};
         }
         if (node.type == Node::Type::TypeLiteral && node.annotation)
             return Static{*node.annotation, {}};
@@ -782,13 +784,13 @@ private:
             auto replacement = stage(scope, parts[1], fuel);
             auto original = stage(scope, parts[2], fuel);
             auto skip = stage(scope, parts[3], fuel);
-            if (!skip || !skip->value.get_if<Number>() || !replacement || !original || !original->caller ||
+            if (!skip || !is_number(skip->value) || !replacement || !original || !original->caller ||
                 (!original->value.get_if<Node>() && !original->value.get_if<List>()))
                 return {};
             const auto *head = replacement->value.get_if<Node>();
             if (!head || head->type != Node::Type::Symbol) return {};
             auto form = syntax_node(original->value);
-            const auto count = as<Number>(skip->value).value;
+            const auto count = as_real(skip->value);
             if (!(count >= 1 && count <= form.children.size() && count == std::floor(count)))
                 return {};
             form.offset = form.children.front().offset;

@@ -305,7 +305,7 @@ assert (= caught.[0] 'runtime-error)
 assert (= value 42)
 MAINDO
 
-reject_with_type_error 'expected String, got Number' <<'MAINDO'
+reject_with_type_error 'expected String, got Int' <<'MAINDO'
 fun increment value { + value 1 }
 result String := increment 41
 MAINDO
@@ -324,7 +324,12 @@ assert (= (+ 20 22) 42)
 MAINDO
 
 # The structural declarations and arithmetic examples also run without eval.
-awk '/^```maindo/{code=1; next} /^```/{code=0} code' "$script_dir/../docs/oops.md" > "$fixture/oops.maindo"
+awk '
+    /^<!-- example:.*"error":/ { expected_error=1; next }
+    /^```maindo/ { code=!expected_error; next }
+    /^```/ { code=0; expected_error=0; next }
+    code
+' "$script_dir/../docs/oops.md" > "$fixture/oops.maindo"
 "$maindo" --run --no-eval "$fixture/oops.maindo"
 
 "$maindo" --run --no-eval - <<'MAINDO'
@@ -345,7 +350,7 @@ assert (is List Sized)
 assert (is Number Ordered)
 MAINDO
 
-reject_with_type_error 'expected String, got Number' <<'MAINDO'
+reject_with_type_error 'expected String, got Int' <<'MAINDO'
 generic title self Self { String }
 method title self Number { 4 }
 MAINDO

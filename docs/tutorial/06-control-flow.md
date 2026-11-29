@@ -18,6 +18,7 @@ reply := cond {
     (= name "") = "Who are you?"
     true = "Hello!"
 }
+assert (= reply "Hello, Ada!")
 ```
 
 `and` stops at the first false value, and `or` stops at the first true

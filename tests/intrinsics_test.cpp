@@ -113,7 +113,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         ]
         value := struct quantity (record [amount = 40])
         assert (= (class-of value) quantity)
-        assert (= (class-name (class-capabilities (class-of 1)).[0]) "algebraic")
+        assert (= (class-name (class-capabilities (class-of 1)).[0]) "Number")
         assert (= (class-name (class-of (shared 0))) "shared-reference")
         assert (= (class-name (class-of (unique 0))) "unique-reference")
         assert (= (class-name (class-of (weak nothing))) "weak-reference")

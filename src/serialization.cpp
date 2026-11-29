@@ -98,7 +98,8 @@ void encode(std::ostream &out, const Object &value)
             << std::quoted(value.diagnostics->trace) << ' ';
     if (value.get_if<Nothing>()) out << "n ";
     else if (auto *b = value.get_if<Boolean>()) out << "b " << int(b->truthy) << ' ';
-    else if (auto *n = value.get_if<Number>()) out << "d " << std::bit_cast<std::uint64_t>(n->value) << ' ';
+    else if (auto *n = value.get_if<Int>()) out << "i " << n->value << ' ';
+    else if (auto *n = value.get_if<Real>()) out << "d " << std::bit_cast<std::uint64_t>(n->value) << ' ';
     else if (auto *s = value.get_if<String>()) out << "s " << std::quoted(s->text) << ' ';
     else if (auto *s = value.get_if<Symbol>()) out << "y " << std::quoted(s->name) << ' ';
     else if (auto *node = value.get_if<Node>())
@@ -140,10 +141,16 @@ Object decode(std::istream &in)
     {
         case 'n': return Nothing{};
         case 'b': if (in >> size && size <= 1) return Boolean{size != 0}; break;
+        case 'i':
+        {
+            std::int64_t value;
+            if (in >> value) return Int{value};
+            break;
+        }
         case 'd':
         {
             std::uint64_t bits;
-            if (in >> bits) return Number{std::bit_cast<double>(bits)};
+            if (in >> bits) return Real{std::bit_cast<double>(bits)};
             break;
         }
         case 's': if (in >> std::quoted(text)) return String{std::move(text)}; break;

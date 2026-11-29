@@ -14,9 +14,33 @@ namespace
 {
 const Type dynamic{"?", {}};
 const Type number{"Number", {}};
+const Type integer{"Int", {}};
+const Type real{"Real", {}};
 const Type none{"Nothing", {}};
 const Type boolean{"Boolean", {}};
 const Type bottom{"Never", {}};
+
+bool numeric(const Type &type)
+{
+    return is_subtype(type, number);
+}
+
+Type arithmetic_result(std::string_view op, const Type &left, const Type &right,
+                       const Node *exponent = nullptr)
+{
+    if (op == "/" || op == "number-divide" || left == real || right == real) return real;
+    if (op == "**" || op == "number-power")
+    {
+        if (exponent && exponent->type == Node::Type::Number && right == integer)
+        {
+            const auto value = parse_numeric<std::int64_t>(exponent->lexeme);
+            if (value && *value < 0) return real;
+            if (value && left == integer) return integer;
+        }
+        return number;
+    }
+    return left == integer && right == integer ? integer : number;
+}
 
 std::string_view symbol(const Node &node)
 {
@@ -252,8 +276,6 @@ private:
                     if (member == dynamic || !subtype(member, type)) return false;
                 }
             return std::ranges::all_of(found->second, [&](const auto &operation) {
-                if (actual == number && (operation == "+" || operation == "-" ||
-                                         operation == "*" || operation == "/")) return true;
                 const auto overloads = methods.find(operation);
                 if (overloads == methods.end()) return false;
                 return std::ranges::any_of(overloads->second, [&](const auto &method) {
@@ -346,6 +368,7 @@ private:
         right = resolved(std::move(right));
         if (subtype(left, right)) return right;
         if (subtype(right, left)) return left;
+        if (numeric(left) && numeric(right)) return number;
         if (left.name == "List" && right.name == "List" &&
             left.subclass.size() == 1 && right.subclass.size() == 1)
             return {"List", {join(left.subclass.front(), right.subclass.front())}};
@@ -622,7 +645,7 @@ private:
             auto left = resolved(instantiate(addition.left, replacements));
             auto right = resolved(instantiate(addition.right, replacements));
             auto result = instantiate(addition.result, replacements);
-            if (left == number && right == number) require(number, result, node);
+            if (numeric(left) && numeric(right)) require(arithmetic_result("+", left, right), result, node);
             else if (scope.additions && (variable(left) || variable(right)))
                 scope.additions->push_back({std::move(left), std::move(right), std::move(result)});
         }
@@ -668,7 +691,7 @@ private:
 
     bool exact(const Type &type) const
     {
-        return type.name != "Union" && type.name != "Intersection" &&
+        return type != number && type.name != "Union" && type.name != "Intersection" &&
                !bases.contains(type.name) && !requirements.contains(type.name) && !external_class(type) &&
                std::ranges::all_of(type.subclass, [&](const auto &item) { return exact(item); });
     }
@@ -810,7 +833,7 @@ private:
     {
         switch (node.type)
         {
-        case Node::Type::Number: return number;
+        case Node::Type::Number: return integer_spelling(node.lexeme) ? integer : real;
         case Node::Type::String: return {"String", {}};
         case Node::Type::TypeLiteral:
             validate(*node.annotation, node, true);
@@ -1041,7 +1064,6 @@ private:
         }
         if (op == "+" && args.size() == 2)
         {
-            if (args[0] == number && args[1] == number) return number;
             if (scope.additions && (variable(args[0]) || variable(args[1])))
             {
                 auto result = fresh();
@@ -1049,15 +1071,19 @@ private:
                 return result;
             }
         }
-        if ((op == "+" || op == "-" || op == "*" || op == "/") && args.size() == 2)
+        const bool arithmetic = op == "+" || op == "-" || op == "*" || op == "/" ||
+                                op == "%" || op == "//" || op == "**";
+        if (arithmetic && args.size() == 2)
         {
-            if (args[0] == number && args[1] == number && !local_methods.contains(op)) return number;
-            const auto numeric_operand = [&](const Type &type) { return type == number || variable(type); };
-            if (op == "+" || local_methods.contains(op) ||
+            const bool known_numeric = numeric(args[0]) && numeric(args[1]);
+            if (known_numeric && !local_methods.contains(op))
+                return arithmetic_result(op, args[0], args[1], &p[2]);
+            const auto numeric_operand = [&](const Type &type) { return numeric(type) || variable(type); };
+            if (op == "+" || op == "%" || op == "//" || op == "**" || local_methods.contains(op) ||
                 !numeric_operand(args[0]) || !numeric_operand(args[1]))
             {
                 auto result = generic_call(op, args, node);
-                return result == dynamic && args[0] == number && args[1] == number ? number : result;
+                return result == dynamic && known_numeric ? arithmetic_result(op, args[0], args[1], &p[2]) : result;
             }
         }
         const bool numeric_comparison = op == "<" || op == "number-less-or-equal";
@@ -1066,14 +1092,14 @@ private:
             op == "number-multiply" || op == "number-divide" ||
             op == "number-remainder" || op == "number-floor-divide" || op == "number-power")
         {
-            if (args.size() == 2)
-            {
-                require(args[0], number, p[1]);
-                require(args[1], number, p[2]);
-            }
-            return numeric_comparison ? boolean : number;
+            if (args.size() != 2) return numeric_comparison ? boolean : number;
+            require(args[0], number, p[1]);
+            require(args[1], number, p[2]);
+            return numeric_comparison ? boolean
+                : arithmetic_result(op, resolved(args[0]), resolved(args[1]), &p[2]);
         }
-        if (op == "number" || op == "length") return op == "length" ? number : dynamic;
+        if (op == "length") return integer;
+        if (op == "number") return dynamic;
         if ((op == "=" && node.lexeme.empty()) || op == "not" ||
             op == "supports" || op == "starts-with") return boolean;
         if (op == "to-text" || op == "to-source" || op == "join-text" || op == "class-name")

@@ -27,7 +27,7 @@ method + quantity self increment { + (magnitude self) increment }
 value := struct quantity (record [amount = 40])
 
 assert (= (class-of value) quantity)
-assert (= (class-name (class-capabilities (class-of 1)).[0]) "algebraic")
+assert (= (class-name (class-capabilities (class-of 1)).[0]) "Number")
 assert (= (class-name (class-of value)) "Quantity")
 assert (= value.amount 40)
 assert (= value.[(symbol "amount")] 40)

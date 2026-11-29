@@ -14,7 +14,7 @@ namespace maindo
 std::string_view object_type(const Object &value) noexcept
 {
     if (value.get_if<Nothing>()) return "nothing";
-    if (value.get_if<Number>()) return "number";
+    if (is_number(value)) return "number";
     if (value.get_if<Boolean>()) return "boolean";
     if (value.get_if<String>()) return "string";
     if (value.get_if<Symbol>()) return "symbol";
@@ -313,6 +313,37 @@ Object source_part(const SourcePart &part, std::string_view source)
     }};
 }
 
+std::int64_t multiply_integers(std::int64_t lhs, std::int64_t rhs)
+{
+    std::int64_t result;
+    if (__builtin_mul_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+    return result;
+}
+
+std::partial_ordering compare_integer_real(std::int64_t integer, double real)
+{
+    if (std::isnan(real)) return std::partial_ordering::unordered;
+    if (real >= 0x1p63) return std::partial_ordering::less;
+    if (real < -0x1p63) return std::partial_ordering::greater;
+    const auto truncated = static_cast<std::int64_t>(real);
+    if (integer != truncated) return integer <=> truncated;
+    return static_cast<double>(truncated) <=> real;
+}
+
+std::partial_ordering compare_numbers(const Object &lhs, const Object &rhs)
+{
+    const auto *left = lhs.get_if<Int>();
+    const auto *right = rhs.get_if<Int>();
+    if (left && right) return left->value <=> right->value;
+    if (left) return compare_integer_real(left->value, as_real(rhs));
+    if (right)
+    {
+        const auto reverse = compare_integer_real(right->value, as_real(lhs));
+        return 0 <=> reverse;
+    }
+    return as_real(lhs) <=> as_real(rhs);
+}
+
 double text_column(std::string_view text, double column)
 {
     // Use UTF-8 display widths independently of the caller's locale.
@@ -394,7 +425,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
     }
     if (name == "text-column")
-        return Number{text_column(as<String>(args[0]).text, as<Number>(args[1]).value)};
+        return Real{text_column(as<String>(args[0]).text, as_real(args[1]))};
 
     if (name == "file-stream-operations")
         return file_stream_operations(as<String>(args[0]).text, as<String>(args[1]).text);
@@ -419,6 +450,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "to-text")
     {
         if (const auto *text = args[0].get_if<String>()) return *text;
+        if (const auto *real = args[0].get_if<Real>()) return String{number_literal(real->value)};
         return String{display(args[0])};
     }
     if (name == "syntax-symbol-name")
@@ -478,11 +510,22 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "number")
     {
         const auto &text = as<String>(args[0]).text;
+        const auto start = text.find_first_not_of(" \t\r\n\v\f");
+        if (start == text.npos) return Nothing{};
+        const std::string_view token = std::string_view(text).substr(start);
+        if (integer_spelling(token))
+        {
+            if (const auto integer = parse_numeric<std::int64_t>(token)) return Int{*integer};
+            return Nothing{};
+        }
+        if (token.starts_with("+-")) return Nothing{};
+        if (const auto real = parse_numeric<double>(token); real && std::isfinite(*real))
+            return Real{*real};
         std::size_t end = 0;
         try
         {
             auto number = std::stod(text, &end);
-            if (end == text.size() && std::isfinite(number)) return Number{number};
+            if (end == text.size() && std::isfinite(number)) return Real{number};
         }
         catch (const std::logic_error &)
         {
@@ -493,7 +536,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "raise-value") raise_value(std::move(args[0]));
     if (name == "byte")
     {
-        const double number = as<Number>(args[0]).value;
+        const double number = as_real(args[0]);
         if (!(number >= 0 && number <= 255 && number == std::floor(number)))
             throw std::runtime_error("byte expects an integer from 0 to 255");
         return String{std::string(1, static_cast<char>(static_cast<unsigned char>(number)))};
@@ -515,9 +558,9 @@ Object builtin(std::string_view name, std::vector<Object> args)
     }
     if (name == "length")
     {
-        if (auto *list = args[0].get_if<List>()) return Number{double(list->items.size())};
-        if (auto *node = args[0].get_if<Node>()) return Number{double(node->children.size())};
-        return Number{double(as<String>(args[0]).text.size())};
+        if (auto *list = args[0].get_if<List>()) return Int{static_cast<std::int64_t>(list->items.size())};
+        if (auto *node = args[0].get_if<Node>()) return Int{static_cast<std::int64_t>(node->children.size())};
+        return Int{static_cast<std::int64_t>(as<String>(args[0]).text.size())};
     }
     if (name == "append")
     {
@@ -536,7 +579,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "generic")
     {
         const auto &label = as<String>(args[0]).text;
-        const auto count = as<Number>(args[1]).value;
+        const auto count = as_real(args[1]);
         if (!(count >= 1 && count <= std::numeric_limits<int>::max() && count == std::floor(count)))
             throw std::runtime_error("generic arity must be a positive integer");
         return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
@@ -736,7 +779,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
                 record.values.insert_or_assign(pair->arguments[0], pair->arguments[1]);
             }
             else
-                record.values.insert_or_assign(Number{double(i)}, items[i]);
+                record.values.insert_or_assign(Int{static_cast<std::int64_t>(i)}, items[i]);
         }
         return record;
     }
@@ -754,11 +797,21 @@ Object builtin(std::string_view name, std::vector<Object> args)
             if (field == record->values.end()) throw std::out_of_range("record key not found");
             return field->second;
         }
-        auto index = as<Number>(args[1]).value;
-        if (!std::isfinite(index) || index < 0 || index != std::floor(index) ||
-            index >= std::ldexp(1.0, std::numeric_limits<std::size_t>::digits))
-            throw std::runtime_error("invalid index: expected a non-negative integer");
-        const auto offset = static_cast<std::size_t>(index);
+        const auto invalid_index = "invalid index: expected a non-negative integer";
+        std::size_t offset;
+        if (const auto *integer = args[1].get_if<Int>())
+        {
+            if (!std::in_range<std::size_t>(integer->value)) throw std::runtime_error(invalid_index);
+            offset = static_cast<std::size_t>(integer->value);
+        }
+        else
+        {
+            const auto index = as_real(args[1]);
+            if (!std::isfinite(index) || index < 0 || index != std::floor(index) ||
+                index >= std::ldexp(1.0, std::numeric_limits<std::size_t>::digits))
+                throw std::runtime_error(invalid_index);
+            offset = static_cast<std::size_t>(index);
+        }
         if (const auto *node = receiver->get_if<Node>())
             return Object(item_at(node->children, offset, "syntax"), receiver->syntax_source());
         if (const auto *tuple = receiver->get_if<Apply>();
@@ -767,17 +820,63 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *list = receiver->get_if<List>()) return item_at(list->items, offset, "list");
         throw std::runtime_error("indexing expects a list, tuple, record, struct, or syntax");
     }
-    const auto lhs = as<Number>(args[0]).value;
-    const auto rhs = as<Number>(args[1]).value;
-    if (name == "number-add") return Number{lhs + rhs};
-    if (name == "number-subtract") return Number{lhs - rhs};
-    if (name == "number-multiply") return Number{lhs * rhs};
-    if (name == "number-divide") return Number{lhs / rhs};
-    if (name == "number-remainder") return Number{std::fmod(lhs, rhs)};
-    if (name == "number-floor-divide") return Number{std::floor(lhs / rhs)};
-    if (name == "number-power") return Number{std::pow(lhs, rhs)};
-    if (name == "<") return Boolean{lhs < rhs};
-    if (name == "number-less-or-equal") return Boolean{lhs <= rhs};
+    if (name == "<" || name == "number-less-or-equal")
+    {
+        const auto order = compare_numbers(args[0], args[1]);
+        return Boolean{order < 0 || (name == "number-less-or-equal" && order == 0)};
+    }
+    const auto *left = args[0].get_if<Int>();
+    const auto *right = args[1].get_if<Int>();
+    if (left && right)
+    {
+        const auto lhs = left->value;
+        const auto rhs = right->value;
+        std::int64_t result;
+        if (name == "number-add")
+        {
+            if (__builtin_add_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+            return Int{result};
+        }
+        if (name == "number-subtract")
+        {
+            if (__builtin_sub_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+            return Int{result};
+        }
+        if (name == "number-multiply") return Int{multiply_integers(lhs, rhs)};
+        if (name == "number-remainder" || name == "number-floor-divide")
+        {
+            if (rhs == 0) throw std::runtime_error("integer division by zero");
+            if (rhs == -1)
+            {
+                if (name == "number-remainder") return Int{0};
+                return Int{multiply_integers(lhs, -1)};
+            }
+            const auto remainder = lhs % rhs;
+            if (name == "number-remainder") return Int{remainder};
+            return Int{lhs / rhs - (remainder != 0 && ((remainder < 0) != (rhs < 0)))};
+        }
+        if (name == "number-power" && rhs >= 0)
+        {
+            auto base = lhs;
+            result = 1;
+            for (auto exponent = rhs; exponent > 0;)
+            {
+                if (exponent % 2 != 0) result = multiply_integers(result, base);
+                exponent /= 2;
+                if (exponent != 0) base = multiply_integers(base, base);
+            }
+            return Int{result};
+        }
+    }
+    const auto lhs = as_real(args[0]);
+    const auto rhs = as_real(args[1]);
+    if (name == "number-add") return Real{lhs + rhs};
+    if (name == "number-subtract") return Real{lhs - rhs};
+    if (name == "number-multiply") return Real{lhs * rhs};
+    if (name == "number-divide") return Real{lhs / rhs};
+    if (name == "number-remainder") return Real{std::fmod(lhs, rhs)};
+    if (name == "number-floor-divide") return Real{std::floor(lhs / rhs)};
+    if (name == "number-power") return Real{std::pow(lhs, rhs)};
     throw std::runtime_error("unknown primitive");
 }
 

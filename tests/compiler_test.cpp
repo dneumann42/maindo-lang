@@ -392,6 +392,56 @@ result := struct TestStruct [field Number]
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
 }
 
+TEST_CASE("Int and Real keep distinct types, precision, and dispatch")
+{
+    const auto source = R"maindo(
+generic numeric-kind self Self { String }
+method numeric-kind self Number { "number" }
+method numeric-kind self Int { "int" }
+method numeric-kind self Real { "real" }
+integral Int := + 9007199254740992 1
+decimal Real := + 2 0.5
+either Number := integral
+assert (= (numeric-kind either) "int")
+assert (= (numeric-kind decimal) "real")
+assert (= (class-name (class-of either)) "Int")
+assert (= (class-name (class-of decimal)) "Real")
+assert (is Int Number)
+assert (is Real Number)
+assert (is Number (Int | Real))
+assert (not (is String Number))
+assert (is Int Algebraic)
+assert (is Int Equatable)
+assert (is Real Ordered)
+assert (is Real Remainder)
+assert (is Int FloorDivisible)
+assert (is Int Exponentiable)
+assert (is Real Stringable)
+assert (is (+ 3 4) Int)
+assert (is (/ 4 2) Real)
+assert (is (** 3 2) Int)
+assert (is (** 3 -2) Real)
+assert (is (// -7 2) Int)
+assert (is (% 7.0 2) Real)
+assert (= (number "9007199254740993") integral)
+assert (is (number "2.0") Real)
+assert (is integral Int)
+assert (< 9007199254740992.0 integral)
+assert (> integral 9007199254740992.0)
+assert (!= 9007199254740992.0 integral)
+assert (= 2 2.0)
+items := record [(pair 2 "two")]
+assert (= items.[2.0] "two")
+assert (is (eval (to-source 2.0)) Real)
+integral
+)maindo";
+    const auto result = maindo::eval(std::string_view(source));
+    REQUIRE(result.get_if<Int>());
+    CHECK(result.get_if<Int>()->value == 9007199254740993);
+    CHECK_THROWS_WITH_AS(maindo::builtin("number-add", {Int{INT64_MAX}, Int{1}}),
+                         "integer overflow", std::runtime_error);
+}
+
 TEST_CASE("Additional numeric operators support equality, negatives, and fractional operands")
 {
     const auto source = R"maindo(
@@ -420,7 +470,7 @@ assert (= (** (OperatorValue 2) 3).amount 8)
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
     CHECK_THROWS_WITH(maindo::eval(std::string_view("<= 1 \"text\"")),
-                      "no applicable method for <= on (number, string)");
+                      "no applicable method for <= on (Int, string)");
 }
 
 TEST_CASE("Field assignment updates records through their bindings")

@@ -97,6 +97,10 @@ class Subtractive -
 class Multiplicative *
 class Divisible /
 class Algebraic + - * /
+class Equatable !=
+class Remainder %
+class FloorDivisible //
+class Exponentiable **
 
 generic name self Self { String }
 generic is-character self Self { Boolean }

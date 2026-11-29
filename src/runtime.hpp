@@ -53,6 +53,35 @@ const T &as(const Object &value)
                              std::string(object_type(value)));
 }
 
+inline bool is_number(const Object &value)
+{
+    return value.get_if<Int>() || value.get_if<Real>();
+}
+
+inline double as_real(const Object &value)
+{
+    if (const auto *integer = value.get_if<Int>()) return static_cast<double>(integer->value);
+    return as<Real>(value).value;
+}
+
+template<class T>
+std::optional<T> parse_numeric(std::string_view text)
+{
+    if (text.starts_with('+')) text.remove_prefix(1);
+    if (text.empty()) return {};
+    T value;
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    if (result.ec == std::errc{} && result.ptr == end) return value;
+    return {};
+}
+
+inline bool integer_spelling(std::string_view text)
+{
+    if (text.starts_with('+') || text.starts_with('-')) text.remove_prefix(1);
+    return !text.empty() && text.find_first_not_of("0123456789") == text.npos;
+}
+
 inline bool truth(const Object &value)
 {
     const auto *flag = value.get_if<Boolean>();
@@ -152,6 +181,13 @@ inline std::string number_literal(double value)
     return {buffer.data(), result.ptr};
 }
 
+inline std::string real_literal(double value)
+{
+    auto text = number_literal(value);
+    if (std::isfinite(value) && text.find('.') == text.npos) text += ".0";
+    return text;
+}
+
 inline std::string display(const Object &value);
 
 inline std::string pair_text(const Object &key, const Object &value)
@@ -168,7 +204,8 @@ inline std::string display(const Object &value)
     if (auto *s = value.get_if<String>()) return string_literal(s->text);
     if (auto *s = value.get_if<Symbol>()) return "(symbol " + string_literal(s->name) + ')';
     if (auto *b = value.get_if<Boolean>()) return b->truthy ? "true" : "false";
-    if (auto *n = value.get_if<Number>()) return number_literal(n->value);
+    if (auto *n = value.get_if<Int>()) return std::to_string(n->value);
+    if (auto *n = value.get_if<Real>()) return real_literal(n->value);
     if (auto *node = value.get_if<Node>())
     {
         auto text = syntax_text(*node, true);
@@ -290,11 +327,13 @@ inline Node syntax_node(const Object &value)
     }
     if (auto *symbol = value.get_if<Symbol>()) return {Node::Type::Symbol, symbol->name, {}};
     if (auto *text = value.get_if<String>()) return {Node::Type::String, text->text, {}};
-    if (auto *number = value.get_if<Number>())
+    if (auto *integer = value.get_if<Int>())
+        return {Node::Type::Number, std::to_string(integer->value), {}};
+    if (auto *number = value.get_if<Real>())
     {
         if (!std::isfinite(number->value))
             throw std::runtime_error("non-finite number cannot be used as syntax");
-        return {Node::Type::Number, number_literal(number->value), {}};
+        return {Node::Type::Number, real_literal(number->value), {}};
     }
     if (auto *list = value.get_if<List>())
     {

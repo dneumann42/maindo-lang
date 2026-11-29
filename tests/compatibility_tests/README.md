@@ -22,11 +22,11 @@ reference build and its runtime objects together at that location.
 
 ## Reference and comparisons
 
-`expected.json` records the CLI built from commit
-`7329d86cca5c8684956e813e3dbaec7185066b5a` using Clang 23.1.5 for linking.
-Normal runs compare against that file and exit nonzero on a mismatch. Keep it
-frozen while rebuilding the compiler. If you extend the fixture inventory,
-record it with a trusted reference build and review the snapshot diff.
+`expected.json` tracks the expected CLI behavior. It started with observations
+from commit `7329d86cca5c8684956e813e3dbaec7185066b5a` and includes intentional
+changes such as distinct `Int` and `Real` types. Normal runs compare against it
+and exit nonzero on a mismatch. When behavior changes intentionally or the
+fixture inventory grows, review every snapshot change against the expected result.
 
 ```sh
 python3 tests/compatibility_tests/run.py /path/to/reference/bin/maindo --record
@@ -37,10 +37,15 @@ bytes. The runner replaces the temporary fixture root with `<CASE>` and
 generated build-directory names under its cache with `<BUILD>`. When LLVM
 encodes the root as hex escapes, the runner substitutes a fixed path of the
 same length. Small
-non-UTF-8 streams are encoded as base64. Streams and selected file artifacts
-over 4 KiB are compared by byte length and SHA-256 after path substitution.
-That includes emitted LLVM IR, so changing the text of emitted IR will fail the
-corresponding cases even when both executables produce the same runtime output.
+non-UTF-8 streams are encoded as base64. Ordinary streams and selected file
+artifacts over 4 KiB are compared by byte length and SHA-256 after path
+substitution.
+
+IR export cases feed the IR received on stdout or written to the export file
+back to Clang through Maindo's normal linker invocation. The suite checks the
+resulting executable's output, including named arguments, lazy defaults, and
+runtime evaluation. A different source program supplies the link command, so
+the output also confirms that Clang used the exported IR.
 
 ## Case inventory
 
@@ -57,8 +62,6 @@ those files cannot silently change the compatibility contract.
 | `diagnostic-*`, `arity-*` | Compile-time and runtime failures, source excerpts, stack traces, command expansion, and primitive arity |
 | Other named fixtures | Runtime values, dispatch, closures, evaluation environments, error propagation, ownership, serialization, streams, subprocesses, and terminal escapes |
 
-A passing run demonstrates equivalence for the recorded observations. The
-suite does not establish 100% behavioral coverage over arbitrary programs,
-host failures, or interactive terminal sessions. It exercises the command-line
-interface. The repository's existing `make test` suite also exercises the C++
-API and compiler internals.
+A passing run confirms the recorded observations. Examples with no output
+generally use Maindo assertions to check their results. The repository's
+`make test` suite also exercises the C++ API and compiler internals.

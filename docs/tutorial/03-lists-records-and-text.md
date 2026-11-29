@@ -27,10 +27,15 @@ assert (= person.name "Ada")
 assert (= person.[key] 42)
 ```
 
-Numbers use double-precision floating point. Number literals accept an
-optional sign and decimal fraction, as in `-3.5`. Use `number` to parse finite
-numbers from strings, including scientific notation such as `"1e3"`. It returns `nothing`
-if parsing fails. `symbol` makes a symbol from a string. `byte` makes a
+Whole-number literals such as `-3` are signed 64-bit `Int` values. Literals
+with a decimal point, including `3.0`, are double-precision `Real` values.
+Both belong to the `Number` class. Addition, subtraction, multiplication,
+remainder, and floor division preserve `Int` when both operands are `Int`.
+Division always returns `Real`. Powers preserve `Int` for two `Int` operands
+with a nonnegative exponent. Mixed arithmetic returns `Real`, and integer
+overflow raises an error. Use `number` to parse finite numbers from strings.
+Scientific notation such as `"1e3"` produces a `Real`. Parse failures return
+`nothing`. `symbol` makes a symbol from a string. `byte` makes a
 single-byte string from an integer from 0 through 255. `join-text`
 concatenates two strings. `interpolate` evaluates its arguments and
 concatenates their text, and `\(form)` embeds an expression in a string.

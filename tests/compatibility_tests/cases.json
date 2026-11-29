@@ -1176,9 +1176,6 @@
           "result",
           "app/main.maindo"
         ],
-        "artifacts": [
-          "export.ll"
-        ],
         "cache": true
       },
       {
@@ -1186,6 +1183,17 @@
           "café"
         ],
         "program": "result"
+      },
+      {
+        "args": [
+          "--run",
+          "-",
+          "--",
+          "exported IR",
+          "café"
+        ],
+        "stdin": "echo \"replacement failed\"\n",
+        "link_ir": "export.ll"
       }
     ],
     "files": {
@@ -1245,7 +1253,20 @@
           "--keep-ir",
           "app/main.maindo"
         ],
-        "cache": true
+        "cache": true,
+        "save_stdout_ir": "stdout.ll"
+      },
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-",
+          "--",
+          "exported IR",
+          "café"
+        ],
+        "stdin": "echo \"replacement failed\"\n",
+        "link_ir": "stdout.ll"
       }
     ],
     "files": {
@@ -1261,8 +1282,17 @@
           "-",
           "-"
         ],
-        "stdin": "echo 42\n",
-        "cache": true
+        "stdin": "echo (eval \"(+ 40 2)\")\n",
+        "cache": true,
+        "save_stdout_ir": "stdout.ll"
+      },
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "echo \"replacement failed\"\n",
+        "link_ir": "stdout.ll"
       }
     ]
   },
@@ -1277,10 +1307,16 @@
           "-"
         ],
         "stdin": "echo 42\n",
-        "artifacts": [
-          "export.ll"
-        ],
         "cache": true
+      },
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin": "echo \"replacement failed\"\n",
+        "link_ir": "export.ll"
       }
     ]
   },
@@ -2971,7 +3007,17 @@
           "-",
           "-"
         ],
-        "stdin": "fun pair first (second = first) { list first second }\nalias := pair\npair 20 (second = 22)\nalias (second = 22) (first = 20)\n"
+        "stdin": "fun pair-values first (second = first) { list first second }\nalias := pair-values\necho (pair-values 20 (second = 22))\necho (alias (second = 32) (first = 10))\n",
+        "save_stdout_ir": "stdout.ll"
+      },
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin": "echo \"replacement failed\"\n",
+        "link_ir": "stdout.ll"
       }
     ]
   },
@@ -2985,7 +3031,17 @@
           "-",
           "-"
         ],
-        "stdin": "fun make-default { 42 }\nfun optional (value = (make-default)) { value }\n(optional)\n"
+        "stdin": "fun make-default {\n    echo \"default evaluated\"\n    42\n}\nfun optional (value = (make-default)) { value }\necho (optional 7)\necho (optional)\n",
+        "save_stdout_ir": "stdout.ll"
+      },
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin": "echo \"replacement failed\"\n",
+        "link_ir": "stdout.ll"
       }
     ]
   },

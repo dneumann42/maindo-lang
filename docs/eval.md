@@ -205,7 +205,7 @@ int main()
 {
     const auto syntax = Read("+ 20 22", "<embedded>");
     const auto result = maindo::eval(syntax);
-    if (const auto *number = result.get_if<Number>())
+    if (const auto *number = result.get_if<Int>())
         std::cout << number->value << '\n';
 }
 ```

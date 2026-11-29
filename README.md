@@ -60,7 +60,7 @@ build the articles and execute their Maindo examples.
 
 Include `src/evaluator.hpp` to compile or evaluate Maindo from C++.
 `maindo::eval(std::string_view("(+ 20 22)"))` returns an `Object` holding
-`Number{42}`. Link against the compiler and runtime objects in
+`Int{42}`. Link against the compiler and runtime objects in
 `.maindocache/build` using `-rdynamic -ldl`.
 Exclude `main.o` and `program_entry.o`, which each define an executable entry
 point.
