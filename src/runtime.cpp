@@ -483,14 +483,6 @@ extern "C" Box *md_pop(Box *args, std::uint64_t index)
     auto &list = *args->value.get_if<List>();
     return box(std::move(list.items.at(index)));
 }
-extern "C" void md_push_named(Box *args, const char *name, Box *value)
-{
-    Apply argument{"=", {}};
-    argument.arguments.emplace_back(Symbol{name});
-    argument.arguments.push_back(take(value));
-    args->value.get_if<List>()->items.emplace_back(std::move(argument));
-}
-
 extern "C" void md_bind_arguments(Box *args, Box *signature)
 {
     auto spec = take(signature);
@@ -504,9 +496,12 @@ extern "C" void md_bind_arguments(Box *args, Box *signature)
     }
     for (const auto &item : items)
     {
-        const auto *named = item.get_if<Apply>();
-        labels.push_back(named && named->ident == "="
-            ? std::string_view(maindo::as<Symbol>(named->arguments[0]).name) : std::string_view{});
+        // A pair whose key is a symbol names the parameter it binds; any
+        // other pair is an ordinary positional argument.
+        const auto *pair = item.get_if<Apply>();
+        const auto *key = pair && pair->ident == "=" && pair->arguments.size() == 2
+            ? pair->arguments[0].get_if<Symbol>() : nullptr;
+        labels.push_back(key ? std::string_view(key->name) : std::string_view{});
     }
     const auto bound = maindo::bind_arguments(names, labels);
     List ordered;

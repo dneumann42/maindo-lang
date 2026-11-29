@@ -193,11 +193,10 @@ bool IsNamed(const Node &node, std::string_view name)
     return node.type == Type::Symbol && node.lexeme == name;
 }
 
-bool HasPostfix(const Reader &reader, const std::vector<Node> &terms,
-                bool parenthesized = false)
+bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
 {
     return terms.size() >= 2 && terms[1].type == Type::Symbol &&
-           !terms[1].annotation && (parenthesized || !IsNamed(terms[1], "=")) &&
+           !terms[1].annotation &&
            std::ranges::find(reader.postfixCommands, terms[1].lexeme) !=
                reader.postfixCommands.end();
 }
@@ -217,14 +216,14 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         return form;
     }
     std::string postfix;
-    if (HasPostfix(reader, terms, parenthesized))
+    if (HasPostfix(reader, terms))
     {
         if (terms.size() == 2)
             Fail(reader,
                  "expected an expression after '" + terms[1].lexeme + "'");
         Node left = std::move(terms[0]);
         Node command = std::move(terms[1]);
-        // A call argument can distinguish this form from prefix equality.
+        // The marker distinguishes infix pairs from a prefix call to '='.
         if (IsNamed(command, "=")) postfix = "=";
         terms.erase(terms.begin(), terms.begin() + 2);
         Node right = Combine(reader, std::move(terms));

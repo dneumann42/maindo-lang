@@ -187,7 +187,7 @@ grep -F -- 'unknown option --unknown' "$fixture/error" >/dev/null
 cat > "$fixture/format-input" <<'MAINDO'
 ; keep this comment
 x  := (+ 2 3)
-long-name  :=  record [a :: 1, width :: (+ 2 3)]
+long-name  :=  record [a = 1, width = (+ 2 3)]
 
 fun render (value = 42) {
 echo  ((value)), echo (value = 20)
@@ -204,8 +204,8 @@ cmp "$fixture/before-ast" "$fixture/after-ast"
 grep -Fx '; keep this comment' "$fixture/formatted" >/dev/null
 grep -Fx 'x         := + 2 3' "$fixture/formatted" >/dev/null
 grep -Fx 'long-name := record [' "$fixture/formatted" >/dev/null
-grep -Fx '    a     :: 1' "$fixture/formatted" >/dev/null
-grep -Fx '    width :: + 2 3' "$fixture/formatted" >/dev/null
+grep -Fx '    a     = 1' "$fixture/formatted" >/dev/null
+grep -Fx '    width = + 2 3' "$fixture/formatted" >/dev/null
 grep -Fx '    echo (value), echo (value = 20)' "$fixture/formatted" >/dev/null
 grep -F ' \' "$fixture/formatted" >/dev/null
 awk 'length > 79 { exit 1 }' "$fixture/formatted"
@@ -221,7 +221,7 @@ CliParser   := "unrelated binding"
 base        := class BaseParser [] { source }
 parser-type := class CliParser [base] { options }
 parse       := generic "parse" 1
-sample      := struct parser-type (record [source :: 40, options :: 2])
+sample      := struct parser-type (record [source = 40, options = 2])
 assert (= (class-name parser-type) "CliParser")
 
 method parse base self { self.source }
@@ -233,7 +233,7 @@ assert (= (parse sample) 2)
 MAINDO
 "$maindo" --run --no-eval "$fixture/class.maindo"
 
-if printf 'struct (class Empty [] {}) (record [extra :: 1])\n' |
+if printf 'struct (class Empty [] {}) (record [extra = 1])\n' |
     "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error"; then
     exit 1
 fi
@@ -312,12 +312,12 @@ MAINDO
 
 reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
 counter-type := class Counter [] { count<Number> }
-counter := struct counter-type (record [count :: "text"])
+counter := struct counter-type (record [count = "text"])
 MAINDO
 
 "$maindo" --run --no-eval - <<'MAINDO'
 value-type := class Value [] { amount<Number> }
-value := struct value-type (record [amount :: 40])
+value := struct value-type (record [amount = 40])
 method + left<Number> right<Value> { + left right.amount }
 assert (= (+ 2 value) 42)
 assert (= (+ 20 22) 42)

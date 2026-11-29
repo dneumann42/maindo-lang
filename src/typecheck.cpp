@@ -724,7 +724,8 @@ private:
                     for (std::size_t i = 1; i < entries.size(); ++i)
                     {
                         const auto &entry = entries[i];
-                        if (head(entry) == "::" && entry.children.size() == 3)
+                        if (head(entry) == "=" && entry.lexeme == "=" &&
+                            entry.children.size() == 3)
                         {
                             const auto expected = field_type(klass->second, symbol(entry.children[1]));
                             require(expression(entry.children[2], scope), expected, entry.children[2]);
@@ -785,7 +786,8 @@ private:
             return op == "<" ? boolean : number;
         }
         if (op == "number" || op == "length") return op == "length" ? number : dynamic;
-        if (op == "=" || op == "not" || op == "supports" || op == "starts-with") return boolean;
+        if ((op == "=" && node.lexeme.empty()) || op == "not" ||
+            op == "supports" || op == "starts-with") return boolean;
         if (op == "to-text" || op == "to-source" || op == "join-text" || op == "class-name")
             return {"String", {}};
         if (op == "append" && args.size() == 2)

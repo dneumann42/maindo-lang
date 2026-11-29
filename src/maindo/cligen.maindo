@@ -23,10 +23,10 @@ method matches self<CliOption> argument<String> {<Boolean>
 fun make-option key<String> names<List String> label description<String> {<CliOption>
     struct switch-class (
         record [
-            key         :: symbol key
-            names       :: names
-            label       :: label
-            description :: description
+            key         = symbol key
+            names       = names
+            label       = label
+            description = description
         ]
     )
 }
@@ -42,9 +42,9 @@ command option key names label description {
 command operand key label description {
     struct operand-class (
         record [
-            key         :: symbol (eval key)
-            label       :: eval label
-            description :: eval description
+            key         = symbol (eval key)
+            label       = eval label
+            description = eval description
         ]
     )
 }
@@ -64,13 +64,13 @@ fun parse switches<List CliOption> operands<List CliOperand> \
     defaults := items switches
     spec     := (defaults)
     while spec {
-        values := append (move values) (spec.key :: nothing)
+        values := append (move values) (spec.key = nothing)
         spec   := (defaults)
     }
     defaults := items operands
     spec     := (defaults)
     while spec {
-        values := append (move values) (spec.key :: nothing)
+        values := append (move values) (spec.key = nothing)
         spec   := (defaults)
     }
 
@@ -80,8 +80,8 @@ fun parse switches<List CliOption> operands<List CliOperand> \
         argument := (next)
         when (or (= argument nothing) (= argument "--")) {
             ^ record [
-                values :: record values
-                rest   :: into-list next
+                values = record values
+                rest   = into-list next
             ]
         }
         spec := find-option switches argument
@@ -94,7 +94,7 @@ fun parse switches<List CliOption> operands<List CliOperand> \
                         (find-option switches value)
                 ) { fail (interpolate argument " expects " spec.label) }
             }
-            values := append (move values) (spec.key :: (move value))
+            values := append (move values) (spec.key = (move value))
         }
         when (not spec) {
             when (and (not (= argument "-")) (starts-with argument "-")) {
@@ -104,7 +104,7 @@ fun parse switches<List CliOption> operands<List CliOperand> \
                 fail (interpolate "unexpected argument " (to-source argument))
             }
             slot     := operands.[position]
-            values   := append (move values) (slot.key :: (move argument))
+            values   := append (move values) (slot.key = (move argument))
             position := + position 1
         }
     }
@@ -158,8 +158,8 @@ fun make-parser specs<List> {<CliParser>
         when (= spec nothing) {
             ^ struct parser-class (
                 record [
-                    switches :: switches
-                    operands :: operands
+                    switches = switches
+                    operands = operands
                 ]
             )
         }

@@ -201,7 +201,7 @@ namespace
 {
 [[noreturn]] void raise_eval_error(std::string_view kind, const std::exception &error)
 {
-    Object value = Apply{"::", {Node{Node::Type::Symbol, std::string(kind), {}},
+    Object value = Apply{"=", {Node{Node::Type::Symbol, std::string(kind), {}},
                                  String{error.what()}}};
     if (auto *diagnostic = dynamic_cast<const Diagnostic *>(&error))
     {

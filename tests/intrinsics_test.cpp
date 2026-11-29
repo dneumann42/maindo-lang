@@ -55,11 +55,11 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"append", {Number{2}, Number{3}}, "append expects a list"},
         {"make-class", {String{"two words"}, List{}, List{}}, "class name must be a single symbol"},
         {"record", {Number{2}}, "expected list, got number"},
-        {"record", {List{{Apply{"::", {Number{2}}}}}}, "record entry must be a pair"},
+        {"record", {List{{Apply{"=", {Number{2}}}}}}, "record entry must be a pair"},
         {".", {Record{}, Symbol{"missing"}}, "record key not found"},
         {"[]", {List{}, Number{0}}, "list index 0 out of range (size 0)"},
         {"[]", {List{}, Number{-1}}, "invalid index: expected a non-negative integer"},
-        {"[]", {Apply{"::", {Number{1}, Number{2}}}, Number{2}}, "tuple index 2 out of range (size 2)"},
+        {"[]", {Apply{"=", {Number{1}, Number{2}}}, Number{2}}, "tuple index 2 out of range (size 2)"},
         {"[]", {Node{}, Number{0}}, "syntax index 0 out of range (size 0)"},
         {"file-stream-operations", {String{"unused"}, String{"invalid"}}, "file stream mode must be r, w, or a"},
         {"string-stream-operations", {Number{2}}, "expected string, got number"},
@@ -111,7 +111,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         quantity := make-class "Quantity" [measurable] [
             (method-entry combine (lambda self other { + (measure self) other }))
         ]
-        value := struct quantity (record [amount :: 40])
+        value := struct quantity (record [amount = 40])
         assert (= (class-of value) quantity)
         assert (= (class-name (class-capabilities (class-of 1)).[0]) "algebraic")
         assert (= (class-name (class-of (shared 0))) "shared-reference")
@@ -124,7 +124,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         assert (= (+ value 2) 42)
         assert (= (combine value 2) 42)
         assert (= value.[(symbol "amount")] 40)
-        assert (= value (struct quantity (record [amount :: 40])))
+        assert (= value (struct quantity (record [amount = 40])))
         + 20 22
     )") == Object{Number{42}});
 }

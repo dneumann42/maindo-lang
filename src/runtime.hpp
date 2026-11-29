@@ -112,7 +112,7 @@ inline std::string syntax_text(const Node &node, bool source = false)
             return syntax_text(parts[1], true) + ".[" + syntax_text(parts[2], true) + ']';
         if (op == ".")
             return syntax_text(parts[1], true) + "." + syntax_text(parts[2], true);
-        if (op == "::" || op == ":=" || (op == "=" && node.lexeme == "="))
+        if (op == ":=" || (op == "=" && node.lexeme == "="))
             return "(" + syntax_text(parts[1], true) + " " + op + " " +
                    syntax_text(parts[2], true) + ')';
     }
@@ -158,8 +158,8 @@ inline std::string pair_text(const Object &key, const Object &value)
 {
     if (const auto *symbol = key.get_if<Symbol>();
         symbol && reads_as(symbol->name, Node{Node::Type::Symbol, symbol->name, {}}))
-        return "(" + symbol->name + " :: " + display(value) + ')';
-    return "(" + display(key) + " :: " + display(value) + ')';
+        return "(" + symbol->name + " = " + display(value) + ')';
+    return "(" + display(key) + " = " + display(value) + ')';
 }
 
 inline std::string display(const Object &value)
@@ -199,7 +199,7 @@ inline std::string display(const Object &value)
         }
         return text + "])";
     }
-    if (auto *pair = value.get_if<Apply>(); pair && pair->ident == "::" && pair->arguments.size() == 2)
+    if (auto *pair = value.get_if<Apply>(); pair && pair->ident == "=" && pair->arguments.size() == 2)
         return pair_text(pair->arguments[0], pair->arguments[1]);
     if (value.get_if<Nothing>()) return "nothing";
     throw std::runtime_error("value cannot be printed as Maindo source");

@@ -18,8 +18,8 @@ command cond forms {
     when (= (length clauses) 0) { ^ fail "cond expects one block" }
     when (not (= clauses.[0] 'do)) { ^ fail "cond expects one block" }
     each-syntax clauses clause {
-        when (not (= (length clause) 3)) { ^ fail "cond expects condition :: body" }
-        when (not (= clause.[0] '::)) { ^ fail "cond expects condition :: body" }
+        when (not (= (length clause) 3)) { ^ fail "cond expects condition = body" }
+        when (not (= clause.[0] '=)) { ^ fail "cond expects condition = body" }
         when (eval clause.[1]) { ^ eval clause.[2] }
     }
     nothing

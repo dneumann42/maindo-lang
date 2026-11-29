@@ -19,20 +19,20 @@ fun colon-column part<Record> {
     when (< (length part.children) 3) { ^ nothing }
     left     := part.children.[0].flat
     operator := part.children.[1].text
-    when (and left (or (= operator ":=") (= operator "::"))) {
+    when (and left (or (= operator ":=") (= operator "="))) {
         ^ text-column left 0
     }
     nothing
 }
 
 format-rules := record [
-    width         :: 79
-    indent        :: 4
-    compact-width :: 24
-    compact       :: compact-form
-    align-width   :: 28
-    align         :: colon-column
-    remove-parens :: true
+    width         = 79
+    indent        = 4
+    compact-width = 24
+    compact       = compact-form
+    align-width   = 28
+    align         = colon-column
+    remove-parens = true
 ]
 
 fun fits rules<Record> text column<Number> reserve<Number> {
@@ -64,11 +64,11 @@ fun joined children<List> separator<String> {
 
 fun prepared part<Record> children<List> flat {<Record>
     record [
-        kind     :: part.kind
-        text     :: part.text
-        tag      :: nothing
-        children :: children
-        flat     :: flat
+        kind     = part.kind
+        text     = part.text
+        tag      = nothing
+        children = children
+        flat     = flat
     ]
 }
 
@@ -158,8 +158,8 @@ fun prepare-part rules<Record> part<Record> context<String> {<Record>
     kind := part.kind
     when (= kind "blank") {
         ^ record [
-            kind :: kind
-            flat :: nothing
+            kind = kind
+            flat = nothing
         ]
     }
     children := []
@@ -208,11 +208,11 @@ fun prepare-part rules<Record> part<Record> context<String> {<Record>
             body := flat-sequence rules kind rest
             left := join-text "{" (join-text tag.flat " ")
             ^ record [
-                kind     :: part.kind
-                text     :: part.text
-                tag      :: tag
-                children :: rest
-                flat     :: delimited left body " }"
+                kind     = part.kind
+                text     = part.text
+                tag      = tag
+                children = rest
+                flat     = delimited left body " }"
             ]
         }
         when (= body "") { ^ prepared part children "{}" }

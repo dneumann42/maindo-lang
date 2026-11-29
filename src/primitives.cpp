@@ -41,7 +41,7 @@ std::span<const Primitive> primitives()
         {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"field-specification", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
-        {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
+        {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
         {"struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
         {"generic", 2}, {"supports", 2}, {"check-type", 2},
         {"make-environment", 0}, {"environment-define", 3}, {"environment-names", 1},
@@ -444,7 +444,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         const auto &items = as<List>(args[0]).items;
         for (std::size_t i = 0; i < items.size(); ++i)
         {
-            if (const auto *pair = items[i].get_if<Apply>(); pair && pair->ident == "::")
+            if (const auto *pair = items[i].get_if<Apply>(); pair && pair->ident == "=")
             {
                 if (pair->arguments.size() != 2) throw std::runtime_error("record entry must be a pair");
                 record.values.insert_or_assign(pair->arguments[0], pair->arguments[1]);
@@ -454,7 +454,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
         return record;
     }
-    if (name == "::") return Apply{"::", std::move(args)};
+    if (name == "pair") return Apply{"=", std::move(args)};
     if (name == "[]" || name == ".")
     {
         const auto *record = args[0].get_if<Record>();
@@ -472,7 +472,8 @@ Object builtin(std::string_view name, std::vector<Object> args)
         const auto offset = static_cast<std::size_t>(index);
         if (const auto *node = args[0].get_if<Node>())
             return Object(item_at(node->children, offset, "syntax"), args[0].syntax_source());
-        if (const auto *tuple = args[0].get_if<Apply>(); tuple && tuple->ident == "::")
+        if (const auto *tuple = args[0].get_if<Apply>();
+            tuple && tuple->ident == "=" && tuple->arguments.size() == 2)
             return item_at(tuple->arguments, offset, "tuple");
         if (const auto *list = args[0].get_if<List>()) return item_at(list->items, offset, "list");
         throw std::runtime_error("indexing expects a list, tuple, record, struct, or syntax");

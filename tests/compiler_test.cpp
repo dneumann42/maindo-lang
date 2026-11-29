@@ -126,10 +126,10 @@ TEST_CASE("The Maindo cond command splices only the selected clause at runtime")
     const auto source = R"maindo(
 fun choose value {
     picked := cond {
-        (= value 1) :: { ^ 21 }
-        (= value 2) :: nothing
-        (= value 3) :: { fail "unexpected branch" }
-        true :: 42
+        (= value 1) = { ^ 21 }
+        (= value 2) = nothing
+        (= value 3) = { fail "unexpected branch" }
+        true = 42
     }
     assert (not (= value 1))
     picked
@@ -139,14 +139,14 @@ assert (= (choose 2) nothing)
 assert (= (choose 4) 42)
 assert (= (cond {}) nothing)
 cond {
-    false :: (fail "unexpected branch")
-    true :: (+ 20 22)
-    (fail "unexpected condition") :: 0
+    false = (fail "unexpected branch")
+    true = (+ 20 22)
+    (fail "unexpected condition") = 0
 }
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
     CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
-    CHECK_THROWS_WITH(maindo::eval(Read("cond { + 1 2 }")), "cond expects condition :: body");
+    CHECK_THROWS_WITH(maindo::eval(Read("cond { + 1 2 }")), "cond expects condition = body");
 }
 
 TEST_CASE("Maindo raises preserve values and unwind to the nearest catch")
@@ -251,11 +251,11 @@ TEST_CASE("Printed record source evaluates to the original value")
 {
     const auto value = maindo::eval(Read(R"maindo(
 record [
-    z :: ["a\"b" "\\(" "\n" true nothing '(+ 1 2) 'xs.[0]]
-    "text key" :: (record [42])
-    7 :: (symbol "two words")
-    scale :: (/ 1 3)
-    special :: [(/ 0 0) (/ 1 0) (/ -1 0)]
+    z = ["a\"b" "\\(" "\n" true nothing '(+ 1 2) 'xs.[0]]
+    "text key" = (record [42])
+    7 = (symbol "two words")
+    scale = (/ 1 3)
+    special = [(/ 0 0) (/ 1 0) (/ -1 0)]
 ]
 )maindo"));
     const auto source = maindo::display(value);
@@ -293,7 +293,7 @@ TEST_CASE("Functions bind named arguments and evaluate omitted defaults")
 {
     const auto source = R"maindo(
 fun vec3 x (y = 69) (z = 20) {
-    record [x :: x, y :: y, z :: z]
+    record [x = x, y = y, z = z]
 }
 point := vec3 10 (z = 20) (y = 3)
 assert (= point.x 10)
@@ -345,7 +345,8 @@ TEST_CASE("Functions report invalid named arguments")
     CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf 1 (x = 2)")), "duplicate argument: x");
     CHECK_THROWS_WITH(maindo::eval(Read("fun f x (y = 2) { x }\nf (y = 1)")), "missing required argument: x");
     CHECK_THROWS_WITH(maindo::eval(Read("fun f x (x = 1) { x }\n(f)")), "duplicate parameter");
-    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (1 = 2)")), "named argument requires a symbol");
+    CHECK(maindo::eval(Read("fun f x { x }\nf (1 = 2)")) ==
+          maindo::eval(Read("pair 1 2")));
 }
 
 TEST_CASE("Generated IR binds named arguments for direct and indirect calls")
@@ -361,21 +362,22 @@ alias (second = 22) (first = 20)
 
     const auto entry = ir.find("define ptr @\"maindo_entry\"");
     REQUIRE(entry != std::string::npos);
-    const auto first_named = ir.find("call void @\"md_push_named\"", entry);
+    // Named arguments lower to pair values, and the callee binds them by key.
+    const auto first_pair = ir.find("call ptr @\"md_builtin\"", entry);
     const auto direct = ir.find("call ptr @\"maindo.fun.pair\"", entry);
     const auto indirect = ir.find("call ptr @\"md_invoke\"", entry);
-    REQUIRE(first_named != std::string::npos);
+    REQUIRE(first_pair != std::string::npos);
     REQUIRE(direct != std::string::npos);
     REQUIRE(indirect != std::string::npos);
-    CHECK(first_named < direct);
+    CHECK(first_pair < direct);
     CHECK(direct < indirect);
 
-    const auto next_named = ir.find("call void @\"md_push_named\"", direct);
-    REQUIRE(next_named != std::string::npos);
-    const auto last_named = ir.find("call void @\"md_push_named\"", next_named + 1);
-    REQUIRE(last_named != std::string::npos);
-    CHECK(next_named < indirect);
-    CHECK(last_named < indirect);
+    const auto next_pair = ir.find("call ptr @\"md_builtin\"", direct);
+    REQUIRE(next_pair != std::string::npos);
+    const auto last_pair = ir.find("call ptr @\"md_builtin\"", next_pair + 1);
+    REQUIRE(last_pair != std::string::npos);
+    CHECK(next_pair < indirect);
+    CHECK(last_pair < indirect);
 }
 
 TEST_CASE("Generated IR guards default expressions with an argument presence check")
@@ -440,7 +442,7 @@ TEST_CASE("Eval returns live values and keeps their compiled functions available
 {
     const auto source = R"maindo(
 operation := generic "amount" 1
-value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount :: 42])"
+value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount = 42])"
 assert (supports value operation)
 assert (= (operation value) 42)
 assert (= (eval "operation") operation)

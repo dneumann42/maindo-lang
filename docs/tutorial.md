@@ -83,7 +83,7 @@ assert (not false)
 Square brackets and `list` both construct lists. Indices start at zero.
 `append` returns a list with one extra item, and `length` counts list
 items, string bytes, or the children of a syntax form. Out-of-range indices and missing record
-keys raise errors. A record takes a list of entries. Each `key :: value` is
+keys raise errors. A record takes a list of entries. Each `key = value` is
 a two-element tuple. A bare name on the left becomes a symbol key. To
 compute a key from a binding, use an expression such as `(symbol name)`.
 Unpaired entries use their zero-based position in the input list as the
@@ -101,7 +101,7 @@ assert (= (length more) 3)
 assert (= more.[0] 20)
 assert (= more.[2] 22)
 
-person := record [name :: "Ada", age :: 42]
+person := record [name = "Ada", age = 42]
 key := symbol "age"
 assert (= person.name "Ada")
 assert (= person.[key] 42)
@@ -199,7 +199,7 @@ quantity := class Quantity [measurable] {}
 method magnitude measurable self { self.amount }
 method + quantity self increment { + (magnitude self) increment }
 
-value := struct quantity (record [amount :: 40])
+value := struct quantity (record [amount = 40])
 
 assert (= (class-of value) quantity)
 assert (= (class-name (class-capabilities (class-of 1)).[0]) "algebraic")
@@ -284,14 +284,14 @@ completion.
 
 `cond` checks the clauses in a block from top to bottom and returns the
 body of the first truthy clause. If no clause matches, it returns `nothing`.
-Use `true :: body` as a fallback.
+Use `true = body` as a fallback.
 
 ```maindo
 name := "Ada"
 reply := cond {
-    (= name "Ada") :: "Hello, Ada!"
-    (= name "") :: "Who are you?"
-    true :: "Hello!"
+    (= name "Ada") = "Hello, Ada!"
+    (= name "") = "Who are you?"
+    true = "Hello!"
 }
 ```
 
@@ -314,7 +314,7 @@ Dynamic `eval` reports those errors as catchable values.
 
 ```maindo
 result := try {
-    raise ('value-error :: "Expected a name")
+    raise ('value-error = "Expected a name")
 } catch error {
     error.[1]
 }
@@ -415,8 +415,8 @@ evaluation can use the bindings available at the call. It requires the
 runtime compiler, which is included by default. Command argument expansion
 also works with `--no-eval`.
 
-Dynamic `eval` raises a `('syntax-error :: message)` tuple if the source
-cannot be parsed and a `('runtime-error :: message)` tuple if the code
+Dynamic `eval` raises a `('syntax-error = message)` tuple if the source
+cannot be parsed and a `('runtime-error = message)` tuple if the code
 cannot be compiled or run. Invalid input to `read` also raises a tuple whose
 first element is `'syntax-error`. Values raised explicitly by the evaluated
 code reach the handler unchanged.

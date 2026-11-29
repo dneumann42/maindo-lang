@@ -105,7 +105,7 @@ When nil, look next to this mode, then on `exec-path'."
     (,(regexp-opt '("nothing" "true" "false") 'symbols) . font-lock-constant-face)
     ("\\(?:^\\|[ \t([{,]\\)\\([+-]?[0-9]+\\(?:\\.[0-9]+\\)?\\)\\_>"
      1 font-lock-constant-face)
-    ("\\(?:^\\|[ \t]\\)\\(\\^\\|:=\\|::\\)\\(?:$\\|[ \t]\\)"
+    ("\\(?:^\\|[ \t]\\)\\(\\^\\|:=\\|=\\)\\(?:$\\|[ \t]\\)"
      1 font-lock-keyword-face)))
 
 (defun maindo-indent-line ()

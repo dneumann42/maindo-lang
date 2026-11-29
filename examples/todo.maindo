@@ -23,7 +23,7 @@ fun edit todos action target {
     item := todos.[i]
     selected := (= (+ i 1) target)
     when (and selected (= action "t")) {
-      item := record [text :: item.text, done :: (not item.done)]
+      item := record [text = item.text, done = (not item.done)]
     }
     when (not (and selected (= action "d"))) {
       result := append result item
@@ -41,7 +41,7 @@ while true {
   when (= action "a") {
     text := read-line "Task: "
     when (not (= text nothing)) {
-      write-ref todos (append (read-ref todos) (record [text :: text, done :: false]))
+      write-ref todos (append (read-ref todos) (record [text = text, done = false]))
     }
   }
   when (or (= action "t") (= action "d")) {

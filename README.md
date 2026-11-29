@@ -29,7 +29,7 @@ after `--`. Run `make test` for the compiler and command-line test suites.
 Run `bin/maindo --format path.maindo` to print formatted source, or
 `bin/maindo --format -` to read from stdin. The formatter uses four-space
 indentation, `\` continuations, and commas for short forms. Consecutive
-`:=` and `::` forms in the same scope align at the colon. Lines target
+`:=` and `=` forms in the same scope align at the operator. Lines target
 79 columns. An indivisible token, literal, or comment can exceed that width.
 
 The layout policy lives in [`src/maindo/format.maindo`](src/maindo/format.maindo).

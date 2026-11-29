@@ -8,8 +8,8 @@ command interpolate xs {
 
 fun stream read-operation<Callable> write-operation<Callable> {<Record>
     record [
-        read :: (lambda self { (read-operation) })
-        write :: (lambda self text<String> { write-operation text })
+        read = (lambda self { (read-operation) })
+        write = (lambda self text<String> { write-operation text })
     ]
 }
 

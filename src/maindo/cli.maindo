@@ -60,14 +60,14 @@ fun dispatch parsed<Record> {
         fail "IR and binary need separate output paths"
     }
     record [
-        source :: (or options.source "-")
-        ast :: options.ast
-        run :: options.run
-        eval-enabled :: (not options.no-eval)
-        output :: (or output "")
-        ir :: (or options.ir "")
-        keep-ir :: options.keep-ir
-        arguments :: parsed.rest
+        source = (or options.source "-")
+        ast = options.ast
+        run = options.run
+        eval-enabled = (not options.no-eval)
+        output = (or output "")
+        ir = (or options.ir "")
+        keep-ir = options.keep-ir
+        arguments = parsed.rest
     ]
 }
 

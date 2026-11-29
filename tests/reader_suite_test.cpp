@@ -147,7 +147,7 @@ TEST_SUITE("Reader")
     {
         const auto ast = Read(R"maindo(
             record [1 2, 3
-                text :: "Hello, \(person.name)!\n"
+                text = "Hello, \(person.name)!\n"
             ]
         )maindo");
 
@@ -158,7 +158,7 @@ TEST_SUITE("Reader")
         CHECK(list.at(2).lexeme == "2");
         CHECK(list.at(3).lexeme == "3");
         const auto &tuple = list.at(4).children;
-        CHECK(tuple.at(0).lexeme == "::");
+        CHECK(tuple.at(0).lexeme == "=");
         CHECK(tuple.at(1).lexeme == "text");
         const auto &parts = tuple.at(2).children;
         CHECK(parts.at(0).lexeme == "interpolate");

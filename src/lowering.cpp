@@ -84,7 +84,7 @@ struct Parameter
     const Type *annotation = nullptr;
 };
 
-bool named_argument(const Node &node)
+bool pair_form(const Node &node)
 {
     return node.type == Node::Type::List && node.lexeme == "=" &&
            node.children.size() == 3 && head(node) == "=";
@@ -539,7 +539,7 @@ private:
         for (std::size_t i = first; i + 1 < parts.size(); ++i)
         {
             const auto &parameter = parts[i];
-            const bool optional = named_argument(parameter);
+            const bool optional = pair_form(parameter);
             check(!optional || allow_defaults, "command parameters cannot have defaults");
             auto name = symbol(optional ? parameter.children[1] : parameter);
             check(!name.empty(), "parameter must be a symbol");
@@ -734,7 +734,7 @@ private:
             auto value = stage(scope, parts[1], fuel);
             if (value) return Static{builtin(op, {value->value}), {}};
         }
-        if ((op == "[]" || op == "=") && parts.size() == 3)
+        if ((op == "[]" || (op == "=" && node.lexeme.empty())) && parts.size() == 3)
         {
             auto lhs = stage(scope, parts[1], fuel);
             auto rhs = stage(scope, parts[2], fuel);
@@ -772,7 +772,7 @@ private:
             for (std::size_t i = 1; i < parts.size(); ++i)
             {
                 const auto &argument = parts[i];
-                if (!named_argument(argument))
+                if (!pair_form(argument))
                 {
                     labels.emplace_back();
                     continue;
@@ -1237,19 +1237,10 @@ private:
 
     void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts)
     {
+        // Pairs whose key is a symbol bind to the named parameter; every
+        // other argument, pair or not, fills the next positional slot.
         for (std::size_t i = 1; i < parts.size(); ++i)
-        {
-            const auto &argument = parts[i];
-            if (named_argument(argument))
-            {
-                const auto name = symbol(argument.children[1]);
-                check(!name.empty(), "named argument requires a symbol");
-                auto value = expression(code, scope, argument.children[2]);
-                effect(code, "md_push_named", {args, module.bytes(name), value});
-            }
-            else
-                effect(code, "md_push", {args, expression(code, scope, argument)});
-        }
+            effect(code, "md_push", {args, expression(code, scope, parts[i])});
     }
 
     Value enforce_type(Code &code, Value value, const Type &type)
@@ -1565,13 +1556,17 @@ private:
             (op != "+" || (!target && !scope.slots.contains(op))))
         {
             if (*primitive >= 0) arity(static_cast<std::size_t>(*primitive));
+            // Infix '=' constructs a pair; call-position '=' stays equality.
+            const bool pair = op == "=" && !node.lexeme.empty();
             for (std::size_t i = 1; i < p.size(); ++i)
             {
-                auto arg = ((op == "." && i == 2) || (op == "::" && i == 1 && !symbol(p[i]).empty()))
+                auto arg = ((op == "." && i == 2) ||
+                            (pair && i == 1 && !symbol(p[i]).empty()))
                     ? constant(code, Symbol{p[i].lexeme}) : expression(code, scope, p[i]);
                 effect(code, "md_push", {args, arg});
             }
-            return runtime(code, "md_builtin", {module.bytes(op == "." ? "[]" : op), args});
+            return runtime(code, "md_builtin",
+                           {module.bytes(pair ? "pair" : (op == "." ? "[]" : op)), args});
         }
         auto callable = null();
         if (head(p.front()) == "." && p.front().children.size() == 3)
