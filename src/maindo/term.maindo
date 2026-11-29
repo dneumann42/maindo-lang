@@ -1,8 +1,8 @@
 export [ansi clear-screen clear-line move-cursor hide-cursor show-cursor reset-style]
 
-fun ansi sequence<String> {
+fun ansi sequence<String> {<String>
     join-text (byte 27) (join-text "[" sequence)
-}<String>
+}
 
 fun clear-screen {
     print (ansi "2J") (ansi "H")

@@ -11,16 +11,16 @@ operand-class := class CliOperand [] {
     key<Symbol>, label<String>, description<String>
 }
 
-method matches self<CliOption> argument<String> {
+method matches self<CliOption> argument<String> {<Boolean>
     next := items self.names
     while true {
         name := (next)
         when (= name nothing) { ^ false }
         when (= name argument) { ^ true }
     }
-}<Boolean>
+}
 
-fun make-option key<String> names<List String> label description<String> {
+fun make-option key<String> names<List String> label description<String> {<CliOption>
     struct switch-class (
         record [
             key         :: symbol key
@@ -29,7 +29,7 @@ fun make-option key<String> names<List String> label description<String> {
             description :: description
         ]
     )
-}<CliOption>
+}
 
 command flag key names description {
     make-option (eval key) (eval names) nothing (eval description)
@@ -59,7 +59,7 @@ fun find-option options<List CliOption> argument<String> {
 }
 
 fun parse switches<List CliOption> operands<List CliOperand> \
-    arguments<List String> {
+    arguments<List String> {<Record>
     values   := []
     defaults := items switches
     spec     := (defaults)
@@ -108,10 +108,10 @@ fun parse switches<List CliOption> operands<List CliOperand> \
             position := + position 1
         }
     }
-}<Record>
+}
 
 fun describe switches<List CliOption> operands<List CliOperand> \
-    synopsis<String> {
+    synopsis<String> {<String>
     text := interpolate "Usage: " synopsis "\n\n"
     next := items switches
     while true {
@@ -135,21 +135,21 @@ fun describe switches<List CliOption> operands<List CliOperand> \
         when spec.label { text := interpolate text " " spec.label }
         text := interpolate text "\t" spec.description "\n"
     }
-}<String>
+}
 
 parser-class := class CliParser [] {
     switches<List CliOption>, operands<List CliOperand>
 }
 
-method parse-args self<CliParser> arguments<List String> {
+method parse-args self<CliParser> arguments<List String> {<Record>
     parse self.switches self.operands arguments
-}<Record>
+}
 
-method usage self<CliParser> synopsis<String> {
+method usage self<CliParser> synopsis<String> {<String>
     describe self.switches self.operands synopsis
-}<String>
+}
 
-fun make-parser specs<List> {
+fun make-parser specs<List> {<CliParser>
     switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]
     operands := []
     next     := items specs
@@ -175,7 +175,7 @@ fun make-parser specs<List> {
             switches := append (move switches) (move spec)
         }
     }
-}<CliParser>
+}
 
 command command-line forms {
     when (not (= (length forms) 1)) { ^ fail "command-line expects a block" }

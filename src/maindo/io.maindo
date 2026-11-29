@@ -6,22 +6,22 @@ command interpolate xs {
     text
 }
 
-fun stream read-operation<Callable> write-operation<Callable> {
+fun stream read-operation<Callable> write-operation<Callable> {<Record>
     record [
         read :: (lambda self { (read-operation) })
         write :: (lambda self text<String> { write-operation text })
     ]
-}<Record>
+}
 
-fun open-file-stream path<String> mode<String> {
+fun open-file-stream path<String> mode<String> {<Record>
     operations := file-stream-operations path mode
     stream operations.[0] operations.[1]
-}<Record>
+}
 
-fun open-string-stream text<String> {
+fun open-string-stream text<String> {<Record>
     operations := string-stream-operations text
     stream operations.[0] operations.[1]
-}<Record>
+}
 
 fun stream-read input {
     operation := input.read

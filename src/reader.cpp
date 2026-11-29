@@ -385,8 +385,19 @@ Node ReadPrimary(Reader &reader)
         const bool list = reader.chr() == '[';
         Capture group(reader, list ? "list" : "block");
         reader.next();
+        std::shared_ptr<const ::Type> annotation;
+        if (!list && StartsType(reader))
+        {
+            Capture tag(reader, "term");
+            annotation = std::make_shared<const ::Type>(ReadType(reader));
+            tag.finish();
+        }
         auto result = ReadSequence(reader, list ? ']' : '}', list);
+        if (annotation)
+            result.annotation = std::move(annotation);
         group.finish();
+        if (!list && StartsType(reader))
+            Fail(reader, "block annotations go after the '{'");
         return result;
     }
     case '"':

@@ -8,7 +8,7 @@ separator           = "," | newline ;
 line_form           = [ "^", line_spacing ], term, line_spacing,
                       { term, line_spacing } ;
 
-block               = "{", sequence, "}" ;
+block               = "{", [ type_literal ], sequence, "}" ;
 list_literal        = "[", sequence, "]" ;
 parenthesized       = "(", spacing, [ delimited_form ], ")" ;
 delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
@@ -55,7 +55,9 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    decimal fraction. Suffixes attach directly to the preceding primary or
    suffix with no spacing around the dot. Quotation takes a full term.
    A type literal opens with '<' immediately followed by a letter or '_'.
-   It is an annotation when it directly follows a term with no space.
+   It is an annotation when it directly follows a term with no space, or
+   when it directly follows the '{' that opens a block, annotating the
+   block itself. A type literal directly after '}' is an error.
    Otherwise it is a type value. '<' followed by whitespace is a symbol,
    as in the call '< left right'. Type parameters are separated by
    whitespace and nested applications use another pair of angle brackets.

@@ -127,6 +127,22 @@ TEST_SUITE("Reader")
         CHECK(returned.at(1).children.at(0).lexeme == "eval");
     }
 
+    TEST_CASE("annotates blocks after the opening or closing brace")
+    {
+        const auto leading = Read("fun first values {<Number> values.[0] }");
+        const auto &leading_body = leading.children.at(1).children.at(3);
+        REQUIRE(leading_body.annotation);
+        CHECK(type_text(*leading_body.annotation) == "<Number>");
+
+        CHECK_THROWS(Read("fun first values { values.[0] }<Number>"));
+
+        const auto spaced = Read("{ <Number> }");
+        const auto &block = spaced.children.at(1);
+        CHECK_FALSE(block.annotation);
+        REQUIRE(block.children.size() >= 2);
+        CHECK(block.children.at(1).type == Node::Type::TypeLiteral);
+    }
+
     TEST_CASE("reads a list with tuple entries and interpolated strings")
     {
         const auto ast = Read(R"maindo(

@@ -1,6 +1,6 @@
-fun method-entry operation<Generic> implementation<Callable> {
+fun method-entry operation<Generic> implementation<Callable> {<List>
     [operation implementation]
-}<List>
+}
 
 command class name capabilities body {
     label<String> := syntax-symbol-name name
@@ -24,15 +24,15 @@ command method forms {
     register-method target operation (eval (syntax-with-head 'lambda forms 2))
 }
 
-fun not value {
+fun not value {<Boolean>
     when value { ^ false }
     true
-}<Boolean>
+}
 
 fun assert value {
     when (not value) { fail "assertion failed" }
 }
 
-fun > left<Number> right<Number> {
+fun > left<Number> right<Number> {<Boolean>
     < right left
-}<Boolean>
+}

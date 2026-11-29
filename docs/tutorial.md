@@ -156,11 +156,12 @@ Write a type between angle brackets. `<Number>` is a type value and
 in `<List <List Number>>`. Attach a tag directly to a binding, parameter,
 or expression. A tag on the procedure body constrains its return value,
 including explicit returns. A tagged binding keeps its declared type
-across assignments.
+across assignments. A tag on a block sits right after the opening brace:
+`{<Number> ... }`.
 
 <!-- example: {"no_eval": true} -->
 ```maindo
-fun first values<List Number> { values.[0] }<Number>
+fun first values<List Number> {<Number> values.[0] }
 numbers<List Number> := [42 43]
 result := (first numbers)<Number>
 assert (= result 42)
