@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 namespace maindo
@@ -42,7 +43,7 @@ public:
         auto name = root.filename().string();
         if (name.empty()) name = "Main";
         if (name == "maindo" || name == "std") name.insert(0, "@");
-        directories.emplace(name, root);
+        libraries.insert(name);
         result.entry = add(path, name);
         directory(root, name);
         return std::move(result);
@@ -104,22 +105,23 @@ private:
     void require(const std::string &name)
     {
         const fs::path component(name);
-        if (name.empty() || name == "." || name == ".." || component.filename() != component)
+        if (name.empty() || name.find('\0') != name.npos ||
+            name == "." || name == ".." || component.filename() != component)
             throw std::runtime_error("invalid library name " + name);
-        if (name == "maindo" || name == "std" || directories.contains(name)) return;
+        if (name == "maindo" || name == "std" || libraries.contains(name)) return;
         if (!installed.empty())
         {
             const auto root = installed / name;
             if (fs::is_directory(root))
             {
-                directories.emplace(name, root);
+                libraries.insert(name);
                 directory(root, name);
                 return;
             }
-            auto file = installed / (name + ".maindo");
+            const auto file = installed / (name + ".maindo");
             if (fs::is_regular_file(file))
             {
-                directories.emplace(name, file);
+                libraries.insert(name);
                 add(file, name);
                 return;
             }
@@ -130,7 +132,7 @@ private:
     const fs::path installed;
     SourceLibrary result;
     std::map<std::pair<std::string, std::string>, std::pair<fs::path, std::size_t>> files;
-    std::map<std::string, fs::path> directories;
+    std::set<std::string> libraries;
 };
 }
 

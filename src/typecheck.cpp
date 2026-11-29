@@ -3,7 +3,7 @@
 #include "diagnostics.hpp"
 #include "runtime.hpp"
 
-#include <charconv>
+#include <limits>
 #include <map>
 #include <ranges>
 #include <set>
@@ -484,12 +484,10 @@ private:
             if (head(p[2]) == "generic" && p[2].children.size() == 3)
             {
                 const auto &arity = p[2].children[2];
-                std::size_t count;
-                const auto *end = arity.lexeme.data() + arity.lexeme.size();
-                const auto result = std::from_chars(arity.lexeme.data(), end, count);
-                if (arity.type == Node::Type::Number && result.ec == std::errc{} &&
-                    result.ptr == end && count > 0)
-                    generics.emplace(symbol(p[1]), count);
+                if (arity.type == Node::Type::Number)
+                    if (const auto count = parse_numeric<std::size_t>(arity.lexeme);
+                        count && *count > 0 && *count <= std::numeric_limits<int>::max())
+                        generics.emplace(symbol(p[1]), *count);
             }
             if (head(p[2]) == "class" && p[2].children.size() == 4)
             {

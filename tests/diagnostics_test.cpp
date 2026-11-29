@@ -16,6 +16,18 @@ TEST_CASE("Source offsets are compact and independent of syntax identity")
     CHECK_THROWS_WITH(Read(std::string(513, '(')), "1:513: syntax nesting limit exceeded");
 }
 
+TEST_CASE("Member and index chains respect the reader nesting limit")
+{
+    for (const std::string_view suffix : {".field", ".[0]"})
+    {
+        std::string source = "root";
+        for (int i = 0; i < 32; ++i) source += suffix;
+        CHECK_NOTHROW(Read(source));
+        for (int i = 0; i < 512; ++i) source += suffix;
+        CHECK_THROWS_WITH(Read(source), doctest::Contains("syntax nesting limit exceeded"));
+    }
+}
+
 TEST_CASE("Caught errors retain their source windows and traces through rethrow and eval")
 {
     const auto program = R"maindo(

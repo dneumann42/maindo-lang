@@ -68,7 +68,11 @@ inline double as_real(const Object &value)
 template<class T>
 std::optional<T> parse_numeric(std::string_view text)
 {
-    if (text.starts_with('+')) text.remove_prefix(1);
+    if (text.starts_with('+'))
+    {
+        text.remove_prefix(1);
+        if (text.starts_with('-')) return {};
+    }
     if (text.empty()) return {};
     T value;
     const auto end = text.data() + text.size();

@@ -167,8 +167,8 @@ MAINDO
 
 check_repl() {
     output=$(printf '%s\n' '(help)' '+ 20 22' 'quit' | "$maindo" "$@")
-    printf '%s\n' "$output" | grep -F 'Maindo repl' >/dev/null
-    printf '%s\n' "$output" | grep -Fx '>> HELP IS WIP' >/dev/null
+    [ "$(printf '%s\n' "$output" | head -n 1)" = 'Maindo repl (0.0.0)' ]
+    printf '%s\n' "$output" | grep -Fx '>> Enter Maindo code to evaluate it. Type q or quit to exit.' >/dev/null
     printf '%s\n' "$output" | grep -F '>> 42' >/dev/null
 }
 check_repl

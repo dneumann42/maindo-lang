@@ -516,7 +516,6 @@ Object builtin(std::string_view name, std::vector<Object> args)
             if (const auto integer = parse_numeric<std::int64_t>(token)) return Int{*integer};
             return Nothing{};
         }
-        if (token.starts_with("+-")) return Nothing{};
         if (const auto real = parse_numeric<double>(token); real && std::isfinite(*real))
             return Real{*real};
         std::size_t end = 0;
@@ -678,25 +677,20 @@ Object builtin(std::string_view name, std::vector<Object> args)
         lambda.children.emplace_back(Node::Type::Symbol, "lambda", std::vector<Node>{});
         for (std::size_t i = 1; i + 1 < forms.size(); ++i)
         {
-            const auto &parameter = parameter_binding(as<Node>(forms[i]));
-            if (parameter.type != Node::Type::Symbol || parameter.lexeme.empty())
+            const auto &parameter = as<Node>(forms[i]);
+            const auto &binding = parameter_binding(parameter);
+            if (binding.type != Node::Type::Symbol || binding.lexeme.empty())
                 throw std::runtime_error("method parameters must be symbols");
-            std::optional<Type> annotation;
+            auto annotation = binding.annotation;
             if (i + 2 < forms.size() && is_type_node(as<Node>(forms[i + 1])))
-            {
-                annotation = type_from_node(as<Node>(forms[++i]));
-                if (!annotation) throw std::runtime_error("invalid type application");
-            }
-            typed |= bool(annotation) || bool(parameter.annotation);
-            types.items.emplace_back(annotation ? *annotation
-                                                : (parameter.annotation ? Object{*parameter.annotation}
-                                                                        : Object{Type{"Any", {}}}));
+                annotation = as<Node>(forms[++i]).annotation;
+            typed |= bool(annotation);
+            types.items.emplace_back(annotation ? *annotation : Type{"Any", {}});
             if (name == "typed-method-lambda")
             {
-                lambda.children.push_back(as<Node>(forms[i - (annotation ? 1 : 0)]));
-                if (annotation)
-                    lambda.children.back().annotation =
-                        std::make_shared<const Type>(std::move(*annotation));
+                auto &copy = lambda.children.emplace_back(parameter);
+                auto &copy_binding = copy.type == Node::Type::List ? copy.children[1] : copy;
+                copy_binding.annotation = std::move(annotation);
             }
         }
         if (name == "typed-method-syntax") return Boolean{typed};

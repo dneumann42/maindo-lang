@@ -4,16 +4,9 @@ maindo_version := "0.0.0"
 
 environment := (make-environment)
 
-repl := record [
-    help = record [
-        description = "Display's the help screen for the repl."
-        action      = lambda { echo "Hello, there." }
-    ]
-]
-
-echo repl.help.description
-
-fun help { echo "HELP IS WIP" }
+fun help {
+    echo "Enter Maindo code to evaluate it. Type q or quit to exit."
+}
 
 environment-define environment "help" help
 

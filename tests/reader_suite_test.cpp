@@ -174,6 +174,14 @@ TEST_SUITE("Reader")
         CHECK(Read(type_text(*literal.annotation)) == ast);
     }
 
+    TEST_CASE("flattens compound type operators in precedence order")
+    {
+        const auto ast = Read("Int | String & Char & (List Int) | Nothing");
+        const auto &literal = ast.children.at(1);
+        REQUIRE(literal.annotation);
+        CHECK(type_text(*literal.annotation) == "(| Int (& String Char (List Int)) Nothing)");
+    }
+
     TEST_CASE("reads a list with tuple entries and interpolated strings")
     {
         const auto ast = Read(R"maindo(

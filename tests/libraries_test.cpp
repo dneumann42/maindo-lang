@@ -1,4 +1,5 @@
 #include "eval_internal.hpp"
+#include "runtime.hpp"
 
 #include <doctest/doctest.h>
 #include <cstdlib>
@@ -40,6 +41,32 @@ public:
 private:
     std::filesystem::path root;
 };
+}
+
+TEST_CASE("Quoted syntax keeps its filename when modules have identical source text")
+{
+    LibraryFixture fixture;
+    fixture.write("app/main.maindo", "use a\nuse b\nlist (a.quoted 0) (b.quoted 0)\n");
+    const auto source = "export [quoted]\nfun quoted unused { 'example }\n";
+    fixture.write("app/a.maindo", source);
+    fixture.write("app/b.maindo", source);
+    const auto result = maindo::eval_library(fixture.load());
+    const auto &items = maindo::as<List>(result).items;
+    REQUIRE(items.size() == 2);
+    const auto first = items[0].syntax_source();
+    const auto second = items[1].syntax_source();
+    REQUIRE(first);
+    REQUIRE(second);
+    CHECK(first->name.ends_with("/a.maindo"));
+    CHECK(second->name.ends_with("/b.maindo"));
+}
+
+TEST_CASE("Required library names cannot contain null bytes")
+{
+    LibraryFixture fixture;
+    fixture.write("app/main.maindo", "require \"tools\\0suffix\"\n");
+    fixture.write("installed/tools/math.maindo", "value := 42\n");
+    CHECK_THROWS_WITH(fixture.load(), doctest::Contains("invalid library name"));
 }
 
 TEST_CASE("Modules resolve exports, self imports, and cyclic function calls")

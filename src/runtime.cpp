@@ -322,7 +322,7 @@ struct ModuleState
 {
     List arguments;
     std::map<std::string, ClassRef, std::less<>> classes;
-    std::map<const char *, std::shared_ptr<const maindo::SourceText>> sources;
+    std::map<const char *, std::map<const char *, std::shared_ptr<const maindo::SourceText>>> sources;
     using Code = std::vector<std::shared_ptr<void>>;
     std::shared_ptr<Code> code;
     std::map<std::string, Box, std::less<>> slots;
@@ -447,7 +447,8 @@ extern "C" Box *md_const(const char *data, std::uint64_t size)
 extern "C" Box *md_quote(Box *syntax, const char *file, const char *text, std::uint64_t length)
 {
     auto value = take(syntax);
-    auto &source = modules->sources[text];
+    // LLVM can merge identical source text from different files.
+    auto &source = modules->sources[file][text];
     if (!source)
         source = std::make_shared<const maindo::SourceText>(maindo::SourceText{file, std::string(text, length)});
     return box(Object(*value.get_if<Node>(), source));

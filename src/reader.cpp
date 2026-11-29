@@ -59,15 +59,21 @@ Node Form(std::string_view name, std::vector<Node> args = {})
 class Nesting
 {
 public:
-    explicit Nesting(Reader &reader) : reader(reader)
+    explicit Nesting(Reader &reader) : reader(reader), previous(reader.nesting)
+    {
+        descend();
+    }
+    ~Nesting() { reader.nesting = previous; }
+
+    void descend()
     {
         if (reader.nesting >= 512) Fail(reader, "syntax nesting limit exceeded");
         ++reader.nesting;
     }
-    ~Nesting() { --reader.nesting; }
 
 private:
     Reader &reader;
+    unsigned previous;
 };
 
 class Capture
@@ -200,29 +206,34 @@ Node TypeNode(::Type type, std::uint32_t offset)
 
 void FoldTypeOperator(std::vector<Node> &terms, std::string_view op, std::string_view name)
 {
-    for (std::size_t i = 1; i + 1 < terms.size();)
+    std::size_t output = 0;
+    for (std::size_t i = 0; i < terms.size();)
     {
-        if (IsNamed(terms[i], op))
+        const auto first = i++;
+        if (i + 1 < terms.size() && IsNamed(terms[i], op) &&
+            is_type_node(terms[first]) && is_type_node(terms[i + 1]))
         {
-            auto left = type_from_node(terms[i - 1]);
-            auto right = type_from_node(terms[i + 1]);
-            if (left && right)
+            ::Type compound{std::string(name), {}};
+            const auto append = [&](const ::Type &operand) {
+                if (operand.name == name)
+                    compound.subclass.insert(compound.subclass.end(), operand.subclass.begin(),
+                                             operand.subclass.end());
+                else
+                    compound.subclass.push_back(operand);
+            };
+            append(*terms[first].annotation);
+            do
             {
-                ::Type compound{std::string(name), {}};
-                for (auto *operand : {&*left, &*right})
-                {
-                    if (operand->name == name)
-                        for (auto &member : operand->subclass)
-                            compound.subclass.push_back(std::move(member));
-                    else compound.subclass.push_back(std::move(*operand));
-                }
-                terms[i - 1] = TypeNode(std::move(compound), terms[i - 1].offset);
-                terms.erase(terms.begin() + i, terms.begin() + i + 2);
-                continue;
-            }
+                append(*terms[i + 1].annotation);
+                i += 2;
+            } while (i + 1 < terms.size() && IsNamed(terms[i], op) && is_type_node(terms[i + 1]));
+            terms[output] = TypeNode(std::move(compound), terms[first].offset);
         }
-        ++i;
+        else if (output != first)
+            terms[output] = std::move(terms[first]);
+        ++output;
     }
+    terms.resize(output);
 }
 
 Node Combine(Reader &reader, std::vector<Node> terms,
@@ -574,7 +585,7 @@ Node ReadPrimary(Reader &reader)
 
 Node ReadTerm(Reader &reader)
 {
-    const Nesting nesting(reader);
+    Nesting nesting(reader);
     const auto next = Peek(reader, 1);
     const bool leadingDot = reader.chr() == '.' && IsSymbolChar(next) && !IsDigit(next);
     if (!IsSymbolChar(reader.chr()) &&
@@ -586,18 +597,23 @@ Node ReadTerm(Reader &reader)
     expression.offset = start;
     while (reader.chr() == '.')
     {
+        nesting.descend();
+        std::vector<Node> operands;
+        operands.reserve(3);
+        operands.push_back(std::move(expression));
         if (Peek(reader, 1) == '[')
         {
             Capture index(reader, "index");
             reader.next(2);
-            expression = Form("[]", {std::move(expression),
-                                     ReadDelimitedExpression(reader, ']')});
+            operands.push_back(ReadDelimitedExpression(reader, ']'));
+            expression = Form("[]", std::move(operands));
             index.finish();
         }
         else
         {
             reader.next();
-            expression = Form(".", {std::move(expression), ReadSymbol(reader)});
+            operands.push_back(ReadSymbol(reader));
+            expression = Form(".", std::move(operands));
         }
     }
     expression.offset = start;

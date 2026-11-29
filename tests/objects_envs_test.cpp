@@ -1,7 +1,22 @@
 #include "envs.hpp"
+#include "runtime.hpp"
 
 #include <doctest/doctest.h>
 #include <limits>
+
+TEST_CASE("Serialization preserves module records")
+{
+    const Object module = Record{{{Symbol{"answer"}, Int{42}}}, true};
+    std::stringstream serialized;
+    maindo::encode(serialized, module);
+    const auto restored = maindo::decode(serialized);
+    CHECK(restored == module);
+    CHECK(maindo::as<Record>(restored).namespace_record);
+
+    std::istringstream ordinary("r 0 ");
+    const auto legacy = maindo::decode(ordinary);
+    CHECK_FALSE(maindo::as<Record>(legacy).namespace_record);
+}
 
 TEST_CASE("Object keys preserve their type and value")
 {

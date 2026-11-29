@@ -5,6 +5,19 @@
 
 #include <doctest/doctest.h>
 
+TEST_CASE("Typed method lambdas keep annotations on optional bindings")
+{
+    const auto program = Read("method example (value = 42) Int { value }");
+    const auto &method = program.children.at(1).children;
+    List forms;
+    for (std::size_t i = 1; i < method.size(); ++i) forms.items.emplace_back(method[i]);
+    const auto lambda = maindo::builtin("typed-method-lambda", {std::move(forms)});
+    const auto &parameter = maindo::as<Node>(lambda).children.at(1);
+    const auto &binding = parameter_binding(parameter);
+    REQUIRE(binding.annotation);
+    CHECK(*binding.annotation == Type{"Int", {}});
+}
+
 TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
 {
     for (const auto &[name, arity] : maindo::primitives())

@@ -385,7 +385,7 @@ inline std::size_t hash_type(const Type &type)
 inline std::size_t hash_node(const Node &node)
 {
     auto hash = combine(static_cast<std::size_t>(node.type), std::hash<std::string>{}(node.lexeme));
-    if (node.annotation) hash = combine(hash, std::hash<std::string>{}(type_text(*node.annotation)));
+    if (node.annotation) hash = combine(hash, hash_type(*node.annotation));
     for (const auto &child : node.children)
         hash = combine(hash, hash_node(child));
     return hash;

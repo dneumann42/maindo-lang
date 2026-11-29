@@ -127,7 +127,7 @@ void encode(std::ostream &out, const Object &value)
     }
     else if (auto *record = value.get_if<Record>())
     {
-        out << "r " << record->values.size() << ' ';
+        out << (record->namespace_record ? 'm' : 'r') << ' ' << record->values.size() << ' ';
         for (const auto &[key, entry] : record->values)
         {
             encode(out, key);
@@ -196,9 +196,11 @@ Object decode(std::istream &in)
             return List{std::move(items)};
         }
         case 'r':
+        case 'm':
         {
             if (!(in >> size)) break;
             Record record;
+            record.namespace_record = tag == 'm';
             while (size--)
             {
                 auto key = decode(in);
