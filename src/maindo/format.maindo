@@ -217,7 +217,7 @@ fun compact-pair rules Record previous current Record column Number {
         (eligible current) (fits rules current.flat (+ column 2) 0)
 }
 
-fun alignment-run rules Record children List start Number indent Number {List.[Number]
+fun alignment-run rules Record children List start Number indent Number {(List Number)
     limit  := - rules.width (+ indent 6)
     target := 0
     index  := start

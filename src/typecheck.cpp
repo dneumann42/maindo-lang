@@ -827,15 +827,6 @@ private:
         if (op.empty() && !p.empty() && p.front().type == Node::Type::TypeLiteral &&
             p.front().annotation && p.front().annotation->subclass.empty())
             op = p.front().annotation->name;
-        if (op == "[]" && is_type_node(node))
-        {
-            auto type = type_from_node(node);
-            if (type)
-            {
-                validate(*type, node);
-                return {"Type", {}};
-            }
-        }
         if (op == "quote" || op == "command" || op == "class" ||
             op == "require" || op == "include" || op == "import" || op == "use" || op == "export")
             return dynamic;

@@ -770,9 +770,6 @@ private:
                 return Static{builtin(op, {value->value}),
                               op == "typed-method-lambda" ? value->caller : nullptr};
         }
-        if (op == "[]" && is_type_node(node))
-            if (auto type = type_from_node(node))
-                return Static{*std::move(type), {}};
         if ((op == "[]" || (op == "=" && node.lexeme.empty())) && parts.size() == 3)
         {
             auto lhs = stage(scope, parts[1], fuel);
@@ -1358,9 +1355,6 @@ private:
         const auto count = p.empty() ? 0 : p.size() - 1;
         auto arity = [&](std::size_t n) { check(count == n, "wrong argument count for " + std::string(op)); };
         if (p.empty()) return constant(code, List{});
-        if (op == "[]" && is_type_node(node))
-            if (auto type = type_from_node(node))
-                return constant(code, *std::move(type));
         if (op == "do") return sequence(code, scope, p, top);
         if (op == "exec")
         {

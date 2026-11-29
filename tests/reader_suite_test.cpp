@@ -134,15 +134,16 @@ TEST_SUITE("Reader")
         REQUIRE(leading_body.annotation);
         CHECK(type_text(*leading_body.annotation) == "Number");
 
-        const auto applied = Read("fun first values List.[Number] { Number \n values.[0] }");
+        const auto applied = Read("fun first values (List Number) { Number \n values.[0] }");
         const auto &definition = applied.children.at(1).children;
         const auto &applied_body = definition.at(4);
         REQUIRE(applied_body.annotation);
         CHECK(type_text(*applied_body.annotation) == "Number");
         // Parameters pair with a following type term at definition sites.
         CHECK(definition.at(2).lexeme == "values");
-        CHECK(definition.at(3).type == Node::Type::List);
-        CHECK(definition.at(3).children.at(0).lexeme == "[]");
+        CHECK(definition.at(3).type == Node::Type::TypeLiteral);
+        REQUIRE(definition.at(3).annotation);
+        CHECK(type_text(*definition.at(3).annotation) == "(List Number)");
 
         // A lone type term is the whole body when nothing follows it.
         const auto spaced = Read("{ Number }");
@@ -154,13 +155,23 @@ TEST_SUITE("Reader")
 
     TEST_CASE("reads capitalized terms as type literals")
     {
-        const auto ast = Read("x List.[String] := [\"Hello\"]");
+        const auto ast = Read("x (List String) := [\"Hello\"]");
         const auto &binding = ast.children.at(1);
         CHECK(binding.children.at(0).lexeme == ":=");
         const auto &name = binding.children.at(1);
         CHECK(name.lexeme == "x");
         REQUIRE(name.annotation);
-        CHECK(type_text(*name.annotation) == "List.[String]");
+        CHECK(type_text(*name.annotation) == "(List String)");
+    }
+
+    TEST_CASE("shares the compound type reader for nested applications and arrows")
+    {
+        const auto ast = Read("(Record Symbol (List (Number -> String | Nothing)))");
+        const auto &literal = ast.children.at(1);
+        REQUIRE(literal.type == Node::Type::TypeLiteral);
+        REQUIRE(literal.annotation);
+        CHECK(type_text(*literal.annotation) == "(Record Symbol (List (Number -> (| String Nothing))))");
+        CHECK(Read(type_text(*literal.annotation)) == ast);
     }
 
     TEST_CASE("reads a list with tuple entries and interpolated strings")

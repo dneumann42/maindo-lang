@@ -13,6 +13,11 @@
   "Editing Maindo source."
   :group 'languages)
 
+(defface maindo-type-face
+  '((t :inherit font-lock-type-face :height 0.85))
+  "Face for Maindo type names and type operators."
+  :group 'maindo)
+
 (defcustom maindo-indent-offset 4
   "Number of columns to indent a Maindo block."
   :type 'natnum)
@@ -72,7 +77,7 @@ When nil, look next to this mode, then on `exec-path'."
 
 (defvar maindo-mode-syntax-table
   (let ((table (make-syntax-table)))
-    (dolist (char '(?+ ?- ?* ?/ ?= ?@ ?< ?> ?: ?! ?? ?_))
+    (dolist (char '(?+ ?- ?* ?/ ?= ?@ ?< ?> ?: ?! ?? ?_ ?& ?|))
       (modify-syntax-entry char "_" table))
     (dolist (char '(?. ?, ?^))
       (modify-syntax-entry char "." table))
@@ -92,14 +97,41 @@ When nil, look next to this mode, then on `exec-path'."
   "Syntax table for Maindo.")
 
 (defconst maindo--definition-regexp
-  "^[ \t]*(?\\(command\\|fun\\)[ \t]+\\(\\(?:\\sw\\|\\s_\\)+\\)"
+  "^[ \t]*(?\\(command\\|fun\\|generic\\)[ \t]+\\(\\(?:\\sw\\|\\s_\\)+\\)"
   "Match a definition's kind and name.")
 
+(defconst maindo--type-name-regexp
+  "\\_<[A-Z]\\(?:\\sw\\|\\s_\\)*\\_>"
+  "Match a capitalized Maindo type name.")
+
+(defun maindo--match-type-operator (limit)
+  "Find the next type operator before LIMIT."
+  (let (found)
+    (while (and (not found) (re-search-forward "\\_<\\(?:->\\|[&|]\\)\\_>" limit t))
+      (setq found
+            (save-match-data
+              (let ((start (match-beginning 0))
+                    (case-fold-search nil))
+                (and (save-excursion
+                       (skip-chars-forward " \t\r\n")
+                       (looking-at-p "[(A-Z]"))
+                     (save-excursion
+                       (goto-char start)
+                       (skip-chars-backward " \t\r\n")
+                       (or (memq (char-before) '(?\( ?\)))
+                           (progn
+                             (skip-syntax-backward "w_")
+                             (looking-at-p maindo--type-name-regexp)))))))))
+    found))
+
 (defconst maindo--font-lock-keywords
-  `((,maindo--definition-regexp
+  `((,maindo--type-name-regexp (0 'maindo-type-face))
+    (maindo--match-type-operator (0 'maindo-type-face))
+    (,maindo--definition-regexp
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face))
-    (,(regexp-opt '("command" "fun" "lambda" "do" "when" "while" "if" "else"
+    (,(regexp-opt '("command" "fun" "generic" "method" "struct" "class"
+                    "lambda" "do" "when" "while" "if" "else"
                     "each-syntax" "return" "quote" "eval" "and" "or") 'symbols)
      . font-lock-keyword-face)
     (,(regexp-opt '("nothing" "true" "false") 'symbols) . font-lock-constant-face)

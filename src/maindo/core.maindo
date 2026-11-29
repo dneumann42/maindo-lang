@@ -4,8 +4,8 @@ fun method-entry operation Generic implementation Callable { List
 
 command class name capabilities body {
     label String := syntax-symbol-name name
-    bases List.[Class] := eval capabilities
-    fields List.[List] := []
+    bases (List Class) := eval capabilities
+    fields (List List) := []
     each-syntax body entry {
         field  := field-specification entry
         fields := append (move fields) field

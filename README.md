@@ -38,7 +38,8 @@ to change the widths, alignment and compaction rules, or parenthesis removal.
 
 The bundled Emacs mode formats Maindo buffers on save and exposes
 `M-x maindo-format-buffer`. Set `maindo-executable` to select a CLI or
-`maindo-format-on-save` to disable the save hook.
+`maindo-format-on-save` to disable the save hook. Customize
+`maindo-type-face` to change the color or size of type names and operators.
 
 ## Documentation
 

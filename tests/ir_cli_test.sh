@@ -244,7 +244,7 @@ cat > "$fixture/types.maindo" <<'MAINDO'
 choose := generic "choose" 2
 method choose left Number right Number { + left right }
 method choose left Number right String { right }
-method choose left List.[Number] right Number { + left.[0] right }
+method choose left (List Number) right Number { + left.[0] right }
 method choose left right Boolean { right }
 method choose left Any right { nothing }
 
@@ -258,7 +258,7 @@ assert (= (choose [40] 2) 42)
 assert (= (choose "text" true) true)
 assert (= (apply-one identity "text") "text")
 assert (= (decrement (apply-one identity 43)) 42)
-assert (= (to-text List.[List.[Number]]) "List.[List.[Number]]")
+assert (= (to-text (List (List Number))) "(List (List Number))")
 assert (supports 40 choose)
 MAINDO
 "$maindo" --run --no-eval "$fixture/types.maindo"
@@ -282,7 +282,7 @@ decrement "text"
 MAINDO
 
 reject_with_type_error 'expected Number, got String' <<'MAINDO'
-values List.[Number] := [1 "text"]
+values (List Number) := [1 "text"]
 MAINDO
 
 reject_with_type_error 'ambiguous methods for choose' <<'MAINDO'

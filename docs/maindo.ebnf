@@ -15,8 +15,8 @@ delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
 
 term                = primary, { suffix } ;
 type_literal        = type_capital ;
-type_application    = type_capital, ".[", type_parameters, "]" ;
-type_parameters     = type_term, { type_space, type_term } ;
+type_application    = "(", spacing, ( "List" | "Record" ), spacing, type_parameters, spacing, ")" ;
+type_parameters     = type_term, { spacing, type_term } ;
 type_term           = type_intersection, { spacing, "|", spacing, type_intersection } ;
 type_intersection   = type_atom, { spacing, "&", spacing, type_atom } ;
 type_atom           = type_capital | type_application
@@ -59,8 +59,8 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    decimal fraction. Suffixes attach directly to the preceding primary or
    suffix with no spacing around the dot. Quotation takes a full term.
    Types are capitalized: a term whose first character is an uppercase
-   letter is a type literal, and `.[...]` after it applies type parameters,
-   as in List.[Number]. Otherwise a capitalized spelling is never a symbol.
+   letter is a type literal. Parenthesized List and Record forms apply
+   type parameters, as in (List Number) and (Record Symbol String). Otherwise a capitalized spelling is never a symbol.
    Commands, functions, bindings, and parameters start with a lowercase
    letter. Capitalized names can also name constructors in call position.
    Intersection binds tighter than union. Arrow types are parenthesized
@@ -86,7 +86,7 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    A leading ^ wraps the remaining form as (return ...).
 
    A type term directly before := or = annotates the binding, as in
-   (:= x List.[Number] value). A block whose first form is a lone type
+   (:= x (List Number) value). A block whose first form is a lone type
    term, with more forms following, annotates the block itself.
 
    In fun and lambda parameter lists, (name = expression) supplies a
@@ -96,7 +96,7 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    order in the procedure scope, with earlier parameters already bound.
    Prefix (= left right) remains an equality expression.
    At definition sites, a parameter is a name optionally followed by a
-   type term, as in (fun first values List.[Number] body).
+   type term, as in (fun first values (List Number) body).
 
    Quotation produces (quote term). Indexing produces ([] receiver index),
    and member access produces (. receiver name). An interpolated string

@@ -152,22 +152,22 @@ assert (= (decrement (apply-one identity 43)) 42)
 ```
 
 A type is written with a capitalized name. `Number` is a type value and
-`List.[Number]` describes a list of numbers. Nest type applications as
-in `List.[List.[Number]]`. Write a tag as a separate term right after a
-binding or parameter name, as in `values List.[Number]`. A tag on the
+`(List Number)` describes a list of numbers. Nest type applications as
+in `(List (List Number))`. Write a tag as a separate term right after a
+binding or parameter name, as in `values (List Number)`. A tag on the
 first form of a procedure body constrains its return value, including
 explicit returns. A tagged binding keeps its declared type across
 assignments.
 
 <!-- example: {"no_eval": true} -->
 ```maindo
-fun first values List.[Number] { Number
+fun first values (List Number) { Number
     values.[0]
 }
-numbers List.[Number] := [42 43]
+numbers (List Number) := [42 43]
 result Number := (first numbers)
 assert (= result 42)
-assert (= (to-text List.[Number]) "List.[Number]")
+assert (= (to-text (List Number)) "(List Number)")
 ```
 
 Because a capitalized name is a type, commands and functions always
@@ -250,7 +250,7 @@ choose := generic "choose" 2
 
 method choose left Number right Number { + left right }
 method choose left Number right String { right }
-method choose left List.[Number] right Number { + left.[0] right }
+method choose left (List Number) right Number { + left.[0] right }
 method choose left Any right { nothing }
 
 assert (= (choose 40 2) 42)

@@ -8,14 +8,14 @@ Type names start with a capital letter. A binding, parameter, or field can
 carry a type after its name. A type on the first line of a block declares the
 block's result.
 
-| Syntax | Meaning |
-| --- | --- |
-| `List.[Number]` | A list of numbers |
-| `Record.[Symbol String]` | A record with symbol keys and string values |
-| `A & B` or `(& A B)` | Values that satisfy both types |
-| `A \| B` or `(\| A B)` | Values that satisfy either type |
+| Syntax                       | Meaning                                                         |
+|------------------------------|-----------------------------------------------------------------|
+| `(List Number)`              | A list of numbers                                               |
+| `(Record Symbol String)`     | A record with symbol keys and string values                     |
+| `A & B` or `(& A B)`         | Values that satisfy both types                                  |
+| `A \| B` or `(\| A B)`       | Values that satisfy either type                                 |
 | `(Number String -> Boolean)` | A function taking a number and a string and returning a boolean |
-| `(-> Number)` | A function taking no arguments and returning a number |
+| `(-> Number)`                | A function taking no arguments and returning a number           |
 
 Intersection binds more tightly than union. Group a compound type inside a
 larger expression if its boundaries need to be explicit. In a function type,
@@ -66,7 +66,7 @@ assert (= (- a b) (Vec3 -20 0 20))
 assert (= (* a b) (Vec3 300 400 300))
 assert (= (/ a a) (Vec3 1 1 1))
 
-labels Record.[String String] := record [("name" = "Vec3")]
+labels (Record String String) := record [("name" = "Vec3")]
 ```
 
 A capability class lists the operations its members must support. It can

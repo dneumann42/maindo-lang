@@ -18,11 +18,18 @@ struct Type
 inline std::string type_text(const Type &type)
 {
     if (type.subclass.empty()) return type.name;
-    std::string text = type.name + ".[";
+    if (type.name == "Function")
+    {
+        std::string text = "(";
+        for (std::size_t i = 0; i + 1 < type.subclass.size(); ++i)
+            text += type_text(type.subclass[i]) + " ";
+        return text + "-> " + type_text(type.subclass.back()) + ")";
+    }
+    std::string text = "(" + (type.name == "Intersection" ? "&" :
+                              type.name == "Union" ? "|" : type.name);
     for (const auto &parameter : type.subclass)
-        text += (parameter.subclass.empty() ? parameter.name : type_text(parameter)) + " ";
-    text.back() = ']';
-    return text;
+        text += " " + type_text(parameter);
+    return text + ")";
 }
 
 struct Node
@@ -64,30 +71,10 @@ inline std::optional<Type> type_from_node(const Node &node)
 {
     if (node.type == Node::Type::TypeLiteral && node.annotation)
         return *node.annotation;
-    if (node.type != Node::Type::List || !node.lexeme.empty() || node.children.size() != 3 ||
-        node.children[0].type != Node::Type::Symbol || node.children[0].lexeme != "[]")
-        return std::nullopt;
-    const auto subject = type_from_node(node.children[1]);
-    if (!subject || !subject->subclass.empty()) return std::nullopt;
-    Type type{subject->name, {}};
-    const auto &parameters = node.children[2];
-    if (auto parameter = type_from_node(parameters))
-        type.subclass.push_back(std::move(*parameter));
-    else
-    {
-        if (parameters.type != Node::Type::List || parameters.children.empty())
-            return std::nullopt;
-        for (const auto &parameter : parameters.children)
-        {
-            auto item = type_from_node(parameter);
-            if (!item) return std::nullopt;
-            type.subclass.push_back(std::move(*item));
-        }
-    }
-    return type;
+    return std::nullopt;
 }
 
 inline bool is_type_node(const Node &node)
 {
-    return type_from_node(node).has_value();
+    return node.type == Node::Type::TypeLiteral && bool(node.annotation);
 }

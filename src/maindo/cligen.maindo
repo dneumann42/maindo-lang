@@ -5,7 +5,7 @@ usage      := generic "usage" 2
 matches    := generic "matches-option" 2
 
 switch-class := class CliOption [] {
-    key Symbol, names List.[String], label, description String
+    key Symbol, names (List String), label, description String
 }
 operand-class := class CliOperand [] {
     key Symbol, label String, description String
@@ -20,7 +20,7 @@ method matches self CliOption argument String {Boolean
     }
 }
 
-fun make-option key String names List.[String] label description String {CliOption
+fun make-option key String names (List String) label description String {CliOption
     struct switch-class (
         record [
             key         = symbol key
@@ -49,7 +49,7 @@ command operand key label description {
     )
 }
 
-fun find-option options List.[CliOption] argument String {
+fun find-option options (List CliOption) argument String {
     next := items options
     while true {
         spec := (next)
@@ -58,8 +58,8 @@ fun find-option options List.[CliOption] argument String {
     }
 }
 
-fun parse switches List.[CliOption] operands List.[CliOperand] \
-    arguments List.[String] {Record
+fun parse switches (List CliOption) operands (List CliOperand) \
+    arguments (List String) {Record
     values   := []
     defaults := items switches
     spec     := (defaults)
@@ -110,7 +110,7 @@ fun parse switches List.[CliOption] operands List.[CliOperand] \
     }
 }
 
-fun describe switches List.[CliOption] operands List.[CliOperand] \
+fun describe switches (List CliOption) operands (List CliOperand) \
     synopsis String {String
     text := interpolate "Usage: " synopsis "\n\n"
     next := items switches
@@ -138,10 +138,10 @@ fun describe switches List.[CliOption] operands List.[CliOperand] \
 }
 
 parser-class := class CliParser [] {
-    switches List.[CliOption], operands List.[CliOperand]
+    switches (List CliOption), operands (List CliOperand)
 }
 
-method parse-args self CliParser arguments List.[String] {Record
+method parse-args self CliParser arguments (List String) {Record
     parse self.switches self.operands arguments
 }
 

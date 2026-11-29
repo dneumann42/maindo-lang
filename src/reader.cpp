@@ -226,21 +226,25 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         const bool arrow = IsNamed(terms[terms.size() - 2], "->");
         const bool intersection = IsNamed(terms.front(), "&");
         const bool union_type = IsNamed(terms.front(), "|");
-        if (arrow || intersection || union_type)
+        const auto &constructor = terms.front();
+        const bool application = is_type_node(constructor) && constructor.annotation->subclass.empty() &&
+            (constructor.annotation->name == "List" || constructor.annotation->name == "Record");
+        if (arrow || intersection || union_type || application)
         {
-            ::Type compound{arrow ? "Function" : intersection ? "Intersection" : "Union", {}};
+            ::Type compound{arrow ? "Function" : intersection ? "Intersection" :
+                            union_type ? "Union" : constructor.annotation->name, {}};
             for (std::size_t i = arrow ? 0 : 1; i < terms.size(); ++i)
             {
                 if (arrow && i == terms.size() - 2) continue;
                 auto type = type_from_node(terms[i]);
-                if (!type) Fail(reader, "expected a type in compound type");
+                if (!type) Fail(reader, "expected a type argument in " + compound.name);
                 compound.subclass.push_back(std::move(*type));
             }
             return TypeNode(std::move(compound), offset);
         }
     }
     // A type term directly before a binding command annotates the binding,
-    // as in `x List.[Number] := ...` or `(x Number = 5)`.
+    // as in `x (List Number) := ...` or `(x Number = 5)`.
     if (terms.size() >= 3 && terms[2].type == Type::Symbol &&
         std::ranges::find(reader.postfixCommands, terms[2].lexeme) != reader.postfixCommands.end())
         if (auto type = type_from_node(terms[1]))
