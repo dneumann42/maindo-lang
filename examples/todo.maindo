@@ -33,19 +33,16 @@ fun edit todos action target {
 todos := shared []
 while true {
   draw (read-ref todos)
-  print "> "
-  action := (read-line)
+  action := read-line "> "
   when (or (= action "q") (= action nothing)) { ^ nothing }
   when (= action "a") {
-    print "Task: "
-    text := (read-line)
+    text := read-line "Task: "
     when (not (= text nothing)) {
       write-ref todos (append (read-ref todos) (record [text :: text, done :: false]))
     }
   }
   when (or (= action "t") (= action "d")) {
-    print "Task number: "
-    target := (read-line)
+    target := read-line "Task number: "
     when (not (= target nothing)) {
       write-ref todos (edit (read-ref todos) action (number target))
     }

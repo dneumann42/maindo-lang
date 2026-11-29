@@ -7,6 +7,12 @@
 
 namespace maindo
 {
+struct Raised final : std::runtime_error
+{
+    Raised(Object value, const char *diagnostic);
+    Object value;
+};
+
 using Bindings = std::vector<std::pair<std::string, void *>>;
 std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bindings);
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
@@ -18,4 +24,5 @@ void *md_box(Object &&value);
 Object md_take(void *value);
 void md_keep_code(std::shared_ptr<void> code);
 maindo::Bindings md_bindings(void *value);
-extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings);
+extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings,
+                       int argc, char **argv);

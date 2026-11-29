@@ -2,14 +2,27 @@
 #include "eval_internal.hpp"
 
 #include <bit>
+#include <cerrno>
+#include <csignal>
+#include <cxxabi.h>
 #include <cstdint>
+#include <fcntl.h>
 #include <fstream>
 #include <list>
 #include <map>
 #include <set>
+#include <sys/select.h>
+#include <system_error>
+#include <unistd.h>
 
 namespace maindo
 {
+Raised::Raised(Object value, const char *diagnostic)
+    : std::runtime_error(diagnostic ? diagnostic :
+                         value.get_if<String>() ? value.get_if<String>()->text.c_str() :
+                                                  "uncaught Maindo value"),
+      value(std::move(value)) {}
+
 namespace
 {
 void write_node(std::ostream &out, const Node &node)
@@ -32,6 +45,112 @@ Node read_node(std::istream &in)
         node.children.push_back(read_node(in));
     return node;
 }
+}
+
+[[noreturn]] void raise_value(Object value, const char *diagnostic)
+{
+    throw Raised(std::move(value), diagnostic);
+}
+
+namespace
+{
+volatile std::sig_atomic_t input_interrupted = 0;
+
+void interrupt_input(int)
+{
+    input_interrupted = 1;
+}
+
+class InputInterrupt
+{
+public:
+    InputInterrupt()
+    {
+        sigset_t interrupt;
+        sigemptyset(&interrupt);
+        sigaddset(&interrupt, SIGINT);
+        if (sigprocmask(SIG_BLOCK, &interrupt, &previous_mask) == -1)
+            throw std::system_error(errno, std::generic_category(), "block SIGINT");
+
+        struct sigaction action{};
+        action.sa_handler = interrupt_input;
+        sigemptyset(&action.sa_mask);
+        input_interrupted = 0;
+        if (sigaction(SIGINT, &action, &previous_action) == -1)
+        {
+            const auto error = errno;
+            sigprocmask(SIG_SETMASK, &previous_mask, nullptr);
+            throw std::system_error(error, std::generic_category(), "handle SIGINT");
+        }
+        wait_mask = previous_mask;
+        sigdelset(&wait_mask, SIGINT);
+    }
+
+    ~InputInterrupt()
+    {
+        sigprocmask(SIG_SETMASK, &previous_mask, nullptr);
+        sigaction(SIGINT, &previous_action, nullptr);
+    }
+
+    sigset_t wait_mask{};
+
+private:
+    sigset_t previous_mask{};
+    struct sigaction previous_action{};
+};
+
+class NonblockingInput
+{
+public:
+    NonblockingInput() : flags(fcntl(STDIN_FILENO, F_GETFL))
+    {
+        if (flags == -1 || fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) == -1)
+            throw std::system_error(errno, std::generic_category(), "configure stdin");
+    }
+
+    ~NonblockingInput()
+    {
+        fcntl(STDIN_FILENO, F_SETFL, flags);
+    }
+
+private:
+    int flags;
+};
+}
+
+Object read_input_line(const std::string &prompt)
+{
+    InputInterrupt interrupt;
+    NonblockingInput input;
+    std::cout << prompt << std::flush;
+
+    std::string line;
+    while (!input_interrupted)
+    {
+        // Unblock SIGINT atomically with the wait so a Ctrl+C at the prompt is caught.
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(STDIN_FILENO, &readable);
+        if (pselect(STDIN_FILENO + 1, &readable, nullptr, nullptr, nullptr,
+                    &interrupt.wait_mask) == -1)
+        {
+            if (errno == EINTR) continue;
+            throw std::system_error(errno, std::generic_category(), "wait for stdin");
+        }
+        if (input_interrupted) break;
+
+        char next;
+        const auto count = read(STDIN_FILENO, &next, 1);
+        if (count == -1)
+        {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+            throw std::system_error(errno, std::generic_category(), "read stdin");
+        }
+        if (count == 0 && line.empty()) return Nothing{};
+        if (count == 0 || next == '\n') return String{std::move(line)};
+        line.push_back(next);
+    }
+    return Nothing{};
 }
 
 namespace
@@ -181,6 +300,7 @@ struct Box
 };
 struct ModuleState
 {
+    List arguments;
     std::vector<std::shared_ptr<void>> code;
     std::map<std::string, Box, std::less<>> slots;
     std::set<std::string, std::less<>> initialized;
@@ -247,6 +367,20 @@ extern "C" Box *md_const(const char *data, std::uint64_t size)
 }
 extern "C" void md_drop(Box *value) { arena->erase(value->position); }
 extern "C" void md_rewind(Box *mark) { arena->erase(std::next(mark->position), arena->end()); }
+extern "C" Box *md_catch(void *exception, Box *mark)
+{
+    // The landing pad catches every unwind so it can discard the abandoned boxes.
+    // Only a Maindo raise is consumed. A native runtime error keeps unwinding.
+    __cxxabiv1::__cxa_begin_catch(exception);
+    struct EndCatch
+    {
+        ~EndCatch() { __cxxabiv1::__cxa_end_catch(); }
+    } caught;
+    md_rewind(mark);
+    try { throw; }
+    catch (maindo::Raised &error) { return box(std::move(error.value)); }
+}
+
 extern "C" Box *md_copy(Box *value) { return box(value->value); }
 extern "C" Box *md_move(Box *value) { return box(maindo::move_from(value->value)); }
 extern "C" void md_assign(Box *slot, Box *value) { slot->value = take(value); }
@@ -332,6 +466,8 @@ extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
 extern "C" Box *md_builtin(const char *name, Box *args)
 {
     auto value = take(args);
+    if (std::string_view(name) == "program-arguments")
+        return box(modules->arguments);
     return box(maindo::builtin(name, std::move(value.get_if<List>()->items)));
 }
 extern "C" Box *md_read_ref(Box *ref) { return box(maindo::referent(ref->value)); }
@@ -378,11 +514,17 @@ maindo::Bindings md_bindings(void *value)
     return bindings;
 }
 
-extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings)
+extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings,
+                       int argc, char **argv)
 {
     ModuleState local_modules;
     auto *previous_modules = modules;
-    if (!modules) modules = &local_modules;
+    if (!modules)
+    {
+        for (int i = 1; i < argc; ++i)
+            local_modules.arguments.items.emplace_back(String{argv[i]});
+        modules = &local_modules;
+    }
     Boxes values;
     auto *previous = std::exchange(arena, &values);
     try

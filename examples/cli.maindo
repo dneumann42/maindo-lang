@@ -1,0 +1,3 @@
+for arg arguments {
+    echo arg
+}

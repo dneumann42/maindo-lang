@@ -264,13 +264,12 @@ Address Block::offset(const Address &base, const Value &index)
     "getelementptr " + base.element().str() + ", " + typed(base.pointer()) + ", " + typed(index)));
 }
 
-std::optional<Value> Block::call(const Function &callee, const std::vector<Value> &args)
+std::string Block::call_operands(const Function &callee, const std::vector<Value> &args) const
 {
-  require_open();
   require(&callee.module_ == &function_.module_, "callee belongs to another module");
   require(args.size() >= callee.parameters_.size() &&
             (callee.variadic_ || args.size() == callee.parameters_.size()), "wrong argument count");
-  std::string instruction = "call " + callee.result_.str() + ' ';
+  std::string instruction = callee.result_.str() + ' ';
   if (callee.variadic_)
     instruction += callee.signature(false) + ' ';
   instruction += callee.name_ + '(';
@@ -282,12 +281,41 @@ std::optional<Value> Block::call(const Function &callee, const std::vector<Value
       instruction += ", ";
     instruction += typed(args[i]);
   }
-  instruction += ')';
+  return instruction + ')';
+}
 
+std::optional<Value> Block::call(const Function &callee, const std::vector<Value> &args)
+{
+  require_open();
+  auto instruction = "call " + call_operands(callee, args);
   if (!callee.result_.is_void())
     return emit_value(callee.result_, std::move(instruction));
   instructions_.push_back(std::move(instruction));
   return std::nullopt;
+}
+
+std::optional<Value> Block::invoke(const Function &callee, const std::vector<Value> &args,
+                                   const Block &normal, const Block &unwind)
+{
+  auto instruction = "invoke " + call_operands(callee, args) +
+                     " to " + target(normal) + " unwind " + target(unwind);
+  if (callee.result_.is_void())
+  {
+    terminate(std::move(instruction));
+    return std::nullopt;
+  }
+  auto value = emit_value(callee.result_, std::move(instruction));
+  terminated_ = true;
+  return value;
+}
+
+Value Block::caught_exception()
+{
+  require_open();
+  require(instructions_.empty() && function_.personality_, "landing pad requires an empty block and a personality");
+  const auto name = "%v" + std::to_string(function_.next_value_++);
+  instructions_.push_back(name + " = landingpad { ptr, i32 } catch ptr null");
+  return emit_value(Type::pointer(), "extractvalue { ptr, i32 } " + name + ", 0");
 }
 
 void Block::jump(const Block &block)
@@ -325,6 +353,12 @@ Value Function::address() const { return Value(Type::pointer(), name_, nullptr, 
 Value Function::parameter(std::size_t index) const
 {
   return Value(parameters_.at(index), parameter_name(index), this);
+}
+
+void Function::set_personality(const Function &personality)
+{
+  require(&personality.module_ == &module_, "personality belongs to another module");
+  personality_ = &personality;
 }
 
 Block &Function::add_block()
@@ -409,6 +443,8 @@ void Module::write(std::ostream &out) const
       continue;
     }
 
+    if (function->personality_)
+      out << " personality ptr " << function->personality_->name_;
     out << " {\n";
     for (const auto &block : function->blocks_)
     {

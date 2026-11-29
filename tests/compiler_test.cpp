@@ -37,6 +37,27 @@ eval (read "(+ x (twice 11))")
     CHECK(maindo::eval(Read("eval '(eval '(+ 2 3))")) == Object{Number{5}});
 }
 
+TEST_CASE("Dynamic eval raises catchable diagnostics and preserves raised values")
+{
+    const auto source = R"maindo(
+syntax := try { eval ")" } catch error { error }
+assert (= syntax.[0] 'syntax-error)
+assert (= syntax.[1] "1:1: expected an expression")
+assert (= (try { eval (read ")") } catch error { error }) syntax)
+unbound := try { eval "missing-name" } catch error { error }
+assert (= unbound.[0] 'runtime-error)
+assert (= unbound.[1] "unknown name: missing-name")
+runtime := try { eval "[].[1]" } catch error { error }
+assert (= runtime.[0] 'runtime-error)
+assert (< 0 (length runtime.[1]))
+assert (= (try { eval "raise nothing" } catch error { error }) nothing)
+assert (= (try { eval "fail \"explicit\"" } catch error { error }) "explicit")
+eval "(+ 20 22)"
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK_THROWS_WITH(maindo::eval(Read("eval \")\"")), "1:1: expected an expression");
+}
+
 TEST_CASE("Shared aliases, unique moves, and weak expiry work in compiled code")
 {
     const auto source = R"maindo(
@@ -98,6 +119,80 @@ read-ref calls
 TEST_CASE("Program definitions can override prelude commands")
 {
     CHECK(maindo::eval(Read("command if xs { 42 }\n(if)")) == Object{Number{42}});
+}
+
+TEST_CASE("The Maindo cond command splices only the selected clause at runtime")
+{
+    const auto source = R"maindo(
+fun choose value {
+    picked := cond {
+        (= value 1) :: { ^ 21 }
+        (= value 2) :: nothing
+        (= value 3) :: { fail "unexpected branch" }
+        true :: 42
+    }
+    assert (not (= value 1))
+    picked
+}
+assert (= (choose 1) 21)
+assert (= (choose 2) nothing)
+assert (= (choose 4) 42)
+assert (= (cond {}) nothing)
+cond {
+    false :: (fail "unexpected branch")
+    true :: (+ 20 22)
+    (fail "unexpected condition") :: 0
+}
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
+    CHECK_THROWS_WITH(maindo::eval(Read("cond { + 1 2 }")), "cond expects condition :: body");
+}
+
+TEST_CASE("Maindo raises preserve values and unwind to the nearest catch")
+{
+    const auto source = R"maindo(
+fun descend count payload {
+    when (= count 0) { raise payload }
+    descend (- count 1) payload
+}
+fun early-return {
+    try { ^ 41 } catch error { fail "unexpected catch" }
+    fail "try swallowed return"
+}
+assert (= (early-return) 41)
+state := 0
+payload := shared 42
+try {
+    try {
+        state := 1
+        descend 40 payload
+        fail "continued after raise"
+    } catch error {
+        assert (= state 1)
+        raise error
+    }
+} catch error {
+    assert (= error payload)
+    assert (= (read-ref error) 42)
+}
+error := "outer"
+assert (= (try { raise nothing } catch error { error }) nothing)
+assert (= error "outer")
+assert (= (try { fail "message" } catch error { error }) "message")
+assert (= (try { 42 } catch error { fail "unexpected catch" }) 42)
+fun recover {
+    try { raise 42 } catch error { ^ error }
+    fail "catch swallowed return"
+}
+(recover)
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
+    CHECK(maindo::eval(Read("try { eval (read \"raise 42\") } catch error { error }")) == Object{Number{42}});
+    CHECK_THROWS_AS(maindo::eval(Read("try { [].[1] } catch error { 0 }")), std::out_of_range);
+    CHECK_THROWS_WITH(maindo::eval(Read("raise \"unhandled\"")), "unhandled");
+    CHECK_THROWS_WITH(maindo::compile_ir(Read("try {} catch 1 {}")), "catch binding must be a symbol");
 }
 
 TEST_CASE("Prelude iterators are independent and stay exhausted")
@@ -305,4 +400,38 @@ fun optional (value = (make-default)) { value }
     CHECK(pop < missing);
     CHECK(missing < branch);
     CHECK(branch < fallback);
+}
+
+TEST_CASE("Symbolic reference operations preserve ownership semantics")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+owner := shared 1
+alias := owner
+@= alias 20
+assert (= (@ owner) 20)
+cell := unique 21
+@= cell (+ (@ cell) 1)
++ (read-ref owner) (@ cell)
+)maindo")) == Object{Number{42}});
+}
+
+TEST_CASE("Into-list evaluates its iterator expression once and consumes the remainder")
+{
+    const auto source = R"maindo(
+fun counted calls {
+    @= calls (+ (@ calls) 1)
+    items [false 0 "" nothing 99]
+}
+calls := shared 0
+assert (= (into-list (counted calls)) [false 0 ""])
+assert (= (@ calls) 1)
+next := range 0 3
+assert (= (next) 0)
+assert (= (into-list next) [1 2])
+assert (= (into-list next) [])
+into-list (args)
+)maindo";
+    CHECK(maindo::eval(Read(source)) == Object{List{}});
+    CHECK_THROWS_WITH(maindo::eval(Read("(into-list)")), "into-list expects one iterator");
+    CHECK_THROWS_WITH(maindo::eval(Read("into-list (args) (args)")), "into-list expects one iterator");
 }

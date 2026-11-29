@@ -104,6 +104,9 @@ public:
 
   // Void calls return std::nullopt.
   std::optional<Value> call(const Function &callee, const std::vector<Value> &args = {});
+  std::optional<Value> invoke(const Function &callee, const std::vector<Value> &args,
+                              const Block &normal, const Block &unwind);
+  Value caught_exception();
 
   void jump(const Block &target);
   void branch(const Value &condition, const Block &if_true, const Block &if_false);
@@ -116,6 +119,7 @@ private:
   std::string operand(const Value &value) const;
   std::string typed(const Value &value) const;
   std::string target(const Block &block) const;
+  std::string call_operands(const Function &callee, const std::vector<Value> &args) const;
   void require_open() const;
   Value emit_value(Type type, std::string instruction);
   void terminate(std::string instruction);
@@ -137,6 +141,7 @@ public:
   Type result_type() const;
   Value address() const;
   Value parameter(std::size_t index) const;
+  void set_personality(const Function &personality);
   // Adding the first block turns a declaration into a definition.
   Block &add_block();
 
@@ -150,6 +155,7 @@ private:
   Type result_;
   std::vector<Type> parameters_;
   bool variadic_;
+  const Function *personality_ = nullptr;
   std::vector<std::unique_ptr<Block>> blocks_;
   std::size_t next_value_ = 0;
   friend class Block;

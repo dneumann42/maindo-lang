@@ -217,6 +217,8 @@ inline Object invoke(const Object &callable, std::vector<Object> args)
     return (*as<Callable>(callable).value)(std::move(args));
 }
 
+Object read_input_line(const std::string &prompt);
+[[noreturn]] void raise_value(Object value, const char *diagnostic = nullptr);
 Object file_stream_operations(const std::string &path, std::string_view mode);
 Object string_stream_operations(const std::string &text);
 
@@ -241,12 +243,8 @@ inline Object builtin(std::string_view name, std::vector<Object> args)
         std::cout.flush();
         return Nothing{};
     }
-    if (name == "read-line")
-    {
-        std::string line;
-        if (!std::getline(std::cin, line)) return Nothing{};
-        return String{std::move(line)};
-    }
+    if (name == "read-input-line")
+        return read_input_line(as<String>(args[0]).text);
     if (name == "number")
     {
         const auto &text = as<String>(args[0]).text;
@@ -261,7 +259,8 @@ inline Object builtin(std::string_view name, std::vector<Object> args)
         }
         return Nothing{};
     }
-    if (name == "fail") throw std::runtime_error(as<String>(args[0]).text);
+    if (name == "fail") raise_value(as<String>(args[0]));
+    if (name == "raise-value") raise_value(std::move(args[0]));
     if (name == "byte")
     {
         const double number = as<Number>(args[0]).value;
@@ -292,10 +291,10 @@ inline Object builtin(std::string_view name, std::vector<Object> args)
     }
     if (name == "append")
     {
-        auto &list = as<List>(args[0]);
-        List result = list;
-        result.items.push_back(std::move(args[1]));
-        return result;
+        auto *list = args[0].get_if<List>();
+        if (!list) throw std::runtime_error("unexpected object type");
+        list->items.push_back(std::move(args[1]));
+        return std::move(*list);
     }
     if (name == "record")
     {
@@ -321,6 +320,8 @@ inline Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("invalid index");
         if (const auto *node = args[0].get_if<Node>())
             return node->children.at(static_cast<std::size_t>(index));
+        if (const auto *tuple = args[0].get_if<Apply>(); tuple && tuple->ident == "::")
+            return tuple->arguments.at(static_cast<std::size_t>(index));
         return as<List>(args[0]).items.at(static_cast<std::size_t>(index));
     }
     const auto lhs = as<Number>(args[0]).value;

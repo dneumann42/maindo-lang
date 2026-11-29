@@ -17,6 +17,7 @@ MAINDO
 cat > "$fixture/clang" <<'CLANG'
 #!/bin/sh
 printf '%s\n' "$@" > "$MAINDO_TEST_CLANG_ARGS"
+printf '%s\n' "$TMPDIR" > "$MAINDO_TEST_CLANG_ARGS.tmpdir"
 exec "${MAINDO_TEST_REAL_CLANG:-clang++}" "$@"
 CLANG
 chmod +x "$fixture/clang"
@@ -31,11 +32,15 @@ executable=$(sed -n '/^-o$/{n;p;}' "$MAINDO_TEST_CLANG_ARGS")
 build_dir=${ir%/program.ll}
 [ "${build_dir%/*}" = "$cache" ]
 [ "$executable" = "$build_dir/program" ]
+[ "$(cat "$MAINDO_TEST_CLANG_ARGS.tmpdir")" = "$build_dir/tmp" ]
 [ ! -e "$build_dir" ]
 
 explicit_ir="$fixture/export.ll"
 [ "$("$maindo" --run --no-eval --emit-ir "$explicit_ir" "$source")" = 42 ]
-[ "$(sed -n '\|/export\.ll$|p' "$MAINDO_TEST_CLANG_ARGS")" = "$explicit_ir" ]
+ir=$(sed -n '\|/program\.ll$|p' "$MAINDO_TEST_CLANG_ARGS")
+build_dir=${ir%/program.ll}
+[ "${build_dir%/*}" = "$cache" ]
+[ ! -e "$build_dir" ]
 test -s "$explicit_ir"
 
 kept_binary="$fixture/kept-program"
@@ -44,5 +49,51 @@ kept_binary="$fixture/kept-program"
 ir=$(sed -n '\|/program\.ll$|p' "$MAINDO_TEST_CLANG_ARGS")
 build_dir=${ir%/program.ll}
 [ "${build_dir%/*}" = "$cache" ]
+[ "$(sed -n '/^-o$/{n;p;}' "$MAINDO_TEST_CLANG_ARGS")" = "$build_dir/program" ]
 [ ! -e "$build_dir" ]
 [ ! -e "$kept_binary.ll" ]
+
+args_source="$fixture/project/src/arguments.maindo"
+cat > "$args_source" <<'MAINDO'
+first := (args)
+second := (args)
+expected := into-list second
+assert (= (into-list first) expected)
+assert (= (into-list first) [])
+echo expected
+MAINDO
+[ "$("$maindo" --run --no-eval "$args_source")" = '[]' ]
+[ "$("$maindo" --run --no-eval "$args_source" -- --flag 'two words' '')" = '["--flag" "two words" ""]' ]
+
+"$maindo" --run --no-eval -o "$kept_binary" "$args_source" -- '--flag' > "$fixture/output"
+[ "$(cat "$fixture/output")" = '["--flag"]' ]
+[ "$("$kept_binary" 'direct run' '')" = '["direct run" ""]' ]
+
+printf '%s\n' 'echo (eval (read "into-list (args)"))' > "$args_source"
+[ "$("$maindo" --run "$args_source" -- 'dynamic eval')" = '["dynamic eval"]' ]
+[ -z "$(find "$cache" -mindepth 1 -print)" ]
+[ ! -e "$fixture/.maindocache" ]
+
+[ "$("$maindo" --run --keep-ir "$args_source" -- 'kept IR')" = '["kept IR"]' ]
+set -- "$cache"/build-*/program.ll
+[ "$#" -eq 1 ]
+test -s "$1"
+set -- "$cache"/build-*/eval.ll
+[ "$#" -eq 1 ]
+test -s "$1"
+[ "$(find "$cache" -mindepth 2 -print | wc -l)" -eq 2 ]
+
+"$maindo" --no-eval --keep-ir "$source" > "$fixture/stdout.ll"
+set -- "$cache"/build-*/program.ll
+[ "$#" -eq 2 ]
+cmp -s "$fixture/stdout.ll" "$1" || cmp -s "$fixture/stdout.ll" "$2"
+
+input_source="$fixture/project/src/input.maindo"
+cat > "$input_source" <<'MAINDO'
+assert (= (read-line "Name: ") "Ada")
+assert (= (stream-read stdin) "")
+assert (= (read-line) "last line")
+assert (= (read-line) nothing)
+echo "done"
+MAINDO
+[ "$(printf 'Ada\n\nlast line' | "$maindo" --run --no-eval "$input_source")" = "Name: done" ]

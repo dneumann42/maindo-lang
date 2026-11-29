@@ -18,7 +18,7 @@
 
 (defvar maindo-mode-syntax-table
   (let ((table (make-syntax-table)))
-    (dolist (char '(?+ ?- ?* ?/ ?= ?< ?> ?: ?! ?? ?_))
+    (dolist (char '(?+ ?- ?* ?/ ?= ?@ ?< ?> ?: ?! ?? ?_))
       (modify-syntax-entry char "_" table))
     (dolist (char '(?. ?, ?^))
       (modify-syntax-entry char "." table))

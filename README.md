@@ -1,5 +1,7 @@
 # Maindo
 
+Start with the [Maindo language tutorial](docs/tutorial.md) for runnable examples.
+
 Build with `make`. Maindo generates textual LLVM IR. Use Clang to compile the
 IR and link the C++ object runtime.
 
@@ -20,13 +22,16 @@ terminal.
 bin/maindo --run --no-eval examples/todo.maindo
 ```
 
-Maindo builds implicit IR, temporary executables, and dynamic eval artifacts
-in per-build directories under `.maindocache` and removes those directories
-after use. For a source file, Maindo uses its nearest Git root. Outside Git it
-uses the current directory for files under it and the source directory for
-other files. Builds from stdin and dynamic eval start from the current directory.
+Maindo writes LLVM IR, executables, and compiler intermediates to per-build
+directories under `.maindocache` and cleans them up after use. For a source
+file, Maindo uses its nearest Git root. Outside Git it uses the current
+directory for files under it and the source directory for other files.
+Builds from stdin start from the current directory. Dynamic eval under
+`--run` uses the same cache as the program build.
 
-Add `-o path` to keep the executable or `--emit-ir path` to keep the IR.
+Pass `--keep-ir` to retain `program.ll` and any runtime-generated `eval.ll`
+files in the cache. Use `-o path` or `--emit-ir path` to export a copy of the
+executable or program IR to a specific path.
 
 `to-source` formats a value as Maindo source, including quotes around strings.
 `echo` writes strings directly and uses source formatting for other values.
@@ -111,16 +116,22 @@ and commands, while top-level values can only be read after initialization.
 An iterator is a zero-argument function that returns the next value or
 `nothing` at the end. `items values` iterates through a list in order.
 `range start end` increments by one from `start` up to but excluding `end`.
-Each call to `items` or `range` creates an independent iterator.
+`(args)` iterates over the program's command-line arguments as strings,
+excluding the executable name. Each call to `items`, `range`, or `args`
+creates an independent iterator. With `maindo --run`, put the program
+arguments after `--`, for example
+`bin/maindo --run program.maindo -- --flag "two words"`.
 
 ```maindo
 for (items ["first" "second"]) (lambda value { echo value })
 for (range 0 3) (lambda index { echo index })
+arguments := into-list (args)
 ```
 
 `for iterator action` calls the action once per item and returns `nothing`.
-An item of `nothing` ends iteration. Values such as `false` and `0` are
-passed through.
+`into-list iterator` consumes the remaining items into a list in order.
+An item of `nothing` ends iteration. Values such as `false`, `0`, and
+the empty string are passed through.
 
 ## References and eval
 
@@ -128,7 +139,9 @@ passed through.
 ownership. Use `move` on a binding to transfer a unique reference and leave
 `nothing` behind. `weak` observes a shared reference without owning it.
 `lock` returns a shared reference while the object lives and `nothing` when
-it expires. Use `read-ref` and `write-ref` to access an owning reference.
+it expires. Use `@ ref` to read an owning reference and `@= ref value` to
+replace its contents. The same operations are available as `read-ref` and
+`write-ref`.
 
 Quote with `'form` to retain syntax as an `Object`. `read` parses text into
 syntax. `eval` also accepts code text or lists built from syntax and data.

@@ -1,0 +1,137 @@
+; Run with bin/maindo --run --no-eval examples/memory.maindo.
+; Each assertion checks an ownership or lifetime rule.
+
+; Shared ownership
+;
+; shared value allocates a mutable cell and returns a strong reference to it.
+; Assigning a shared reference to another binding, or passing it to a function,
+; copies the handle. Both handles own the same cell. write-ref replaces the
+; value in that cell, so all owners see the update.
+; The symbolic aliases are @ ref for read-ref and @= ref value for write-ref.
+;
+; read-ref returns a copy of the stored value. For a number or string you
+; get that value. If the stored value is itself a shared reference, the copy
+; is another strong owner of the inner cell.
+
+fun increment counter {
+    @= counter (+ (@ counter) 1)
+}
+
+owner := shared 40
+alias := owner
+increment alias
+assert (= (@ owner) 41)
+
+; Weak observation
+;
+; weak takes a shared reference and returns a handle that does not keep the
+; cell alive. lock attempts to acquire a strong owner from that handle.
+; Check for nothing before using the result. A successful lock keeps the
+; cell alive until its returned owner is released.
+
+observer := weak owner
+owner := nothing
+assert (= (read-ref alias) 41)
+
+locked := lock observer
+assert (not (= locked nothing))
+alias := nothing
+assert (= (read-ref locked) 41)
+locked := nothing
+assert (= (lock observer) nothing)
+
+; Unique ownership
+;
+; unique value allocates a cell with one owner. Use read-ref and write-ref
+; directly on its binding. Maindo accesses the cell through the binding
+; while performing the operation, so these operations work without copying
+; the owner. read-ref still copies the payload, so it cannot extract an
+; inner unique owner by copying it out of the cell.
+;
+; move transfers the reference out of a binding and sets that binding to
+; nothing. Use it when assigning the owner, passing it to a function, or
+; returning it from a local binding. The cell remains alive under its new
+; owner. Each call below transfers the same cell rather than creating one.
+
+fun update-and-return cell {
+    @= cell (+ (@ cell) 1)
+    ^ move cell
+}
+
+original := unique 40
+assert (= (@ original) 40)
+next := move original
+assert (= original nothing)
+final := update-and-return (move next)
+assert (= next nothing)
+assert (= (@ final) 41)
+final := nothing
+
+; The runtime enforces uniqueness by rejecting attempts to copy a live
+; unique reference. For example, with u := unique 1, each of the first two
+; lines below raises "unique reference must be moved" if uncommented.
+; Reading the old binding after a move also raises an error because it
+; contains nothing.
+;
+; u := unique 1
+; copy := u
+; update-and-return u
+; transferred := move u
+; read-ref u
+;
+; Closure captures copy their bindings, so pass a unique reference as an
+; explicit moved argument when a lambda needs ownership.
+
+; Automatic cleanup
+;
+; Maindo drops local values when their scope exits and releases temporaries
+; when they are consumed or discarded. An early return keeps the returned
+; value and releases the locals and temporaries that it leaves behind.
+; Reassigning a binding or replacing a cell's contents also drops its old
+; value. The runtime destroys any remaining temporary values when execution
+; unwinds after an error.
+;
+; Dropping a unique owner destroys its cell and releases the contained
+; value. Dropping a shared owner decrements the cell's strong reference
+; count. The last strong owner releases the cell's value, even if weak
+; observers still exist. Here a weak handle lets us check that dropping a
+; unique owner also releases the shared reference stored inside its cell.
+
+fun watch-local {
+    cell := shared "local"
+    ^ weak cell
+}
+assert (= (lock (watch-local)) nothing)
+
+inner := shared 42
+watch-inner := weak inner
+container := unique (move inner)
+assert (= inner nothing)
+when true {
+    from-container := read-ref container
+    assert (= (@ from-container) 42)
+}
+container := nothing
+assert (= (lock watch-inner) nothing)
+
+; Reference counting cannot reclaim a cycle of strong references. For
+; a parent and child, a common ownership rule is to let the parent own
+; the child and make the child's link back to the parent weak. If a graph
+; already has a strong cycle, clear at least one owning link before letting
+; go of the handles you can use to reach it.
+
+parent := shared nothing
+child := shared (weak parent)
+@= parent child
+watch-child := weak child
+child := nothing
+
+when true {
+    current-child := @ parent
+    back-link := lock (@ current-child)
+    assert (= back-link parent)
+}
+parent := nothing
+assert (= (lock watch-child) nothing)
+
+echo "Memory examples passed"

@@ -50,6 +50,15 @@ struct Static
     std::shared_ptr<const Scope> caller;
 };
 
+std::optional<std::vector<Object>> syntax_items(const Static &syntax)
+{
+    if (!syntax.caller) return {};
+    if (const auto *list = syntax.value.get_if<List>()) return list->items;
+    if (const auto *block = syntax.value.get_if<Node>(); block && head(*block) == "do")
+        return std::vector<Object>(block->children.begin() + 1, block->children.end());
+    return {};
+}
+
 struct Scope
 {
     std::map<std::string, Value, std::less<>> slots;
@@ -109,6 +118,7 @@ struct Code
     Block *block;
     std::vector<Value> locals;
     bool returned = false;
+    Block *unwind = nullptr;
 };
 
 class Lowering
@@ -415,11 +425,20 @@ private:
         return result;
     }
 
+    std::optional<Value> call(Code &code, const Function &function, const std::vector<Value> &args)
+    {
+        if (!code.unwind) return code.block->call(function, args);
+        auto &next = code.function.add_block();
+        auto result = code.block->invoke(function, args, next, *code.unwind);
+        code.block = &next;
+        return result;
+    }
+
     std::optional<Value> call(Code &code, std::string_view name, IRType type, std::vector<Value> args)
     {
         std::vector<IRType> types;
         for (const auto &arg : args) types.push_back(arg.type());
-        return code.block->call(module.declare(name, type, std::move(types)), args);
+        return call(code, module.declare(name, type, std::move(types)), args);
     }
 
     Value runtime(Code &code, std::string_view name, std::vector<Value> args = {})
@@ -668,10 +687,10 @@ private:
         if (op == "each-syntax" && parts.size() == 4 && !symbol(parts[2]).empty())
         {
             auto value = stage(scope, parts[1], fuel);
-            const auto *items = value ? value->value.get_if<List>() : nullptr;
-            if (!items || !value->caller) return {};
+            auto items = value ? syntax_items(*value) : std::nullopt;
+            if (!items) return {};
             const std::string name(symbol(parts[2]));
-            for (const auto &item : items->items)
+            for (const auto &item : *items)
             {
                 auto iteration = scope;
                 iteration.syntax.insert_or_assign(name, Static{item, value->caller});
@@ -705,7 +724,8 @@ private:
         auto &end = code.function.add_block();
         auto test = expression(code, scope, condition);
         const bool condition_returned = code.returned;
-        code.block->branch(boolean(code, test), yes, end);
+        auto truthy = boolean(code, test);
+        code.block->branch(truthy, yes, end);
         code.block = &yes;
         auto depth = code.locals.size();
         auto value = expression(code, scope, body);
@@ -715,6 +735,52 @@ private:
         code.block->jump(end);
         code.block = &end;
         code.returned = condition_returned;
+        return result;
+    }
+
+    Value catch_raised(Code &code, const Scope &scope, const std::vector<Node> &parts)
+    {
+        const auto body = stage(scope, parts[1]);
+        const auto binding = stage(scope, parts[2]);
+        const auto handler = stage(scope, parts[3]);
+        const auto *body_node = body ? body->value.get_if<Node>() : nullptr;
+        const auto *binding_node = binding ? binding->value.get_if<Node>() : nullptr;
+        const auto *handler_node = handler ? handler->value.get_if<Node>() : nullptr;
+        check(body_node && body->caller && handler_node && handler->caller,
+              "catch-raised requires caller syntax");
+        check(binding_node && !symbol(*binding_node).empty(), "catch binding must be a symbol");
+
+        auto result = constant(code, Nothing{});
+        auto &caught = code.function.add_block();
+        auto &end = code.function.add_block();
+        code.function.set_personality(module.declare("__gxx_personality_v0", IRType::integer(32), {}, true));
+        auto *outer = std::exchange(code.unwind, &caught);
+        const bool entered_returned = code.returned;
+        const auto depth = code.locals.size();
+        auto body_scope = *body->caller;
+        auto value = expression(code, body_scope, *body_node);
+        code.unwind = outer;
+        effect(code, "md_assign", {result, value});
+        cleanup(code, depth);
+        code.locals.resize(depth, null());
+        code.block->jump(end);
+        const bool body_returned = code.returned;
+
+        code.block = &caught;
+        code.returned = entered_returned;
+        auto error = runtime(code, "md_catch", {caught.caught_exception(), result});
+        code.locals.push_back(error);
+        auto handler_scope = *handler->caller;
+        const std::string name(symbol(*binding_node));
+        handler_scope.syntax.erase(name);
+        handler_scope.slots.insert_or_assign(name, error);
+        auto recovery = expression(code, handler_scope, *handler_node);
+        effect(code, "md_assign", {result, recovery});
+        cleanup(code, depth);
+        code.locals.resize(depth, null());
+        code.block->jump(end);
+        code.block = &end;
+        code.returned = body_returned && code.returned;
         return result;
     }
 
@@ -1048,7 +1114,8 @@ private:
             const bool condition_returned = code.returned;
             cleanup(code, depth);
             code.locals.resize(depth, null());
-            code.block->branch(boolean(code, condition), body, end);
+            auto truthy = boolean(code, condition);
+            code.block->branch(truthy, body, end);
             code.block = &body;
             auto body_scope = scope;
             auto value = expression(code, body_scope, p[2]);
@@ -1060,15 +1127,20 @@ private:
             code.returned = condition_returned;
             return constant(code, Nothing{});
         }
+        if (op == "catch-raised")
+        {
+            arity(3);
+            return catch_raised(code, scope, p);
+        }
         if (op == "each-syntax")
         {
             arity(3);
             const auto name = symbol(p[2]);
             const auto items = stage(scope, p[1]);
-            const auto *list = items ? items->value.get_if<List>() : nullptr;
-            check(scope.command && !name.empty() && list && items->caller,
-                  "each-syntax requires a command syntax list and a binding name");
-            for (const auto &item : list->items)
+            auto forms = items ? syntax_items(*items) : std::nullopt;
+            check(scope.command && !name.empty() && forms,
+                  "each-syntax requires a command syntax list or block and a binding name");
+            for (const auto &item : *forms)
             {
                 auto iteration = scope;
                 iteration.slots.erase(std::string(name));
@@ -1083,9 +1155,11 @@ private:
             return constant(code, Nothing{});
         }
         if (op == "lambda") return closure(code, scope, define(p, 1));
-        if (op == "move" || op == "read-ref" || op == "write-ref")
+        const bool read_ref = op == "read-ref" || op == "@";
+        const bool write_ref = op == "write-ref" || op == "@=";
+        if (op == "move" || read_ref || write_ref)
         {
-            arity(op == "write-ref" ? 2 : 1);
+            arity(write_ref ? 2 : 1);
             auto slot = scope.slots.find(symbol(p[1]));
             std::optional<Value> borrowed;
             if (slot != scope.slots.end()) borrowed = slot->second;
@@ -1101,7 +1175,7 @@ private:
             const bool temporary = !borrowed;
             auto ref = temporary ? expression(code, scope, p[1]) : *borrowed;
             auto value = constant(code, Nothing{});
-            if (op == "read-ref")
+            if (read_ref)
             {
                 effect(code, "md_drop", {value});
                 value = runtime(code, "md_read_ref", {ref});
@@ -1127,9 +1201,10 @@ private:
             if (auto known = stage(scope, node)) return constant(code, known->value);
 
         static const std::map<std::string_view, int> primitives{
-            {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"write", 1}, {"read-line", 0},
-            {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
-            {"file-stream-operations", 2}, {"string-stream-operations", 1},
+            {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"write", 1}, {"read-input-line", 1},
+            {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
+            {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
+            {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
             {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
             {"[]", 2}, {"+", 2}, {"-", 2}, {"*", 2}, {"/", 2}, {"<", 2}
         };
@@ -1138,7 +1213,7 @@ private:
         {
             push_arguments(code, scope, args, p);
             ensure(code, scope, *target->space);
-            return *code.block->call(*target->function, {args, null()});
+            return *call(code, *target->function, {args, null()});
         }
 
         if (auto primitive = primitives.find(op); primitive != primitives.end())

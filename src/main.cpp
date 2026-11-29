@@ -12,22 +12,32 @@ int main(int argc, char **argv)
         bool eval_enabled = true;
         bool ast = false;
         bool run = false;
+        bool keep_ir = false;
         std::filesystem::path input, output, ir;
+        std::vector<std::string> arguments;
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view arg = argv[i];
+            if (arg == "--")
+            {
+                arguments.assign(argv + i + 1, argv + argc);
+                break;
+            }
             if (arg == "--no-eval") eval_enabled = false;
             else if (arg == "--ast") ast = true;
             else if (arg == "--run") run = true;
+            else if (arg == "--keep-ir") keep_ir = true;
             else if (arg == "-o" || arg == "--emit-ir")
             {
                 if (++i == argc) throw std::runtime_error("missing output path");
                 (arg == "-o" ? output : ir) = argv[i];
             }
             else if (input.empty() && (arg == "-" || !arg.starts_with("-"))) input = arg;
-            else throw std::runtime_error("usage: maindo [--no-eval] [--ast|--run] [--emit-ir path] [-o binary] [file|-]");
+            else throw std::runtime_error("usage: maindo [--no-eval] [--ast|--run] [--keep-ir] [--emit-ir path] [-o binary] [file|-] [-- args...]");
         }
 
+        if (!run && !arguments.empty())
+            throw std::runtime_error("program arguments require --run");
         if (run && ast)
             throw std::runtime_error("--run cannot be combined with --ast");
         if (ir == "-" && (run || !output.empty()))
@@ -57,33 +67,9 @@ int main(int argc, char **argv)
             }
             text = maindo::compile_ir(program, eval_enabled);
         }
-        if (ir.empty())
-        {
-            if (!output.empty())
-            {
-                maindo::build_ir(text, output, eval_enabled, input);
-                return run ? maindo::run(output) : 0;
-            }
-            if (run) return maindo::run_ir(text, eval_enabled, {}, input);
-        }
         if (ir == output && !output.empty())
             throw std::runtime_error("IR and binary need separate output paths");
-        if (ir.empty() || ir == "-")
-            std::cout << text;
-        else
-        {
-            std::ofstream out(ir, std::ios::binary);
-            out.exceptions(std::ios::badbit | std::ios::failbit);
-            out << text;
-            out.close();
-        }
-        if (!output.empty())
-        {
-            maindo::build(ir, output, eval_enabled);
-            if (run) return maindo::run(output);
-        }
-        if (run) return maindo::run_ir(text, eval_enabled, ir, input);
-        return 0;
+        return maindo::finish_build(text, input, ir, output, eval_enabled, run, keep_ir, arguments);
     }
     catch (const std::exception &error)
     {

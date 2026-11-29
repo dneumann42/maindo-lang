@@ -12,9 +12,38 @@ command if xs {
     fail "if expects a condition and a branch, optionally followed by else and a branch"
 }
 
+fun raise value {
+    raise-value (move value)
+}
+
+command try forms {
+    when (not (= (length forms) 4)) { ^ fail "try expects { ... } catch name { ... }" }
+    when (not (= forms.[1] 'catch)) { ^ fail "try expects the catch keyword" }
+    body := forms.[0]
+    handler := forms.[3]
+    when (= (length body) 0) { ^ fail "try expects a block" }
+    when (not (= body.[0] 'do)) { ^ fail "try expects a block" }
+    when (= (length handler) 0) { ^ fail "catch expects a block" }
+    when (not (= handler.[0] 'do)) { ^ fail "catch expects a block" }
+    catch-raised body forms.[2] handler
+}
+
 fun not value {
     when value { ^ false }
     true
+}
+
+command cond forms {
+    when (not (= (length forms) 1)) { ^ fail "cond expects one block" }
+    clauses := forms.[0]
+    when (= (length clauses) 0) { ^ fail "cond expects one block" }
+    when (not (= clauses.[0] 'do)) { ^ fail "cond expects one block" }
+    each-syntax clauses clause {
+        when (not (= (length clause) 3)) { ^ fail "cond expects condition :: body" }
+        when (not (= clause.[0] '::)) { ^ fail "cond expects condition :: body" }
+        when (eval clause.[1]) { ^ eval clause.[2] }
+    }
+    nothing
 }
 
 fun assert value {
@@ -77,6 +106,10 @@ fun stream-write output text {
     output.write text
 }
 
+fun read-line (prompt = "") {
+    read-input-line prompt
+}
+
 stdin := stream (lambda { (read-line) }) (lambda text { fail "stdin is read-only" })
 stdout := stream (lambda { fail "stdout is write-only" }) (lambda text { write text })
 
@@ -132,5 +165,20 @@ fun for next consume {
         value := (next)
         when (= value nothing) { ^ nothing }
         consume value
+    }
+}
+
+fun args {
+    items (program-arguments)
+}
+
+command into-list forms {
+    when (not (= (length forms) 1)) { ^ fail "into-list expects one iterator" }
+    next := eval forms.[0]
+    values := []
+    while true {
+        value := (next)
+        when (= value nothing) { ^ move values }
+        values := append (move values) (move value)
     }
 }
