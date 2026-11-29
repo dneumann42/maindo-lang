@@ -834,6 +834,7 @@ private:
         switch (node.type)
         {
         case Node::Type::Number: return integer_spelling(node.lexeme) ? integer : real;
+        case Node::Type::Char: return {"Char", {}};
         case Node::Type::String: return {"String", {}};
         case Node::Type::TypeLiteral:
             validate(*node.annotation, node, true);
@@ -1056,6 +1057,11 @@ private:
                 return receiver.subclass[1];
             return field_type(receiver.name, symbol(p[2]));
         }
+        if (op == "[]" && args.size() == 2 && resolved(args[0]).name == "String")
+        {
+            require(args[1], number, p[2]);
+            return {"Char", {}};
+        }
         if (op == "[]" && args.size() == 2 && args[0].name == "List")
         {
             require(args[1], number, p[2]);
@@ -1098,7 +1104,8 @@ private:
             return numeric_comparison ? boolean
                 : arithmetic_result(op, resolved(args[0]), resolved(args[1]), &p[2]);
         }
-        if (op == "length") return integer;
+        if (op == "length" || op == "codepoint") return integer;
+        if (op == "char") return {"Char", {}};
         if (op == "number") return dynamic;
         if ((op == "=" && node.lexeme.empty()) || op == "not" ||
             op == "supports" || op == "starts-with") return boolean;

@@ -1718,7 +1718,7 @@
   "values-numeric-text-boundaries": [
     {
       "exit": 0,
-      "stdout": "[(/ 0 0) (/ 1 0) (/ -1 0) 0.3333333333333333]\n[42 nothing nothing 1000]\n(symbol \"two words\")\n\"escaped\\nline\\twith quote: \\\"\"\n[true false]\n3\n[[] [1 2] [1 2]]\n[true false false]\n",
+      "stdout": "[(/ 0 0) (/ 1 0) (/ -1 0) 0.3333333333333333]\n[42 nothing nothing 1000]\n(symbol \"two words\")\n\"escaped\\nline\\twith quote: \\\"\"\n[true false]\n1\n[[] [1 2] [1 2]]\n[true false false]\n",
       "stderr": ""
     }
   ],

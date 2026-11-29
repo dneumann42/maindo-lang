@@ -773,6 +773,13 @@ private:
         }
         if (node.type == Node::Type::TypeLiteral && node.annotation)
             return Static{*node.annotation, {}};
+        if (node.type == Node::Type::Char)
+        {
+            check(!node.lexeme.empty(), "invalid Char syntax");
+            const auto rune = utf8::decode(node.lexeme);
+            check(rune.valid && rune.size == node.lexeme.size(), "invalid Char syntax");
+            return Static{Char{rune.value}, {}};
+        }
         if (node.type == Node::Type::String) return Static{String{node.lexeme}, {}};
         if (symbol(node) == "nothing") return Static{Nothing{}, {}};
         if (symbol(node) == "true" || symbol(node) == "false")

@@ -174,3 +174,52 @@ TEST_CASE("Evaluated programs share an optional environment")
         environment-define (make-environment) 5 1
     )"), "environment name must be a symbol or string");
 }
+
+TEST_CASE("String operations count and index UTF-8 scalars")
+{
+    using maindo::builtin;
+    const String text{"Aé界🙂e\u0301"};
+    CHECK(builtin("length", {text}) == Object{Int{6}});
+    CHECK(builtin("[]", {text, Int{1}}) == Object{Char{U'é'}});
+    CHECK(builtin("[]", {text, Int{2}}) == Object{Char{U'界'}});
+    CHECK(builtin("[]", {text, Int{3}}) == Object{Char{U'🙂'}});
+    CHECK(builtin("[]", {text, Int{5}}) == Object{Char{U'\u0301'}});
+    CHECK_THROWS_WITH(builtin("[]", {text, Int{6}}), "string index 6 out of range (size 6)");
+    CHECK(builtin("starts-with", {text, String{"Aé界"}}) == Object{Boolean{true}});
+    CHECK(builtin("starts-with", {text, String{"A\xc3"}}) == Object{Boolean{false}});
+    CHECK(builtin("join-text", {String{"界"}, String{"🙂"}}) == Object{String{"界🙂"}});
+
+    const String malformed{"\xed\xa0\x80"};
+    CHECK(builtin("length", {malformed}) == Object{Int{3}});
+    CHECK(builtin("[]", {malformed, Int{0}}) == Object{Char{U'\ufffd'}});
+    CHECK_THROWS_WITH(builtin("char", {malformed}),
+                      "char expects a string containing one Unicode scalar value");
+    CHECK_THROWS_WITH(builtin("char", {Int{0xd800}}), "char expects a Unicode scalar value");
+    CHECK_THROWS_WITH(builtin("char", {Int{0x110000}}), "char expects a Unicode scalar value");
+}
+
+TEST_CASE("Char literals survive source rendering and compiled evaluation")
+{
+    auto value = maindo::eval(Read(R"maindo(
+fun first text String { Char
+    text.[0]
+}
+rune := first "🙂"
+assert (is rune Char)
+assert (= rune (char "🙂"))
+assert (= rune (char 128578))
+assert (= rune #"🙂")
+assert (= (codepoint rune) 128578)
+assert (= (tostring rune) "🙂")
+assert (= (tostring [rune]) "[#\"🙂\"]")
+assert (= (eval (to-source rune)) rune)
+assert (= (eval '#"\0") (char 0))
+assert (= (record [(#"🙂" = 7)]).[(char 128578)] 7)
+assert (= (into-list (items "é界")) [#"é" #"界"])
+assert (= "rune: \(rune)" "rune: 🙂")
+rune
+)maindo"));
+    CHECK(value == Object{Char{U'🙂'}});
+    CHECK_THROWS(Read(R"(#"ab")"));
+    CHECK_THROWS(Read(R"maindo(#"\(1)")maindo"));
+}

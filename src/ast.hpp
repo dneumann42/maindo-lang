@@ -47,6 +47,7 @@ struct Node
         Symbol,
         String,
         TypeLiteral,
+        Char,
     };
     Node() = default;
     Node(Type type, std::string lexeme, std::vector<Node> children,

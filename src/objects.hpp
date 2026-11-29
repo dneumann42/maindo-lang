@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ast.hpp"
+#include "utf8.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -62,6 +63,18 @@ struct Boolean
     bool truthy{false};
 
     bool operator==(const Boolean &) const = default;
+};
+
+struct Char
+{
+    explicit Char(char32_t value) : value(value)
+    {
+        if (!maindo::utf8::is_scalar(value))
+            throw std::invalid_argument("invalid Unicode scalar value");
+    }
+
+    char32_t value;
+    bool operator==(const Char &) const = default;
 };
 
 struct String
@@ -168,6 +181,7 @@ struct Object
     Object(Int value) : value(value) {}
     Object(Real value) : value(value) {}
     Object(Boolean value) : value(value) {}
+    Object(Char value) : value(value) {}
     Object(String value) : value(std::move(value)) {}
     Object(Node value, std::shared_ptr<const maindo::SourceText> source = {})
         : value(std::make_shared<const Syntax>(Syntax{std::move(value), std::move(source)})) {}
@@ -235,7 +249,7 @@ struct Object
     std::variant<Nothing, Int, Real, Boolean, Symbol, Apply, Type, List,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
                  String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, BorrowedRef, Callable,
-                 ClassRef, GenericRef, std::shared_ptr<const Struct>> value;
+                 ClassRef, GenericRef, std::shared_ptr<const Struct>, Char> value;
 };
 
 inline UniqueRef::UniqueRef(std::unique_ptr<Object> value) : value(std::move(value)) {}
@@ -417,6 +431,8 @@ inline std::size_t Object::hash() const
             else if constexpr (std::is_same_v<T, std::shared_ptr<Environment>>)
                 // Scope identity stays stable as its bindings change.
                 return std::hash<T>{}(entry);
+            else if constexpr (std::is_same_v<T, Char>)
+                return std::hash<char32_t>{}(entry.value);
             else if constexpr (std::is_same_v<T, String>)
                 return std::hash<std::string>{}(entry.text);
             else if constexpr (std::is_same_v<T, std::shared_ptr<const Syntax>>)

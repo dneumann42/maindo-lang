@@ -2,7 +2,7 @@
 
 Square brackets and `list` both construct lists. Indices start at zero.
 `append` returns a list with one extra item, and `length` counts list
-items, string bytes, or the children of a syntax form. Out-of-range indices and missing record
+items, Unicode scalar values in a string, or the children of a syntax form. Out-of-range indices and missing record
 keys raise errors. A record takes a list of entries. Each `key = value` is
 a two-element tuple. A bare name on the left becomes a symbol key. To
 compute a key from a binding, use an expression such as `(symbol name)`.
@@ -75,3 +75,24 @@ assert (starts-with mixed.name "Ad")
 assert (= (number "1e3") 1000)
 echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
 ```
+
+A `Char` holds one Unicode scalar value. Write it with `#"…"` or construct
+it with `char` from a code point or a one-scalar string. String indices start
+at zero and return a `Char`. Use `codepoint` to get its integer value and
+`tostring` to get its UTF-8 text.
+
+```maindo
+text := "café🙂"
+initial := text.[0]
+assert (is initial Char)
+assert (= text.[3] #"é")
+assert (= (length text) 5)
+assert (= (char 128578) text.[4])
+assert (= (codepoint text.[4]) 128578)
+assert (= (tostring text.[4]) "🙂")
+```
+
+Combining marks count as separate scalars. String equality and prefix matching
+preserve the original Unicode spelling. Raw bytes from `byte` and streams
+are preserved. When counting or indexing malformed UTF-8, each invalid byte
+counts as one replacement character, U+FFFD.

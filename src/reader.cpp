@@ -1,4 +1,5 @@
 #include "reader.hpp"
+#include "utf8.hpp"
 #include "diagnostics.hpp"
 
 #include <algorithm>
@@ -418,7 +419,7 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
     return result;
 }
 
-Node ReadString(Reader &reader)
+Node ReadString(Reader &reader, bool interpolate = true)
 {
     reader.next();
     std::string literal;
@@ -443,6 +444,7 @@ Node ReadString(Reader &reader)
         switch (reader.chr())
         {
         case '(':
+            if (!interpolate) Fail(reader, "Char literals cannot contain interpolation");
             if (!literal.empty())
                 parts.emplace_back(Atom(Type::String, literal));
             literal.clear();
@@ -453,6 +455,9 @@ Node ReadString(Reader &reader)
                 interpolation.finish();
             }
             continue;
+        case '0':
+            literal += '\0';
+            break;
         case 'n':
             literal += '\n';
             break;
@@ -476,6 +481,18 @@ Node ReadString(Reader &reader)
 
 Node ReadPrimary(Reader &reader)
 {
+    if (reader.chr() == '#' && Peek(reader, 1) == '"')
+    {
+        reader.next();
+        auto literal = ReadString(reader, false);
+        if (literal.lexeme.empty())
+            Fail(reader, "Char literal expects one Unicode scalar value");
+        const auto rune = maindo::utf8::decode(literal.lexeme);
+        if (!rune.valid || rune.size != literal.lexeme.size())
+            Fail(reader, "Char literal expects one Unicode scalar value");
+        literal.type = Type::Char;
+        return literal;
+    }
     if (StartsType(reader))
         return ReadTypeLiteral(reader);
     switch (reader.chr())

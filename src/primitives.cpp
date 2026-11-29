@@ -16,6 +16,7 @@ std::string_view object_type(const Object &value) noexcept
     if (value.get_if<Nothing>()) return "nothing";
     if (is_number(value)) return "number";
     if (value.get_if<Boolean>()) return "boolean";
+    if (value.get_if<Char>()) return "char";
     if (value.get_if<String>()) return "string";
     if (value.get_if<Symbol>()) return "symbol";
     if (value.get_if<Node>()) return "syntax";
@@ -171,6 +172,7 @@ String collection_text(const GenericRef &tostring, const Object &value)
             if (item.get_if<UniqueRef>()) return std::string("<unique reference>");
             return collection_text(tostring, item).text;
         }
+        if (item.get_if<Char>()) return display(item);
         auto text = as<String>(dispatch(tostring, {item})).text;
         return item.get_if<String>() ? string_literal(text) : text;
     };
@@ -221,7 +223,7 @@ std::span<const Primitive> primitives()
 {
     static constexpr Primitive table[]{
         {"list", -1}, {"collection-text", 2}, {"opaque-text", 1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
-        {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
+        {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"char", 1}, {"codepoint", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
         {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"field-specification", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
@@ -353,27 +355,15 @@ double text_column(std::string_view text, double column)
         return newlocale(LC_CTYPE_MASK, "en_US.UTF-8", nullptr);
     }();
     const auto previous = utf8 ? uselocale(utf8) : nullptr;
-    std::mbstate_t state{};
     while (!text.empty())
     {
-        const auto ch = static_cast<unsigned char>(text.front());
-        if (ch == '\n' || ch == '\r') column = 0;
-        else if (ch == '\t') column = (std::floor(column / 8) + 1) * 8;
-        else if (ch >= 128 && previous)
-        {
-            wchar_t codepoint{};
-            const auto bytes = std::mbrtowc(&codepoint, text.data(), text.size(), &state);
-            if (bytes != std::size_t(-1) && bytes != std::size_t(-2))
-            {
-                column += std::max(0, wcwidth(codepoint));
-                text.remove_prefix(bytes);
-                continue;
-            }
-            state = {};
-            ++column;
-        }
+        const auto rune = utf8::decode(text);
+        if (rune.value == '\n' || rune.value == '\r') column = 0;
+        else if (rune.value == '\t') column = (std::floor(column / 8) + 1) * 8;
+        else if (rune.valid && rune.value >= 128 && previous)
+            column += std::max(0, wcwidth(static_cast<wchar_t>(rune.value)));
         else ++column;
-        text.remove_prefix(1);
+        text.remove_prefix(rune.size);
     }
     if (previous) uselocale(previous);
     return column;
@@ -450,6 +440,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "to-text")
     {
         if (const auto *text = args[0].get_if<String>()) return *text;
+        if (const auto *character = args[0].get_if<Char>()) return String{utf8::encode(character->value)};
         if (const auto *real = args[0].get_if<Real>()) return String{number_literal(real->value)};
         return String{display(args[0])};
     }
@@ -489,7 +480,11 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "symbol") return Symbol{as<String>(args[0]).text};
     if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
     if (name == "starts-with")
-        return Boolean{as<String>(args[0]).text.starts_with(as<String>(args[1]).text)};
+    {
+        const auto &text = as<String>(args[0]).text;
+        const auto &prefix = as<String>(args[1]).text;
+        return Boolean{text.starts_with(prefix) && utf8::is_boundary(text, prefix.size())};
+    }
     if (name == "write")
     {
         std::cout << as<String>(args[0]).text;
@@ -534,6 +529,24 @@ Object builtin(std::string_view name, std::vector<Object> args)
     }
     if (name == "fail") raise_value(as<String>(args[0]));
     if (name == "raise-value") raise_value(std::move(args[0]));
+    if (name == "char")
+    {
+        if (const auto *text = args[0].get_if<String>())
+        {
+            if (!text->text.empty())
+            {
+                const auto rune = utf8::decode(text->text);
+                if (rune.valid && rune.size == text->text.size()) return Char{rune.value};
+            }
+            throw std::runtime_error("char expects a string containing one Unicode scalar value");
+        }
+        const auto number = as_real(args[0]);
+        if (!(number >= 0 && number <= 0x10ffff && number == std::floor(number)) ||
+            !utf8::is_scalar(static_cast<char32_t>(number)))
+            throw std::runtime_error("char expects a Unicode scalar value");
+        return Char{static_cast<char32_t>(number)};
+    }
+    if (name == "codepoint") return Int{as<Char>(args[0]).value};
     if (name == "byte")
     {
         const double number = as_real(args[0]);
@@ -560,7 +573,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     {
         if (auto *list = args[0].get_if<List>()) return Int{static_cast<std::int64_t>(list->items.size())};
         if (auto *node = args[0].get_if<Node>()) return Int{static_cast<std::int64_t>(node->children.size())};
-        return Int{static_cast<std::int64_t>(as<String>(args[0]).text.size())};
+        return Int{static_cast<std::int64_t>(utf8::length(as<String>(args[0]).text))};
     }
     if (name == "append")
     {
@@ -817,8 +830,22 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *tuple = receiver->get_if<Apply>();
             tuple && tuple->ident == "=" && tuple->arguments.size() == 2)
             return item_at(tuple->arguments, offset, "tuple");
+        if (const auto *string = receiver->get_if<String>())
+        {
+            std::string_view text = string->text;
+            std::size_t current = 0;
+            while (!text.empty())
+            {
+                const auto rune = utf8::decode(text);
+                if (current == offset) return Char{rune.value};
+                text.remove_prefix(rune.size);
+                ++current;
+            }
+            throw std::out_of_range("string index " + std::to_string(offset) +
+                                    " out of range (size " + std::to_string(current) + ')');
+        }
         if (const auto *list = receiver->get_if<List>()) return item_at(list->items, offset, "list");
-        throw std::runtime_error("indexing expects a list, tuple, record, struct, or syntax");
+        throw std::runtime_error("indexing expects a list, tuple, record, struct, string, or syntax");
     }
     if (name == "<" || name == "number-less-or-equal")
     {

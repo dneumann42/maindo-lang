@@ -1,7 +1,7 @@
 generic tostring self Self { String }
 
 method tostring self String { self }
-method tostring self (| Number Boolean Symbol Nothing Syntax Type) { to-text self }
+method tostring self (| Char Number Boolean Symbol Nothing Syntax Type) { to-text self }
 method tostring self (| Callable Class Generic Environment Ref SharedRef UniqueRef WeakRef) {
     opaque-text (move self)
 }

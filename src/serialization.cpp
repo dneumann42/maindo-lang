@@ -11,7 +11,9 @@ void render_location(Node &node, std::string &text)
 {
     if (text.size() >= no_offset) throw std::runtime_error("source exceeds the 32-bit location range");
     node.offset = static_cast<std::uint32_t>(text.size());
-    if (node.type == Node::Type::String)
+    if (node.type == Node::Type::Char)
+        text += "#" + string_literal(node.lexeme);
+    else if (node.type == Node::Type::String)
         text += string_literal(node.lexeme);
     else if (node.type == Node::Type::List)
     {
@@ -63,7 +65,9 @@ Node read_node(std::istream &in)
     std::string text;
     std::size_t size;
     std::uint32_t offset;
-    if (!(in >> kind >> std::quoted(text) >> size >> offset) || kind < 0 || (kind > 3 && (kind < 8 || kind > 12)))
+    constexpr int char_kind = static_cast<int>(Node::Type::Char);
+    if (!(in >> kind >> std::quoted(text) >> size >> offset) || kind < 0 ||
+        (kind > 3 && kind != char_kind && (kind < 8 || kind > 8 + char_kind)))
         throw std::runtime_error("invalid serialized syntax");
     Node node{static_cast<Node::Type>(kind % 8), std::move(text), {}, offset};
     if (kind >= 8) node.annotation = std::make_shared<const Type>(read_type(in));
@@ -100,6 +104,7 @@ void encode(std::ostream &out, const Object &value)
     else if (auto *b = value.get_if<Boolean>()) out << "b " << int(b->truthy) << ' ';
     else if (auto *n = value.get_if<Int>()) out << "i " << n->value << ' ';
     else if (auto *n = value.get_if<Real>()) out << "d " << std::bit_cast<std::uint64_t>(n->value) << ' ';
+    else if (auto *c = value.get_if<Char>()) out << "c " << static_cast<std::uint32_t>(c->value) << ' ';
     else if (auto *s = value.get_if<String>()) out << "s " << std::quoted(s->text) << ' ';
     else if (auto *s = value.get_if<Symbol>()) out << "y " << std::quoted(s->name) << ' ';
     else if (auto *node = value.get_if<Node>())
@@ -151,6 +156,15 @@ Object decode(std::istream &in)
         {
             std::uint64_t bits;
             if (in >> bits) return Real{std::bit_cast<double>(bits)};
+            break;
+        }
+        case 'c':
+        {
+            if (in >> size && size <= 0x10ffff)
+            {
+                const auto value = static_cast<char32_t>(size);
+                if (utf8::is_scalar(value)) return Char{value};
+            }
             break;
         }
         case 's': if (in >> std::quoted(text)) return String{std::move(text)}; break;

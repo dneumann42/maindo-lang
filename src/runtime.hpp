@@ -37,6 +37,7 @@ const T &as(const Object &value)
     constexpr auto expected = [] {
         if constexpr (std::is_same_v<T, Number>) return "number";
         if constexpr (std::is_same_v<T, String>) return "string";
+        if constexpr (std::is_same_v<T, Char>) return "char";
         if constexpr (std::is_same_v<T, Symbol>) return "symbol";
         if constexpr (std::is_same_v<T, List>) return "list";
         if constexpr (std::is_same_v<T, Record>) return "record";
@@ -95,6 +96,7 @@ inline std::string string_literal(std::string_view value)
     {
         switch (ch)
         {
+            case '\0': text += "\\0"; break;
             case '\n': text += "\\n"; break;
             case '\r': text += "\\r"; break;
             case '\t': text += "\\t"; break;
@@ -115,6 +117,8 @@ inline std::string syntax_text(const Node &node, bool source = false)
         plain.annotation.reset();
         return syntax_text(plain, source) + " " + type_text(*node.annotation);
     }
+    if (node.type == Node::Type::Char)
+        return "#" + string_literal(node.lexeme);
     if (node.type == Node::Type::String)
         return string_literal(node.lexeme);
     if (node.type != Node::Type::List)
@@ -201,6 +205,7 @@ inline std::string pair_text(const Object &key, const Object &value)
 inline std::string display(const Object &value)
 {
     if (auto *type = value.get_if<Type>()) return type_text(*type);
+    if (auto *c = value.get_if<Char>()) return "#" + string_literal(utf8::encode(c->value));
     if (auto *s = value.get_if<String>()) return string_literal(s->text);
     if (auto *s = value.get_if<Symbol>()) return "(symbol " + string_literal(s->name) + ')';
     if (auto *b = value.get_if<Boolean>()) return b->truthy ? "true" : "false";
@@ -326,6 +331,7 @@ inline Node syntax_node(const Object &value)
         return literal;
     }
     if (auto *symbol = value.get_if<Symbol>()) return {Node::Type::Symbol, symbol->name, {}};
+    if (auto *c = value.get_if<Char>()) return {Node::Type::Char, utf8::encode(c->value), {}};
     if (auto *text = value.get_if<String>()) return {Node::Type::String, text->text, {}};
     if (auto *integer = value.get_if<Int>())
         return {Node::Type::Number, std::to_string(integer->value), {}};

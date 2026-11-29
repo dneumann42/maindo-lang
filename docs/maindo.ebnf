@@ -25,13 +25,15 @@ type_atom           = type_capital | type_application
                     | "(", spacing, ( "&" | "|" ), spacing, type_parameters, spacing, ")" ;
 type_capital        = ? capitalized member name ? ;
 primary             = parenthesized | block | list_literal | quote
-                    | string | number | symbol | type_literal ;
+                    | string | char_literal | number | symbol | type_literal ;
 quote               = "'", line_spacing, term ;
 suffix              = ".", ( member_name | "[", spacing, delimited_form, "]" ) ;
 
 string              = '"', { string_character | escape | interpolation }, '"' ;
+char_literal        = '#"', ( string_character | escape ), '"' ;
+                      (* The decoded value must be one Unicode scalar. *)
 interpolation       = "\(", spacing, delimited_form, ")" ;
-escape              = "\", ( "n" | "r" | "t" | '"' | "\" ) ;
+escape              = "\", ( "0" | "n" | "r" | "t" | '"' | "\" ) ;
 string_character    = ? any source character except double quote and backslash ? ;
 
 number              = [ "+" | "-" ], digits, [ ".", digits ],

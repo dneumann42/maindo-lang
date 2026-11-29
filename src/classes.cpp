@@ -12,7 +12,7 @@ ClassRef class_of(const Object &value)
     static const auto classes = []
     {
         std::unordered_map<std::string_view, ClassRef> result;
-        for (const auto name : {"nothing", "boolean", "string", "symbol", "syntax", "list",
+        for (const auto name : {"nothing", "boolean", "char", "string", "symbol", "syntax", "list",
                                 "record", "tuple", "reference", "shared-reference", "unique-reference",
                                 "weak-reference", "callable", "type", "environment", "class", "generic"})
             result.emplace(name, std::make_shared<const Class>(Class{name, {}, {}}));
@@ -320,7 +320,7 @@ bool has_type(const Object &value, const Type &type)
     const auto actual = object_type(value);
     static constexpr std::pair<std::string_view, std::string_view> builtins[]{
         {"Nothing", "nothing"}, {"Boolean", "boolean"},
-        {"String", "string"}, {"Symbol", "symbol"}, {"Syntax", "syntax"},
+        {"Char", "char"}, {"String", "string"}, {"Symbol", "symbol"}, {"Syntax", "syntax"},
         {"Record", "record"}, {"Tuple", "tuple"}, {"SharedRef", "shared reference"},
         {"Ref", "reference"}, {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"},
         {"Callable", "callable"}, {"Type", "type"}, {"Environment", "environment"},
