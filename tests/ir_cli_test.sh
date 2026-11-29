@@ -255,6 +255,11 @@ method choose left Any right { nothing }
 fun identity value { value }
 fun apply-one operation value { operation value }
 fun decrement value { - value 1 }
+fun greet -> String { ^ "Hello" }
+fun greetings -> (List String) {
+    ; Keep a multiline typed block in the formatter round trip.
+    ^ [(greet)]
+}
 
 assert (= (choose 40 2) 42)
 assert (= (choose 40 "text") "text")
@@ -262,6 +267,7 @@ assert (= (choose [40] 2) 42)
 assert (= (choose "text" true) true)
 assert (= (apply-one identity "text") "text")
 assert (= (decrement (apply-one identity 43)) 42)
+assert (= (greetings).[0] "Hello")
 assert (= (to-text (List (List Number))) "(List (List Number))")
 assert (supports 40 choose)
 MAINDO
@@ -314,6 +320,11 @@ fun increment value { + value 1 }
 result String := increment 41
 MAINDO
 
+reject_with_type_error 'expected String, got Int' <<'MAINDO'
+fun greet -> String { ^ 42 }
+greet
+MAINDO
+
 reject_with_type_error 'expected Number, got String' <<'MAINDO'
 counter-type := class Counter [] { count Number }
 counter := struct counter-type (record [count = "text"])
@@ -361,7 +372,7 @@ MAINDO
 
 reject_with_type_error 'expected Number, got String' <<'MAINDO'
 fun use-string operation (String -> String) { operation "value" }
-fun number-label value Number { String
+fun number-label value Number -> String {
     tostring value
 }
 use-string number-label

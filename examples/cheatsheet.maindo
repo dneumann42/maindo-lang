@@ -230,7 +230,7 @@ echo (doctype) "\n" (html {
                     "count := 0\nwhile (< count 3) { count := + count 1 }\nlabel := if (= count 3) \"done\" else \"wait\"\nwhen (= label \"done\") { echo label }"
                 topic "functions" "Functions & types" \
                     "Declare named functions with fun and closures with lambda. Put a type after a parameter name or at the start of a body to annotate its return. Use ^ for an early return." \
-                    "fun add base Number (step Number = 2) { Number\n    + base step\n}\nassert (= (add 40) 42)\nassert (= (add 41 (step = 1)) 42)\ndouble := lambda n { * n 2 }"
+                    "fun add base Number (step Number = 2) -> Number {\n    + base step\n}\nassert (= (add 40) 42)\nassert (= (add 41 (step = 1)) 42)\ndouble := lambda n { * n 2 }"
                 topic "classes" "Classes & generics" \
                     "A struct combines a class with a record of fields. A generic chooses an implementation at the call site. Typed methods can specialize on multiple arguments." \
                     "measure := generic \"measure\" 1\nbox-class := class Box [] { width Number }\nmethod measure self Box { self.width }\nbox := struct box-class (record [width = 42])\nassert (= (measure box) 42)"

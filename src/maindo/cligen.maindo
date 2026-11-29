@@ -11,16 +11,16 @@ operand-class := class CliOperand [] {
     key Symbol, label String, description String
 }
 
-method matches self CliOption argument String {Boolean
-    next := items self.names
-    while true {
-        name := (next)
-        when (= name nothing) { ^ false }
-        when (= name argument) { ^ true }
+method matches self CliOption argument String -> Boolean {
+    names := self.names
+    found := false
+    when (one-of argument names) {
+        found := true
     }
+    found
 }
 
-fun make-option key String names (List String) label description String {CliOption
+fun make-option key String names (List String) label description String -> CliOption {
     struct switch-class (
         record [
             key         = symbol key
@@ -59,7 +59,7 @@ fun find-option options (List CliOption) argument String {
 }
 
 fun parse switches (List CliOption) operands (List CliOperand) \
-    arguments (List String) {Record
+    arguments (List String) -> Record {
     values   := []
     defaults := items switches
     spec     := (defaults)
@@ -111,7 +111,7 @@ fun parse switches (List CliOption) operands (List CliOperand) \
 }
 
 fun describe switches (List CliOption) operands (List CliOperand) \
-    synopsis String {String
+    synopsis String -> String {
     text := interpolate "Usage: " synopsis "\n\n"
     next := items switches
     while true {
@@ -141,15 +141,15 @@ parser-class := class CliParser [] {
     switches (List CliOption), operands (List CliOperand)
 }
 
-method parse-args self CliParser arguments (List String) {Record
+method parse-args self CliParser arguments (List String) -> Record {
     parse self.switches self.operands arguments
 }
 
-method usage self CliParser synopsis String {String
+method usage self CliParser synopsis String -> String {
     describe self.switches self.operands synopsis
 }
 
-fun make-parser specs List {CliParser
+fun make-parser specs List -> CliParser {
     switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]
     operands := []
     next     := items specs

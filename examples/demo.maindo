@@ -1,10 +1,11 @@
-import maindo.Html
+generic hello self Self { Nothing }
 
-page := div {
-    class   = "some class"
-    onclick = "() => console.log('Hello')"
-    h1 { "Hello, World!" }
-    p { style = "color: pink", "Hello" }
-}
+class X hello
 
-echo page
+struct Y
+
+method hello self Y { echo "HERE!" }
+
+fun say-hello h X { hello h }
+
+x := Y, say-hello x

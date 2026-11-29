@@ -1,7 +1,7 @@
 ; comment
 value (List Number) := [1, 2.5 -3]
 item := record [a = "a\n", b = '(f x)]
-fun sample arg (default = 1) { Number
+fun sample arg (default = 1) -> Number {
     echo "value: \(item.a)"
     ^ + arg \
         default

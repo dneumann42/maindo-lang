@@ -12,3 +12,50 @@ class Stringable tostring
 method tostring self (List ToString) { collection-text tostring (move self) }
 method tostring self (Record ToString ToString) { collection-text tostring self }
 method tostring self Tuple { collection-text tostring (move self) }
+
+fun join-with values List separator String -> String {
+    result := ""
+    first := true
+    index := 0
+    while (< index (length values)) {
+        when (not first) { result := join-text result separator }
+        result := join-text result (tostring values.[index])
+        first := false
+        index := + index 1
+    }
+    result
+}
+
+fun repeat-text text String count Number -> String {
+    result := ""
+    index := 0
+    while (< index count) {
+        result := join-text result text
+        index := + index 1
+    }
+    result
+}
+
+fun drop-last-character text String -> String {
+    result := ""
+    index := 0
+    limit := - (length text) 1
+    while (< index limit) {
+        result := join-text result (tostring text.[index])
+        index := + index 1
+    }
+    result
+}
+
+fun trim-line-ending text String -> String {
+    while (and (> (length text) 0) (= text.[(- (length text) 1)] #"\n")) {
+        text := (drop-last-character text)
+    }
+    text
+}
+
+fun number-or text String fallback Number -> Number {
+    value := (number text)
+    if (= value nothing) { ^ fallback }
+    value
+}

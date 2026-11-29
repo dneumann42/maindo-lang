@@ -26,6 +26,7 @@ struct Reader
     std::string_view filename = "<input>";
     unsigned nesting = 0;
     std::vector<SourcePart> *parts = nullptr;
+    bool allowBlockTypes = true;
 
     bool atEof() noexcept;
     void next(std::size_t count = 1) noexcept;

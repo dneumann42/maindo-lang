@@ -1,4 +1,4 @@
-fun items values {Callable
+fun items values -> Callable {
     index := shared 0
     end := length values
     lambda {
@@ -14,7 +14,7 @@ fun items values {Callable
     }
 }
 
-fun range start Number end Number {Callable
+fun range start Number end Number -> Callable {
     cursor := shared start
     lambda {
         current := read-ref cursor
@@ -33,7 +33,7 @@ fun for next Callable consume Callable {
     }
 }
 
-fun args {Callable
+fun args -> Callable {
     items (program-arguments)
 }
 
@@ -46,4 +46,51 @@ command into-list forms {
         when (= value nothing) { ^ move values }
         values := append (move values) (move value)
     }
+}
+
+fun tail values List -> List {
+    result := []
+    index := 1
+    while (< index (length values)) {
+        result := append (move result) values.[index]
+        index := + index 1
+    }
+    move result
+}
+
+fun drop-last values List -> List {
+    result := []
+    index := 0
+    limit := - (length values) 1
+    while (< index limit) {
+        result := append (move result) values.[index]
+        index := + index 1
+    }
+    move result
+}
+
+fun replace-at values List index Number value {
+    result := []
+    cursor := 0
+    while (< cursor (length values)) {
+        if (= cursor index) {
+            result := append (move result) value
+        } else {
+            result := append (move result) values.[cursor]
+        }
+        cursor := + cursor 1
+    }
+    move result
+}
+
+fun insert-at values List index Number value {
+    result := []
+    cursor := 0
+    while (< cursor (length values)) {
+        if (= cursor index) { result := append (move result) value }
+        result := append (move result) values.[cursor]
+        cursor := + cursor 1
+    }
+    if (>= index (length values)) { result := append (move result) value }
+    move result
 }

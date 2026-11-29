@@ -2,7 +2,7 @@ fun render operation (Number -> String | Nothing) value Number {
     operation value
 }
 
-fun label value Any { String
+fun label value Any -> String {
     tostring value
 }
 

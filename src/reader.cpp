@@ -298,6 +298,30 @@ Node Combine(Reader &reader, std::vector<Node> terms,
 
 Node ReadTerm(Reader &reader);
 
+std::optional<::Type> ReadBlockType(Reader &reader)
+{
+    reader.next(2);
+    std::vector<Node> terms;
+    while (true)
+    {
+        SkipTrivia(reader, false);
+        if (!StartsType(reader) && reader.chr() != '(') return std::nullopt;
+        terms.push_back(StartsType(reader) ? ReadTypeLiteral(reader) : ReadList(reader));
+        if (!is_type_node(terms.back())) return std::nullopt;
+        const auto end = reader.index;
+        SkipTrivia(reader, false);
+        if (reader.chr() == '{')
+        {
+            reader.index = end;
+            return type_from_node(Combine(reader, std::move(terms)));
+        }
+        if ((reader.chr() != '|' && reader.chr() != '&') ||
+            IsSymbolChar(Peek(reader, 1)))
+            return std::nullopt;
+        terms.push_back(ReadSymbol(reader));
+    }
+}
+
 void ExpandDeclaration(Reader &reader, Node form, std::vector<Node> &items)
 {
     auto &parts = form.children;
@@ -408,18 +432,7 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
         if (reader.chr() == ',')
             reader.next();
     }
-    // A leading lone type term annotates the whole block, as in
-    // `{ Boolean \n ... }`.
-    std::shared_ptr<const ::Type> annotation;
-    if (closing == '}' && items.size() >= 2)
-        if (auto type = type_from_node(items.front()))
-        {
-            annotation = std::make_shared<const ::Type>(std::move(*type));
-            items.erase(items.begin());
-        }
-    auto result = Form(literalList ? "list" : "do", std::move(items));
-    result.annotation = std::move(annotation);
-    return result;
+    return Form(literalList ? "list" : "do", std::move(items));
 }
 
 Node ReadString(Reader &reader, bool interpolate = true)
@@ -484,6 +497,29 @@ Node ReadString(Reader &reader, bool interpolate = true)
 
 Node ReadPrimary(Reader &reader)
 {
+    if (reader.allowBlockTypes && reader.chr() == '-' && Peek(reader, 1) == '>' &&
+        !IsSymbolChar(Peek(reader, 2)))
+    {
+        // In a function type, the same arrow remains an ordinary symbol.
+        auto probe = reader;
+        probe.parts = nullptr;
+        probe.allowBlockTypes = false;
+        if (auto type = ReadBlockType(probe))
+        {
+            Capture group(reader, "block");
+            {
+                Capture prefix(reader, "block-type");
+                reader.index = probe.index;
+                prefix.finish();
+            }
+            SkipTrivia(reader, false);
+            reader.next();
+            auto body = ReadSequence(reader, '}', false);
+            body.annotation = std::make_shared<const ::Type>(std::move(*type));
+            group.finish();
+            return body;
+        }
+    }
     if (reader.chr() == '.')
     {
         const auto start = reader.index;

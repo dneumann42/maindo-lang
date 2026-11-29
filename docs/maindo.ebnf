@@ -8,13 +8,19 @@ separator           = "," | newline ;
 line_form           = [ "^", line_spacing ], term, line_spacing,
                       { term, line_spacing } ;
 
-block               = "{", sequence, "}" ;
+block               = [ "->", line_spacing, type_term, line_spacing ],
+                      "{", sequence, "}" ;
 list_literal        = "[", sequence, "]" ;
 parenthesized       = "(", spacing, [ delimited_form ], ")" ;
 delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
 
 term                = primary, { suffix } ;
 type_literal        = type_capital ;
+(*
+
+x &Game
+
+*)
 type_application    = "(", spacing, ( "List" | "Record" | "Ref" | "SharedRef" | "UniqueRef" | "WeakRef" ), spacing, type_parameters, spacing, ")" ;
 type_parameters     = type_term, { spacing, type_term } ;
 type_term           = type_intersection, { spacing, "|", spacing, type_intersection } ;
@@ -90,8 +96,8 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    A leading ^ wraps the remaining form as (return ...).
 
    A type term directly before := or = annotates the binding, as in
-   (:= x (List Number) value). A block whose first form is a lone type
-   term, with more forms following, annotates the block itself.
+   (:= x (List Number) value). An arrow and type before the opening brace
+   annotate the block's return type, as in fun greet -> String { ^ "Hello" }.
 
    In fun and lambda parameter lists, (name = expression) supplies a
    default. A call can supply (name = expression) to bind a parameter by

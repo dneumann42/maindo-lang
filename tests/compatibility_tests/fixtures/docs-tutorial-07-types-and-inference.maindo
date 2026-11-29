@@ -1,4 +1,4 @@
-fun first values (List Number) { Number
+fun first values (List Number) -> Number {
     values.[0]
 }
 numbers (List Number) := [42 43]

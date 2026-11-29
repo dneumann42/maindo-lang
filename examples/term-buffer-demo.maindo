@@ -1,0 +1,31 @@
+; One drawing routine, two backends.
+; Lowercase module alias keeps qualified generic calls unambiguous; the
+; TermBuffer type itself comes from a selective import.
+
+require std as s
+use s.Term as term
+use s.Term import [TermBuffer]
+
+fun render buffer TermBuffer {
+    dimensions := term.term-size buffer
+    term.term-clear buffer
+    term.term-write buffer \
+        (term.paint (term.join-style term.bold term.cyan) "TermBuffer demo")
+    term.term-cursor buffer 2 1
+    term.term-write buffer (term.paint term.green "ready")
+    term.term-cursor buffer 3 1
+    term.term-write buffer \
+        (interpolate "size \(dimensions.width)x\(dimensions.height)")
+}
+
+; Off-screen: `virtual-snapshot` can feed a canvas renderer. Resizing keeps
+; the overlapping cells and pads the new area.
+virtual := term.virtual-term-buffer 24 4
+term.term-resize virtual 32 5
+render virtual
+echo (term.virtual-lines virtual)
+
+; Native: uncomment to run the same `render` on stdout.
+; native := (term.native-term-buffer)
+; (render native)
+; (term.term-flush native)

@@ -178,7 +178,7 @@ TEST_CASE("Evaluated programs share an optional environment")
 TEST_CASE("Rendered lambda values can be evaluated again")
 {
     CHECK(maindo::eval(R"(
-        original := record [action = lambda (value Number = 40) { Number, + value 2 }]
+        original := record [action = lambda (value Number = 40) -> Number { + value 2 }]
         restored := eval (tostring original)
         action := restored.action
         assert (= (action) 42)
@@ -219,7 +219,7 @@ TEST_CASE("String operations count and index UTF-8 scalars")
 TEST_CASE("Char literals survive source rendering and compiled evaluation")
 {
     auto value = maindo::eval(Read(R"maindo(
-fun first text String { Char
+fun first text String -> Char {
     text.[0]
 }
 rune := first "🙂"

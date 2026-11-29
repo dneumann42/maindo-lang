@@ -127,26 +127,26 @@ TEST_SUITE("Reader")
         CHECK(returned.at(1).children.at(0).lexeme == "eval");
     }
 
-    TEST_CASE("annotates blocks after the opening brace")
+    TEST_CASE("annotates blocks before the opening brace")
     {
-        const auto leading = Read("fun first values { Number \n values.[0] }");
-        const auto &leading_body = leading.children.at(1).children.at(3);
+        const auto leading = Read("fun greet -> String { ^ \"Hello\" }");
+        const auto &leading_body = leading.children.at(1).children.at(2);
         REQUIRE(leading_body.annotation);
-        CHECK(type_text(*leading_body.annotation) == "Number");
+        CHECK(type_text(*leading_body.annotation) == "String");
+        CHECK(leading_body.children.at(1).children.at(0).lexeme == "return");
 
-        const auto applied = Read("fun first values (List Number) { Number \n values.[0] }");
+        const auto applied = Read("fun first values (List Number) -> Number | Nothing { values.[0] }");
         const auto &definition = applied.children.at(1).children;
         const auto &applied_body = definition.at(4);
         REQUIRE(applied_body.annotation);
-        CHECK(type_text(*applied_body.annotation) == "Number");
+        CHECK(type_text(*applied_body.annotation) == "(| Number Nothing)");
         // Parameters pair with a following type term at definition sites.
         CHECK(definition.at(2).lexeme == "values");
         CHECK(definition.at(3).type == Node::Type::TypeLiteral);
         REQUIRE(definition.at(3).annotation);
         CHECK(type_text(*definition.at(3).annotation) == "(List Number)");
 
-        // A lone type term is the whole body when nothing follows it.
-        const auto spaced = Read("{ Number }");
+        const auto spaced = Read("{ Number, 1 }");
         const auto &block = spaced.children.at(1);
         CHECK_FALSE(block.annotation);
         REQUIRE(block.children.size() >= 2);

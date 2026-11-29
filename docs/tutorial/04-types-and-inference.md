@@ -18,14 +18,14 @@ assert (= (decrement (apply-one identity 43)) 42)
 A type is written with a capitalized name. `Number` is a type value and
 `(List Number)` describes a list of numbers. Nest type applications as
 in `(List (List Number))`. Write a tag as a separate term right after a
-binding or parameter name, as in `values (List Number)`. A tag on the
-first form of a procedure body constrains its return value, including
-explicit returns. A tagged binding keeps its declared type across
+binding or parameter name, as in `values (List Number)`. Write
+`-> Type` before a block's opening brace to constrain its return value,
+including explicit returns. A tagged binding keeps its declared type across
 assignments.
 
 <!-- example: {"no_eval": true} -->
 ```maindo
-fun first values (List Number) { Number
+fun first values (List Number) -> Number {
     values.[0]
 }
 numbers (List Number) := [42 43]
@@ -53,7 +53,7 @@ through the same interface. Use `is value Type` to test membership and
 
 <!-- example: {"no_eval": true} -->
 ```maindo
-fun count value Sized { Number
+fun count value Sized -> Number {
     size value
 }
 assert (= (count "Ada") 3)

@@ -18,7 +18,7 @@ command emit-rule selector block-expression {
 
 command rule selector block { emit-rule (eval selector) block }
 
-fun media-text condition String stylesheet String {String
+fun media-text condition String stylesheet String -> String {
     interpolate "@media " condition " {\n" stylesheet "}\n"
 }
 

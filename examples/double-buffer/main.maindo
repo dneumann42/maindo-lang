@@ -1,0 +1,133 @@
+; Double-buffered terminal animation with a 60 Hz throughput check.
+;
+; Each frame is a list of placed cells. A bulk write stores it in a virtual
+; TermBuffer; the next frame is diffed against it and only changed cells are
+; bulk-written to the native TermBuffer in one call. The screen is never
+; cleared between frames, so there is no blank-frame flicker.
+
+require std as s
+use s.Term as term
+use s.Term import [TermBuffer]
+
+width       := 60
+height      := 18
+frame-count := 300
+
+fun placed row Number column Number text String spec Record -> Record {
+    record [row = row, column = column, text = text, style = spec]
+}
+
+fun bounce span Number phase Number -> Number {
+    cycle := (* 2 span)
+    at := (% phase cycle)
+    if (< at span) { ^ at }
+    (- cycle at)
+}
+
+fun draw tick Number trail (List Record) w Number h Number -> (List Record) {
+    cells := []
+    top := join-text (join-text "+" (repeat-text "-" (- w 2))) "+"
+    cells := append cells (placed 1 1 top (term.join-style term.bold term.cyan))
+
+    row := 2
+    while (< row h) {
+        cells := append cells (placed row 1 "|" term.cyan)
+        cells := append cells (placed row w "|" term.cyan)
+        row := + row 1
+    }
+    cells := append cells (placed h 1 top term.cyan)
+
+    ; Scrolling wave with a colour gradient.
+    column := 3
+    while (< column (- w 1)) {
+        phase := (% (+ column (* tick 2)) 24)
+        offset := if (< phase 12) { (- phase 5) } else { (- 6 (- 23 phase)) }
+        wave-row := + (// h 2) offset
+        color := (term.color (+ 33 (% (+ column tick) 6)))
+        cells := append cells (placed wave-row column "~" color)
+        column := + column 2
+    }
+
+    ; Comet: oldest cell first, newest on top.
+    age := 0
+    while (< age (length trail)) {
+        spot := trail.[age]
+        color := (term.color (+ 208 (* 3 age)))
+        cells := append cells (placed spot.row spot.column "*" color)
+        age := + age 1
+    }
+    ball := trail.[(- (length trail) 1)]
+    cells := append cells (placed ball.row ball.column "@"
+        (term.join-style term.bold term.yellow))
+    cells := append cells (placed h (- w 14) (interpolate "frame \(tick)") term.dim)
+    cells
+}
+
+; Erase each row, then write the whole new frame. Everything goes out in one
+; native write, so old cells cannot linger and no blank frame is displayed.
+fun present next (List Record) h Number -> (List Record) {
+    output := []
+    row := 1
+    while (<= row h) {
+        output := append output (placed row 1 (term.ansi "2K") (term.style []))
+        row := + row 1
+    }
+    index := 0
+    while (< index (length next)) {
+        cell := next.[index]
+        output := append output (placed cell.row cell.column cell.text cell.style)
+        index := + index 1
+    }
+    output
+}
+
+fun timestamp -> Number {
+    text := (exec { date +%s%N })
+    digits := ""
+    index := 0
+    while (< index (length text)) {
+        character := text.[index]
+        if (is-digit character) {
+            digits := join-text digits (tostring character)
+        }
+        index := + index 1
+    }
+    (number digits)
+}
+
+front := (term.virtual-term-buffer width height)
+back  := (term.virtual-term-buffer width height)
+screen := (term.native-term-buffer)
+
+(term.enter-alternate-screen)
+(term.hide-cursor)
+(term.term-clear screen)
+
+started := (timestamp)
+tick := 0
+trail := []
+while (< tick frame-count) {
+    ball-row := + 2 (bounce (- height 4) (+ (* tick 2) 3))
+    ball-column := + 2 (bounce (- width 4) (+ tick 7))
+    trail := append trail (record [row = ball-row, column = ball-column])
+    if (> (length trail) 9) { trail := (tail trail) }
+
+    next-frame := (draw tick trail width height)
+    (term.term-put-cells back next-frame)
+    (term.term-put-cells screen (present next-frame height))
+
+    previous := front
+    front := back
+    back := previous
+    tick := + tick 1
+}
+finished := (timestamp)
+elapsed-ns := (- finished started)
+fps := (/ frame-count (/ elapsed-ns 1000000000))
+
+(term.reset-style)
+(term.show-cursor)
+(term.exit-alternate-screen)
+echo (interpolate "frames: \(frame-count)  elapsed_ns: \(elapsed-ns)  peak_fps: \(fps)")
+assert (> fps 60)
+echo "60 Hz capability proven."

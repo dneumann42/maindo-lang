@@ -4,7 +4,7 @@ html-class := class HtmlElement [] { markup String }
 
 method tostring self HtmlElement { self.markup }
 
-fun escape-html value String {String
+fun escape-html value String -> String {
     escaped := ""
     next := items value
     character := (next)
@@ -22,7 +22,7 @@ fun escape-html value String {String
     escaped
 }
 
-fun html-name value String {String
+fun html-name value String -> String {
     when (= value "") { fail "expected an HTML name" }
     next := items value
     character := (next)
@@ -37,17 +37,17 @@ fun html-name value String {String
     value
 }
 
-fun markup text String {HtmlElement
+fun markup text String -> HtmlElement {
     struct html-class (record [markup = text])
 }
 
-fun ascii-lower character Char {Char
+fun ascii-lower character Char -> Char {
     point := codepoint character
     when (and (<= 65 point) (<= point 90)) { ^ char (+ point 32) }
     character
 }
 
-fun lower-name value String {String
+fun lower-name value String -> String {
     result := ""
     next := items value
     character := (next)
@@ -58,17 +58,7 @@ fun lower-name value String {String
     result
 }
 
-fun one-of value String options (List String) {Boolean
-    next := items options
-    item := (next)
-    while (not (= item nothing)) {
-        when (= item value) { ^ true }
-        item := (next)
-    }
-    false
-}
-
-fun contains-text text String needle String ignore-case Boolean {Boolean
+fun contains-text text String needle String ignore-case Boolean -> Boolean {
     characters := into-list (items text)
     pattern := into-list (items needle)
     width := length pattern
@@ -89,7 +79,7 @@ fun contains-text text String needle String ignore-case Boolean {Boolean
     false
 }
 
-fun attribute key String value {String
+fun attribute key String value -> String {
     when (= value nothing) { ^ "" }
     name := html-name key
     when (and (is value Boolean) (one-of (lower-name name) [
@@ -105,7 +95,7 @@ fun attribute key String value {String
     interpolate " " name "=\"" (escape-html (tostring value)) "\""
 }
 
-fun child-markup value text-only Boolean raw-text Boolean {String
+fun child-markup value text-only Boolean raw-text Boolean -> String {
     when (= value nothing) { ^ "" }
     when (is value List) {
         result := ""
@@ -125,7 +115,7 @@ fun child-markup value text-only Boolean raw-text Boolean {String
     escape-html text
 }
 
-fun render-element name String attributes String children String {HtmlElement
+fun render-element name String attributes String children String -> HtmlElement {
     opening := interpolate "<" name attributes ">"
     kind := lower-name name
     when (one-of kind ["area" "base" "br" "col" "embed" "hr" "img" "input" "link"
@@ -177,7 +167,7 @@ command element name block-expression declarative {
 
 fun doctype { markup "<!doctype html>" }
 
-fun comment text String {HtmlElement
+fun comment text String -> HtmlElement {
     when (or (starts-with text ">") (starts-with text "->")
         (contains-text text "<!--" false) (contains-text text "-->" false)
         (contains-text text "--!>" false)

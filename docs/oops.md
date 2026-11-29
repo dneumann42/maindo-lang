@@ -36,16 +36,16 @@ their values have the declared types.
 struct Vec3 x Number y Number z Number
 class Point Self.x Number Self.y Number
 
-method + self Vec3 other Vec3 { Vec3
+method + self Vec3 other Vec3 -> Vec3 {
     Vec3 (+ self.x other.x) (+ self.y other.y) (+ self.z other.z)
 }
-method - self Vec3 other Vec3 { Vec3
+method - self Vec3 other Vec3 -> Vec3 {
     Vec3 (- self.x other.x) (- self.y other.y) (- self.z other.z)
 }
-method * self Vec3 other Vec3 { Vec3
+method * self Vec3 other Vec3 -> Vec3 {
     Vec3 (* self.x other.x) (* self.y other.y) (* self.z other.z)
 }
-method / self Vec3 other Vec3 { Vec3
+method / self Vec3 other Vec3 -> Vec3 {
     Vec3 (/ self.x other.x) (/ self.y other.y) (/ self.z other.z)
 }
 
@@ -95,7 +95,7 @@ fun render operation (Number -> String | Nothing) value Number {
     operation value
 }
 
-fun label value Any { String
+fun label value Any -> String {
     tostring value
 }
 

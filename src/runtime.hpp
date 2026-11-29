@@ -118,8 +118,7 @@ inline std::string syntax_text(const Node &node, bool source = false)
         if (source && !plain.children.empty() && plain.children.front().type == Node::Type::Symbol &&
             plain.children.front().lexeme == "do")
         {
-            auto text = syntax_text(plain, true);
-            return "{" + type_text(*node.annotation) + ", " + text.substr(1);
+            return "-> " + type_text(*node.annotation) + " " + syntax_text(plain, true);
         }
         return syntax_text(plain, source) + " " + type_text(*node.annotation);
     }

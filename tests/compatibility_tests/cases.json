@@ -3005,7 +3005,7 @@
           "--ast",
           "-"
         ],
-        "stdin": "fun f n (List Number) { Number\n n.[0]\n}\n{ Number }\n"
+        "stdin": "fun f n (List Number) -> Number {\n n.[0]\n}\n{ Number }\n"
       }
     ]
   },
@@ -3173,7 +3173,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun apply operation (String -> String) { operation \"value\" }\nfun label value Number { String\n tostring value\n}\napply label\n"
+        "stdin": "fun apply operation (String -> String) { operation \"value\" }\nfun label value Number -> String {\n tostring value\n}\napply label\n"
       }
     ]
   }

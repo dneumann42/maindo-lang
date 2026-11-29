@@ -1,4 +1,4 @@
-fun method-entry operation Generic implementation Callable { List
+fun method-entry operation Generic implementation Callable -> List {
     [operation implementation]
 }
 
@@ -30,7 +30,7 @@ command method forms {
     register-method target operation (eval (syntax-with-head 'lambda forms 2))
 }
 
-fun not value { Boolean
+fun not value -> Boolean {
     when value { ^ false }
     true
 }
@@ -39,7 +39,7 @@ fun assert value {
     when (not value) { fail "assertion failed" }
 }
 
-fun > left Number right Number { Boolean
+fun > left Number right Number -> Boolean {
     < right left
 }
 
@@ -50,27 +50,27 @@ generic % left Self right Any { Any }
 generic // left Self right Any { Any }
 generic ** left Self right Any { Any }
 
-method <= left Number right Number { Boolean
+method <= left Number right Number -> Boolean {
     number-less-or-equal left right
 }
 
-method >= left Number right Number { Boolean
+method >= left Number right Number -> Boolean {
     number-less-or-equal right left
 }
 
-method != left Any right Any { Boolean
+method != left Any right Any -> Boolean {
     not (= (move left) (move right))
 }
 
-method % left Number right Number { Number
+method % left Number right Number -> Number {
     number-remainder left right
 }
 
-method // left Number right Number { Number
+method // left Number right Number -> Number {
     number-floor-divide left right
 }
 
-method ** left Number right Number { Number
+method ** left Number right Number -> Number {
     number-power left right
 }
 
@@ -79,16 +79,16 @@ generic - left Self right Any { Any }
 generic * left Self right Any { Any }
 generic / left Self right Any { Any }
 
-method + left Number right Number { Number
+method + left Number right Number -> Number {
     number-add left right
 }
-method - left Number right Number { Number
+method - left Number right Number -> Number {
     number-subtract left right
 }
-method * left Number right Number { Number
+method * left Number right Number -> Number {
     number-multiply left right
 }
-method / left Number right Number { Number
+method / left Number right Number -> Number {
     number-divide left right
 }
 
@@ -115,3 +115,17 @@ class Sized size
 generic less-than left Self right Self { Boolean }
 method less-than left Number right Number { < left right }
 class Ordered less-than
+
+fun is-digit character Char -> Boolean {
+    code := (codepoint character)
+    and (>= code 48) (<= code 57)
+}
+
+fun one-of value Any options List -> Boolean {
+    index := 0
+    while (< index (length options)) {
+        when (= value options.[index]) { ^ true }
+        index := + index 1
+    }
+    false
+}
