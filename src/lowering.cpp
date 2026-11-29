@@ -639,7 +639,7 @@ private:
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
             name == "md_copy" || name == "md_declare_type" || name == "md_assign" ||
             name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" ||
-            name == "md_set_field")
+            name == "md_set_field" || name == "md_borrow")
             trace_site(code);
         return emit_call(code, module.declare(name, type, std::move(types)), args);
     }
@@ -1683,7 +1683,7 @@ private:
         if (op == "lambda") return closure(code, scope, define(p, 1));
         const bool read_ref = op == "read-ref" || op == "@";
         const bool write_ref = op == "write-ref" || op == "@=";
-        if (op == "move" || read_ref || write_ref)
+        if (op == "move" || op == "ref" || read_ref || write_ref)
         {
             arity(write_ref ? 2 : 1);
             auto slot = scope.slots.find(symbol(p[1]));
@@ -1693,10 +1693,10 @@ private:
                 borrowed = global_slot(code, scope, *entry);
             else if (auto *entry = member(scope, p[1]); entry && entry->is_value())
                 borrowed = global_slot(code, scope, *entry);
-            if (op == "move")
+            if (op == "move" || op == "ref")
             {
-                check(borrowed.has_value(), "move requires a binding");
-                return runtime(code, "md_move", {*borrowed});
+                check(borrowed.has_value(), std::string(op) + " requires a binding");
+                return runtime(code, op == "move" ? "md_move" : "md_borrow", {*borrowed});
             }
             const bool temporary = !borrowed;
             auto ref = temporary ? expression(code, scope, p[1]) : *borrowed;

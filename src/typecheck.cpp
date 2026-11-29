@@ -227,6 +227,7 @@ private:
         if (actual.name == expected.name && !actual.subclass.empty() &&
             actual.subclass.size() == expected.subclass.size())
         {
+            if (is_reference_type(actual.name)) return false;
             for (std::size_t i = 0; i < actual.subclass.size(); ++i)
             {
                 if (actual.name == "Function" && i + 1 < actual.subclass.size())
@@ -321,6 +322,10 @@ private:
             require(given.subclass.back(), expected.subclass.back(), where);
             return;
         }
+        if (given.name == expected.name && is_reference_type(given.name) &&
+            given.subclass.size() == 1 && expected.subclass.size() == 1 &&
+            (unknown(given.subclass.front()) || unknown(expected.subclass.front())))
+            return;
         if (given.name == "List" && expected.name == "List")
         {
             if (given.subclass.size() == 1 && expected.subclass.size() == 1)
@@ -363,7 +368,8 @@ private:
     void validate(const Type &type, const Node &where, bool allow_self = false) const
     {
         const auto count = type.subclass.size();
-        const bool valid = type.name == "List" ? count <= 1 :
+        const bool valid = is_reference_type(type.name) ? count <= 1 :
+            type.name == "List" ? count <= 1 :
             type.name == "Record" ? count == 0 || count == 2 :
             type.name == "Function" ? count >= 1 :
             type.name == "Union" || type.name == "Intersection" ? count >= 2 : count == 0;
@@ -994,6 +1000,24 @@ private:
                 return generic_call(op, args, node);
             return indirect_call(std::move(callee), args, node);
         }
+        if (op == "ref" && args.size() == 1)
+        {
+            const auto binding = scope.names.find(symbol(p[1]));
+            return {"Ref", {binding != scope.names.end() && binding->second.annotation
+                ? *binding->second.annotation : dynamic}};
+        }
+        if (op == "lock" && args.size() == 1 && args[0].name == "WeakRef" &&
+            args[0].subclass.size() == 1)
+            return {"Union", {{"SharedRef", args[0].subclass}, none}};
+        if ((op == "@" || op == "read-ref" || op == "@=" || op == "write-ref") &&
+            !args.empty() && is_reference_type(args[0].name) && args[0].name != "WeakRef" &&
+            args[0].subclass.size() == 1)
+        {
+            const auto &element = args[0].subclass.front();
+            if (args.size() == 1) return element;
+            require(args[1], element, p[2]);
+            return none;
+        }
         if (op == "list")
         {
             Type item = bottom;
@@ -1002,7 +1026,9 @@ private:
         }
         if (op == "." && args.size() == 2)
         {
-            const auto &receiver = args[0];
+            auto receiver = resolved(args[0]);
+            if (receiver.name == "Ref" && receiver.subclass.size() == 1)
+                receiver = Type(receiver.subclass.front());
             if (receiver.name == "Record" && receiver.subclass.size() == 2)
                 return receiver.subclass[1];
             return field_type(receiver.name, symbol(p[2]));

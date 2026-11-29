@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,11 @@ struct Type
     std::vector<Type> subclass;
     bool operator==(const Type &) const = default;
 };
+
+inline bool is_reference_type(std::string_view name)
+{
+    return name == "Ref" || name == "SharedRef" || name == "UniqueRef" || name == "WeakRef";
+}
 
 inline std::string type_text(const Type &type)
 {

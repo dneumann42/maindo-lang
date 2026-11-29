@@ -86,6 +86,22 @@ struct List
     bool operator==(const List &) const = default;
 };
 
+struct BorrowedBinding
+{
+    Object &value;
+    const std::optional<Type> &annotation;
+    const bool &moved;
+};
+
+struct BorrowedRef
+{
+    std::weak_ptr<BorrowedBinding> binding;
+    bool operator==(const BorrowedRef &other) const
+    {
+        return !binding.owner_before(other.binding) && !other.binding.owner_before(binding);
+    }
+};
+
 struct SharedRef
 {
     std::shared_ptr<Object> value;
@@ -143,6 +159,7 @@ struct Object
     Object(String value) : value(std::move(value)) {}
     Object(Node value, std::shared_ptr<const maindo::SourceText> source = {})
         : value(std::make_shared<const Syntax>(Syntax{std::move(value), std::move(source)})) {}
+    Object(BorrowedRef value) : value(std::move(value)) {}
     Object(SharedRef value) : value(std::move(value)) {}
     Object(UniqueRef value) : value(std::move(value)) {}
     Object(WeakRef value) : value(std::move(value)) {}
@@ -205,7 +222,7 @@ struct Object
     // Indirection lets Record own an Object map after Object is complete.
     std::variant<Nothing, Number, Boolean, Symbol, Apply, Type, List,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
-                 String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, Callable,
+                 String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, BorrowedRef, Callable,
                  ClassRef, GenericRef, std::shared_ptr<const Struct>> value;
 };
 
@@ -374,7 +391,7 @@ inline std::size_t Object::hash() const
                 return std::hash<decltype(entry.value)>{}(entry.value);
             else if constexpr (std::is_same_v<T, UniqueRef>)
                 return std::hash<Object *>{}(entry.value.get());
-            else if constexpr (std::is_same_v<T, WeakRef>)
+            else if constexpr (std::is_same_v<T, WeakRef> || std::is_same_v<T, BorrowedRef>)
                 return 0;
             else if constexpr (std::is_same_v<T, std::shared_ptr<const Record>>)
                 return entry ? hash_record(*entry) : 0;

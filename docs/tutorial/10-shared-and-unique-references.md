@@ -1,4 +1,29 @@
-## Shared and unique references
+## Borrowed, shared, unique, and weak references
+
+Use `ref binding` to borrow an existing binding. A parameter declared
+`(Ref T)` accepts a borrowed reference to a value of type `T`. Use `@`
+and `@=` to read and replace the value. Field access and field assignment
+through a borrowed reference operate on the original binding.
+
+```maindo
+struct Reader [index Number = 0]
+
+fun next reader (Ref Reader) {
+    reader.index := + reader.index 1
+}
+
+reader := Reader 0
+next (ref reader)
+assert (= reader.index 1)
+```
+
+A borrow follows the binding when its value changes. Keep the binding alive
+for as long as you use the borrow. Using a reference after the binding leaves
+scope raises a runtime error.
+
+Annotate owning cells with `(SharedRef T)` or `(UniqueRef T)` and weak
+observers with `(WeakRef T)`. The element type describes the value in the
+cell. Locking a weak observer can return `nothing` when the cell expires.
 
 Use `shared value` to create a mutable cell with copyable owners. `@ ref`
 or `read-ref ref` reads a copy of its contents. `@= ref value` or

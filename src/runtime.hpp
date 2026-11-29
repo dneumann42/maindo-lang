@@ -205,13 +205,23 @@ inline std::string display(const Object &value)
     throw std::runtime_error("value cannot be printed as Maindo source");
 }
 
+inline std::shared_ptr<BorrowedBinding> live_binding(const BorrowedRef &ref)
+{
+    auto binding = ref.binding.lock();
+    if (!binding) throw std::runtime_error("borrowed reference outlived its binding");
+    if (binding->moved) throw std::runtime_error("use of a moved typed binding");
+    return binding;
+}
+
 inline Object &referent(const Object &ref)
 {
+    if (const auto *borrow = ref.get_if<BorrowedRef>())
+        return live_binding(*borrow)->value;
     if (const auto *shared = ref.get_if<SharedRef>(); shared && shared->value)
         return *shared->value;
     if (const auto *unique = ref.get_if<UniqueRef>(); unique && unique->value)
         return *unique->value;
-    throw std::runtime_error("expected a live owning reference");
+    throw std::runtime_error("expected a live reference");
 }
 
 inline Object move_from(Object &value)

@@ -25,6 +25,7 @@ std::string_view object_type(const Object &value) noexcept
     if (value.get_if<ClassRef>()) return "class";
     if (value.get_if<GenericRef>()) return "generic";
     if (value.get_if<Apply>()) return "tuple";
+    if (value.get_if<BorrowedRef>()) return "reference";
     if (value.get_if<SharedRef>()) return "shared reference";
     if (value.get_if<UniqueRef>()) return "unique reference";
     if (value.get_if<WeakRef>()) return "weak reference";
@@ -742,8 +743,11 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "pair") return Apply{"=", std::move(args)};
     if (name == "[]" || name == ".")
     {
-        const auto *record = args[0].get_if<Record>();
-        if (const auto *instance = args[0].get_if<Struct>()) record = &instance->fields;
+        const Object *receiver = &args[0];
+        if (const auto *borrow = receiver->get_if<BorrowedRef>())
+            receiver = &live_binding(*borrow)->value;
+        const auto *record = receiver->get_if<Record>();
+        if (const auto *instance = receiver->get_if<Struct>()) record = &instance->fields;
         if (record)
         {
             const auto field = record->values.find(args[1]);
@@ -755,12 +759,12 @@ Object builtin(std::string_view name, std::vector<Object> args)
             index >= std::ldexp(1.0, std::numeric_limits<std::size_t>::digits))
             throw std::runtime_error("invalid index: expected a non-negative integer");
         const auto offset = static_cast<std::size_t>(index);
-        if (const auto *node = args[0].get_if<Node>())
-            return Object(item_at(node->children, offset, "syntax"), args[0].syntax_source());
-        if (const auto *tuple = args[0].get_if<Apply>();
+        if (const auto *node = receiver->get_if<Node>())
+            return Object(item_at(node->children, offset, "syntax"), receiver->syntax_source());
+        if (const auto *tuple = receiver->get_if<Apply>();
             tuple && tuple->ident == "=" && tuple->arguments.size() == 2)
             return item_at(tuple->arguments, offset, "tuple");
-        if (const auto *list = args[0].get_if<List>()) return item_at(list->items, offset, "list");
+        if (const auto *list = receiver->get_if<List>()) return item_at(list->items, offset, "list");
         throw std::runtime_error("indexing expects a list, tuple, record, struct, or syntax");
     }
     const auto lhs = as<Number>(args[0]).value;

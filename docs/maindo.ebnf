@@ -15,7 +15,7 @@ delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
 
 term                = primary, { suffix } ;
 type_literal        = type_capital ;
-type_application    = "(", spacing, ( "List" | "Record" ), spacing, type_parameters, spacing, ")" ;
+type_application    = "(", spacing, ( "List" | "Record" | "Ref" | "SharedRef" | "UniqueRef" | "WeakRef" ), spacing, type_parameters, spacing, ")" ;
 type_parameters     = type_term, { spacing, type_term } ;
 type_term           = type_intersection, { spacing, "|", spacing, type_intersection } ;
 type_intersection   = type_atom, { spacing, "&", spacing, type_atom } ;
@@ -59,8 +59,9 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    decimal fraction. Suffixes attach directly to the preceding primary or
    suffix with no spacing around the dot. Quotation takes a full term.
    Types are capitalized: a term whose first character is an uppercase
-   letter is a type literal. Parenthesized List and Record forms apply
-   type parameters, as in (List Number) and (Record Symbol String). Otherwise a capitalized spelling is never a symbol.
+   letter is a type literal. Parenthesized type constructors apply type parameters. For example,
+   (List Number), (Record Symbol String), and (Ref Reader). Reference
+   constructors take one type parameter.
    Commands, functions, bindings, and parameters start with a lowercase
    letter. Capitalized names can also name constructors in call position.
    Intersection binds tighter than union. Arrow types are parenthesized

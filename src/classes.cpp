@@ -13,7 +13,7 @@ ClassRef class_of(const Object &value)
     {
         std::unordered_map<std::string_view, ClassRef> result;
         for (const auto name : {"nothing", "boolean", "string", "symbol", "syntax", "list",
-                                "record", "tuple", "shared-reference", "unique-reference",
+                                "record", "tuple", "reference", "shared-reference", "unique-reference",
                                 "weak-reference", "callable", "type", "environment", "class", "generic"})
             result.emplace(name, std::make_shared<const Class>(Class{name, {}, {}}));
 
@@ -36,7 +36,8 @@ Type value_type(const Object &value)
     if (const auto *instance = value.get_if<Struct>()) return {instance->klass->name, {}};
     const auto kind = object_type(value);
     for (const auto &[spelling, type] : {std::pair{"shared reference", "SharedRef"},
-                                        {"unique reference", "UniqueRef"}, {"weak reference", "WeakRef"}})
+                                        {"unique reference", "UniqueRef"}, {"weak reference", "WeakRef"},
+                                        {"reference", "Ref"}})
         if (kind == spelling) return {type, {}};
     std::string name(kind);
     name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
@@ -156,6 +157,7 @@ bool is_subtype(const Type &actual, const Type &expected)
     {
         if (expected.subclass.empty()) return true;
         if (actual.subclass.size() != expected.subclass.size()) return false;
+        if (is_reference_type(actual.name)) return false;
         if (actual.name == "Function")
         {
             for (std::size_t i = 0; i + 1 < actual.subclass.size(); ++i)
@@ -223,6 +225,34 @@ bool has_type(const Object &value, const Type &type)
             return (*generic)->signature && is_subtype(*(*generic)->signature, type);
         return false;
     }
+    if (is_reference_type(type.name) && !type.subclass.empty())
+    {
+        if (type.subclass.size() != 1) return false;
+        const auto &element = type.subclass.front();
+        if (type.name == "Ref")
+        {
+            const auto *ref = value.get_if<BorrowedRef>();
+            if (!ref) return false;
+            auto binding = ref->binding.lock();
+            return binding && !binding->moved &&
+                (!binding->annotation || *binding->annotation == element) &&
+                has_type(binding->value, element);
+        }
+        if (type.name == "SharedRef")
+        {
+            const auto *ref = value.get_if<SharedRef>();
+            return ref && ref->value && has_type(*ref->value, element);
+        }
+        if (type.name == "UniqueRef")
+        {
+            const auto *ref = value.get_if<UniqueRef>();
+            return ref && ref->value && has_type(*ref->value, element);
+        }
+        const auto *ref = value.get_if<WeakRef>();
+        if (!ref) return false;
+        const auto owner = ref->value.lock();
+        return !owner || has_type(*owner, element);
+    }
     if (type.name == "List")
     {
         const auto *list = value.get_if<List>();
@@ -270,7 +300,7 @@ bool has_type(const Object &value, const Type &type)
         {"Nothing", "nothing"}, {"Boolean", "boolean"}, {"Number", "number"},
         {"String", "string"}, {"Symbol", "symbol"}, {"Syntax", "syntax"},
         {"Record", "record"}, {"Tuple", "tuple"}, {"SharedRef", "shared reference"},
-        {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"},
+        {"Ref", "reference"}, {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"},
         {"Callable", "callable"}, {"Type", "type"}, {"Environment", "environment"},
         {"Class", "class"}, {"Generic", "generic"}
     };

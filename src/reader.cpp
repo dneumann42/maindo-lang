@@ -235,7 +235,8 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         const bool union_type = IsNamed(terms.front(), "|");
         const auto &constructor = terms.front();
         const bool application = is_type_node(constructor) && constructor.annotation->subclass.empty() &&
-            (constructor.annotation->name == "List" || constructor.annotation->name == "Record");
+            (constructor.annotation->name == "List" || constructor.annotation->name == "Record" ||
+             is_reference_type(constructor.annotation->name));
         if (arrow || intersection || union_type || application)
         {
             ::Type compound{arrow ? "Function" : intersection ? "Intersection" :

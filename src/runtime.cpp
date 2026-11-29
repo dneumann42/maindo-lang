@@ -316,6 +316,7 @@ struct Box
     std::unique_ptr<maindo::Bindings> bindings;
     std::optional<Type> annotation{};
     bool moved = false;
+    std::shared_ptr<BorrowedBinding> borrow{};
 };
 struct ModuleState
 {
@@ -343,13 +344,18 @@ Object take(Box *entry)
     arena->erase(entry->position);
     return result;
 }
+void require_type(const Object &value, const Type &type)
+{
+    if (!maindo::has_type(value, type))
+        throw std::runtime_error("expected " + type_text(type) + ", got " +
+                                 std::string(maindo::object_type(value)));
+}
+
 void set_annotation(Box &slot, const Type &type)
 {
     if (slot.annotation && *slot.annotation != type)
         throw std::runtime_error("cannot change a binding's declared type");
-    if (!maindo::has_type(slot.value, type))
-        throw std::runtime_error("expected " + type_text(type) + ", got " +
-                                 std::string(maindo::object_type(slot.value)));
+    require_type(slot.value, type);
     slot.annotation = type;
 }
 
@@ -474,6 +480,14 @@ extern "C" Box *md_copy(Box *value)
     if (value->moved) throw std::runtime_error("use of a moved typed binding");
     return box(value->value);
 }
+extern "C" Box *md_borrow(Box *slot)
+{
+    if (slot->moved) throw std::runtime_error("use of a moved typed binding");
+    if (!slot->borrow)
+        slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{
+            slot->value, slot->annotation, slot->moved});
+    return box(BorrowedRef{slot->borrow});
+}
 extern "C" Box *md_move(Box *value)
 {
     if (value->moved) throw std::runtime_error("use of a moved typed binding");
@@ -491,7 +505,18 @@ extern "C" void md_set_field(Box *slot, Box *path, Box *value)
 {
     if (slot->moved) throw std::runtime_error("use of a moved typed binding");
     auto keys = take(path);
-    auto updated = update_field(slot->value, maindo::as<List>(keys).items, take(value));
+    const auto &fields = maindo::as<List>(keys).items;
+    if (const auto *ref = slot->value.get_if<BorrowedRef>())
+    {
+        auto binding = maindo::live_binding(*ref);
+        auto updated = update_field(binding->value, fields, take(value));
+        if (binding->annotation) require_type(updated, *binding->annotation);
+        if (slot->annotation && slot->annotation->name == "Ref" && !slot->annotation->subclass.empty())
+            require_type(updated, slot->annotation->subclass.front());
+        binding->value = std::move(updated);
+        return;
+    }
+    auto updated = update_field(slot->value, fields, take(value));
     assign(*slot, box(std::move(updated)));
 }
 extern "C" bool md_truth(Box *value) { return maindo::truth(take(value)); }
@@ -580,8 +605,26 @@ extern "C" Box *md_builtin(const char *name, Box *args)
     auto value = take(args);
     return box(maindo::builtin(name, std::move(value.get_if<List>()->items)));
 }
-extern "C" Box *md_read_ref(Box *ref) { return box(maindo::referent(ref->value)); }
-extern "C" void md_write_ref(Box *ref, Box *value) { maindo::referent(ref->value) = take(value); }
+extern "C" Box *md_read_ref(Box *ref)
+{
+    if (ref->moved) throw std::runtime_error("use of a moved typed binding");
+    if (ref->annotation) require_type(ref->value, *ref->annotation);
+    return box(maindo::referent(ref->value));
+}
+extern "C" void md_write_ref(Box *ref, Box *value)
+{
+    if (ref->moved) throw std::runtime_error("use of a moved typed binding");
+    auto next = take(value);
+    if (ref->annotation && is_reference_type(ref->annotation->name) && !ref->annotation->subclass.empty())
+        require_type(next, ref->annotation->subclass.front());
+    if (const auto *borrow = ref->value.get_if<BorrowedRef>())
+    {
+        auto binding = maindo::live_binding(*borrow);
+        if (binding->annotation) require_type(next, *binding->annotation);
+        binding->value = std::move(next);
+    }
+    else maindo::referent(ref->value) = std::move(next);
+}
 using Procedure = Box *(*)(Box *, Box *);
 extern "C" Box *md_closure(Procedure procedure, Box *captures, Box *signature)
 {

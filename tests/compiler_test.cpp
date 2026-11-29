@@ -80,6 +80,48 @@ read-ref second
     CHECK_THROWS(maindo::eval(Read("x := unique 1\ny := x")));
 }
 
+TEST_CASE("Borrowed reference parameters mutate the caller's binding")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+struct Reader [index Number = 0]
+fun next reader (Ref Reader) { reader.index := + reader.index 1 }
+reader := Reader 40
+copy := reader
+alias (Ref Reader) := ref reader
+next alias
+next (ref reader)
+assert (= copy.index 40)
+reader.index
+)maindo")) == Object{Number{42}});
+
+    CHECK_THROWS(maindo::eval(Read(R"maindo(
+fun escaped {
+    value := 42
+    ref value
+}
+@ (escaped)
+)maindo")));
+
+    CHECK_THROWS(maindo::eval(Read(R"maindo(
+value Number := 42
+alias := ref value
+@= alias "wrong"
+)maindo")));
+}
+
+TEST_CASE("Reference type applications check the ownership kind and element type")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+owner (SharedRef Number) := shared 40
+observer (WeakRef Number) := weak owner
+cell (UniqueRef Number) := unique 2
+assert (is observer (WeakRef Number))
++ (@ (lock observer)) (@ cell)
+)maindo")) == Object{Number{42}});
+    CHECK_THROWS(maindo::eval(Read("owner (SharedRef Number) := shared \"wrong\"")));
+    CHECK_THROWS(maindo::eval(Read("owner (UniqueRef Number) := shared 42")));
+}
+
 TEST_CASE("Commands can select syntax using compile-time conditions")
 {
     const auto source = R"maindo(
