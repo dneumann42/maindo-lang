@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct Node
@@ -12,8 +14,17 @@ struct Node
         Symbol,
         String,
     };
-    Type type;
+    Node() = default;
+    Node(Type type, std::string lexeme, std::vector<Node> children,
+         std::uint32_t offset = UINT32_MAX)
+        : type(type), offset(offset), lexeme(std::move(lexeme)), children(std::move(children)) {}
+
+    Type type = Type::List;
+    std::uint32_t offset = UINT32_MAX;
     std::string lexeme{};
     std::vector<Node> children;
-    bool operator==(const Node &) const = default;
+    bool operator==(const Node &other) const
+    {
+        return type == other.type && lexeme == other.lexeme && children == other.children;
+    }
 };

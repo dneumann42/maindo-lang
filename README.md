@@ -2,12 +2,14 @@
 
 Start with the [Maindo language tutorial](docs/tutorial.md) for runnable examples.
 
-Build with `make`. Maindo generates textual LLVM IR. Use Clang to compile the
+Build with `make`. The compiler is written to `bin/maindo`, and
+objects, test binaries, and build dependencies go in `.maindocache/build`.
+Maindo generates textual LLVM IR. Use Clang to compile the
 IR and link the C++ object runtime.
 
 ```sh
 bin/maindo --no-eval --emit-ir /tmp/todo.ll examples/todo.maindo
-clang++ -Wno-override-module /tmp/todo.ll bin/build/{program_entry,runtime}.o -o /tmp/todo
+clang++ -Wno-override-module /tmp/todo.ll .maindocache/build/{program_entry,runtime,reader,diagnostics,primitives,serialization}.o -o /tmp/todo
 /tmp/todo
 ```
 
@@ -32,6 +34,11 @@ Builds from stdin start from the current directory. Dynamic eval under
 Pass `--keep-ir` to retain `program.ll` and any runtime-generated `eval.ll`
 files in the cache. Use `-o path` or `--emit-ir path` to export a copy of the
 executable or program IR to a specific path.
+
+Maindo errors show the original source line, a caret, and the Maindo stack
+trace. Generated executables embed source text so diagnostics still work
+after the source files move. Use `error-details value` in a `catch` block
+to print or inspect the report.
 
 `to-source` formats a value as Maindo source, including quotes around strings.
 `echo` writes strings directly and uses source formatting for other values.
@@ -159,5 +166,5 @@ in `MAINDO_CLANG`. Use `--no-eval` to omit the runtime compiler. Dynamic
 C++ hosts can include `evaluator.hpp` and call
 `maindo::eval(std::string_view("(+ 20 22)"))`, which returns an `Object` holding
 `Number{42}`. Link the host with `compiler.o`, `lowering.o`, `evaluator.o`,
-`reader.o`, `libraries.o`, and `runtime.o` from `bin/build`, using `-rdynamic -ldl` so
+`reader.o`, `libraries.o`, `diagnostics.o`, `primitives.o`, `serialization.o`, and `runtime.o` from `.maindocache/build`, using `-rdynamic -ldl` so
 dynamically compiled modules can resolve the runtime functions.

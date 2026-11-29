@@ -97,3 +97,41 @@ assert (= (read-line) nothing)
 echo "done"
 MAINDO
 [ "$(printf 'Ada\n\nlast line' | "$maindo" --run --no-eval "$input_source")" = "Name: done" ]
+
+diagnostic_dir="$fixture/diagnostic"
+mkdir -p "$diagnostic_dir"
+cat > "$diagnostic_dir/main.maindo" <<'MAINDO'
+use Broken
+fun call-it { (Broken.explode 0) }
+(call-it)
+MAINDO
+cat > "$diagnostic_dir/broken.maindo" <<'MAINDO'
+fun explode ignored {
+    byte 256
+}
+MAINDO
+if "$maindo" --run --no-eval "$diagnostic_dir/main.maindo" > "$fixture/output" 2> "$fixture/error"; then
+    exit 1
+fi
+grep -F 'byte expects an integer' "$fixture/error" >/dev/null
+grep -F 'broken.maindo:2:5' "$fixture/error" >/dev/null
+grep -F '2 |     byte 256' "$fixture/error" >/dev/null
+grep -F '|     ^' "$fixture/error" >/dev/null
+grep -F 'at call-it (' "$fixture/error" >/dev/null
+grep -F 'at explode (' "$fixture/error" >/dev/null
+
+"$maindo" --no-eval -o "$fixture/diagnostic-program" "$diagnostic_dir/main.maindo"
+mv "$diagnostic_dir/broken.maindo" "$diagnostic_dir/broken.saved"
+if "$fixture/diagnostic-program" > "$fixture/output" 2> "$fixture/error"; then
+    exit 1
+fi
+grep -F 'broken.maindo:2:5' "$fixture/error" >/dev/null
+grep -F '2 |     byte 256' "$fixture/error" >/dev/null
+
+printf 'echo 1\r\n)\r\n' > "$diagnostic_dir/malformed.maindo"
+if "$maindo" --ast "$diagnostic_dir/malformed.maindo" > "$fixture/output" 2> "$fixture/error"; then
+    exit 1
+fi
+grep -F 'malformed.maindo:2:1' "$fixture/error" >/dev/null
+grep -F '2 | )' "$fixture/error" >/dev/null
+grep -F 'at parse (' "$fixture/error" >/dev/null

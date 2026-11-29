@@ -141,7 +141,10 @@ raises an error with the given text.
 its result if it completes normally. When a value is raised, the nearest
 enclosing `catch` binds the original value and returns the handler's result.
 `fail` raises its message as a string. A handler can use `raise` again to
-pass a value to an outer handler.
+pass a value to an outer handler. Use `error-details error` to get the
+message, source window, and stack trace as a string. It returns `nothing`
+for a value without a recorded error. The command-line runner prints the
+same information for uncaught errors.
 
 ```maindo
 result := try {

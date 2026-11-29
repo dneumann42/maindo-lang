@@ -1,7 +1,7 @@
 #include "runtime.hpp"
 #include "eval_internal.hpp"
+#include "diagnostics.hpp"
 
-#include <bit>
 #include <cerrno>
 #include <csignal>
 #include <cxxabi.h>
@@ -17,35 +17,21 @@
 
 namespace maindo
 {
-Raised::Raised(Object value, const char *diagnostic)
-    : std::runtime_error(diagnostic ? diagnostic :
-                         value.get_if<String>() ? value.get_if<String>()->text.c_str() :
-                                                  "uncaught Maindo value"),
-      value(std::move(value)) {}
-
 namespace
 {
-void write_node(std::ostream &out, const Node &node)
+std::string raised_message(const Object &value, const char *diagnostic)
 {
-    out << static_cast<int>(node.type) << ' ' << std::quoted(node.lexeme)
-        << ' ' << node.children.size() << ' ';
-    for (const Node &child : node.children)
-        write_node(out, child);
+    if (diagnostic) return diagnostic;
+    if (value.diagnostics) return value.diagnostics->message;
+    if (auto *text = value.get_if<String>()) return text->text;
+    try { return "raised " + display(value); }
+    catch (const std::runtime_error &) { return "raised " + std::string(object_type(value)); }
+}
 }
 
-Node read_node(std::istream &in)
-{
-    int kind;
-    std::string text;
-    std::size_t size;
-    if (!(in >> kind >> std::quoted(text) >> size) || kind < 0 || kind > 3)
-        throw std::runtime_error("invalid serialized syntax");
-    Node node{static_cast<Node::Type>(kind), std::move(text), {}};
-    while (size--)
-        node.children.push_back(read_node(in));
-    return node;
-}
-}
+Raised::Raised(Object value, const char *diagnostic)
+    : std::runtime_error(raised_message(value, diagnostic)), value(std::move(value)),
+      details(this->value.diagnostics ? this->value.diagnostics->trace : stack_trace()) {}
 
 [[noreturn]] void raise_value(Object value, const char *diagnostic)
 {
@@ -123,6 +109,7 @@ Object read_input_line(const std::string &prompt)
     InputInterrupt interrupt;
     NonblockingInput input;
     std::cout << prompt << std::flush;
+    if (!std::cout) throw std::runtime_error("write prompt to stdout failed");
 
     std::string line;
     while (!input_interrupted)
@@ -210,82 +197,7 @@ Object string_stream_operations(const std::string &text)
     return stream_operations(buffer, buffer);
 }
 
-void encode(std::ostream &out, const Object &value)
-{
-    if (value.get_if<Nothing>()) out << "n ";
-    else if (auto *b = value.get_if<Boolean>()) out << "b " << int(b->truthy) << ' ';
-    else if (auto *n = value.get_if<Number>()) out << "d " << std::bit_cast<std::uint64_t>(n->value) << ' ';
-    else if (auto *s = value.get_if<String>()) out << "s " << std::quoted(s->text) << ' ';
-    else if (auto *s = value.get_if<Symbol>()) out << "y " << std::quoted(s->name) << ' ';
-    else if (auto *node = value.get_if<Node>())
-    {
-        out << "q ";
-        write_node(out, *node);
-    }
-    else if (auto *list = value.get_if<List>())
-    {
-        out << "l " << list->items.size() << ' ';
-        for (const auto &item : list->items) encode(out, item);
-    }
-    else if (auto *apply = value.get_if<Apply>())
-    {
-        out << "a " << std::quoted(apply->ident) << ' ' << apply->arguments.size() << ' ';
-        for (const auto &arg : apply->arguments) encode(out, arg);
-    }
-    else if (auto *record = value.get_if<Record>())
-    {
-        out << "r " << record->values.size() << ' ';
-        for (const auto &[key, entry] : record->values)
-        {
-            encode(out, key);
-            encode(out, entry);
-        }
-    }
-    else throw std::runtime_error("value cannot cross the eval boundary");
-}
 
-Object decode(std::istream &in)
-{
-    char tag;
-    std::string text;
-    std::size_t size;
-    switch (in >> tag ? tag : '\0')
-    {
-        case 'n': return Nothing{};
-        case 'b': if (in >> size && size <= 1) return Boolean{size != 0}; break;
-        case 'd':
-        {
-            std::uint64_t bits;
-            if (in >> bits) return Number{std::bit_cast<double>(bits)};
-            break;
-        }
-        case 's': if (in >> std::quoted(text)) return String{std::move(text)}; break;
-        case 'y': if (in >> std::quoted(text)) return Symbol{std::move(text)}; break;
-        case 'q': return read_node(in);
-        case 'l':
-        case 'a':
-        {
-            if (tag == 'a' && !(in >> std::quoted(text))) break;
-            if (!(in >> size)) break;
-            std::vector<Object> items;
-            while (size--) items.push_back(decode(in));
-            if (tag == 'a') return Apply{std::move(text), std::move(items)};
-            return List{std::move(items)};
-        }
-        case 'r':
-        {
-            if (!(in >> size)) break;
-            Record record;
-            while (size--)
-            {
-                auto key = decode(in);
-                record.values.insert_or_assign(std::move(key), decode(in));
-            }
-            return record;
-        }
-    }
-    throw std::runtime_error("invalid serialized value");
-}
 }
 
 namespace
@@ -301,6 +213,7 @@ struct Box
 struct ModuleState
 {
     List arguments;
+    std::map<const char *, std::shared_ptr<const maindo::SourceText>> sources;
     std::vector<std::shared_ptr<void>> code;
     std::map<std::string, Box, std::less<>> slots;
     std::set<std::string, std::less<>> initialized;
@@ -365,9 +278,17 @@ extern "C" Box *md_const(const char *data, std::uint64_t size)
     std::istringstream in(std::string(data, size));
     return box(maindo::decode(in));
 }
+extern "C" Box *md_quote(Box *syntax, const char *file, const char *text, std::uint64_t length)
+{
+    auto value = take(syntax);
+    auto &source = modules->sources[text];
+    if (!source)
+        source = std::make_shared<const maindo::SourceText>(maindo::SourceText{file, std::string(text, length)});
+    return box(Object(*value.get_if<Node>(), source));
+}
 extern "C" void md_drop(Box *value) { arena->erase(value->position); }
 extern "C" void md_rewind(Box *mark) { arena->erase(std::next(mark->position), arena->end()); }
-extern "C" Box *md_catch(void *exception, Box *mark)
+extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
 {
     // The landing pad catches every unwind so it can discard the abandoned boxes.
     // Only a Maindo raise is consumed. A native runtime error keeps unwinding.
@@ -378,7 +299,14 @@ extern "C" Box *md_catch(void *exception, Box *mark)
     } caught;
     md_rewind(mark);
     try { throw; }
-    catch (maindo::Raised &error) { return box(std::move(error.value)); }
+    catch (maindo::Raised &error)
+    {
+        maindo::restore_trace(trace_mark);
+        if (!error.value.diagnostics)
+            error.value.diagnostics = std::make_shared<const ErrorDetails>(
+                ErrorDetails{error.what(), std::move(error.details)});
+        return box(std::move(error.value));
+    }
 }
 
 extern "C" Box *md_copy(Box *value) { return box(value->value); }
@@ -463,11 +391,15 @@ extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
     return missing && missing->ident == "=" && missing->arguments.empty()
         ? nullptr : box(std::move(item));
 }
+Object maindo::program_arguments()
+{
+    if (!modules) throw std::runtime_error("program arguments require an active program");
+    return modules->arguments;
+}
+
 extern "C" Box *md_builtin(const char *name, Box *args)
 {
     auto value = take(args);
-    if (std::string_view(name) == "program-arguments")
-        return box(modules->arguments);
     return box(maindo::builtin(name, std::move(value.get_if<List>()->items)));
 }
 extern "C" Box *md_read_ref(Box *ref) { return box(maindo::referent(ref->value)); }
@@ -527,17 +459,27 @@ extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindi
     }
     Boxes values;
     auto *previous = std::exchange(arena, &values);
+    struct Restore
+    {
+        Boxes *previous;
+        ModuleState *previous_modules;
+        std::size_t depth;
+        ~Restore()
+        {
+            arena = previous;
+            modules = previous_modules;
+            maindo::restore_trace(depth);
+        }
+    } restore{previous, previous_modules, maindo::trace_depth()};
     try
     {
         if (auto result = take(static_cast<Box *>(entry(bindings))); output)
             maindo::encode(*output, result);
-        arena = previous;
-        modules = previous_modules;
     }
-    catch (...)
+    catch (const maindo::Raised &) { throw; }
+    catch (const maindo::Diagnostic &) { throw; }
+    catch (const std::exception &error)
     {
-        arena = previous;
-        modules = previous_modules;
-        throw;
+        throw maindo::Diagnostic(error.what(), maindo::stack_trace(), std::current_exception(), true);
     }
 }

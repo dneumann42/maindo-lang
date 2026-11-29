@@ -1,3 +1,5 @@
+#include "../src/diagnostics.hpp"
+
 #include <exception>
 #include <iostream>
 
@@ -13,7 +15,7 @@ int main(int argc, char **argv)
     }
     catch (const std::exception &error)
     {
-        std::cerr << "maindo: " << error.what() << '\n';
+        maindo::print_error(std::cerr, error);
         return 1;
     }
 }

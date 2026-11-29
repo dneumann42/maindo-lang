@@ -14,12 +14,25 @@
 
 namespace maindo
 {
+std::string_view object_type(const Object &value) noexcept;
+
 template<class T>
 const T &as(const Object &value)
 {
     if (const auto *entry = value.get_if<T>())
         return *entry;
-    throw std::runtime_error("unexpected object type");
+    constexpr auto expected = [] {
+        if constexpr (std::is_same_v<T, Number>) return "number";
+        if constexpr (std::is_same_v<T, String>) return "string";
+        if constexpr (std::is_same_v<T, Symbol>) return "symbol";
+        if constexpr (std::is_same_v<T, List>) return "list";
+        if constexpr (std::is_same_v<T, Node>) return "syntax";
+        if constexpr (std::is_same_v<T, SharedRef>) return "shared reference";
+        if constexpr (std::is_same_v<T, WeakRef>) return "weak reference";
+        if constexpr (std::is_same_v<T, Callable>) return "callable";
+    }();
+    throw std::runtime_error(std::string("expected ") + expected + ", got " +
+                             std::string(object_type(value)));
 }
 
 inline bool truth(const Object &value)
@@ -217,122 +230,13 @@ inline Object invoke(const Object &callable, std::vector<Object> args)
     return (*as<Callable>(callable).value)(std::move(args));
 }
 
+Object program_arguments();
 Object read_input_line(const std::string &prompt);
 [[noreturn]] void raise_value(Object value, const char *diagnostic = nullptr);
 Object file_stream_operations(const std::string &path, std::string_view mode);
 Object string_stream_operations(const std::string &text);
 
-inline Object builtin(std::string_view name, std::vector<Object> args)
-{
-    if (name == "file-stream-operations")
-        return file_stream_operations(as<String>(args[0]).text, as<String>(args[1]).text);
-    if (name == "string-stream-operations")
-        return string_stream_operations(as<String>(args[0]).text);
-    if (name == "list") return List{std::move(args)};
-    if (name == "to-source") return String{display(args[0])};
-    if (name == "to-text")
-    {
-        if (const auto *text = args[0].get_if<String>()) return *text;
-        return String{display(args[0])};
-    }
-    if (name == "symbol") return Symbol{as<String>(args[0]).text};
-    if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
-    if (name == "write")
-    {
-        std::cout << as<String>(args[0]).text;
-        std::cout.flush();
-        return Nothing{};
-    }
-    if (name == "read-input-line")
-        return read_input_line(as<String>(args[0]).text);
-    if (name == "number")
-    {
-        const auto &text = as<String>(args[0]).text;
-        std::size_t end = 0;
-        try
-        {
-            auto number = std::stod(text, &end);
-            if (end == text.size() && std::isfinite(number)) return Number{number};
-        }
-        catch (const std::logic_error &)
-        {
-        }
-        return Nothing{};
-    }
-    if (name == "fail") raise_value(as<String>(args[0]));
-    if (name == "raise-value") raise_value(std::move(args[0]));
-    if (name == "byte")
-    {
-        const double number = as<Number>(args[0]).value;
-        if (!(number >= 0 && number <= 255 && number == std::floor(number)))
-            throw std::runtime_error("byte expects an integer from 0 to 255");
-        return String{std::string(1, static_cast<char>(static_cast<unsigned char>(number)))};
-    }
-    if (name == "=") return Boolean{args[0] == args[1]};
-    if (name == "shared") return SharedRef{std::make_shared<Object>(std::move(args[0]))};
-    if (name == "unique") return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
-    if (name == "weak")
-    {
-        if (args[0].get_if<Nothing>()) return WeakRef{};
-        return WeakRef{as<SharedRef>(args[0]).value};
-    }
-    if (name == "lock")
-    {
-        if (args[0].get_if<Nothing>()) return Nothing{};
-        auto owner = as<WeakRef>(args[0]).value.lock();
-        if (!owner) return Nothing{};
-        return SharedRef{std::move(owner)};
-    }
-    if (name == "length")
-    {
-        if (auto *list = args[0].get_if<List>()) return Number{double(list->items.size())};
-        if (auto *node = args[0].get_if<Node>()) return Number{double(node->children.size())};
-        return Number{double(as<String>(args[0]).text.size())};
-    }
-    if (name == "append")
-    {
-        auto *list = args[0].get_if<List>();
-        if (!list) throw std::runtime_error("unexpected object type");
-        list->items.push_back(std::move(args[1]));
-        return std::move(*list);
-    }
-    if (name == "record")
-    {
-        Record record;
-        const auto &items = as<List>(args[0]).items;
-        for (std::size_t i = 0; i < items.size(); ++i)
-        {
-            if (const auto *pair = items[i].get_if<Apply>(); pair && pair->ident == "::")
-                record.values.insert_or_assign(pair->arguments[0], pair->arguments[1]);
-            else
-                record.values.insert_or_assign(Number{double(i)}, items[i]);
-        }
-        return record;
-    }
-    if (name == "::") return Apply{"::", std::move(args)};
-    if (name == "[]")
-    {
-        if (const auto *record = args[0].get_if<Record>())
-            return record->values.at(args[1]);
-        auto index = as<Number>(args[1]).value;
-        if (!std::isfinite(index) || index < 0 || index != std::floor(index) ||
-            index >= std::ldexp(1.0, std::numeric_limits<std::size_t>::digits))
-            throw std::runtime_error("invalid index");
-        if (const auto *node = args[0].get_if<Node>())
-            return node->children.at(static_cast<std::size_t>(index));
-        if (const auto *tuple = args[0].get_if<Apply>(); tuple && tuple->ident == "::")
-            return tuple->arguments.at(static_cast<std::size_t>(index));
-        return as<List>(args[0]).items.at(static_cast<std::size_t>(index));
-    }
-    const auto lhs = as<Number>(args[0]).value;
-    const auto rhs = as<Number>(args[1]).value;
-    if (name == "+") return Number{lhs + rhs};
-    if (name == "-") return Number{lhs - rhs};
-    if (name == "*") return Number{lhs * rhs};
-    if (name == "/") return Number{lhs / rhs};
-    if (name == "<") return Boolean{lhs < rhs};
-    throw std::runtime_error("unknown primitive");
-}
+Object builtin(std::string_view name, std::vector<Object> args);
 
 inline Node syntax_node(const Object &value)
 {

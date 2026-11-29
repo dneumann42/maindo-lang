@@ -1,0 +1,102 @@
+#include "diagnostics.hpp"
+#include "evaluator.hpp"
+#include "primitives.hpp"
+#include "runtime.hpp"
+
+#include <doctest/doctest.h>
+
+TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
+{
+    for (const auto &[name, arity] : maindo::primitives())
+    {
+        CAPTURE(name);
+        if (arity < 0)
+        {
+            CHECK(maindo::builtin(name, {}) == Object{List{}});
+            CHECK(maindo::builtin(name, {Number{1}, Number{2}}) == Object{List{{Number{1}, Number{2}}}});
+            continue;
+        }
+
+        const auto expected = "wrong argument count for " + std::string(name);
+        const auto wrong_count = arity == 0 ? 1u : 0u;
+        CHECK_THROWS_WITH(maindo::builtin(name, std::vector<Object>(wrong_count)), expected.c_str());
+        const auto source = '(' + std::string(name) + (wrong_count ? " 1)" : ")");
+        if (name == "." || name == "[]")
+        {
+            const Node form{Node::Type::List, {}, {{Node::Type::Symbol, std::string(name), {}}}};
+            CHECK_THROWS_WITH(maindo::compile_ir(form), expected.c_str());
+        }
+        else CHECK_THROWS_WITH(maindo::compile_source(source, "<arity test>"), expected.c_str());
+    }
+    CHECK_THROWS_WITH(maindo::builtin("unknown", {}), "unknown primitive: unknown");
+}
+
+TEST_CASE("Intrinsic domain errors identify the offending operation or type")
+{
+    struct Case
+    {
+        std::string_view name;
+        std::vector<Object> args;
+        const char *message;
+    };
+    const Case cases[]{
+        {"to-text", {Callable{}}, "value cannot be printed as Maindo source"},
+        {"to-source", {Callable{}}, "value cannot be printed as Maindo source"},
+        {"join-text", {String{"text"}, Number{2}}, "expected string, got number"},
+        {"write", {Number{2}}, "expected string, got number"},
+        {"read-input-line", {Number{2}}, "expected string, got number"},
+        {"symbol", {Number{2}}, "expected string, got number"},
+        {"number", {Number{2}}, "expected string, got number"},
+        {"byte", {Number{256}}, "byte expects an integer from 0 to 255"},
+        {"fail", {Number{2}}, "expected string, got number"},
+        {"weak", {Number{2}}, "expected shared reference, got number"},
+        {"lock", {Number{2}}, "expected weak reference, got number"},
+        {"length", {Number{2}}, "expected string, got number"},
+        {"append", {Number{2}, Number{3}}, "append expects a list"},
+        {"record", {Number{2}}, "expected list, got number"},
+        {"record", {List{{Apply{"::", {Number{2}}}}}}, "record entry must be a pair"},
+        {".", {Record{}, Symbol{"missing"}}, "record key not found"},
+        {"[]", {List{}, Number{0}}, "list index 0 out of range (size 0)"},
+        {"[]", {List{}, Number{-1}}, "invalid index: expected a non-negative integer"},
+        {"[]", {Apply{"::", {Number{1}, Number{2}}}, Number{2}}, "tuple index 2 out of range (size 2)"},
+        {"[]", {Node{}, Number{0}}, "syntax index 0 out of range (size 0)"},
+        {"file-stream-operations", {String{"unused"}, String{"invalid"}}, "file stream mode must be r, w, or a"},
+        {"string-stream-operations", {Number{2}}, "expected string, got number"},
+        {"+", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"-", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"*", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"/", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"<", {String{"text"}, Number{2}}, "expected number, got string"},
+    };
+    for (const auto &example : cases)
+    {
+        CAPTURE(example.name);
+        CHECK_THROWS_WITH(maindo::builtin(example.name, example.args), example.message);
+    }
+    CHECK(maindo::builtin("number", {String{"invalid"}}) == Object{Nothing{}});
+    CHECK(maindo::builtin("error-details", {Number{2}}) == Object{Nothing{}});
+    CHECK_THROWS_WITH(maindo::builtin("program-arguments", {}),
+                      "program arguments require an active program");
+}
+
+TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
+{
+    for (const std::string_view name : {"quote", "read", "eval", ":=", "return", "when", "while",
+                                       "catch-raised", "each-syntax", "move", "read-ref", "@",
+                                       "write-ref", "@="})
+    {
+        CAPTURE(name);
+        const Node form{Node::Type::List, {}, {{Node::Type::Symbol, std::string(name), {}}}};
+        try
+        {
+            maindo::compile_ir(form);
+            FAIL("expected an arity diagnostic");
+        }
+        catch (const maindo::Diagnostic &error)
+        {
+            CHECK(std::string_view(error.what()) == "wrong argument count for " + std::string(name));
+            CHECK(error.details.find("<generated>:1:1") != std::string::npos);
+        }
+    }
+    CHECK_THROWS_WITH(maindo::compile_source("(lambda)", "<intrinsic test>"), "missing procedure body");
+}

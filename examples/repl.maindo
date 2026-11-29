@@ -5,19 +5,12 @@ echo "Maindo repl"
 echo "Maindo version: \(maindo_version)"
 echo "Repl version: \(repl_version)"
 
-fun raises_something {
-    raise ('value-error :: "Something went really wrong :(")
-}
-
 fun evaluate line {
-    try { (raises_something) } catch e {
-        cond {
-            (= e.[0] 'value-error) :: {
-                echo "Value error! \(e.[1])"
-                ^ nothing
-            }
-        }
-        raise e
+    try {
+        result := eval line
+        echo result
+    } catch error {
+        print (error-details error)
     }
 }
 

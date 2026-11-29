@@ -13,6 +13,9 @@ struct Reader
     std::size_t index{0};
     std::span<const std::string_view> postfixCommands{DefaultPostfixCommands};
 
+    std::string_view filename = "<input>";
+    unsigned nesting = 0;
+
     bool atEof() noexcept;
     void next(std::size_t count = 1) noexcept;
     char chr() noexcept;
@@ -27,5 +30,5 @@ Node ReadList(Reader &reader);
 Node ReadNumber(Reader &reader);
 
 std::optional<Node> ReadExpr(Reader &reader);
-Node Read(std::string_view source);
+Node Read(std::string_view source, std::string_view filename = "<input>");
 Node Read(Reader &reader);

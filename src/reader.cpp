@@ -1,4 +1,5 @@
 #include "reader.hpp"
+#include "diagnostics.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -37,34 +38,36 @@ using Type = Node::Type;
 
 Node Atom(Type type, std::string_view lexeme)
 {
-    return {.type = type, .lexeme = std::string(lexeme), .children = {}};
+    return {type, std::string(lexeme), {}};
 }
 
 Node Form(std::string_view name, std::vector<Node> args = {})
 {
     args.insert(args.begin(), Atom(Type::Symbol, name));
-    return {.type = Type::List, .children = std::move(args)};
+    return {Type::List, {}, std::move(args)};
 }
 
 [[noreturn]] void Fail(const Reader &reader, std::string message)
 {
-    std::size_t line = 1;
-    std::size_t column = 1;
-    for (std::size_t i = 0; i < reader.index && i < reader.source.size(); ++i)
-    {
-        if (reader.source[i] == '\r' ||
-            (reader.source[i] == '\n' &&
-             (i == 0 || reader.source[i - 1] != '\r')))
-        {
-            ++line;
-            column = 1;
-        }
-        else if (reader.source[i] != '\n')
-            ++column;
-    }
-    throw std::runtime_error(std::to_string(line) + ":" +
-                             std::to_string(column) + ": " + message);
+    const auto offset = static_cast<std::uint32_t>(std::min<std::size_t>(reader.index, UINT32_MAX - 1));
+    const maindo::SourceText document{std::string(reader.filename), std::string(reader.source)};
+    throw maindo::Diagnostic(maindo::source_position(reader.source, offset) + ": " + message,
+                             maindo::source_trace(document, offset, "parse"));
 }
+
+class Nesting
+{
+public:
+    explicit Nesting(Reader &reader) : reader(reader)
+    {
+        if (reader.nesting >= 512) Fail(reader, "syntax nesting limit exceeded");
+        ++reader.nesting;
+    }
+    ~Nesting() { --reader.nesting; }
+
+private:
+    Reader &reader;
+};
 
 bool IsNewline(char chr)
 {
@@ -119,8 +122,8 @@ Node ReadSymbol(Reader &reader)
         reader.next();
     if (reader.index == start)
         Fail(reader, "expected a symbol");
-    return Atom(Type::Symbol,
-                reader.source.substr(start, reader.index - start));
+    return {Type::Symbol, std::string(reader.source.substr(start, reader.index - start)), {},
+            static_cast<std::uint32_t>(start)};
 }
 
 bool IsNamed(const Node &node, std::string_view name)
@@ -140,12 +143,16 @@ bool HasPostfix(const Reader &reader, const std::vector<Node> &terms,
 Node Combine(Reader &reader, std::vector<Node> terms,
              bool parenthesized = false)
 {
+    const Nesting nesting(reader);
+    const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
     if (!terms.empty() && IsNamed(terms.front(), "^"))
     {
         if (terms.size() == 1)
             Fail(reader, "expected an expression after '^'");
         terms.erase(terms.begin());
-        return Form("return", {Combine(reader, std::move(terms))});
+        auto form = Form("return", {Combine(reader, std::move(terms))});
+        form.offset = offset;
+        return form;
     }
     std::string postfix;
     if (HasPostfix(reader, terms, parenthesized))
@@ -167,7 +174,7 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     if (terms.size() == 1 &&
         (!parenthesized || terms.front().type == Type::List))
         return std::move(terms.front());
-    return {.type = Type::List, .lexeme = std::move(postfix), .children = std::move(terms)};
+    return {Type::List, std::move(postfix), std::move(terms), offset};
 }
 
 Node ReadTerm(Reader &reader);
@@ -184,7 +191,7 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
             return terms;
         if (chr == '^' && terms.empty())
         {
-            terms.emplace_back(Atom(Type::Symbol, "^"));
+            terms.emplace_back(Type::Symbol, "^", std::vector<Node>{}, static_cast<std::uint32_t>(reader.index));
             reader.next();
         }
         else
@@ -319,10 +326,13 @@ Node ReadPrimary(Reader &reader)
 
 Node ReadTerm(Reader &reader)
 {
+    const Nesting nesting(reader);
     if (!IsSymbolChar(reader.chr()) &&
         !std::string_view("([{\"'").contains(reader.chr()))
         Fail(reader, "expected an expression");
+    const auto start = static_cast<std::uint32_t>(reader.index);
     auto expression = ReadPrimary(reader);
+    expression.offset = start;
     while (reader.chr() == '.')
     {
         reader.next();
@@ -335,6 +345,7 @@ Node ReadTerm(Reader &reader)
         else
             expression = Form(".", {std::move(expression), ReadSymbol(reader)});
     }
+    expression.offset = start;
     return expression;
 }
 } // namespace
@@ -368,8 +379,8 @@ Node ReadNumber(Reader &reader)
     }
     if (IsSymbolChar(reader.chr()))
         Fail(reader, "expected a delimiter after number");
-    return Atom(Type::Number,
-                reader.source.substr(start, reader.index - start));
+    return {Type::Number, std::string(reader.source.substr(start, reader.index - start)), {},
+            static_cast<std::uint32_t>(start)};
 }
 
 std::optional<Node> ReadExpr(Reader &reader)
@@ -380,13 +391,17 @@ std::optional<Node> ReadExpr(Reader &reader)
     return ReadTerm(reader);
 }
 
-Node Read(std::string_view source)
+Node Read(std::string_view source, std::string_view filename)
 {
-    Reader reader{.source = source};
+    Reader reader{.source = source, .filename = filename};
     return Read(reader);
 }
 
 Node Read(Reader &reader)
 {
-    return ReadSequence(reader, '\0', false);
+    if (reader.source.size() >= maindo::no_offset)
+        throw std::runtime_error("source exceeds the 32-bit location range");
+    auto program = ReadSequence(reader, '\0', false);
+    program.offset = 0;
+    return program;
 }

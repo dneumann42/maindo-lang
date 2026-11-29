@@ -151,7 +151,8 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
     std::vector<std::string> command{
         clang_driver(), "-Wno-override-module", "-x", "ir", ir.string(), "-x", "none",
         (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
-        (objects / "reader.o").string()
+        (objects / "reader.o").string(), (objects / "diagnostics.o").string(),
+        (objects / "primitives.o").string(), (objects / "serialization.o").string()
     };
     if (enable_eval)
     {
@@ -207,17 +208,25 @@ namespace
 {
 [[noreturn]] void raise_eval_error(std::string_view kind, const std::exception &error)
 {
-    raise_value(Apply{"::", {Node{Node::Type::Symbol, std::string(kind), {}},
-                             String{error.what()}}}, error.what());
+    Object value = Apply{"::", {Node{Node::Type::Symbol, std::string(kind), {}},
+                                 String{error.what()}}};
+    if (auto *diagnostic = dynamic_cast<const Diagnostic *>(&error))
+    {
+        auto details = diagnostic->details;
+        if (!diagnostic->includes_trace) details += stack_trace();
+        value.diagnostics = std::make_shared<const ErrorDetails>(
+            ErrorDetails{error.what(), std::move(details)});
+    }
+    raise_value(std::move(value), error.what());
 }
 
-Node read_eval_syntax(std::string_view text)
+Node read_eval_syntax(const SourceText &source)
 {
-    try { return Read(text); }
+    try { return Read(source.text, source.name); }
     catch (const std::runtime_error &error) { raise_eval_error("syntax-error", error); }
 }
 
-Object run_eval(const std::string &text, Bindings bindings)
+Object run_eval(const std::string &text, Bindings bindings, bool preserve_native = false)
 {
     const auto *cache = std::getenv("MAINDO_RUN_CACHE");
     BuildDirectory scratch(cache && *cache ? std::filesystem::path(cache) : project_cache({}));
@@ -239,15 +248,24 @@ Object run_eval(const std::string &text, Bindings bindings)
     auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(loaded.get(), "maindo_entry"));
     if (!entry) throw std::runtime_error("eval library has no entry point");
     std::stringstream result;
-    md_run(entry, &result, &bindings, 0, nullptr);
+    try { md_run(entry, &result, &bindings, 0, nullptr); }
+    catch (const Diagnostic &error)
+    {
+        if (preserve_native && error.original) std::rethrow_exception(error.original);
+        throw;
+    }
     return decode(result);
 }
 
 Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
 {
     Node expression;
+    auto document = value.syntax_source();
     if (auto *code = value.get_if<String>())
-        expression = read_eval_syntax(code->text);
+    {
+        document = std::make_shared<const SourceText>(SourceText{"<eval>", code->text});
+        expression = read_eval_syntax(*document);
+    }
     else if (value.get_if<Node>() || value.get_if<Symbol>() || value.get_if<List>())
     {
         try { expression = syntax_node(value); }
@@ -258,10 +276,17 @@ Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
     if (expression.type != Node::Type::List || expression.children.empty() ||
         expression.children[0].type != Node::Type::Symbol || expression.children[0].lexeme != "do")
         expression = Node{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(expression)}};
+    if (!document) document = std::make_shared<const SourceText>(generated_source(expression));
     try
     {
-        auto ir = modules ? compile_ir(*modules, true, bindings, &expression)
-                          : compile_ir(expression, true, bindings);
+        if (modules)
+        {
+            auto ir = compile_ir(*modules, true, bindings, &expression, document.get());
+            return run_eval(ir, std::move(bindings));
+        }
+        SourceLibrary standalone{{SourceModule{"", "", std::move(expression), {}}}, 0};
+        if (document) standalone.modules[0].source = *document;
+        auto ir = compile_ir(standalone, true, bindings);
         return run_eval(ir, std::move(bindings));
     }
     catch (const Raised &) { throw; }
@@ -269,14 +294,14 @@ Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
 }
 }
 
-Object eval(const Node &expression) { return run_eval(compile_ir(expression), {}); }
+Object eval(const Node &expression) { return run_eval(compile_ir(expression), {}, true); }
 
 Object eval_library(const SourceLibrary &library)
 {
-    return run_eval(compile_ir(library, true, {}), {});
+    return run_eval(compile_ir(library, true, {}), {}, true);
 }
 
-Object eval(std::string_view source) { return eval(Read(source)); }
+Object eval(std::string_view source) { return run_eval(compile_source(source, "<input>"), {}, true); }
 
 Object eval(const Object &value) { return eval_value(value, {}, nullptr); }
 }
@@ -291,5 +316,9 @@ extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_
 
 extern "C" void *md_read(void *entry)
 {
-    return md_box(maindo::read_eval_syntax(maindo::as<String>(md_take(entry)).text));
+    auto text = md_take(entry);
+    auto document = std::make_shared<const maindo::SourceText>(
+        maindo::SourceText{"<read>", maindo::as<String>(text).text});
+    auto syntax = maindo::read_eval_syntax(*document);
+    return md_box(Object(std::move(syntax), std::move(document)));
 }

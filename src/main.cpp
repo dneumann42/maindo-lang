@@ -1,4 +1,5 @@
 #include "evaluator.hpp"
+#include "diagnostics.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
 
@@ -59,13 +60,13 @@ int main(int argc, char **argv)
             }
             std::istream &stream = from_file ? file : std::cin;
             const std::string source{std::istreambuf_iterator<char>(stream), {}};
-            const auto program = Read(source);
+            const auto name = from_file ? input.string() : "<stdin>";
             if (ast)
             {
-                std::cout << maindo::syntax_text(program) << '\n';
+                std::cout << maindo::syntax_text(Read(source, name)) << '\n';
                 return 0;
             }
-            text = maindo::compile_ir(program, eval_enabled);
+            text = maindo::compile_source(source, name, eval_enabled);
         }
         if (ir == output && !output.empty())
             throw std::runtime_error("IR and binary need separate output paths");
@@ -73,7 +74,7 @@ int main(int argc, char **argv)
     }
     catch (const std::exception &error)
     {
-        std::cerr << "maindo: " << error.what() << '\n';
+        maindo::print_error(std::cerr, error);
         return 1;
     }
 }

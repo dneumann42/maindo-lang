@@ -1,4 +1,5 @@
-BUILD_DIR := bin/build
+CACHE_DIR := .maindocache
+BUILD_DIR := $(CACHE_DIR)/build
 TARGET := bin/maindo
 
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
@@ -34,7 +35,7 @@ $(BUILD_DIR)/base.inc: src/base.maindo Makefile
 	@mkdir -p "$(@D)"
 	@od -An -v -tu1 "$<" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }' > "$@"
 
-$(BUILD_DIR)/program_entry.o: tools/program_entry.cpp Makefile
+$(BUILD_DIR)/program_entry.o: tools/program_entry.cpp src/diagnostics.hpp Makefile
 	@mkdir -p "$(@D)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -c "$<" -o "$@"
 
@@ -43,10 +44,10 @@ $(BUILD_DIR)/%.o: src/%.cpp Makefile
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
 clean:
-	$(RM) -r -- "$(BUILD_DIR)"
+	$(RM) -r -- "$(BUILD_DIR)" "$(TARGET)"
 
 run: all
-	./bin/maindo
+	./$(TARGET)
 
 test: $(TEST_TARGET) $(TARGET)
 	./$(TEST_TARGET)

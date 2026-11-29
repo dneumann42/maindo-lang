@@ -16,6 +16,19 @@
 struct Environment;
 struct Object;
 struct Record;
+namespace maindo { struct SourceText; }
+
+struct ErrorDetails
+{
+    std::string message;
+    std::string trace;
+};
+
+struct Syntax
+{
+    Node node;
+    std::shared_ptr<const maindo::SourceText> source;
+};
 
 struct Number
 {
@@ -116,7 +129,8 @@ struct Object
     Object(Number value) : value(value) {}
     Object(Boolean value) : value(value) {}
     Object(String value) : value(std::move(value)) {}
-    Object(Node value) : value(std::move(value)) {}
+    Object(Node value, std::shared_ptr<const maindo::SourceText> source = {})
+        : value(std::make_shared<const Syntax>(Syntax{std::move(value), std::move(source)})) {}
     Object(SharedRef value) : value(std::move(value)) {}
     Object(UniqueRef value) : value(std::move(value)) {}
     Object(WeakRef value) : value(std::move(value)) {}
@@ -139,7 +153,12 @@ struct Object
 
     template <typename T> const T *get_if() const
     {
-        if constexpr (std::is_same_v<T, Record>)
+        if constexpr (std::is_same_v<T, Node>)
+        {
+            const auto *syntax = std::get_if<std::shared_ptr<const Syntax>>(&value);
+            return syntax && *syntax ? &(*syntax)->node : nullptr;
+        }
+        else if constexpr (std::is_same_v<T, Record>)
         {
             const auto *record = std::get_if<std::shared_ptr<const Record>>(&value);
             return record ? record->get() : nullptr;
@@ -152,7 +171,7 @@ struct Object
 
     template <typename T> auto get_if()
     {
-        if constexpr (std::is_same_v<T, Record>)
+        if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Node>)
             return static_cast<const Object &>(*this).get_if<T>();
         else
             return std::get_if<T>(&value);
@@ -160,12 +179,18 @@ struct Object
 
     bool operator==(const Object &other) const;
     std::size_t hash() const;
+    std::shared_ptr<const maindo::SourceText> syntax_source() const
+    {
+        const auto *syntax = std::get_if<std::shared_ptr<const Syntax>>(&value);
+        return syntax && *syntax ? (*syntax)->source : nullptr;
+    }
+    std::shared_ptr<const ErrorDetails> diagnostics;
 
   private:
     // Indirection lets Record own an Object map after Object is complete.
     std::variant<Nothing, Number, Boolean, Symbol, Apply, Type, List,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
-                 String, Node, SharedRef, UniqueRef, WeakRef, Callable> value;
+                 String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, Callable> value;
 };
 
 inline UniqueRef::UniqueRef(std::unique_ptr<Object> value) : value(std::move(value)) {}
@@ -216,6 +241,11 @@ inline bool Object::operator==(const Object &other) const
             std::get_if<std::shared_ptr<const Record>>(&other.value);
         return other_record && (*record == *other_record ||
                                 (*record && *other_record && **record == **other_record));
+    }
+    if (const auto *syntax = get_if<Node>())
+    {
+        const auto *other_syntax = other.get_if<Node>();
+        return other_syntax && *syntax == *other_syntax;
     }
     return value == other.value;
 }
@@ -279,8 +309,8 @@ inline std::size_t Object::hash() const
                 return std::hash<T>{}(entry);
             else if constexpr (std::is_same_v<T, String>)
                 return std::hash<std::string>{}(entry.text);
-            else if constexpr (std::is_same_v<T, Node>)
-                return hash_node(entry);
+            else if constexpr (std::is_same_v<T, std::shared_ptr<const Syntax>>)
+                return entry ? hash_node(entry->node) : 0;
             else if constexpr (std::is_same_v<T, SharedRef> || std::is_same_v<T, Callable>)
                 return std::hash<decltype(entry.value)>{}(entry.value);
             else if constexpr (std::is_same_v<T, UniqueRef>)

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "ast.hpp"
+#include "diagnostics.hpp"
 #include "objects.hpp"
 
 #include <filesystem>
+#include <map>
 
 namespace maindo
 {
@@ -12,6 +14,8 @@ struct SourceModule
     std::string library;
     std::string name;
     Node program;
+    SourceText source{};
+    std::map<std::string, std::shared_ptr<const SourceText>, std::less<>> definition_sources{};
 };
 
 struct SourceLibrary

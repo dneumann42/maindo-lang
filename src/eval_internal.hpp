@@ -11,12 +11,13 @@ struct Raised final : std::runtime_error
 {
     Raised(Object value, const char *diagnostic);
     Object value;
+    std::string details;
 };
 
 using Bindings = std::vector<std::pair<std::string, void *>>;
 std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bindings);
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
-                       const Node *overlay = nullptr);
+                       const Node *overlay = nullptr, const SourceText *overlay_source = nullptr);
 Object eval_library(const SourceLibrary &library);
 }
 

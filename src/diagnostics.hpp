@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <iosfwd>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+struct Node;
+
+namespace maindo
+{
+inline constexpr std::uint32_t no_offset = UINT32_MAX;
+
+struct SourceText
+{
+    std::string name;
+    std::string text;
+};
+
+SourceText generated_source(Node &program);
+std::string source_window(std::string_view name, std::string_view text, std::uint32_t offset);
+std::string source_position(std::string_view text, std::uint32_t offset);
+std::string source_trace(const SourceText &source, std::uint32_t offset, std::string_view stage);
+std::string stack_trace();
+std::size_t trace_depth() noexcept;
+void restore_trace(std::size_t depth) noexcept;
+
+class Diagnostic final : public std::runtime_error
+{
+public:
+    Diagnostic(std::string message, std::string details, std::exception_ptr original = {}, bool includes_trace = false);
+    const std::string details;
+    const std::exception_ptr original;
+    const bool includes_trace;
+};
+
+void print_error(std::ostream &out, const std::exception &error);
+}
