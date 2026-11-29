@@ -143,49 +143,28 @@ void SkipTrivia(Reader &reader, bool includeNewlines)
 
 bool StartsType(const Reader &reader)
 {
-    const auto next = static_cast<unsigned char>(Peek(reader, 1));
-    return Peek(reader, 0) == '<' && (std::isalpha(next) || next == '_');
-}
-
-::Type ReadType(Reader &reader);
-
-::Type ReadTypeName(Reader &reader)
-{
-    const auto start = reader.index;
-    while (IsSymbolChar(reader.chr()) && reader.chr() != '<' && reader.chr() != '>')
-        reader.next();
-    if (reader.index == start)
-        Fail(reader, "expected a type name");
-    return {std::string(reader.source.substr(start, reader.index - start)), {}};
-}
-
-::Type ReadType(Reader &reader)
-{
-    const Nesting nesting(reader);
-    reader.next();
-    auto type = ReadTypeName(reader);
-    while (true)
-    {
-        const auto previous = reader.index;
-        reader.skipWhitespace();
-        if (reader.chr() == '>') break;
-        if (reader.atEof()) Fail(reader, "expected '>' after type");
-        if (previous == reader.index) Fail(reader, "expected whitespace between type parameters");
-        type.subclass.push_back(reader.chr() == '<' ? ReadType(reader) : ReadTypeName(reader));
-    }
-    reader.next();
-    return type;
+    const auto next = static_cast<unsigned char>(Peek(reader, 0));
+    return next >= 'A' && next <= 'Z';
 }
 
 Node ReadSymbol(Reader &reader)
 {
     const auto start = reader.index;
-    while (IsSymbolChar(reader.chr()) && (reader.index == start || !StartsType(reader)))
+    while (IsSymbolChar(reader.chr()))
         reader.next();
     if (reader.index == start)
         Fail(reader, "expected a symbol");
     return {Type::Symbol, std::string(reader.source.substr(start, reader.index - start)), {},
             static_cast<std::uint32_t>(start)};
+}
+
+Node ReadTypeLiteral(Reader &reader)
+{
+    auto name = ReadSymbol(reader);
+    if (name.lexeme == "Bool") name.lexeme = "Boolean";
+    Node literal{Type::TypeLiteral, {}, {}, name.offset};
+    literal.annotation = std::make_shared<const ::Type>(::Type{name.lexeme, {}});
+    return literal;
 }
 
 bool IsNamed(const Node &node, std::string_view name)
@@ -201,11 +180,74 @@ bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
                reader.postfixCommands.end();
 }
 
+Node TypeNode(::Type type, std::uint32_t offset)
+{
+    Node literal{Type::TypeLiteral, {}, {}, offset};
+    literal.annotation = std::make_shared<const ::Type>(std::move(type));
+    return literal;
+}
+
+void FoldTypeOperator(std::vector<Node> &terms, std::string_view op, std::string_view name)
+{
+    for (std::size_t i = 1; i + 1 < terms.size();)
+    {
+        if (IsNamed(terms[i], op))
+        {
+            auto left = type_from_node(terms[i - 1]);
+            auto right = type_from_node(terms[i + 1]);
+            if (left && right)
+            {
+                ::Type compound{std::string(name), {}};
+                for (auto *operand : {&*left, &*right})
+                {
+                    if (operand->name == name)
+                        for (auto &member : operand->subclass)
+                            compound.subclass.push_back(std::move(member));
+                    else compound.subclass.push_back(std::move(*operand));
+                }
+                terms[i - 1] = TypeNode(std::move(compound), terms[i - 1].offset);
+                terms.erase(terms.begin() + i, terms.begin() + i + 2);
+                continue;
+            }
+        }
+        ++i;
+    }
+}
+
 Node Combine(Reader &reader, std::vector<Node> terms,
              bool parenthesized = false)
 {
     const Nesting nesting(reader);
     const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
+    FoldTypeOperator(terms, "&", "Intersection");
+    FoldTypeOperator(terms, "|", "Union");
+    if (parenthesized && terms.size() >= 2)
+    {
+        const bool arrow = IsNamed(terms[terms.size() - 2], "->");
+        const bool intersection = IsNamed(terms.front(), "&");
+        const bool union_type = IsNamed(terms.front(), "|");
+        if (arrow || intersection || union_type)
+        {
+            ::Type compound{arrow ? "Function" : intersection ? "Intersection" : "Union", {}};
+            for (std::size_t i = arrow ? 0 : 1; i < terms.size(); ++i)
+            {
+                if (arrow && i == terms.size() - 2) continue;
+                auto type = type_from_node(terms[i]);
+                if (!type) Fail(reader, "expected a type in compound type");
+                compound.subclass.push_back(std::move(*type));
+            }
+            return TypeNode(std::move(compound), offset);
+        }
+    }
+    // A type term directly before a binding command annotates the binding,
+    // as in `x List.[Number] := ...` or `(x Number = 5)`.
+    if (terms.size() >= 3 && terms[2].type == Type::Symbol &&
+        std::ranges::find(reader.postfixCommands, terms[2].lexeme) != reader.postfixCommands.end())
+        if (auto type = type_from_node(terms[1]))
+        {
+            terms[0].annotation = std::make_shared<const ::Type>(std::move(*type));
+            terms.erase(terms.begin() + 1);
+        }
     if (!terms.empty() && IsNamed(terms.front(), "^"))
     {
         if (terms.size() == 1)
@@ -233,12 +275,106 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         terms.emplace_back(std::move(right));
     }
     if (terms.size() == 1 &&
-        (!parenthesized || terms.front().type == Type::List))
+        (!parenthesized || terms.front().type == Type::List ||
+         (terms.front().annotation && terms.front().type == Type::TypeLiteral &&
+          !terms.front().annotation->subclass.empty())))
         return std::move(terms.front());
     return {Type::List, std::move(postfix), std::move(terms), offset};
 }
 
 Node ReadTerm(Reader &reader);
+
+void ExpandDeclaration(Reader &reader, Node form, std::vector<Node> &items)
+{
+    auto &parts = form.children;
+    if (parts.size() < 2 || parts[0].type != Type::Symbol)
+    {
+        items.push_back(std::move(form));
+        return;
+    }
+    const auto named_type = type_from_node(parts[1]);
+    const auto keyword = parts.front().lexeme;
+    const auto emit = [&](Node node) {
+        node.offset = form.offset;
+        items.push_back(std::move(node));
+    };
+    const auto bind = [&](Node name, Node value) {
+        emit(Form(":=", {std::move(name), std::move(value)}));
+    };
+    if (keyword == "generic" && parts.size() >= 3 && parts[1].type == Type::Symbol &&
+        !parts.back().children.empty() && IsNamed(parts.back().children[0], "do"))
+    {
+        const auto &body = parts.back();
+        auto result = body.children.size() == 2 && !body.annotation
+            ? type_from_node(body.children[1]) : std::nullopt;
+        if (!result) Fail(reader, "generic requires a result type in braces");
+        std::vector<Node> parameters;
+        for (std::size_t i = 2; i + 1 < parts.size();)
+        {
+            const auto &name = parts[i++];
+            if (name.type != Type::Symbol || i + 1 >= parts.size() || !is_type_node(parts[i]))
+                Fail(reader, "generic parameters require a name and type");
+            parameters.push_back(std::move(parts[i++]));
+        }
+        const auto name = parts[1].lexeme;
+        bind(parts[1], Form("declare-generic", {Atom(Type::String, name),
+             Form("list", std::move(parameters)), TypeNode(std::move(*result), body.offset)}));
+        return;
+    }
+    if (named_type && named_type->subclass.empty() && (keyword == "struct" ||
+        (keyword == "class" && !(parts.size() == 4 && parts.back().type == Type::List &&
+                                  !parts.back().children.empty() && IsNamed(parts.back().children[0], "do")))))
+    {
+        const auto &name = named_type->name;
+        const auto binding = Atom(Type::Symbol, "$class-" + name);
+        std::vector<Node> fields, requirements, parameters, entries;
+        for (std::size_t i = 2; i < parts.size(); ++i)
+        {
+            const auto &part = parts[i];
+            if (keyword == "class" && part.type == Type::List && part.children.size() == 3 &&
+                IsNamed(part.children[0], ".") && type_from_node(part.children[1]) == ::Type{"Self", {}})
+            {
+                if (++i >= parts.size() || !is_type_node(parts[i]))
+                    Fail(reader, "Self field requires a type");
+                fields.push_back(Form("list", {Atom(Type::String, part.children[2].lexeme), parts[i]}));
+            }
+            else if (part.type != Type::Symbol)
+                Fail(reader, "expected a field or operation name");
+            else if (keyword == "class")
+                requirements.push_back(part);
+            else
+            {
+                auto parameter = part;
+                Node annotation = Atom(Type::Symbol, "nothing");
+                if (i + 1 < parts.size() && is_type_node(parts[i + 1]))
+                {
+                    annotation = parts[++i];
+                    parameter.annotation = std::make_shared<const ::Type>(*type_from_node(annotation));
+                }
+                parameters.push_back(std::move(parameter));
+                fields.push_back(Form("list", {Atom(Type::String, part.lexeme), std::move(annotation)}));
+                auto entry = Form("=", {part, part});
+                entry.lexeme = "=";
+                entries.push_back(std::move(entry));
+            }
+        }
+        bind(binding, Form("declare-class", {parts[1], Form("list", std::move(requirements)),
+                                              Form("list", std::move(fields))}));
+        if (keyword == "struct")
+        {
+            std::vector<Node> definition{Atom(Type::Symbol, "fun"), Atom(Type::Symbol, name)};
+            for (auto &parameter : parameters) definition.push_back(std::move(parameter));
+            auto body = Form("struct", {binding, Form("record", {Form("list", std::move(entries))})});
+            body.annotation = parts[1].annotation;
+            definition.push_back(std::move(body));
+            emit({Type::List, {}, std::move(definition)});
+        }
+        return;
+    }
+    if (keyword == "fun" && named_type && named_type->subclass.empty())
+        parts[1] = Atom(Type::Symbol, named_type->name);
+    items.push_back(std::move(form));
+}
 
 std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
 {
@@ -303,11 +439,26 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
                 items.emplace_back(std::move(term));
         }
         else
-            items.emplace_back(Combine(reader, std::move(terms)));
+            {
+            auto form = Combine(reader, std::move(terms));
+            if (!closing) ExpandDeclaration(reader, std::move(form), items);
+            else items.push_back(std::move(form));
+        }
         if (reader.chr() == ',')
             reader.next();
     }
-    return Form(literalList ? "list" : "do", std::move(items));
+    // A leading lone type term annotates the whole block, as in
+    // `{ Boolean \n ... }`.
+    std::shared_ptr<const ::Type> annotation;
+    if (closing == '}' && items.size() >= 2)
+        if (auto type = type_from_node(items.front()))
+        {
+            annotation = std::make_shared<const ::Type>(std::move(*type));
+            items.erase(items.begin());
+        }
+    auto result = Form(literalList ? "list" : "do", std::move(items));
+    result.annotation = std::move(annotation);
+    return result;
 }
 
 Node ReadString(Reader &reader)
@@ -369,11 +520,7 @@ Node ReadString(Reader &reader)
 Node ReadPrimary(Reader &reader)
 {
     if (StartsType(reader))
-    {
-        Node literal{Type::TypeLiteral, {}, {}};
-        literal.annotation = std::make_shared<const ::Type>(ReadType(reader));
-        return literal;
-    }
+        return ReadTypeLiteral(reader);
     switch (reader.chr())
     {
     case '(':
@@ -384,19 +531,8 @@ Node ReadPrimary(Reader &reader)
         const bool list = reader.chr() == '[';
         Capture group(reader, list ? "list" : "block");
         reader.next();
-        std::shared_ptr<const ::Type> annotation;
-        if (!list && StartsType(reader))
-        {
-            Capture tag(reader, "term");
-            annotation = std::make_shared<const ::Type>(ReadType(reader));
-            tag.finish();
-        }
         auto result = ReadSequence(reader, list ? ']' : '}', list);
-        if (annotation)
-            result.annotation = std::move(annotation);
         group.finish();
-        if (!list && StartsType(reader))
-            Fail(reader, "block annotations go after the '{'");
         return result;
     }
     case '"':
@@ -440,8 +576,6 @@ Node ReadTerm(Reader &reader)
             expression = Form(".", {std::move(expression), ReadSymbol(reader)});
         }
     }
-    if (expression.type != Type::TypeLiteral && StartsType(reader))
-        expression.annotation = std::make_shared<const ::Type>(ReadType(reader));
     expression.offset = start;
     term.finish();
     return expression;
@@ -477,7 +611,7 @@ Node ReadNumber(Reader &reader)
         while (IsDigit(reader.chr()))
             reader.next();
     }
-    if (IsSymbolChar(reader.chr()) && !StartsType(reader))
+    if (IsSymbolChar(reader.chr()))
         Fail(reader, "expected a delimiter after number");
     return {Node::Type::Number, std::string(reader.source.substr(start, reader.index - start)), {},
             static_cast<std::uint32_t>(start)};

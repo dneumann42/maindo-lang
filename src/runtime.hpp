@@ -18,12 +18,12 @@ namespace maindo
 {
 std::string_view object_type(const Object &value) noexcept;
 ClassRef class_of(const Object &value);
-const GenericRef &addition();
 std::optional<Callable> find_method(const Class &klass, const GenericRef &generic);
 void register_method(const Class &klass, const GenericRef &generic, const Callable &method);
 bool has_type(const Object &value, const Type &type);
 bool supports_generic(const Object &value, const GenericRef &generic);
-std::vector<TypedMethod> *builtin_addition_methods() noexcept;
+void declare_class(const ClassRef &klass);
+ClassRef declared_class(std::string_view name);
 bool is_subtype(const Type &actual, const Type &expected);
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method);
 bool check_field(const Class &klass, const Object &key, const Object &value);
@@ -84,7 +84,7 @@ inline std::string syntax_text(const Node &node, bool source = false)
         if (node.type == Node::Type::TypeLiteral) return type_text(*node.annotation);
         auto plain = node;
         plain.annotation.reset();
-        return syntax_text(plain, source) + type_text(*node.annotation);
+        return syntax_text(plain, source) + " " + type_text(*node.annotation);
     }
     if (node.type == Node::Type::String)
         return string_literal(node.lexeme);

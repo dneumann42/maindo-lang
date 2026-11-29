@@ -101,7 +101,7 @@ gen_test_suite:
 
 PANDOC ?= pandoc
 DOCS_DIR := $(CACHE_DIR)/docs
-DOCS_ARTICLES := $(addprefix $(DOCS_DIR)/,tutorial.html eval.html)
+DOCS_ARTICLES := $(addprefix $(DOCS_DIR)/,tutorial.html eval.html oops.html)
 DOCS_STYLE := docs/article.html docs/article.css docs/article.lua
 
 .PHONY: docs docs-check
@@ -109,7 +109,7 @@ DOCS_STYLE := docs/article.html docs/article.css docs/article.lua
 docs: $(DOCS_ARTICLES) $(DOCS_DIR)/maindo.ebnf
 
 docs-check: docs $(TARGET)
-	python3 tools/check_docs.py "$(abspath $(TARGET))" docs/tutorial.md docs/eval.md
+	python3 tools/check_docs.py "$(abspath $(TARGET))" docs/tutorial.md docs/eval.md docs/oops.md
 
 $(DOCS_DIR)/%.html: docs/%.md $(DOCS_STYLE) Makefile
 	@mkdir -p "$(@D)"

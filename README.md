@@ -44,6 +44,7 @@ The bundled Emacs mode formats Maindo buffers on save and exposes
 
 - [The Maindo language](docs/tutorial.md)
 - [How evaluation works](docs/eval.md)
+- [Types, classes, and generics](docs/oops.md)
 - [Surface grammar](docs/maindo.ebnf)
 
 Run `make docs` with Pandoc installed to generate the HTML articles. Open

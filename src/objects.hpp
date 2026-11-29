@@ -116,6 +116,7 @@ struct WeakRef
 struct Callable
 {
     std::shared_ptr<const std::function<Object(std::vector<Object>)>> value;
+    std::optional<Type> signature{};
     bool operator==(const Callable &) const = default;
 };
 
@@ -130,6 +131,7 @@ struct Generic
     std::string name;
     std::size_t arity;
     mutable std::vector<TypedMethod> methods{};
+    std::optional<Type> signature{};
 };
 
 struct Object
@@ -255,6 +257,7 @@ struct Class
     mutable std::unordered_map<GenericRef, Callable> methods;
     std::optional<std::vector<FieldSpec>> fields{};
     bool extensible = false;
+    std::vector<GenericRef> requirements{};
 };
 
 struct Struct

@@ -1,16 +1,11 @@
 #include "runtime.hpp"
 
+#include <cctype>
 #include <mutex>
 #include <unordered_set>
 
 namespace maindo
 {
-const GenericRef &addition()
-{
-    static const auto generic = std::make_shared<const Generic>(Generic{"+", 2});
-    return generic;
-}
-
 ClassRef class_of(const Object &value)
 {
     if (const auto *instance = value.get_if<Struct>()) return instance->klass;
@@ -22,12 +17,7 @@ ClassRef class_of(const Object &value)
                                 "weak-reference", "callable", "type", "environment", "class", "generic"})
             result.emplace(name, std::make_shared<const Class>(Class{name, {}, {}}));
 
-        Callable add{std::make_shared<const std::function<Object(std::vector<Object>)>>(
-            [](std::vector<Object> args) -> Object
-            {
-                return Number{as<Number>(args[0]).value + as<Number>(args[1]).value};
-            })};
-        auto algebraic = std::make_shared<const Class>(Class{"algebraic", {}, {{addition(), add}}});
+        auto algebraic = std::make_shared<const Class>(Class{"algebraic", {}, {}});
         result.emplace("number", std::make_shared<const Class>(Class{"number", {algebraic}, {}}));
         return result;
     }();
@@ -39,7 +29,50 @@ ClassRef class_of(const Object &value)
 
 namespace
 {
-std::mutex method_mutex;
+std::recursive_mutex method_mutex;
+
+Type value_type(const Object &value)
+{
+    if (const auto *instance = value.get_if<Struct>()) return {instance->klass->name, {}};
+    const auto kind = object_type(value);
+    for (const auto &[spelling, type] : {std::pair{"shared reference", "SharedRef"},
+                                        {"unique reference", "UniqueRef"}, {"weak reference", "WeakRef"}})
+        if (kind == spelling) return {type, {}};
+    std::string name(kind);
+    name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
+    return {std::move(name), {}};
+}
+
+Type replace_self(Type type, const Type &self)
+{
+    if (type.name == "Self") return self;
+    for (auto &argument : type.subclass) argument = replace_self(std::move(argument), self);
+    return type;
+}
+
+bool conforms(const Type &actual, const GenericRef &generic, const Object *value = nullptr)
+{
+    if (value && find_method(*class_of(*value), generic)) return true;
+    const auto &methods = generic->methods;
+    std::lock_guard lock(method_mutex);
+    return std::ranges::any_of(methods, [&](const auto &method) {
+        for (std::size_t i = 0; i < method.types.size(); ++i)
+        {
+            const Type *parameter = generic->signature ? &generic->signature->subclass[i] : nullptr;
+            if (value && (!parameter || parameter->name == "Self" || parameter->name == "Any"))
+            {
+                if (!has_type(*value, method.types[i])) return false;
+            }
+            else
+            {
+                const Type domain = parameter && parameter->name != "Any"
+                    ? replace_self(*parameter, actual) : actual;
+                if (!is_subtype(domain, method.types[i])) return false;
+            }
+        }
+        return true;
+    });
+}
 }
 
 void register_method(const Class &klass, const GenericRef &generic, const Callable &method)
@@ -100,27 +133,130 @@ bool dominates(const TypedMethod &left, const TypedMethod &right, const std::vec
 
 bool is_subtype(const Type &actual, const Type &expected)
 {
-    if (expected.name == "Any") return true;
-    if (actual.name == "Generic" && expected.name == "Callable") return true;
-    if (actual.name != expected.name) return false;
-    if (expected.subclass.empty()) return true;
-    return actual.subclass.size() == 1 && expected.subclass.size() == 1 &&
-           is_subtype(actual.subclass.front(), expected.subclass.front());
+    if (actual == expected || actual.name == "Never" || expected.name == "Any") return true;
+    if (actual.name == "Union")
+        return std::ranges::all_of(actual.subclass, [&](const auto &type) { return is_subtype(type, expected); });
+    if (expected.name == "Intersection")
+        return std::ranges::all_of(expected.subclass, [&](const auto &type) { return is_subtype(actual, type); });
+    if (expected.name == "Union")
+        return std::ranges::any_of(expected.subclass, [&](const auto &type) { return is_subtype(actual, type); });
+    if (actual.name == "Intersection")
+        return std::ranges::any_of(actual.subclass, [&](const auto &type) { return is_subtype(type, expected); });
+    if ((actual.name == "Generic" || actual.name == "Function") && expected.name == "Callable")
+        return true;
+    if (actual.name == expected.name)
+    {
+        if (expected.subclass.empty()) return true;
+        if (actual.subclass.size() != expected.subclass.size()) return false;
+        if (actual.name == "Function")
+        {
+            for (std::size_t i = 0; i + 1 < actual.subclass.size(); ++i)
+                if (!is_subtype(expected.subclass[i], actual.subclass[i])) return false;
+            return is_subtype(actual.subclass.back(), expected.subclass.back());
+        }
+        for (std::size_t i = 0; i < actual.subclass.size(); ++i)
+            if (!is_subtype(actual.subclass[i], expected.subclass[i])) return false;
+        return true;
+    }
+    if (expected.name == "Record" && expected.subclass.empty())
+        if (const auto source = declared_class(actual.name); source && source->fields && !source->fields->empty())
+            return true;
+    if (const auto target = declared_class(expected.name))
+    {
+        // A requirement cannot prove itself through a method specialized on that requirement.
+        using Query = std::pair<Type, Type>;
+        thread_local std::vector<Query> active;
+        Query query{actual, expected};
+        if (std::ranges::find(active, query) != active.end()) return false;
+        active.push_back(query);
+        struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
+        if (target->fields && !target->fields->empty())
+        {
+            const auto source = declared_class(actual.name);
+            if (!source || !source->fields) return false;
+            for (const auto &field : *target->fields)
+            {
+                const auto found = std::ranges::find(*source->fields, field.name, &FieldSpec::name);
+                if (found == source->fields->end() ||
+                    (field.annotation && (!found->annotation ||
+                     !is_subtype(*found->annotation, *field.annotation)))) return false;
+            }
+        }
+        return std::ranges::all_of(target->requirements, [&](const auto &generic) {
+            return conforms(actual, generic);
+        });
+    }
+    return false;
 }
 
 bool has_type(const Object &value, const Type &type)
 {
-    if (type.name == "Any") return type.subclass.empty();
+    if (type.name == "Any" || type.name == "?") return type.subclass.empty();
+    if (type.name == "Never") return false;
+    if (type.name == "Union" || type.name == "Intersection")
+    {
+        const auto matches = [&](const auto &member) { return has_type(value, member); };
+        return type.name == "Union" ? std::ranges::any_of(type.subclass, matches)
+                                   : std::ranges::all_of(type.subclass, matches);
+    }
     if (type.name == "Callable" && value.get_if<GenericRef>()) return type.subclass.empty();
+    if (type.name == "Function")
+    {
+        if (const auto *callable = value.get_if<Callable>())
+            {
+                if (!callable->signature) return true;
+                auto known = *callable->signature;
+                if (known.subclass.size() != type.subclass.size()) return false;
+                for (std::size_t i = 0; i < known.subclass.size(); ++i)
+                    if (known.subclass[i].name == "?") known.subclass[i] = type.subclass[i];
+                return is_subtype(known, type);
+            }
+        if (const auto *generic = value.get_if<GenericRef>())
+            return (*generic)->signature && is_subtype(*(*generic)->signature, type);
+        return false;
+    }
     if (type.name == "List")
     {
         const auto *list = value.get_if<List>();
-        return list && type.subclass.size() <= 1 && (type.subclass.empty() ||
+        return list && (type.subclass.empty() || (type.subclass.size() == 1 &&
             std::ranges::all_of(list->items, [&](const auto &item) {
                 return has_type(item, type.subclass.front());
-            }));
+            })));
+    }
+    if (type.name == "Record")
+    {
+        const auto *record = value.get_if<Record>();
+        if (const auto *instance = value.get_if<Struct>()) record = &instance->fields;
+        return record && (type.subclass.empty() || (type.subclass.size() == 2 &&
+            std::ranges::all_of(record->values, [&](const auto &entry) {
+                return has_type(entry.first, type.subclass[0]) && has_type(entry.second, type.subclass[1]);
+            })));
     }
     if (!type.subclass.empty()) return false;
+    if (const auto klass = declared_class(type.name))
+    {
+        using Query = std::pair<const Object *, const Class *>;
+        thread_local std::vector<Query> active;
+        const Query query{&value, klass.get()};
+        if (std::ranges::find(active, query) != active.end()) return false;
+        active.push_back(query);
+        struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
+        if (klass->fields && !klass->fields->empty())
+        {
+            const auto *record = value.get_if<Record>();
+            if (const auto *instance = value.get_if<Struct>()) record = &instance->fields;
+            if (!record) return false;
+            for (const auto &field : *klass->fields)
+            {
+                const auto found = record->values.find(Object{field.name});
+                if (found == record->values.end() ||
+                    (field.annotation && !has_type(found->second, *field.annotation))) return false;
+            }
+        }
+        return std::ranges::all_of(klass->requirements, [&](const auto &generic) {
+            return conforms(value_type(value), generic, &value);
+        });
+    }
     const auto actual = object_type(value);
     static constexpr std::pair<std::string_view, std::string_view> builtins[]{
         {"Nothing", "nothing"}, {"Boolean", "boolean"}, {"Number", "number"},
@@ -140,19 +276,15 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
 {
     if (types.size() != generic->arity)
         throw std::runtime_error("wrong method arity for " + generic->name);
-    auto *methods = generic == addition() ? builtin_addition_methods() : &generic->methods;
-    if (!methods) throw std::runtime_error("adding a method to + requires an active program");
-    const Type number{"Number", {}};
-    if (generic == addition() && types[0] == number && types[1] == number)
-        throw std::runtime_error("the numeric + method is built in");
+    auto &methods = generic->methods;
     std::lock_guard lock(method_mutex);
-    for (auto &entry : *methods)
+    for (auto &entry : methods)
     {
         if (entry.types != types) continue;
         entry.implementation = method;
         return;
     }
-    methods->push_back({std::move(types), method});
+    methods.push_back({std::move(types), method});
 }
 
 bool check_field(const Class &klass, const Object &key, const Object &value)
@@ -205,10 +337,9 @@ std::optional<Callable> find_method(const Class &klass, const GenericRef &generi
 bool supports_generic(const Object &value, const GenericRef &generic)
 {
     if (find_method(*class_of(value), generic)) return true;
-    const auto *methods = generic == addition() ? builtin_addition_methods() : &generic->methods;
-    if (!methods) return false;
+    const auto &methods = generic->methods;
     std::lock_guard lock(method_mutex);
-    return std::ranges::any_of(*methods, [&](const auto &method) {
+    return std::ranges::any_of(methods, [&](const auto &method) {
         return !method.types.empty() && has_type(value, method.types.front());
     });
 }
@@ -218,17 +349,31 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
     if (args.size() != generic->arity)
         throw std::runtime_error("wrong argument count for " + generic->name);
 
-    const auto *methods = generic == addition() ? builtin_addition_methods() : &generic->methods;
-    const bool numeric_addition = generic == addition() &&
-        args[0].get_if<Number>() && args[1].get_if<Number>();
+    const bool enforce = generic->signature.has_value();
+    std::optional<Type> self;
+    if (enforce)
+        for (std::size_t i = 0; i < args.size(); ++i)
+            if (generic->signature->subclass[i].name == "Self")
+            {
+                self = value_type(args[i]);
+                break;
+            }
+    const auto checked = [&](const Object &value, const Type &type) {
+        return self ? has_type(value, replace_self(type, *self)) : type.name == "Self" || has_type(value, type);
+    };
+    if (enforce)
+        for (std::size_t i = 0; i < args.size(); ++i)
+            if (!checked(args[i], generic->signature->subclass[i]))
+                throw std::runtime_error("argument violates generic signature for " + generic->name);
+
+    const auto &methods = generic->methods;
     std::optional<Callable> selected;
     bool has_typed_methods = false;
-    if (methods && !numeric_addition)
     {
         std::lock_guard lock(method_mutex);
-        has_typed_methods = !methods->empty();
+        has_typed_methods = !methods.empty();
         std::vector<const TypedMethod *> applicable;
-        for (const auto &method : *methods)
+        for (const auto &method : methods)
         {
             bool matches = true;
             for (std::size_t i = 0; i < args.size(); ++i)
@@ -244,11 +389,15 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
             selected = candidate->implementation;
         }
     }
-    if (selected) return (*selected->value)(std::move(args));
-
-    const auto klass = class_of(args.front());
-    if (const auto method = find_method(*klass, generic))
-        return (*method->value)(std::move(args));
+    if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
+    if (selected)
+    {
+        auto result = (*selected->value)(std::move(args));
+        if (enforce &&
+            !checked(result, generic->signature->subclass.back()))
+            throw std::runtime_error("result violates generic signature for " + generic->name);
+        return result;
+    }
     if (has_typed_methods)
     {
         std::string message = "no applicable method for " + generic->name + " on (";
@@ -259,6 +408,7 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
         }
         throw std::runtime_error(message + ")");
     }
-    throw std::runtime_error("no method for " + generic->name + " on class " + klass->name);
+    throw std::runtime_error("no method for " + generic->name +
+                             (args.empty() ? "" : " on class " + class_of(args.front())->name));
 }
 }

@@ -31,6 +31,14 @@ std::string_view head(const Node &node)
                                                                  : std::string_view{};
 }
 
+// A capitalized name reads as a type literal, so capitalized module and
+// class names come from its annotation.
+std::string_view term_name(const Node &node)
+{
+    if (node.type == Node::Type::TypeLiteral && node.annotation) return node.annotation->name;
+    return symbol(node);
+}
+
 void check(bool condition, std::string_view message)
 {
     if (!condition)
@@ -81,7 +89,7 @@ struct Parameter
 {
     std::string name;
     const Node *fallback = nullptr;
-    const Type *annotation = nullptr;
+    std::shared_ptr<const Type> annotation;
 };
 
 bool pair_form(const Node &node)
@@ -380,13 +388,14 @@ private:
             auto library = foreign(scope, node.children[1]);
             if (!library.empty())
             {
-                auto *result = find_module(library, symbol(node.children[2]));
-                check(result, "unknown module " + std::string(library) + "." + node.children[2].lexeme);
+                auto *result = find_module(library, term_name(node.children[2]));
+                check(result, "unknown module " + std::string(library) + "." +
+                                  std::string(term_name(node.children[2])));
                 return result;
             }
             return nullptr;
         }
-        auto name = symbol(node);
+        auto name = term_name(node);
         if (name.empty() || scope.slots.contains(name) || scope.syntax.contains(name) || own(*scope.space, name) || scope.space->imports.contains(name))
             return nullptr;
         if (auto it = scope.space->aliases.find(name); it != scope.space->aliases.end()) return it->second;
@@ -407,7 +416,11 @@ private:
 
     static std::string_view name_of(const Node &node)
     {
-        return node.type == Node::Type::String ? std::string_view(node.lexeme) : symbol(node);
+        if (node.type == Node::Type::String) return std::string_view(node.lexeme);
+        // Module names are capitalized, so they read as type literals.
+        if (node.type == Node::Type::TypeLiteral && node.annotation)
+            return node.annotation->name;
+        return symbol(node);
     }
 
     void link_exports(Space &space)
@@ -447,10 +460,13 @@ private:
                 explicit_exports = true;
                 for (std::size_t i = 1; i < parts[1].children.size(); ++i)
                 {
-                    std::string name(symbol(parts[1].children[i]));
-                    auto entry = definitions.find(name);
-                    check(entry != definitions.end(), "cannot export undefined name " + name);
-                    space.exports.insert(*entry);
+                    std::string name(term_name(parts[1].children[i]));
+                    const auto entry = definitions.find(name);
+                    const auto shape = definitions.find("$class-" + name);
+                    check(entry != definitions.end() || shape != definitions.end(),
+                          "cannot export undefined name " + name);
+                    if (entry != definitions.end()) space.exports.insert(*entry);
+                    if (shape != definitions.end()) space.exports.insert(*shape);
                 }
             });
         }
@@ -496,7 +512,7 @@ private:
                     const auto &qualified = p[1].children;
                     auto alias = space.foreign.find(symbol(qualified[1]));
                     if (alias != space.foreign.end())
-                        target = find_module(alias->second, symbol(qualified[2]));
+                        target = find_module(alias->second, term_name(qualified[2]));
                 }
                 else target = find_module(space.source->library, name_of(p[1]));
                 check(target, "unknown module " + syntax_text(p[1]));
@@ -525,7 +541,14 @@ private:
                 if (option == "import")
                 {
                     check(head(p[3]) == "list", "selective import expects a list");
-                    for (std::size_t i = 1; i < p[3].children.size(); ++i) import(symbol(p[3].children[i]));
+                    for (std::size_t i = 1; i < p[3].children.size(); ++i)
+                    {
+                        const auto name = term_name(p[3].children[i]);
+                        const auto shape = "$class-" + std::string(name);
+                        const bool has_shape = target->exports.contains(shape);
+                        if (has_shape) import(shape);
+                        if (!has_shape || target->exports.contains(name)) import(name);
+                    }
                 }
             });
         }
@@ -546,8 +569,17 @@ private:
             for (const auto &previous : result.parameters)
                 check(previous.name != name, "duplicate parameter");
             const auto &binding = optional ? parameter.children[1] : parameter;
+            auto annotation = binding.annotation;
+            // A following type term annotates the parameter, as in `self Vec3`.
+            if (!annotation && i + 2 < parts.size() && is_type_node(parts[i + 1]))
+            {
+                auto type = type_from_node(parts[i + 1]);
+                check(type.has_value(), "invalid type application for parameter " + std::string(name));
+                annotation = std::make_shared<const Type>(std::move(*type));
+                ++i;
+            }
             result.parameters.push_back({std::string(name), optional ? &parameter.children[2] : nullptr,
-                                         binding.annotation ? &*binding.annotation : nullptr});
+                                         std::move(annotation)});
         }
         return result;
     }
@@ -729,11 +761,18 @@ private:
             // Replacing the operator keeps the operands in their original scope.
             return Static{std::move(form), original->caller};
         }
-        if ((op == "length" || op == "typed-method-syntax") && parts.size() == 2)
+        if ((op == "length" || op == "typed-method-syntax" || op == "typed-method-lambda") &&
+            parts.size() == 2)
         {
             auto value = stage(scope, parts[1], fuel);
-            if (value) return Static{builtin(op, {value->value}), {}};
+            if (value)
+                // A rebuilt method body keeps the caller's scope.
+                return Static{builtin(op, {value->value}),
+                              op == "typed-method-lambda" ? value->caller : nullptr};
         }
+        if (op == "[]" && is_type_node(node))
+            if (auto type = type_from_node(node))
+                return Static{*std::move(type), {}};
         if ((op == "[]" || (op == "=" && node.lexeme.empty())) && parts.size() == 3)
         {
             auto lhs = stage(scope, parts[1], fuel);
@@ -1105,6 +1144,15 @@ private:
         return false;
     }
 
+    Type procedure_signature(const Definition &definition)
+    {
+        Type signature{"Function", {}};
+        for (const auto &parameter : definition.parameters)
+            signature.subclass.push_back(parameter.annotation ? *parameter.annotation : Type{"?", {}});
+        signature.subclass.push_back(definition.body->annotation ? *definition.body->annotation : Type{"?", {}});
+        return signature;
+    }
+
     Value closure(Code &code, const Scope &scope, const Definition &definition)
     {
         std::vector<std::string> names;
@@ -1133,7 +1181,7 @@ private:
         auto captures = names.empty() ? null() : runtime(code, "md_args");
         for (const auto &name : names)
             effect(code, "md_push", {captures, runtime(code, "md_copy", {scope.slots.at(name)})});
-        return runtime(code, "md_closure", {function.address(), captures});
+        return runtime(code, "md_closure", {function.address(), captures, constant(code, procedure_signature(definition))});
     }
 
     Value eval_source(Code &code)
@@ -1208,7 +1256,7 @@ private:
         if (entry.is_command())
             return constant(code, *entry.form);
         ensure(code, scope, *entry.space);
-        return runtime(code, "md_closure", {entry.function->address(), null()});
+        return runtime(code, "md_closure", {entry.function->address(), null(), constant(code, procedure_signature(*entry.definition))});
     }
 
     Value module_value(Code &code, const Scope &scope, const Space &space)
@@ -1297,17 +1345,22 @@ private:
                 return runtime(code, "md_copy", {slot->second});
             if (auto known = stage(scope, node)) return constant(code, known->value);
             if (auto *entry = resolve(scope, name)) return entry_value(code, scope, *entry);
-            if (name == "+") return runtime(code, "md_addition");
             if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
             if (auto library = foreign(scope, node); !library.empty()) return library_value(code, scope, library);
             throw std::runtime_error("unknown name: " + node.lexeme);
         }
 
         const auto &p = node.children;
-        const auto op = head(node);
+        auto op = head(node);
+        if (op.empty() && !p.empty() && p.front().type == Node::Type::TypeLiteral &&
+            p.front().annotation && p.front().annotation->subclass.empty())
+            op = p.front().annotation->name;
         const auto count = p.empty() ? 0 : p.size() - 1;
         auto arity = [&](std::size_t n) { check(count == n, "wrong argument count for " + std::string(op)); };
         if (p.empty()) return constant(code, List{});
+        if (op == "[]" && is_type_node(node))
+            if (auto type = type_from_node(node))
+                return constant(code, *std::move(type));
         if (op == "do") return sequence(code, scope, p, top);
         if (op == "exec")
         {
@@ -1552,8 +1605,7 @@ private:
             return *emit_call(code, *target->function, {args, null()});
         }
 
-        if (auto primitive = primitive_arity(op); primitive &&
-            (op != "+" || (!target && !scope.slots.contains(op))))
+        if (auto primitive = primitive_arity(op); primitive)
         {
             if (*primitive >= 0) arity(static_cast<std::size_t>(*primitive));
             // Infix '=' constructs a pair; call-position '=' stays equality.

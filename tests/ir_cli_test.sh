@@ -2,6 +2,7 @@
 set -eu
 
 maindo=$1
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/project/.git" "$fixture/project/src"
@@ -217,7 +218,7 @@ test ! -s "$fixture/output"
 grep -F '<stdin>' "$fixture/error" >/dev/null
 
 cat > "$fixture/class.maindo" <<'MAINDO'
-CliParser   := "unrelated binding"
+parser-label := "unrelated binding"
 base        := class BaseParser [] { source }
 parser-type := class CliParser [base] { options }
 parse       := generic "parse" 1
@@ -241,11 +242,11 @@ grep -F 'undeclared field in class Empty' "$fixture/error" >/dev/null
 
 cat > "$fixture/types.maindo" <<'MAINDO'
 choose := generic "choose" 2
-method choose left<Number> right<Number> { + left right }
-method choose left<Number> right<String> { right }
-method choose left<List Number> right<Number> { + left.[0] right }
-method choose left right<Boolean> { right }
-method choose left<Any> right { nothing }
+method choose left Number right Number { + left right }
+method choose left Number right String { right }
+method choose left List.[Number] right Number { + left.[0] right }
+method choose left right Boolean { right }
+method choose left Any right { nothing }
 
 fun identity value { value }
 fun apply-one operation value { operation value }
@@ -257,7 +258,7 @@ assert (= (choose [40] 2) 42)
 assert (= (choose "text" true) true)
 assert (= (apply-one identity "text") "text")
 assert (= (decrement (apply-one identity 43)) 42)
-assert (= (to-text <List <List Number>>) "<List <List Number>>")
+assert (= (to-text List.[List.[Number]]) "List.[List.[Number]]")
 assert (supports 40 choose)
 MAINDO
 "$maindo" --run --no-eval "$fixture/types.maindo"
@@ -275,52 +276,86 @@ reject_with_type_error() {
     grep -F "$message" "$fixture/error" >/dev/null
 }
 
-reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
+reject_with_type_error 'expected Number, got String' <<'MAINDO'
 fun decrement value { - value 1 }
 decrement "text"
 MAINDO
 
-reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
-values<List Number> := [1 "text"]
+reject_with_type_error 'expected Number, got String' <<'MAINDO'
+values List.[Number] := [1 "text"]
 MAINDO
 
 reject_with_type_error 'ambiguous methods for choose' <<'MAINDO'
 choose := generic "choose" 2
-method choose left<Number> right { left }
-method choose left right<Number> { right }
+method choose left Number right { left }
+method choose left right Number { right }
 choose 1 2
 MAINDO
 
 reject_with_type_error 'no applicable method for choose' <<'MAINDO'
 choose := generic "choose" 2
-method choose left<Number> right<String> { right }
+method choose left Number right String { right }
 choose 1 true
 MAINDO
 
 "$maindo" --run - <<'MAINDO'
-value<Number> := 42
+value Number := 42
 caught := try { eval "value := \"text\"" } catch error { error }
 assert (= caught.[0] 'runtime-error)
 assert (= value 42)
-assert (= (eval (read "'[42]<List Number>")) '[42]<List Number>)
 MAINDO
 
-reject_with_type_error 'expected <String>, got <Number>' <<'MAINDO'
+reject_with_type_error 'expected String, got Number' <<'MAINDO'
 fun increment value { + value 1 }
-result<String> := increment 41
+result String := increment 41
 MAINDO
 
-reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
-counter-type := class Counter [] { count<Number> }
+reject_with_type_error 'expected Number, got String' <<'MAINDO'
+counter-type := class Counter [] { count Number }
 counter := struct counter-type (record [count = "text"])
 MAINDO
 
 "$maindo" --run --no-eval - <<'MAINDO'
-value-type := class Value [] { amount<Number> }
+value-type := class Value [] { amount Number }
 value := struct value-type (record [amount = 40])
-method + left<Number> right<Value> { + left right.amount }
+method + left Number right Value { + left right.amount }
 assert (= (+ 2 value) 42)
 assert (= (+ 20 22) 42)
+MAINDO
+
+# The structural declarations and arithmetic examples also run without eval.
+awk '/^```maindo/{code=1; next} /^```/{code=0} code' "$script_dir/../docs/oops.md" > "$fixture/oops.maindo"
+"$maindo" --run --no-eval "$fixture/oops.maindo"
+
+"$maindo" --run --no-eval - <<'MAINDO'
+generic combine left Self right Self { Self }
+method combine left Number right Number { + left right }
+class Combinable combine
+method combine left Combinable right Combinable { left }
+assert (is Number Combinable)
+assert (not (is String Combinable))
+assert (= (combine 20 22) 42)
+value Combinable := 42
+assert (= (combine value 0) 42)
+
+fun numeric value Algebraic { value }
+assert (= (numeric 2) 2)
+assert (is String Stringable)
+assert (is List Sized)
+assert (is Number Ordered)
+MAINDO
+
+reject_with_type_error 'expected String, got Number' <<'MAINDO'
+generic title self Self { String }
+method title self Number { 4 }
+MAINDO
+
+reject_with_type_error 'expected Number, got String' <<'MAINDO'
+fun use-string operation (String -> String) { operation "value" }
+fun number-label value Number { String
+    tostring value
+}
+use-string number-label
 MAINDO
 
 # The repl keeps definitions in an environment shared by every eval.

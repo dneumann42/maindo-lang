@@ -1,11 +1,11 @@
-fun method-entry operation<Generic> implementation<Callable> {<List>
+fun method-entry operation Generic implementation Callable { List
     [operation implementation]
 }
 
 command class name capabilities body {
-    label<String> := syntax-symbol-name name
-    bases<List Class> := eval capabilities
-    fields<List List> := []
+    label String := syntax-symbol-name name
+    bases List.[Class] := eval capabilities
+    fields List.[List] := []
     each-syntax body entry {
         field  := field-specification entry
         fields := append (move fields) field
@@ -14,17 +14,17 @@ command class name capabilities body {
 }
 
 command method forms {
-    operation<Generic> := eval forms.[0]
+    operation Generic := eval forms.[0]
     when (typed-method-syntax forms) {
         register-typed-method operation (method-types forms) \
-            (eval (syntax-with-head 'lambda forms 1))
+            (eval (typed-method-lambda forms))
         ^ nothing
     }
-    target<Class> := eval forms.[1]
+    target Class := eval forms.[1]
     register-method target operation (eval (syntax-with-head 'lambda forms 2))
 }
 
-fun not value {<Boolean>
+fun not value { Boolean
     when value { ^ false }
     true
 }
@@ -33,6 +33,54 @@ fun assert value {
     when (not value) { fail "assertion failed" }
 }
 
-fun > left<Number> right<Number> {<Boolean>
+fun > left Number right Number { Boolean
     < right left
 }
+
+generic + left Self right Any { Any }
+generic - left Self right Any { Any }
+generic * left Self right Any { Any }
+generic / left Self right Any { Any }
+
+method + left Number right Number { Number
+    number-add left right
+}
+method - left Number right Number { Number
+    number-subtract left right
+}
+method * left Number right Number { Number
+    number-multiply left right
+}
+method / left Number right Number { Number
+    number-divide left right
+}
+
+class Additive +
+class Subtractive -
+class Multiplicative *
+class Divisible /
+class Algebraic + - * /
+
+generic tostring self Self { String }
+method tostring self Number { to-text self }
+method tostring self Boolean { to-text self }
+method tostring self String { self }
+method tostring self Symbol { to-text self }
+method tostring self Nothing { to-text self }
+method tostring self List { to-text self }
+method tostring self Record { to-text self }
+class Stringable tostring
+
+generic name self Self { String }
+generic is-character self Self { Boolean }
+class Named name
+class Character name is-character
+
+generic size self Self { Number }
+method size self String { length self }
+method size self List { length self }
+class Sized size
+
+generic less-than left Self right Self { Boolean }
+method less-than left Number right Number { < left right }
+class Ordered less-than

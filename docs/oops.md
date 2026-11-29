@@ -1,71 +1,149 @@
-# OOPs
+---
+title: Types, classes, and generics
+description: Structural subtyping, function types, and generic dispatch in Maindo.
+lang: en
+---
 
-struct Vec3 x y z
+Type names start with a capital letter. A binding, parameter, or field can
+carry a type after its name. A type on the first line of a block declares the
+block's result.
 
-p = Vec3 10 1 (z = 20)
+| Syntax | Meaning |
+| --- | --- |
+| `List.[Number]` | A list of numbers |
+| `Record.[Symbol String]` | A record with symbol keys and string values |
+| `A & B` or `(& A B)` | Values that satisfy both types |
+| `A \| B` or `(\| A B)` | Values that satisfy either type |
+| `(Number String -> Boolean)` | A function taking a number and a string and returning a boolean |
+| `(-> Number)` | A function taking no arguments and returning a number |
 
-;; Types are always capitalized, so we don't need any special syntax.
-generic tostring self Self { String }
+Intersection binds more tightly than union. Group a compound type inside a
+larger expression if its boundaries need to be explicit. In a function type,
+the arrow comes after all the parameters. Use parentheses to nest another
+function type. `Bool` is an alias for `Boolean`.
 
-generic + self Self other Self { Self }
-generic - self Self other Self { Self }
-generic * self Self other Self { Self }
-generic / self Self other Self { Self }
+## Records and structural classes
 
-class Algebraic + - * /
-class Stringable tostring
+`struct Vec3 x Number y Number z Number` declares a structural class and a
+constructor named `Vec3`. Constructor arguments can be positional or named.
+Field types are optional. Use a regular `fun` with default arguments if you
+want a custom constructor. A standalone `class Point Self.x Number Self.y
+Number` specifies the shape without generating a constructor. A record or
+another struct satisfies that shape if the required fields are present and
+their values have the declared types.
 
-generic name self Self { String }
-generic is-character Self Self { Bool }
+```maindo
+struct Vec3 x Number y Number z Number
+class Point Self.x Number Self.y Number
 
-class Character name is-character
+method + self Vec3 other Vec3 { Vec3
+    Vec3 (+ self.x other.x) (+ self.y other.y) (+ self.z other.z)
+}
+method - self Vec3 other Vec3 { Vec3
+    Vec3 (- self.x other.x) (- self.y other.y) (- self.z other.z)
+}
+method * self Vec3 other Vec3 { Vec3
+    Vec3 (* self.x other.x) (* self.y other.y) (* self.z other.z)
+}
+method / self Vec3 other Vec3 { Vec3
+    Vec3 (/ self.x other.x) (/ self.y other.y) (/ self.z other.z)
+}
 
-method name self Vec3 { "Vec3!" }
+method name self Vec3 { "Vec3" }
 method is-character self Vec3 { true }
 
-method + self Vec3 other Vec3 { Vec3 
-	Vec3 (x = (+ self.x other.x)) \
-		(y = (+ self.y other.y)) \
-		(z = (+ self.z other.z))
-}
+generic describe self Self { String }
+method describe self Algebraic & Character { name self }
 
-method - self Vec3 other Vec3 { Vec3 
-	Vec3 (x = (- self.x other.x)) \
-		(y = (- self.y other.y)) \
-		(z = (- self.z other.z))
-}
-
-method * self Vec3 other Vec3 { Vec3 
-	Vec3 (x = (* self.x other.x)) \
-		(y = (* self.y other.y)) \
-		(z = (* self.z other.z))
-}
-
-method / self Vec3 other Vec3 { Vec3 
-	Vec3 (x = (/ self.x other.x)) \
-		(y = (/ self.y other.y)) \
-		(z = (/ self.z other.z))
-}
-
-assert (is Vec3 Algebraic) ; True
-assert (is Vec3 (& Algebraic Character))
-
-generic display self Self { Nothing }
-method display self (& Algebraic Character) {
-	echo "Algebraic Character"
-}
-
-a := Vec3 10 20 30
+a := Vec3 10 20 (z = 30)
 b := Vec3 30 20 10
-
-display a
-
+assert (is a Point)
+assert (is (record [x = 1, y = 2]) Point)
+assert (is Vec3 (& Algebraic Character))
+assert (= (describe a) "Vec3")
 assert (= (+ a b) (Vec3 40 40 40))
+assert (= (- a b) (Vec3 -20 0 20))
+assert (= (* a b) (Vec3 300 400 300))
+assert (= (/ a a) (Vec3 1 1 1))
 
-x List.[String] := [
-	"Hello"
-]
+labels Record.[String String] := record [("name" = "Vec3")]
+```
 
-x Record.[String String] := record [
-	y = "hello"
-]
+A capability class lists the operations its members must support. It can
+also include `Self.field Type` requirements. `is value Type` checks
+membership, while `is Type OtherType` checks subtyping. For a field
+requirement, the second form uses the declared field types. The value form
+checks actual fields, including on plain records.
+
+The core library defines `Additive`, `Subtractive`, `Multiplicative`,
+`Divisible`, and `Algebraic` using the four arithmetic generics. Their
+numeric methods call `number-add`, `number-subtract`, `number-multiply`,
+and `number-divide`. User methods register on those same generic values.
+The arithmetic signatures accept heterogeneous overloads. The library also
+defines `Stringable` (`tostring`), `Named` (`name`), `Character`
+(`name` and `is-character`), `Sized` (`size`), and `Ordered`
+(`less-than`). Native types such as `Number`, `Boolean`, `String`,
+`List`, and `Record` are available directly as type literals.
+
+## Passing functions
+
+```maindo
+fun render operation (Number -> String | Nothing) value Number {
+    operation value
+}
+
+fun label value Any { String
+    tostring value
+}
+
+assert (is (Any -> String) (Number -> String | Nothing))
+assert (= (render label 42) "42")
+```
+
+## How the checker and dispatcher work
+
+1. **Read declarations.** The reader folds compound type terms and expands
+   program-scope `generic`, `class`, and `struct` declarations into
+   bindings. A type stores a name and ordered child types. In a function
+   type the last child is the result. The compiler records procedure
+   annotations on closures for runtime checks. An unannotated position
+   in a runtime closure signature is treated as unknown.
+2. **Collect and infer.** The checker collects signatures and field
+   requirements, then walks expressions. Unannotated parameters start
+   with fresh type variables. Uses constrain those variables and a
+   recursive binding is rejected. Calls instantiate independent copies of
+   inferred variables. When branches yield different types the checker
+   joins them, forming a union if neither is a subtype of the other.
+3. **Compare types.** An actual union must have every member accepted by
+   the target. An expected union accepts any matching alternative. An
+   expected intersection requires every component. An actual intersection
+   can establish a subtype through any component. Lists and records
+   compare corresponding type arguments covariantly. Functions compare
+   parameters in reverse order and results in the ordinary direction.
+   For example, a function accepting `Any` and returning `String` can
+   be used at `(Number -> String | Nothing)`.
+4. **Check generic contracts.** `generic combine left Self right Self
+   { Self }` binds `Self` from the first parameter declared directly as
+   `Self` and substitutes that type throughout the signature. The checker
+   uses the substituted contract when it knows the generic declaration.
+   The runtime checks arguments and results when a generic is invoked.
+5. **Prove capability membership.** Check required record fields and look
+   for a method for each required operation. Each method must accept the
+   entire required argument tuple for the prospective member. In that
+   tuple, `Self` and unrestricted `Any` positions represent the
+   prospective member. Fixed types remain fixed. An in-progress query
+   cannot prove itself, so a method specialized on a capability cannot
+   establish that same capability without independent evidence.
+6. **Dispatch.** Filter the method table by all argument types. Method A
+   dominates B when every A parameter is a subtype of its B counterpart
+   and at least one is strictly narrower. Invoke the unique
+   undominated method. Incomparable matches report ambiguity. Missing
+   matches report a dispatch error. Registering the same signature again
+   replaces its implementation. When the checker lacks a concrete
+   argument shape or access to the method table, the runtime performs the
+   selection.
+
+Existing explicit class values and receiver methods continue to work.
+A legacy receiver method is considered after typed dispatch finds no
+applicable method. Named structural classes are looked up in the current
+program's class registry.

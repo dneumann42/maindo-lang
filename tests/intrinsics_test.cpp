@@ -63,10 +63,10 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"[]", {Node{}, Number{0}}, "syntax index 0 out of range (size 0)"},
         {"file-stream-operations", {String{"unused"}, String{"invalid"}}, "file stream mode must be r, w, or a"},
         {"string-stream-operations", {Number{2}}, "expected string, got number"},
-        {"+", {String{"text"}, Number{2}}, "no method for + on class string"},
-        {"-", {String{"text"}, Number{2}}, "expected number, got string"},
-        {"*", {String{"text"}, Number{2}}, "expected number, got string"},
-        {"/", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"number-add", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"number-subtract", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"number-multiply", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"number-divide", {String{"text"}, Number{2}}, "expected number, got string"},
         {"<", {String{"text"}, Number{2}}, "expected number, got string"},
     };
     for (const auto &example : cases)

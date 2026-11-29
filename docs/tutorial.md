@@ -151,26 +151,31 @@ assert (= (apply-one identity "Maindo") "Maindo")
 assert (= (decrement (apply-one identity 43)) 42)
 ```
 
-Write a type between angle brackets. `<Number>` is a type value and
-`<List Number>` describes a list of numbers. Nest type applications as
-in `<List <List Number>>`. Attach a tag directly to a binding, parameter,
-or expression. A tag on the procedure body constrains its return value,
-including explicit returns. A tagged binding keeps its declared type
-across assignments. A tag on a block sits right after the opening brace:
-`{<Number> ... }`.
+A type is written with a capitalized name. `Number` is a type value and
+`List.[Number]` describes a list of numbers. Nest type applications as
+in `List.[List.[Number]]`. Write a tag as a separate term right after a
+binding or parameter name, as in `values List.[Number]`. A tag on the
+first form of a procedure body constrains its return value, including
+explicit returns. A tagged binding keeps its declared type across
+assignments.
 
 <!-- example: {"no_eval": true} -->
 ```maindo
-fun first values<List Number> {<Number> values.[0] }
-numbers<List Number> := [42 43]
-result := (first numbers)<Number>
+fun first values List.[Number] { Number
+    values.[0]
+}
+numbers List.[Number] := [42 43]
+result Number := (first numbers)
 assert (= result 42)
-assert (= (to-text <List Number>) "<List Number>")
+assert (= (to-text List.[Number]) "List.[Number]")
 ```
+
+Because a capitalized name is a type, commands and functions always
+start with a lowercase letter.
 
 The compiler rejects known mismatches before emitting code. At dynamic
 boundaries, explicit annotations are checked when the program runs.
-`<Any>` accepts any value. `<List>` accepts lists without constraining
+`Any` accepts any value. `List` accepts lists without constraining
 their elements. A class type uses the class's declared name, and a
 derived class also satisfies its capability types.
 
@@ -218,9 +223,10 @@ assert (= (+ 1 2) 3)
   Its arity is a positive integer and includes the receiver. Pass arguments
   by position. Two generics with the same name are separate operations.
 - `class Name capabilities { field, ... }` declares a class and its
-  fields. Write the class and field names as bare symbols. Separate fields
-  with commas or newlines. Instances can also use fields declared by the
-  class's capabilities. A field may carry a tag, such as `amount<Number>`.
+  fields. Write the class and field names as bare symbols — the class
+  name is capitalized because it is a type. Separate fields with commas
+  or newlines. Instances can also use fields declared by the class's
+  capabilities. A field may carry a tag, such as `amount Number`.
 - `method generic class receiver arguments... { ... }` defines a method
   outside the class. Pass the class value and name the receiver as the
   first parameter. A later definition for the same generic and class
@@ -242,10 +248,10 @@ on an empty list. A receiver-only method can serve as a fallback.
 ```maindo
 choose := generic "choose" 2
 
-method choose left<Number> right<Number> { + left right }
-method choose left<Number> right<String> { right }
-method choose left<List Number> right<Number> { + left.[0] right }
-method choose left<Any> right { nothing }
+method choose left Number right Number { + left right }
+method choose left Number right String { right }
+method choose left List.[Number] right Number { + left.[0] right }
+method choose left Any right { nothing }
 
 assert (= (choose 40 2) 42)
 assert (= (choose 40 "text") "text")

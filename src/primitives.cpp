@@ -43,10 +43,12 @@ std::span<const Primitive> primitives()
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
         {"struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
-        {"generic", 2}, {"supports", 2}, {"check-type", 2},
+        {"generic", 2}, {"declare-generic", 3},
+        {"declare-class", 3}, {"is", 2}, {"supports", 2}, {"check-type", 2},
         {"make-environment", 0}, {"environment-define", 3}, {"environment-names", 1},
-        {"typed-method-syntax", 1}, {"method-types", 1}, {"register-typed-method", 3},
-        {"[]", 2}, {"+", 2}, {"-", 2}, {"*", 2}, {"/", 2}, {"<", 2}
+        {"typed-method-syntax", 1}, {"method-types", 1}, {"typed-method-lambda", 1}, {"register-typed-method", 3},
+        {"[]", 2}, {"number-add", 2}, {"number-subtract", 2},
+        {"number-multiply", 2}, {"number-divide", 2}, {"<", 2}
     };
     return table;
 }
@@ -226,14 +228,38 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *text = args[0].get_if<String>()) return *text;
         return String{display(args[0])};
     }
-    if (name == "syntax-symbol-name" || name == "field-specification")
+    if (name == "syntax-symbol-name")
     {
         const auto &syntax = as<Node>(args[0]);
+        // A capitalized class name reads as a type literal.
+        if (syntax.type == Node::Type::TypeLiteral && syntax.annotation && !syntax.annotation->name.empty())
+            return String{syntax.annotation->name};
         if (syntax.type != Node::Type::Symbol)
             throw std::runtime_error("expected a bare symbol");
-        if (name == "syntax-symbol-name") return String{syntax.lexeme};
-        const auto annotation = syntax.annotation ? Object{*syntax.annotation} : Object{Nothing{}};
-        return List{{Symbol{syntax.lexeme}, annotation}};
+        return String{syntax.lexeme};
+    }
+    if (name == "field-specification")
+    {
+        const auto &syntax = as<Node>(args[0]);
+        // A field is a bare symbol, optionally followed by a type term or
+        // carrying an attached annotation.
+        std::optional<Type> annotation;
+        if (syntax.type == Node::Type::List && syntax.lexeme.empty() &&
+            syntax.children.size() == 2 && is_type_node(syntax.children[1]))
+        {
+            const auto type = type_from_node(syntax.children[1]);
+            if (!type) throw std::runtime_error("invalid field type");
+            annotation = std::move(*type);
+            const auto &field = syntax.children[0];
+            if (field.type != Node::Type::Symbol)
+                throw std::runtime_error("expected a bare symbol");
+            return List{{Symbol{field.lexeme}, annotation ? Object{*annotation} : Object{Nothing{}}}};
+        }
+        const auto &binding = parameter_binding(syntax);
+        if (binding.type != Node::Type::Symbol)
+            throw std::runtime_error("expected a bare symbol");
+        return List{{Symbol{binding.lexeme},
+                     binding.annotation ? Object{*binding.annotation} : Object{Nothing{}}}};
     }
     if (name == "symbol") return Symbol{as<String>(args[0]).text};
     if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
@@ -322,6 +348,41 @@ Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("generic arity must be a positive integer");
         return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
     }
+    if (name == "declare-generic")
+    {
+        Type signature{"Function", {}};
+        for (const auto &parameter : as<List>(args[1]).items)
+            signature.subclass.push_back(as<Type>(parameter));
+        signature.subclass.push_back(as<Type>(args[2]));
+        return std::make_shared<const Generic>(Generic{as<String>(args[0]).text,
+                                                       signature.subclass.size() - 1, {},
+                                                       std::move(signature)});
+    }
+    if (name == "declare-class")
+    {
+        Class klass{as<Type>(args[0]).name, {}, {}, std::vector<FieldSpec>{}, true};
+        for (const auto &requirement : as<List>(args[1]).items)
+            klass.requirements.push_back(as<GenericRef>(requirement));
+        for (const auto &field : as<List>(args[2]).items)
+        {
+            const auto &spec = as<List>(field).items;
+            if (spec.size() != 2) throw std::runtime_error("invalid field specification");
+            Symbol key{as<String>(spec[0]).text};
+            if (std::ranges::find(*klass.fields, key, &FieldSpec::name) != klass.fields->end())
+                throw std::runtime_error("duplicate class field: " + key.name);
+            const auto *annotation = spec[1].get_if<Type>();
+            klass.fields->push_back({std::move(key), annotation ? std::optional<Type>(*annotation) : std::nullopt});
+        }
+        auto result = std::make_shared<const Class>(std::move(klass));
+        declare_class(result);
+        return result;
+    }
+    if (name == "is")
+    {
+        const auto &expected = as<Type>(args[1]);
+        if (const auto *actual = args[0].get_if<Type>()) return Boolean{is_subtype(*actual, expected)};
+        return Boolean{has_type(args[0], expected)};
+    }
     if (name == "check-type")
     {
         const auto *type = args[1].get_if<Type>();
@@ -353,18 +414,44 @@ Object builtin(std::string_view name, std::vector<Object> args)
         for (const auto &[key, item] : scope->env) names.items.push_back(key);
         return names;
     }
-    if (name == "typed-method-syntax" || name == "method-types")
+    if (name == "typed-method-syntax" || name == "method-types" || name == "typed-method-lambda")
     {
         const auto &forms = as<List>(args[0]).items;
         List types;
-        bool typed = false;
+        bool typed = forms.size() == 2;
+        Node lambda;
+        lambda.type = Node::Type::List;
+        lambda.children.emplace_back(Node::Type::Symbol, "lambda", std::vector<Node>{});
         for (std::size_t i = 1; i + 1 < forms.size(); ++i)
         {
             const auto &parameter = parameter_binding(as<Node>(forms[i]));
-            typed |= bool(parameter.annotation);
-            types.items.emplace_back(parameter.annotation ? *parameter.annotation : Type{"Any", {}});
+            if (parameter.type != Node::Type::Symbol || parameter.lexeme.empty())
+                throw std::runtime_error("method parameters must be symbols");
+            std::optional<Type> annotation;
+            if (i + 2 < forms.size() && is_type_node(as<Node>(forms[i + 1])))
+            {
+                annotation = type_from_node(as<Node>(forms[++i]));
+                if (!annotation) throw std::runtime_error("invalid type application");
+            }
+            typed |= bool(annotation) || bool(parameter.annotation);
+            types.items.emplace_back(annotation ? *annotation
+                                                : (parameter.annotation ? Object{*parameter.annotation}
+                                                                        : Object{Type{"Any", {}}}));
+            if (name == "typed-method-lambda")
+            {
+                lambda.children.push_back(as<Node>(forms[i - (annotation ? 1 : 0)]));
+                if (annotation)
+                    lambda.children.back().annotation =
+                        std::make_shared<const Type>(std::move(*annotation));
+            }
         }
         if (name == "typed-method-syntax") return Boolean{typed};
+        if (name == "typed-method-lambda")
+        {
+            if (forms.empty()) throw std::runtime_error("expected a method form");
+            lambda.children.push_back(as<Node>(forms.back()));
+            return lambda;
+        }
         return types;
     }
     if (name == "register-typed-method")
@@ -387,7 +474,11 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "make-class" || name == "make-field-class")
     {
         const auto &label = as<String>(args[0]).text;
-        if (label.empty() || !reads_as(label, Node{Node::Type::Symbol, label, {}}))
+        Node symbol_name{Node::Type::Symbol, label, {}};
+        Node type_name{Node::Type::TypeLiteral, {}, {}};
+        type_name.annotation = std::make_shared<const Type>(Type{label, {}});
+        const bool capitalized = !label.empty() && label.front() >= 'A' && label.front() <= 'Z';
+        if (label.empty() || (!reads_as(label, symbol_name) && !(capitalized && reads_as(label, type_name))))
             throw std::runtime_error("class name must be a single symbol");
         Class klass{label, {}, {}, {}, true};
         for (const auto &capability : as<List>(args[1]).items)
@@ -478,12 +569,12 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *list = args[0].get_if<List>()) return item_at(list->items, offset, "list");
         throw std::runtime_error("indexing expects a list, tuple, record, struct, or syntax");
     }
-    if (name == "+") return dispatch(addition(), std::move(args));
     const auto lhs = as<Number>(args[0]).value;
     const auto rhs = as<Number>(args[1]).value;
-    if (name == "-") return Number{lhs - rhs};
-    if (name == "*") return Number{lhs * rhs};
-    if (name == "/") return Number{lhs / rhs};
+    if (name == "number-add") return Number{lhs + rhs};
+    if (name == "number-subtract") return Number{lhs - rhs};
+    if (name == "number-multiply") return Number{lhs * rhs};
+    if (name == "number-divide") return Number{lhs / rhs};
     if (name == "<") return Boolean{lhs < rhs};
     throw std::runtime_error("unknown primitive");
 }

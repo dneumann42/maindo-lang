@@ -8,20 +8,24 @@ separator           = "," | newline ;
 line_form           = [ "^", line_spacing ], term, line_spacing,
                       { term, line_spacing } ;
 
-block               = "{", [ type_literal ], sequence, "}" ;
+block               = "{", sequence, "}" ;
 list_literal        = "[", sequence, "]" ;
 parenthesized       = "(", spacing, [ delimited_form ], ")" ;
 delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
 
-term                = primary, { suffix }, [ type_literal ]
-                    | type_literal ;
-type_literal        = "<", type_name, { type_space, type_parameter },
-                      [ type_space ], ">" ;
-type_parameter      = type_name | type_literal ;
-type_name           = ? symbol spelling without angle brackets ? ;
-type_space          = ? one or more whitespace characters ? ;
+term                = primary, { suffix } ;
+type_literal        = type_capital ;
+type_application    = type_capital, ".[", type_parameters, "]" ;
+type_parameters     = type_term, { type_space, type_term } ;
+type_term           = type_intersection, { spacing, "|", spacing, type_intersection } ;
+type_intersection   = type_atom, { spacing, "&", spacing, type_atom } ;
+type_atom           = type_capital | type_application
+                    | "(", spacing, type_term, spacing, ")"
+                    | "(", spacing, { type_term, spacing }, "->", spacing, type_term, spacing, ")"
+                    | "(", spacing, ( "&" | "|" ), spacing, type_parameters, spacing, ")" ;
+type_capital        = ? capitalized member name ? ;
 primary             = parenthesized | block | list_literal | quote
-                    | string | number | symbol ;
+                    | string | number | symbol | type_literal ;
 quote               = "'", line_spacing, term ;
 suffix              = ".", ( member_name | "[", spacing, delimited_form, "]" ) ;
 
@@ -31,7 +35,7 @@ escape              = "\", ( "n" | "r" | "t" | '"' | "\" ) ;
 string_character    = ? any source character except double quote and backslash ? ;
 
 number              = [ "+" | "-" ], digits, [ ".", digits ],
-                      ? next character is not a symbol character or opens an annotation ? ;
+                      ? next character is not a symbol character ? ;
 digits              = digit, { digit } ;
 digit               = "0" | "1" | "2" | "3" | "4"
                     | "5" | "6" | "7" | "8" | "9" ;
@@ -54,13 +58,13 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    A dot immediately followed by a digit after the integer part starts a
    decimal fraction. Suffixes attach directly to the preceding primary or
    suffix with no spacing around the dot. Quotation takes a full term.
-   A type literal opens with '<' immediately followed by a letter or '_'.
-   It is an annotation when it directly follows a term with no space, or
-   when it directly follows the '{' that opens a block, annotating the
-   block itself. A type literal directly after '}' is an error.
-   Otherwise it is a type value. '<' followed by whitespace is a symbol,
-   as in the call '< left right'. Type parameters are separated by
-   whitespace and nested applications use another pair of angle brackets.
+   Types are capitalized: a term whose first character is an uppercase
+   letter is a type literal, and `.[...]` after it applies type parameters,
+   as in List.[Number]. Otherwise a capitalized spelling is never a symbol.
+   Commands, functions, bindings, and parameters start with a lowercase
+   letter. Capitalized names can also name constructors in call position.
+   Intersection binds tighter than union. Arrow types are parenthesized
+   and list their parameter types before the arrow.
 
    line_spacing keeps a form on the same logical line. A comment ends at
    the next newline. A backslash followed by a newline continues the line.
@@ -81,12 +85,18 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    is recognized inside parentheses and retains its postfix origin.
    A leading ^ wraps the remaining form as (return ...).
 
+   A type term directly before := or = annotates the binding, as in
+   (:= x List.[Number] value). A block whose first form is a lone type
+   term, with more forms following, annotates the block itself.
+
    In fun and lambda parameter lists, (name = expression) supplies a
    default. A call can supply (name = expression) to bind a parameter by
    name. Positional arguments bind the leading parameters in order.
    Supplied expressions run in call order. Missing defaults run in parameter
    order in the procedure scope, with earlier parameters already bound.
    Prefix (= left right) remains an equality expression.
+   At definition sites, a parameter is a name optionally followed by a
+   type term, as in (fun first values List.[Number] body).
 
    Quotation produces (quote term). Indexing produces ([] receiver index),
    and member access produces (. receiver name). An interpolated string

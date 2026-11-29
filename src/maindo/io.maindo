@@ -1,24 +1,24 @@
 command interpolate xs {
-    text<String> := ""
+    text String := ""
     each-syntax xs form {
         text := join-text text (to-text (eval form))
     }
     text
 }
 
-fun stream read-operation<Callable> write-operation<Callable> {<Record>
+fun stream read-operation Callable write-operation Callable {Record
     record [
         read = (lambda self { (read-operation) })
-        write = (lambda self text<String> { write-operation text })
+        write = (lambda self text String { write-operation text })
     ]
 }
 
-fun open-file-stream path<String> mode<String> {<Record>
+fun open-file-stream path String mode String {Record
     operations := file-stream-operations path mode
     stream operations.[0] operations.[1]
 }
 
-fun open-string-stream text<String> {<Record>
+fun open-string-stream text String {Record
     operations := string-stream-operations text
     stream operations.[0] operations.[1]
 }
@@ -28,11 +28,11 @@ fun stream-read input {
     operation input
 }
 
-fun stream-write output text<String> {
+fun stream-write output text String {
     output.write text
 }
 
-fun read-line (prompt<String> = "") {
+fun read-line (prompt String = "") {
     read-input-line prompt
 }
 

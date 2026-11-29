@@ -24,7 +24,11 @@ void render_location(Node &node, std::string &text)
         text += ')';
     }
     else text += node.lexeme;
-    if (node.annotation) text += type_text(*node.annotation);
+    if (node.annotation)
+    {
+        if (node.type != Node::Type::TypeLiteral) text += ' ';
+        text += type_text(*node.annotation);
+    }
 
 }
 

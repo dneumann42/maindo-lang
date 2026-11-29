@@ -1,9 +1,9 @@
 ; Layout rules are ordinary Maindo values and functions.
-fun compact-form part<Record> {<Boolean>
+fun compact-form part Record {Boolean
     when (not (= part.kind "form")) { ^ false }
     head     := part.children.[0].text
     separate := [
-        "command" "fun" "class" "method" "struct" "require" "include" "export"
+        "command" "fun" "class" "generic" "method" "struct" "require" "include" "export"
         "import" "use" "if" "when" "while" "cond" "try"
     ]
     next     := items separate
@@ -14,7 +14,7 @@ fun compact-form part<Record> {<Boolean>
     }
 }
 
-fun colon-column part<Record> {
+fun colon-column part Record {
     when (not (= part.kind "form")) { ^ nothing }
     when (< (length part.children) 3) { ^ nothing }
     left     := part.children.[0].flat
@@ -35,11 +35,11 @@ format-rules := record [
     remove-parens = true
 ]
 
-fun fits rules<Record> text column<Number> reserve<Number> {
+fun fits rules Record text column Number reserve Number {
     and text (not (< rules.width (+ (text-column text column) reserve)))
 }
 
-fun spaces count<Number> {<String>
+fun spaces count Number {String
     text := ""
     while (< 0 count) {
         text  := join-text text " "
@@ -48,7 +48,7 @@ fun spaces count<Number> {<String>
     text
 }
 
-fun joined children<List> separator<String> {
+fun joined children List separator String {
     result := ""
     next   := items children
     first  := true
@@ -62,7 +62,7 @@ fun joined children<List> separator<String> {
     }
 }
 
-fun prepared part<Record> children<List> flat {<Record>
+fun prepared part Record children List flat {Record
     record [
         kind     = part.kind
         text     = part.text
@@ -72,7 +72,7 @@ fun prepared part<Record> children<List> flat {<Record>
     ]
 }
 
-fun without-first children<List> {<List>
+fun without-first children List {List
     result := []
     index  := 1
     while (< index (length children)) {
@@ -82,12 +82,12 @@ fun without-first children<List> {<List>
     move result
 }
 
-fun delimited left<String> body right<String> {
+fun delimited left String body right String {
     when (= body nothing) { ^ nothing }
     join-text left (join-text body right)
 }
 
-fun trailing-group children<List> {
+fun trailing-group children List {
     count := length children
     when (= count 0) { ^ nothing }
     last := children.[(- count 1)]
@@ -96,7 +96,7 @@ fun trailing-group children<List> {
     last
 }
 
-fun splice-last children<List> replacement<List> {<List>
+fun splice-last children List replacement List {List
     result := []
     i      := 0
     while (< i (- (length children) 1)) {
@@ -111,7 +111,7 @@ fun splice-last children<List> replacement<List> {<List>
     }
 }
 
-fun ungroup-form part<Record> children<List> context<String> {<List>
+fun ungroup-form part Record children List context String {List
     while true {
         group := trailing-group children
         when (= group nothing) { ^ move children }
@@ -129,13 +129,13 @@ fun ungroup-form part<Record> children<List> context<String> {<List>
     }
 }
 
-fun aligned-width rules<Record> part<Record> {
+fun aligned-width rules Record part Record {
     measure := rules.align
     width   := measure part
     if (and width (not (< rules.align-width width))) width else nothing
 }
 
-fun flat-sequence rules<Record> kind<String> children<List> {
+fun flat-sequence rules Record kind String children List {
     previous := nothing
     next     := items children
     eligible := rules.compact
@@ -154,7 +154,7 @@ fun flat-sequence rules<Record> kind<String> children<List> {
     }
 }
 
-fun prepare-part rules<Record> part<Record> context<String> {<Record>
+fun prepare-part rules Record part Record context String {Record
     kind := part.kind
     when (= kind "blank") {
         ^ record [
@@ -202,26 +202,13 @@ fun prepare-part rules<Record> part<Record> context<String> {<Record>
     body := flat-sequence rules kind children
     when (= kind "list") { ^ prepared part children (delimited "[" body "]") }
     when (= kind "block") {
-        when (starts-with part.text "{<") {
-            tag  := children.[0]
-            rest := without-first children
-            body := flat-sequence rules kind rest
-            left := join-text "{" (join-text tag.flat " ")
-            ^ record [
-                kind     = part.kind
-                text     = part.text
-                tag      = tag
-                children = rest
-                flat     = delimited left body " }"
-            ]
-        }
         when (= body "") { ^ prepared part children "{}" }
         ^ prepared part children (delimited "{ " body " }")
     }
     prepared part children nothing
 }
 
-fun compact-pair rules<Record> previous current<Record> column<Number> {
+fun compact-pair rules Record previous current Record column Number {
     eligible  := rules.compact
     allowance := - rules.width rules.compact-width
     and previous previous.flat current.flat \
@@ -230,7 +217,7 @@ fun compact-pair rules<Record> previous current<Record> column<Number> {
         (eligible current) (fits rules current.flat (+ column 2) 0)
 }
 
-fun alignment-run rules<Record> children<List> start<Number> indent<Number> {<List Number>
+fun alignment-run rules Record children List start Number indent Number {List.[Number]
     limit  := - rules.width (+ indent 6)
     target := 0
     index  := start
@@ -244,7 +231,7 @@ fun alignment-run rules<Record> children<List> start<Number> indent<Number> {<Li
     [index target]
 }
 
-fun render-sequence rules<Record> children<List> indent<Number> {<String>
+fun render-sequence rules Record children List indent Number {String
     output      := ""
     padding     := spaces indent
     column      := indent
@@ -288,7 +275,7 @@ fun render-sequence rules<Record> children<List> indent<Number> {<String>
     output
 }
 
-fun opening-width part<Record> {
+fun opening-width part Record {
     kind := part.kind
     when (
         or (= kind "block") (= kind "list") (= kind "parens")
@@ -308,7 +295,7 @@ fun opening-width part<Record> {
     }
 }
 
-fun attached-tail children<List> index<Number> reserve<Number> {<Number>
+fun attached-tail children List index Number reserve Number {Number
     width := 0
     while (< index (length children)) {
         child := children.[index]
@@ -321,8 +308,8 @@ fun attached-tail children<List> index<Number> reserve<Number> {<Number>
     + width reserve
 }
 
-fun render-attached rules<Record> children<List> indent<Number> \
-    column<Number> reserve<Number> {<String>
+fun render-attached rules Record children List indent Number \
+    column Number reserve Number {String
     output := ""
     index  := 0
     while (< index (length children)) {
@@ -336,8 +323,8 @@ fun render-attached rules<Record> children<List> indent<Number> \
     output
 }
 
-fun render-terms rules<Record> children<List> indent<Number> column<Number> \
-    tail<Number> continuation<Boolean> align<Number> {<String>
+fun render-terms rules Record children List indent Number column Number \
+    tail Number continuation Boolean align Number {String
     output        := ""
     deep          := + indent rules.indent
     padding       := spaces deep
@@ -378,14 +365,14 @@ fun render-terms rules<Record> children<List> indent<Number> column<Number> \
     output
 }
 
-fun render-group left<String> body<String> indent<Number> right<String> {<String>
+fun render-group left String body String indent Number right String {String
     closing := join-text (spaces indent) right
     body    := join-text body (join-text "\n" closing)
     join-text left (join-text "\n" body)
 }
 
-fun render-part rules<Record> part<Record> indent<Number> column<Number> \
-    reserve<Number> {<String>
+fun render-part rules Record part Record indent Number column Number \
+    reserve Number {String
     when (fits rules part.flat column reserve) { ^ part.flat }
     kind := part.kind
     when (or (= kind "term") (= kind "comment") (= kind "literal")) {
@@ -415,7 +402,7 @@ fun render-part rules<Record> part<Record> indent<Number> column<Number> \
     render-group left body indent right
 }
 
-fun format-source-with source<String> name<String> rules<Record> {<String>
+fun format-source-with source String name String rules Record {String
     tree   := prepare-part rules (source-parts source name) "root"
     output := render-sequence rules tree.children 0
     when (not (same-source-syntax source output)) {
@@ -425,6 +412,6 @@ fun format-source-with source<String> name<String> rules<Record> {<String>
     join-text output "\n"
 }
 
-fun format-source source<String> name<String> {<String>
+fun format-source source String name String {String
     format-source-with source name format-rules
 }

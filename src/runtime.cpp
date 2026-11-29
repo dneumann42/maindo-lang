@@ -319,7 +319,7 @@ struct Box
 struct ModuleState
 {
     List arguments;
-    std::vector<TypedMethod> addition_methods;
+    std::map<std::string, ClassRef, std::less<>> classes;
     std::map<const char *, std::shared_ptr<const maindo::SourceText>> sources;
     using Code = std::vector<std::shared_ptr<void>>;
     std::shared_ptr<Code> code;
@@ -363,9 +363,17 @@ void assign(Box &slot, Box *value)
 
 }
 
-std::vector<TypedMethod> *maindo::builtin_addition_methods() noexcept
+void maindo::declare_class(const ClassRef &klass)
 {
-    return modules ? &modules->addition_methods : nullptr;
+    if (!modules) throw std::runtime_error("class declaration requires an active program");
+    modules->classes.insert_or_assign(klass->name, klass);
+}
+
+ClassRef maindo::declared_class(std::string_view name)
+{
+    if (!modules) return {};
+    const auto it = modules->classes.find(name);
+    return it == modules->classes.end() ? ClassRef{} : it->second;
 }
 
 extern "C" Box *md_global(const char *name)
@@ -534,7 +542,6 @@ Object maindo::program_arguments()
     return modules->arguments;
 }
 
-extern "C" Box *md_addition() { return box(maindo::addition()); }
 
 extern "C" Box *md_builtin(const char *name, Box *args)
 {
@@ -544,15 +551,16 @@ extern "C" Box *md_builtin(const char *name, Box *args)
 extern "C" Box *md_read_ref(Box *ref) { return box(maindo::referent(ref->value)); }
 extern "C" void md_write_ref(Box *ref, Box *value) { maindo::referent(ref->value) = take(value); }
 using Procedure = Box *(*)(Box *, Box *);
-extern "C" Box *md_closure(Procedure procedure, Box *captures)
+extern "C" Box *md_closure(Procedure procedure, Box *captures, Box *signature)
 {
+    auto type = maindo::as<Type>(take(signature));
     auto captured = captures ? std::make_shared<Object>(take(captures)) : nullptr;
     return box(Callable{std::make_shared<const std::function<Object(std::vector<Object>)>>(
         // Procedure addresses from eval remain live for as long as any closure uses them.
         [procedure, captured, code = modules->code](std::vector<Object> args)
         {
             return take(procedure(box(List{std::move(args)}), captured ? box(*captured) : nullptr));
-        })});
+        }), std::move(type)});
 }
 extern "C" Box *md_invoke(Box *callable, Box *args)
 {
