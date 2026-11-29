@@ -4,22 +4,17 @@ parse-args := generic "parse-args" 2
 usage      := generic "usage" 2
 matches    := generic "matches-option" 2
 
-switch-class := class "CliOption" [] [
-    (
-        method matches (
-            lambda self argument {
-                next := items self.names
-                while true {
-                    name := (next)
-                    when (= name nothing) { ^ false }
-                    when (= name argument) { ^ true }
-                }
-            }
-        )
-    )
-]
+switch-class  := class CliOption [] { key, names, label, description }
+operand-class := class CliOperand [] { key, label, description }
 
-operand-class := class "CliOperand" [] []
+method matches switch-class self argument {
+    next := items self.names
+    while true {
+        name := (next)
+        when (= name nothing) { ^ false }
+        when (= name argument) { ^ true }
+    }
+}
 
 fun make-option key names label description {
     struct switch-class (
@@ -136,22 +131,15 @@ fun describe switches operands synopsis {
     }
 }
 
-parser-class := class "CliParser" [] [
-    (
-        method parse-args (
-            lambda self arguments {
-                parse self.switches self.operands arguments
-            }
-        )
-    )
-    (
-        method usage (
-            lambda self synopsis {
-                describe self.switches self.operands synopsis
-            }
-        )
-    )
-]
+parser-class := class CliParser [] { switches, operands }
+
+method parse-args parser-class self arguments {
+    parse self.switches self.operands arguments
+}
+
+method usage parser-class self synopsis {
+    describe self.switches self.operands synopsis
+}
 
 fun make-parser specs {
     switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]

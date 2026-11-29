@@ -19,7 +19,14 @@ namespace maindo
 std::string_view object_type(const Object &value) noexcept;
 ClassRef class_of(const Object &value);
 const GenericRef &addition();
-const Callable *find_method(const Class &klass, const GenericRef &generic);
+std::optional<Callable> find_method(const Class &klass, const GenericRef &generic);
+void register_method(const Class &klass, const GenericRef &generic, const Callable &method);
+bool has_type(const Object &value, const Type &type);
+bool supports_generic(const Object &value, const GenericRef &generic);
+std::vector<TypedMethod> *builtin_addition_methods() noexcept;
+bool is_subtype(const Type &actual, const Type &expected);
+void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method);
+bool check_field(const Class &klass, const Object &key, const Object &value);
 Object dispatch(const GenericRef &generic, std::vector<Object> args);
 
 template<class T>
@@ -37,6 +44,7 @@ const T &as(const Object &value)
         if constexpr (std::is_same_v<T, SharedRef>) return "shared reference";
         if constexpr (std::is_same_v<T, WeakRef>) return "weak reference";
         if constexpr (std::is_same_v<T, Callable>) return "callable";
+        if constexpr (std::is_same_v<T, Type>) return "type";
         if constexpr (std::is_same_v<T, ClassRef>) return "class";
         if constexpr (std::is_same_v<T, GenericRef>) return "generic";
     }();
@@ -70,6 +78,13 @@ inline std::string string_literal(std::string_view value)
 
 inline std::string syntax_text(const Node &node, bool source = false)
 {
+    if (node.annotation)
+    {
+        if (node.type == Node::Type::TypeLiteral) return type_text(*node.annotation);
+        auto plain = node;
+        plain.annotation.reset();
+        return syntax_text(plain, source) + type_text(*node.annotation);
+    }
     if (node.type == Node::Type::String)
         return string_literal(node.lexeme);
     if (node.type != Node::Type::List)
@@ -148,6 +163,7 @@ inline std::string pair_text(const Object &key, const Object &value)
 
 inline std::string display(const Object &value)
 {
+    if (auto *type = value.get_if<Type>()) return type_text(*type);
     if (auto *s = value.get_if<String>()) return string_literal(s->text);
     if (auto *s = value.get_if<Symbol>()) return "(symbol " + string_literal(s->name) + ')';
     if (auto *b = value.get_if<Boolean>()) return b->truthy ? "true" : "false";
@@ -255,6 +271,12 @@ Object builtin(std::string_view name, std::vector<Object> args);
 inline Node syntax_node(const Object &value)
 {
     if (auto *node = value.get_if<Node>()) return *node;
+    if (auto *type = value.get_if<Type>())
+    {
+        Node literal{Node::Type::TypeLiteral, {}, {}};
+        literal.annotation = std::make_shared<const Type>(*type);
+        return literal;
+    }
     if (auto *symbol = value.get_if<Symbol>()) return {Node::Type::Symbol, symbol->name, {}};
     if (auto *text = value.get_if<String>()) return {Node::Type::String, text->text, {}};
     if (auto *number = value.get_if<Number>())

@@ -312,10 +312,13 @@ struct Box
     Object value;
     Boxes::iterator position;
     std::unique_ptr<maindo::Bindings> bindings;
+    std::optional<Type> annotation{};
+    bool moved = false;
 };
 struct ModuleState
 {
     List arguments;
+    std::vector<TypedMethod> addition_methods;
     std::map<const char *, std::shared_ptr<const maindo::SourceText>> sources;
     using Code = std::vector<std::shared_ptr<void>>;
     std::shared_ptr<Code> code;
@@ -338,6 +341,30 @@ Object take(Box *entry)
     arena->erase(entry->position);
     return result;
 }
+void set_annotation(Box &slot, const Type &type)
+{
+    if (slot.annotation && *slot.annotation != type)
+        throw std::runtime_error("cannot change a binding's declared type");
+    if (!maindo::has_type(slot.value, type))
+        throw std::runtime_error("expected " + type_text(type) + ", got " +
+                                 std::string(maindo::object_type(slot.value)));
+    slot.annotation = type;
+}
+
+void assign(Box &slot, Box *value)
+{
+    if (slot.annotation)
+        set_annotation(*value, *slot.annotation);
+    slot.annotation = value->annotation;
+    slot.moved = false;
+    slot.value = take(value);
+}
+
+}
+
+std::vector<TypedMethod> *maindo::builtin_addition_methods() noexcept
+{
+    return modules ? &modules->addition_methods : nullptr;
 }
 
 extern "C" Box *md_global(const char *name)
@@ -350,7 +377,7 @@ extern "C" Box *md_global(const char *name)
 
 extern "C" void md_global_set(const char *name, Box *value)
 {
-    modules->slots[name].value = take(value);
+    assign(modules->slots[name], value);
 }
 
 extern "C" Box *md_start(const char *name, Box *(*initialize)())
@@ -408,9 +435,24 @@ extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
     }
 }
 
-extern "C" Box *md_copy(Box *value) { return box(value->value); }
-extern "C" Box *md_move(Box *value) { return box(maindo::move_from(value->value)); }
-extern "C" void md_assign(Box *slot, Box *value) { slot->value = take(value); }
+extern "C" Box *md_copy(Box *value)
+{
+    if (value->moved) throw std::runtime_error("use of a moved typed binding");
+    return box(value->value);
+}
+extern "C" Box *md_move(Box *value)
+{
+    if (value->moved) throw std::runtime_error("use of a moved typed binding");
+    value->moved = value->annotation.has_value();
+    return box(maindo::move_from(value->value));
+}
+extern "C" Box *md_declare_type(Box *slot, Box *type)
+{
+    auto descriptor = take(type);
+    set_annotation(*slot, maindo::as<Type>(descriptor));
+    return slot;
+}
+extern "C" void md_assign(Box *slot, Box *value) { assign(*slot, value); }
 extern "C" bool md_truth(Box *value) { return maindo::truth(take(value)); }
 extern "C" Box *md_args() { return box(List{}); }
 extern "C" void md_push(Box *args, Box *value)

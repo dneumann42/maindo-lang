@@ -144,7 +144,7 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
         (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
         (objects / "reader.o").string(), (objects / "diagnostics.o").string(),
         (objects / "primitives.o").string(), (objects / "classes.o").string(),
-        (objects / "serialization.o").string()
+        (objects / "serialization.o").string(), (objects / "typecheck.o").string()
     };
     if (enable_eval)
     {

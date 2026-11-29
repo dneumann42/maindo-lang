@@ -37,12 +37,13 @@ std::span<const Primitive> primitives()
         {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
-        {"same-source-syntax", 2}, {"text-column", 2},
+        {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"field-specification", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
-        {"struct", 2}, {"class", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
-        {"generic", 2}, {"supports", 2},
+        {"struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
+        {"generic", 2}, {"supports", 2}, {"check-type", 2},
+        {"typed-method-syntax", 1}, {"method-types", 1}, {"register-typed-method", 3},
         {"[]", 2}, {"+", 2}, {"-", 2}, {"*", 2}, {"/", 2}, {"<", 2}
     };
     return table;
@@ -223,6 +224,15 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *text = args[0].get_if<String>()) return *text;
         return String{display(args[0])};
     }
+    if (name == "syntax-symbol-name" || name == "field-specification")
+    {
+        const auto &syntax = as<Node>(args[0]);
+        if (syntax.type != Node::Type::Symbol)
+            throw std::runtime_error("expected a bare symbol");
+        if (name == "syntax-symbol-name") return String{syntax.lexeme};
+        const auto annotation = syntax.annotation ? Object{*syntax.annotation} : Object{Nothing{}};
+        return List{{Symbol{syntax.lexeme}, annotation}};
+    }
     if (name == "symbol") return Symbol{as<String>(args[0]).text};
     if (name == "join-text") return String{as<String>(args[0]).text + as<String>(args[1]).text};
     if (name == "starts-with")
@@ -310,14 +320,71 @@ Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("generic arity must be a positive integer");
         return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
     }
-    if (name == "class")
+    if (name == "check-type")
+    {
+        const auto *type = args[1].get_if<Type>();
+        if (!type) throw std::runtime_error("expected a type literal");
+        if (!has_type(args[0], *type))
+            throw std::runtime_error("expected " + type_text(*type) + ", got " +
+                                     std::string(object_type(args[0])));
+        return std::move(args[0]);
+    }
+    if (name == "typed-method-syntax" || name == "method-types")
+    {
+        const auto &forms = as<List>(args[0]).items;
+        List types;
+        bool typed = false;
+        for (std::size_t i = 1; i + 1 < forms.size(); ++i)
+        {
+            const auto &parameter = parameter_binding(as<Node>(forms[i]));
+            typed |= bool(parameter.annotation);
+            types.items.emplace_back(parameter.annotation ? *parameter.annotation : Type{"Any", {}});
+        }
+        if (name == "typed-method-syntax") return Boolean{typed};
+        return types;
+    }
+    if (name == "register-typed-method")
+    {
+        std::vector<Type> types;
+        for (const auto &entry : as<List>(args[1]).items)
+        {
+            const auto *type = entry.get_if<Type>();
+            if (!type) throw std::runtime_error("expected a method type");
+            types.push_back(*type);
+        }
+        register_typed_method(as<GenericRef>(args[0]), std::move(types), as<Callable>(args[2]));
+        return Nothing{};
+    }
+    if (name == "register-method")
+    {
+        register_method(*as<ClassRef>(args[0]), as<GenericRef>(args[1]), as<Callable>(args[2]));
+        return Nothing{};
+    }
+    if (name == "make-class" || name == "make-field-class")
     {
         const auto &label = as<String>(args[0]).text;
         if (label.empty() || !reads_as(label, Node{Node::Type::Symbol, label, {}}))
             throw std::runtime_error("class name must be a single symbol");
-        Class klass{label, {}, {}};
+        Class klass{label, {}, {}, {}, true};
         for (const auto &capability : as<List>(args[1]).items)
             klass.capabilities.push_back(as<ClassRef>(capability));
+        if (name == "make-field-class")
+        {
+            auto &fields = klass.fields.emplace();
+            for (const auto &entry : as<List>(args[2]).items)
+            {
+                const auto &specification = as<List>(entry).items;
+                if (specification.size() != 2)
+                    throw std::runtime_error("expected a field name and optional type");
+                const auto &field = as<Symbol>(specification[0]);
+                if (std::ranges::find(fields, field, &FieldSpec::name) != fields.end())
+                    throw std::runtime_error("duplicate class field: " + field.name);
+                std::optional<Type> type;
+                if (!specification[1].get_if<Nothing>()) type = as<Type>(specification[1]);
+                fields.push_back({field, std::move(type)});
+            }
+            return std::make_shared<const Class>(std::move(klass));
+        }
         for (const auto &entry : as<List>(args[2]).items)
         {
             const auto *pair = entry.get_if<List>();
@@ -335,10 +402,18 @@ Object builtin(std::string_view name, std::vector<Object> args)
         const auto *fields = args[1].get_if<Record>();
         if (!fields || fields->namespace_record)
             throw std::runtime_error("struct expects a field record");
+        if (klass->fields)
+            for (const auto &[key, value] : fields->values)
+                if (!check_field(*klass, key, value))
+                {
+                    const auto *field = key.get_if<Symbol>();
+                    throw std::runtime_error("undeclared field in class " + klass->name +
+                                             ": " + (field ? field->name : std::string(object_type(key))));
+                }
         return Struct{klass, *fields};
     }
     if (name == "supports")
-        return Boolean{find_method(*class_of(args[0]), as<GenericRef>(args[1])) != nullptr};
+        return Boolean{supports_generic(args[0], as<GenericRef>(args[1]))};
     if (name == "record")
     {
         Record record;

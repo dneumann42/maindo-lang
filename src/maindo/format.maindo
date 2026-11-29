@@ -3,7 +3,7 @@ fun compact-form part {
     when (not (= part.kind "form")) { ^ false }
     head     := part.children.[0].text
     separate := [
-        "command" "fun" "class" "struct" "require" "include" "export"
+        "command" "fun" "class" "method" "struct" "require" "include" "export"
         "import" "use" "if" "when" "while" "cond" "try"
     ]
     next     := items separate

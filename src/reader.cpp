@@ -141,10 +141,46 @@ void SkipTrivia(Reader &reader, bool includeNewlines)
     }
 }
 
+bool StartsType(const Reader &reader)
+{
+    const auto next = static_cast<unsigned char>(Peek(reader, 1));
+    return Peek(reader, 0) == '<' && (std::isalpha(next) || next == '_');
+}
+
+::Type ReadType(Reader &reader);
+
+::Type ReadTypeName(Reader &reader)
+{
+    const auto start = reader.index;
+    while (IsSymbolChar(reader.chr()) && reader.chr() != '<' && reader.chr() != '>')
+        reader.next();
+    if (reader.index == start)
+        Fail(reader, "expected a type name");
+    return {std::string(reader.source.substr(start, reader.index - start)), {}};
+}
+
+::Type ReadType(Reader &reader)
+{
+    const Nesting nesting(reader);
+    reader.next();
+    auto type = ReadTypeName(reader);
+    while (true)
+    {
+        const auto previous = reader.index;
+        reader.skipWhitespace();
+        if (reader.chr() == '>') break;
+        if (reader.atEof()) Fail(reader, "expected '>' after type");
+        if (previous == reader.index) Fail(reader, "expected whitespace between type parameters");
+        type.subclass.push_back(reader.chr() == '<' ? ReadType(reader) : ReadTypeName(reader));
+    }
+    reader.next();
+    return type;
+}
+
 Node ReadSymbol(Reader &reader)
 {
     const auto start = reader.index;
-    while (IsSymbolChar(reader.chr()))
+    while (IsSymbolChar(reader.chr()) && (reader.index == start || !StartsType(reader)))
         reader.next();
     if (reader.index == start)
         Fail(reader, "expected a symbol");
@@ -161,7 +197,7 @@ bool HasPostfix(const Reader &reader, const std::vector<Node> &terms,
                 bool parenthesized = false)
 {
     return terms.size() >= 2 && terms[1].type == Type::Symbol &&
-           (parenthesized || !IsNamed(terms[1], "=")) &&
+           !terms[1].annotation && (parenthesized || !IsNamed(terms[1], "=")) &&
            std::ranges::find(reader.postfixCommands, terms[1].lexeme) !=
                reader.postfixCommands.end();
 }
@@ -333,6 +369,12 @@ Node ReadString(Reader &reader)
 
 Node ReadPrimary(Reader &reader)
 {
+    if (StartsType(reader))
+    {
+        Node literal{Type::TypeLiteral, {}, {}};
+        literal.annotation = std::make_shared<const ::Type>(ReadType(reader));
+        return literal;
+    }
     switch (reader.chr())
     {
     case '(':
@@ -388,6 +430,8 @@ Node ReadTerm(Reader &reader)
             expression = Form(".", {std::move(expression), ReadSymbol(reader)});
         }
     }
+    if (expression.type != Type::TypeLiteral && StartsType(reader))
+        expression.annotation = std::make_shared<const ::Type>(ReadType(reader));
     expression.offset = start;
     term.finish();
     return expression;
@@ -423,9 +467,9 @@ Node ReadNumber(Reader &reader)
         while (IsDigit(reader.chr()))
             reader.next();
     }
-    if (IsSymbolChar(reader.chr()))
+    if (IsSymbolChar(reader.chr()) && !StartsType(reader))
         Fail(reader, "expected a delimiter after number");
-    return {Type::Number, std::string(reader.source.substr(start, reader.index - start)), {},
+    return {Node::Type::Number, std::string(reader.source.substr(start, reader.index - start)), {},
             static_cast<std::uint32_t>(start)};
 }
 

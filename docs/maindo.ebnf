@@ -13,7 +13,13 @@ list_literal        = "[", sequence, "]" ;
 parenthesized       = "(", spacing, [ delimited_form ], ")" ;
 delimited_form      = [ "^", spacing ], term, spacing, { term, spacing } ;
 
-term                = primary, { suffix } ;
+term                = primary, { suffix }, [ type_literal ]
+                    | type_literal ;
+type_literal        = "<", type_name, { type_space, type_parameter },
+                      [ type_space ], ">" ;
+type_parameter      = type_name | type_literal ;
+type_name           = ? symbol spelling without angle brackets ? ;
+type_space          = ? one or more whitespace characters ? ;
 primary             = parenthesized | block | list_literal | quote
                     | string | number | symbol ;
 quote               = "'", line_spacing, term ;
@@ -25,7 +31,7 @@ escape              = "\", ( "n" | "r" | "t" | '"' | "\" ) ;
 string_character    = ? any source character except double quote and backslash ? ;
 
 number              = [ "+" | "-" ], digits, [ ".", digits ],
-                      ? next character is not a symbol character ? ;
+                      ? next character is not a symbol character or opens an annotation ? ;
 digits              = digit, { digit } ;
 digit               = "0" | "1" | "2" | "3" | "4"
                     | "5" | "6" | "7" | "8" | "9" ;
@@ -48,6 +54,11 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    A dot immediately followed by a digit after the integer part starts a
    decimal fraction. Suffixes attach directly to the preceding primary or
    suffix with no spacing around the dot. Quotation takes a full term.
+   A type literal opens with '<' immediately followed by a letter or '_'.
+   It is an annotation when it directly follows a term with no space.
+   Otherwise it is a type value. '<' followed by whitespace is a symbol,
+   as in the call '< left right'. Type parameters are separated by
+   whitespace and nested applications use another pair of angle brackets.
 
    line_spacing keeps a form on the same logical line. A comment ends at
    the next newline. A backslash followed by a newline continues the line.

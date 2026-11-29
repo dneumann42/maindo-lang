@@ -215,3 +215,110 @@ if printf '(\n' | "$maindo" --format - > "$fixture/output" 2> "$fixture/error"; 
 fi
 test ! -s "$fixture/output"
 grep -F '<stdin>' "$fixture/error" >/dev/null
+
+cat > "$fixture/class.maindo" <<'MAINDO'
+CliParser   := "unrelated binding"
+base        := class BaseParser [] { source }
+parser-type := class CliParser [base] { options }
+parse       := generic "parse" 1
+sample      := struct parser-type (record [source :: 40, options :: 2])
+assert (= (class-name parser-type) "CliParser")
+
+method parse base self { self.source }
+assert (= (parse sample) 40)
+method parse parser-type self { + self.source self.options }
+assert (= (parse sample) 42)
+method parse parser-type self { self.options }
+assert (= (parse sample) 2)
+MAINDO
+"$maindo" --run --no-eval "$fixture/class.maindo"
+
+if printf 'struct (class Empty [] {}) (record [extra :: 1])\n' |
+    "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error"; then
+    exit 1
+fi
+grep -F 'undeclared field in class Empty' "$fixture/error" >/dev/null
+
+cat > "$fixture/types.maindo" <<'MAINDO'
+choose := generic "choose" 2
+method choose left<Number> right<Number> { + left right }
+method choose left<Number> right<String> { right }
+method choose left<List Number> right<Number> { + left.[0] right }
+method choose left right<Boolean> { right }
+method choose left<Any> right { nothing }
+
+fun identity value { value }
+fun apply-one operation value { operation value }
+fun decrement value { - value 1 }
+
+assert (= (choose 40 2) 42)
+assert (= (choose 40 "text") "text")
+assert (= (choose [40] 2) 42)
+assert (= (choose "text" true) true)
+assert (= (apply-one identity "text") "text")
+assert (= (decrement (apply-one identity 43)) 42)
+assert (= (to-text <List <List Number>>) "<List <List Number>>")
+assert (supports 40 choose)
+MAINDO
+"$maindo" --run --no-eval "$fixture/types.maindo"
+"$maindo" --format "$fixture/types.maindo" > "$fixture/types-formatted"
+"$maindo" --ast "$fixture/types.maindo" > "$fixture/before-ast"
+"$maindo" --ast "$fixture/types-formatted" > "$fixture/after-ast"
+cmp "$fixture/before-ast" "$fixture/after-ast"
+
+reject_with_type_error() {
+    message=$1
+    if "$maindo" --emit-ir - - > "$fixture/output" 2> "$fixture/error"; then
+        return 1
+    fi
+    test ! -s "$fixture/output"
+    grep -F "$message" "$fixture/error" >/dev/null
+}
+
+reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
+fun decrement value { - value 1 }
+decrement "text"
+MAINDO
+
+reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
+values<List Number> := [1 "text"]
+MAINDO
+
+reject_with_type_error 'ambiguous methods for choose' <<'MAINDO'
+choose := generic "choose" 2
+method choose left<Number> right { left }
+method choose left right<Number> { right }
+choose 1 2
+MAINDO
+
+reject_with_type_error 'no applicable method for choose' <<'MAINDO'
+choose := generic "choose" 2
+method choose left<Number> right<String> { right }
+choose 1 true
+MAINDO
+
+"$maindo" --run - <<'MAINDO'
+value<Number> := 42
+caught := try { eval "value := \"text\"" } catch error { error }
+assert (= caught.[0] 'runtime-error)
+assert (= value 42)
+assert (= (eval (read "'[42]<List Number>")) '[42]<List Number>)
+MAINDO
+
+reject_with_type_error 'expected <String>, got <Number>' <<'MAINDO'
+fun increment value { + value 1 }
+result<String> := increment 41
+MAINDO
+
+reject_with_type_error 'expected <Number>, got <String>' <<'MAINDO'
+counter-type := class Counter [] { count<Number> }
+counter := struct counter-type (record [count :: "text"])
+MAINDO
+
+"$maindo" --run --no-eval - <<'MAINDO'
+value-type := class Value [] { amount<Number> }
+value := struct value-type (record [amount :: 40])
+method + left<Number> right<Value> { + left right.amount }
+assert (= (+ 2 value) 42)
+assert (= (+ 20 22) 42)
+MAINDO

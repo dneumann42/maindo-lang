@@ -53,7 +53,7 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"lock", {Number{2}}, "expected weak reference, got number"},
         {"length", {Number{2}}, "expected string, got number"},
         {"append", {Number{2}, Number{3}}, "append expects a list"},
-        {"class", {String{"two words"}, List{}, List{}}, "class name must be a single symbol"},
+        {"make-class", {String{"two words"}, List{}, List{}}, "class name must be a single symbol"},
         {"record", {Number{2}}, "expected list, got number"},
         {"record", {List{{Apply{"::", {Number{2}}}}}}, "record entry must be a pair"},
         {".", {Record{}, Symbol{"missing"}}, "record key not found"},
@@ -107,9 +107,9 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
     CHECK(maindo::eval(R"(
         combine := +
         measure := generic "measure" 1
-        measurable := class "Measurable" [] [(method measure (lambda self { self.amount }))]
-        quantity := class "Quantity" [measurable] [
-            (method combine (lambda self other { + (measure self) other }))
+        measurable := make-class "Measurable" [] [(method-entry measure (lambda self { self.amount }))]
+        quantity := make-class "Quantity" [measurable] [
+            (method-entry combine (lambda self other { + (measure self) other }))
         ]
         value := struct quantity (record [amount :: 40])
         assert (= (class-of value) quantity)

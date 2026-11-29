@@ -134,6 +134,45 @@ assert (= (to-text "Ada") "Ada")
 assert (= (to-source "Ada") "\"Ada\"")
 ```
 
+## Types and inference
+
+Maindo infers types from literals, bindings, procedure bodies, and calls.
+For example, `- value 1` constrains `value` to a number. A procedure that
+returns its argument can be called at different types. Inference also
+tracks list elements and functions passed as arguments.
+
+<!-- example: {"no_eval": true} -->
+```maindo
+fun identity value { value }
+fun apply-one operation value { operation value }
+fun decrement value { - value 1 }
+
+assert (= (apply-one identity "Maindo") "Maindo")
+assert (= (decrement (apply-one identity 43)) 42)
+```
+
+Write a type between angle brackets. `<Number>` is a type value and
+`<List Number>` describes a list of numbers. Nest type applications as
+in `<List <List Number>>`. Attach a tag directly to a binding, parameter,
+or expression. A tag on the procedure body constrains its return value,
+including explicit returns. A tagged binding keeps its declared type
+across assignments.
+
+<!-- example: {"no_eval": true} -->
+```maindo
+fun first values<List Number> { values.[0] }<Number>
+numbers<List Number> := [42 43]
+result := (first numbers)<Number>
+assert (= result 42)
+assert (= (to-text <List Number>) "<List Number>")
+```
+
+The compiler rejects known mismatches before emitting code. At dynamic
+boundaries, explicit annotations are checked when the program runs.
+`<Any>` accepts any value. `<List>` accepts lists without constraining
+their elements. A class type uses the class's declared name, and a
+derived class also satisfies its capability types.
+
 ## Structs, classes, and generic calls
 
 Every value has a class. `class-of value` returns that class, and
@@ -150,14 +189,15 @@ A generic is a function whose implementation is selected when you call
 it. The first argument is the receiver. Maindo looks at its class to select
 a function, called a method, and passes all the original arguments to it.
 
+<!-- example: {"no_eval": true} -->
 ```maindo
 magnitude := generic "magnitude" 1
-measurable := class "Measurable" [] [
-    (method magnitude (lambda self { self.amount }))
-]
-quantity := class "Quantity" [measurable] [
-    (method + (lambda self increment { + (magnitude self) increment }))
-]
+measurable := class Measurable [] { amount }
+quantity := class Quantity [measurable] {}
+
+method magnitude measurable self { self.amount }
+method + quantity self increment { + (magnitude self) increment }
+
 value := struct quantity (record [amount :: 40])
 
 assert (= (class-of value) quantity)
@@ -176,23 +216,50 @@ assert (= (+ 1 2) 3)
 - `generic name arity` creates a callable generic with its own identity.
   Its arity is a positive integer and includes the receiver. Pass arguments
   by position. Two generics with the same name are separate operations.
-- `class name capabilities methods` creates a class. The name is a string
-  whose contents must be one Maindo symbol. Both other arguments are lists.
-  Use an empty list for capabilities or methods you do not need.
-- `method generic function` associates a generic with a function in the
-  class's method list. Give the function parameters for the generic's
-  receiver and other arguments. A class can define at most one method for
-  each generic.
+- `class Name capabilities { field, ... }` declares a class and its
+  fields. Write the class and field names as bare symbols. Separate fields
+  with commas or newlines. Instances can also use fields declared by the
+  class's capabilities. A field may carry a tag, such as `amount<Number>`.
+- `method generic class receiver arguments... { ... }` defines a method
+  outside the class. Pass the class value and name the receiver as the
+  first parameter. A later definition for the same generic and class
+  replaces its previous method.
+- `make-class name capabilities methods` is the lower-level constructor
+  for a class with an unrestricted set of fields. It takes a string name
+  and two lists. Use `method-entry generic function` to build entries for
+  its method list.
 
-Maindo checks the receiver's own class first. If the class has no method,
+A method can specialize on more than the receiver. Use tagged parameters
+in a standalone `method` declaration. An untagged parameter in that form
+is a wildcard for dispatch. The method whose signature is at least as
+specific at every position and more specific at one position wins.
+Incomparable best matches are ambiguous. An empty list satisfies
+every element constraint, so unrelated list specializers can be ambiguous
+on an empty list. A receiver-only method can serve as a fallback.
+
+<!-- example: {"no_eval": true} -->
+```maindo
+choose := generic "choose" 2
+
+method choose left<Number> right<Number> { + left right }
+method choose left<Number> right<String> { right }
+method choose left<List Number> right<Number> { + left.[0] right }
+method choose left<Any> right { nothing }
+
+assert (= (choose 40 2) 42)
+assert (= (choose 40 "text") "text")
+assert (= (choose [40] 2) 42)
+assert (= (choose true 2) nothing)
+```
+
+For receiver-only dispatch, Maindo checks the receiver's own class first. If the class has no method,
 Maindo searches its capability classes. It checks each capability and
 that capability's own capabilities before continuing to the next one.
 The first matching method wins. `class-capabilities` lists a class's direct
 capabilities.
 
-`supports value generic` checks whether this lookup would find a method.
-It does not check whether the method accepts any particular remaining
-arguments. A class can provide a generic directly without adopting a
+`supports value generic` checks whether a method accepts the receiver.
+Supply the remaining arguments in a generic call to resolve the method. A class can provide a generic directly without adopting a
 specific capability class. A call with no matching method reports the
 generic and receiver class names.
 

@@ -12,7 +12,7 @@ TEST_CASE("Source offsets are compact and independent of syntax identity")
     CHECK(form.children[1].offset == 14);
     CHECK(form == Read("echo (byte 256)").children[1]);
     struct PreviousNodeLayout { Node::Type type; std::string lexeme; std::vector<Node> children; };
-    CHECK(sizeof(Node) == sizeof(PreviousNodeLayout));
+    CHECK(sizeof(Node) == sizeof(PreviousNodeLayout) + sizeof(source.annotation));
     CHECK_THROWS_WITH(Read(std::string(513, '(')), "1:513: syntax nesting limit exceeded");
 }
 

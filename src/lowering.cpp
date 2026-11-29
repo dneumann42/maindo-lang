@@ -3,6 +3,7 @@
 #include "compiler.hpp"
 #include "runtime.hpp"
 #include "reader.hpp"
+#include "typecheck.hpp"
 #include "primitives.hpp"
 
 #include <algorithm>
@@ -63,6 +64,7 @@ std::optional<std::vector<Object>> syntax_items(const Static &syntax)
 struct Scope
 {
     std::map<std::string, Value, std::less<>> slots;
+    std::map<std::string, Type, std::less<>> annotations;
     std::map<std::string, Static, std::less<>> syntax;
     Target *target = nullptr;
     bool command = false;
@@ -74,6 +76,7 @@ struct Parameter
 {
     std::string name;
     const Node *fallback = nullptr;
+    const Type *annotation = nullptr;
 };
 
 bool named_argument(const Node &node)
@@ -173,6 +176,18 @@ public:
         for (auto &space : spaces) space.foreign.emplace("maindo", "maindo");
         for (auto &space : spaces) link_directives(space, space.source->program);
         if (overlay) link_directives(active, *overlay);
+        const auto check_program = [&](const Space &space, const Node &program, const SourceText *document) {
+            Scope scope;
+            scope.space = &space;
+            check_types(program, document, [&](const Node &callee) -> const Node * {
+                const auto name = symbol(callee);
+                const auto *entry = name.empty() ? member(scope, callee) : resolve(scope, name);
+                return entry ? entry->form : nullptr;
+            });
+        };
+        for (std::size_t i = 0; i < library.modules.size(); ++i)
+            check_program(spaces[i], spaces[i].source->program, &spaces[i].source->source);
+        if (overlay) check_program(active, *overlay, overlay_source);
         use_space(active);
 
         auto &entry = module.declare("maindo_entry", ptr(), {ptr()});
@@ -512,7 +527,9 @@ private:
             check(!name.empty(), "parameter must be a symbol");
             for (const auto &previous : result.parameters)
                 check(previous.name != name, "duplicate parameter");
-            result.parameters.push_back({std::string(name), optional ? &parameter.children[2] : nullptr});
+            const auto &binding = optional ? parameter.children[1] : parameter;
+            result.parameters.push_back({std::string(name), optional ? &parameter.children[2] : nullptr,
+                                         binding.annotation ? &*binding.annotation : nullptr});
         }
         return result;
     }
@@ -532,7 +549,8 @@ private:
         for (const auto &arg : args) types.push_back(arg.type());
         if (name == "md_builtin" || name == "md_invoke" || name == "md_eval" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
-            name == "md_copy" || name == "md_read_ref" || name == "md_write_ref")
+            name == "md_copy" || name == "md_declare_type" || name == "md_assign" ||
+            name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref")
             trace_site(code);
         return emit_call(code, module.declare(name, type, std::move(types)), args);
     }
@@ -610,7 +628,7 @@ private:
         if (op == ":=" && parts.size() == 3)
         {
             auto name = symbol(parts[1]);
-            if (name.empty() || scope.slots.contains(name)) return false;
+            if (name.empty() || parts[1].annotation || parts[2].annotation || scope.slots.contains(name)) return false;
             if (auto known = stage(scope, parts[2]); known && known->caller)
             {
                 scope.syntax.insert_or_assign(std::string(name), std::move(*known));
@@ -662,13 +680,38 @@ private:
             check(result.ec == std::errc{} && result.ptr == end, "invalid number literal");
             return Static{Number{value}, {}};
         }
+        if (node.type == Node::Type::TypeLiteral && node.annotation)
+            return Static{*node.annotation, {}};
         if (node.type == Node::Type::String) return Static{String{node.lexeme}, {}};
         if (symbol(node) == "nothing") return Static{Nothing{}, {}};
         if (symbol(node) == "true" || symbol(node) == "false")
             return Static{Boolean{symbol(node) == "true"}, {}};
         if (op == "quote" && parts.size() == 2)
             return Static{parts[1], scope.command ? std::make_shared<const Scope>(scope) : nullptr};
-        if (op == "length" && parts.size() == 2)
+        if (op == "syntax-with-head" && parts.size() == 4)
+        {
+            auto replacement = stage(scope, parts[1], fuel);
+            auto original = stage(scope, parts[2], fuel);
+            auto skip = stage(scope, parts[3], fuel);
+            if (!skip || !skip->value.get_if<Number>() || !replacement || !original || !original->caller ||
+                (!original->value.get_if<Node>() && !original->value.get_if<List>()))
+                return {};
+            const auto *head = replacement->value.get_if<Node>();
+            if (!head || head->type != Node::Type::Symbol) return {};
+            auto form = syntax_node(original->value);
+            const auto count = as<Number>(skip->value).value;
+            if (!(count >= 1 && count <= form.children.size() && count == std::floor(count)))
+                return {};
+            form.offset = form.children.front().offset;
+            form.children.erase(form.children.begin() + 1,
+                                form.children.begin() + static_cast<std::size_t>(count));
+            form.children.front() = *head;
+            form.children.front().offset = form.offset;
+            form.lexeme.clear();
+            // Replacing the operator keeps the operands in their original scope.
+            return Static{std::move(form), original->caller};
+        }
+        if ((op == "length" || op == "typed-method-syntax") && parts.size() == 2)
         {
             auto value = stage(scope, parts[1], fuel);
             if (value) return Static{builtin(op, {value->value}), {}};
@@ -952,7 +995,8 @@ private:
     }
 
     void procedure(Function &function, const Definition &definition, const std::vector<std::string> &captures,
-                   std::string_view name)
+                   std::string_view name,
+                   const std::map<std::string, Type, std::less<>> *captured_types = nullptr)
     {
         Code code{function, &function.add_block(), {}};
         Scope scope;
@@ -975,6 +1019,12 @@ private:
         {
             auto slot = runtime(code, "md_pop", {function.parameter(1), size(i)});
             scope.slots.emplace(captures[i], slot);
+            if (captured_types)
+                if (const auto type = captured_types->find(captures[i]); type != captured_types->end())
+                {
+                    runtime(code, "md_declare_type", {slot, constant(code, type->second)});
+                    scope.annotations.emplace(type->first, type->second);
+                }
             code.locals.push_back(slot);
         }
         for (std::size_t i = 0; i < definition.parameters.size(); ++i)
@@ -1000,6 +1050,11 @@ private:
                 code.block = &ready;
                 slot = ready.load(storage);
             }
+            if (parameter.annotation)
+            {
+                slot = runtime(code, "md_declare_type", {slot, constant(code, *parameter.annotation)});
+                scope.annotations.insert_or_assign(parameter.name, *parameter.annotation);
+            }
             scope.slots.insert_or_assign(parameter.name, slot);
             code.locals.push_back(slot);
         }
@@ -1013,8 +1068,14 @@ private:
         effect(code, "md_assign", {result, value});
         cleanup(code, 0);
         code.block->jump(end);
-        trace_leave(end);
-        end.ret(result);
+        code.block = &end;
+        if (definition.body->annotation)
+        {
+            code.returned = false;
+            result = enforce_type(code, result, *definition.body->annotation);
+        }
+        trace_leave(*code.block);
+        code.block->ret(result);
     }
 
     static bool mentions(const Node &node, std::string_view name)
@@ -1050,7 +1111,7 @@ private:
         auto local = definition;
         local.space = scope.space;
         local.document = scope.document;
-        procedure(function, local, names, "<lambda>");
+        procedure(function, local, names, "<lambda>", &scope.annotations);
         auto captures = names.empty() ? null() : runtime(code, "md_args");
         for (const auto &name : names)
             effect(code, "md_push", {captures, runtime(code, "md_copy", {scope.slots.at(name)})});
@@ -1173,6 +1234,15 @@ private:
         }
     }
 
+    Value enforce_type(Code &code, Value value, const Type &type)
+    {
+        if (type.name == "Any" || code.returned) return value;
+        auto args = runtime(code, "md_args");
+        effect(code, "md_push", {args, value});
+        effect(code, "md_push", {args, constant(code, type)});
+        return runtime(code, "md_builtin", {module.bytes("check-type"), args});
+    }
+
     Value expression(Code &code, Scope &scope, const Node &node, bool top = false)
     {
         struct RestoreSite
@@ -1187,7 +1257,13 @@ private:
             code.document = scope.document;
             code.offset = node.offset;
         }
-        try { return lower_expression(code, scope, node, top); }
+        try
+        {
+            auto value = lower_expression(code, scope, node, top);
+            if (node.annotation && node.type != Node::Type::TypeLiteral)
+                value = enforce_type(code, value, *node.annotation);
+            return value;
+        }
         catch (const Diagnostic &) { throw; }
         catch (const std::exception &error)
         {
@@ -1257,6 +1333,13 @@ private:
             if (owner != entry->space) ensure(code, scope, *owner);
             return entry_value(code, scope, *entry);
         }
+        if (op == "syntax-with-head")
+        {
+            arity(3);
+            auto known = stage(scope, node);
+            check(known.has_value(), "syntax-with-head expects a quoted name, staged syntax, and a positive head length");
+            return constant(code, known->value);
+        }
         if (op == "quote")
         {
             arity(1);
@@ -1300,6 +1383,11 @@ private:
             check(!name.empty(), "assignment requires a name");
             if (stage_statement(scope, node)) return constant(code, Nothing{});
             auto value = expression(code, scope, p[2]);
+            if (p[1].annotation)
+            {
+                scope.annotations.try_emplace(std::string(name), *p[1].annotation);
+                value = runtime(code, "md_declare_type", {value, constant(code, *p[1].annotation)});
+            }
             auto slot = scope.slots.find(name);
             if (slot != scope.slots.end())
                 effect(code, "md_assign", {slot->second, value});

@@ -1,5 +1,25 @@
-fun method operation implementation {
-    [operation implementation]
+fun method-entry operation implementation { [operation implementation] }
+
+command class name capabilities body {
+    label  := syntax-symbol-name name
+    bases  := eval capabilities
+    fields := []
+    each-syntax body entry {
+        field  := field-specification entry
+        fields := append (move fields) field
+    }
+    make-field-class label bases (move fields)
+}
+
+command method forms {
+    operation := eval forms.[0]
+    when (typed-method-syntax forms) {
+        register-typed-method operation (method-types forms) \
+            (eval (syntax-with-head 'lambda forms 1))
+        ^ nothing
+    }
+    target    := eval forms.[1]
+    register-method target operation (eval (syntax-with-head 'lambda forms 2))
 }
 
 fun not value {

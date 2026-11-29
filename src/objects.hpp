@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -18,11 +19,7 @@ struct Object;
 struct Record;
 struct Struct;
 struct Class;
-struct Generic
-{
-    std::string name;
-    std::size_t arity;
-};
+struct Generic;
 using ClassRef = std::shared_ptr<const Class>;
 using GenericRef = std::shared_ptr<const Generic>;
 namespace maindo { struct SourceText; }
@@ -83,18 +80,9 @@ struct Nothing
     bool operator==(const Nothing &) const = default;
 };
 
-struct Type
-{
-    std::string name;
-    std::vector<Type> subclass;
-
-    bool operator==(const Type &) const = default;
-};
-
 struct List
 {
     std::vector<Object> items;
-
     bool operator==(const List &) const = default;
 };
 
@@ -129,6 +117,19 @@ struct Callable
 {
     std::shared_ptr<const std::function<Object(std::vector<Object>)>> value;
     bool operator==(const Callable &) const = default;
+};
+
+struct TypedMethod
+{
+    std::vector<Type> types;
+    Callable implementation;
+};
+
+struct Generic
+{
+    std::string name;
+    std::size_t arity;
+    mutable std::vector<TypedMethod> methods{};
 };
 
 struct Object
@@ -241,11 +242,19 @@ struct Record
     bool operator==(const Record &) const = default;
 };
 
+struct FieldSpec
+{
+    Symbol name;
+    std::optional<Type> annotation;
+};
+
 struct Class
 {
     std::string name;
     std::vector<ClassRef> capabilities;
-    std::unordered_map<GenericRef, Callable> methods;
+    mutable std::unordered_map<GenericRef, Callable> methods;
+    std::optional<std::vector<FieldSpec>> fields{};
+    bool extensible = false;
 };
 
 struct Struct
@@ -306,6 +315,7 @@ inline std::size_t hash_type(const Type &type)
 inline std::size_t hash_node(const Node &node)
 {
     auto hash = combine(static_cast<std::size_t>(node.type), std::hash<std::string>{}(node.lexeme));
+    if (node.annotation) hash = combine(hash, std::hash<std::string>{}(type_text(*node.annotation)));
     for (const auto &child : node.children)
         hash = combine(hash, hash_node(child));
     return hash;

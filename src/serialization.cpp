@@ -12,28 +12,43 @@ void render_location(Node &node, std::string &text)
     if (text.size() >= no_offset) throw std::runtime_error("source exceeds the 32-bit location range");
     node.offset = static_cast<std::uint32_t>(text.size());
     if (node.type == Node::Type::String)
-    {
         text += string_literal(node.lexeme);
-        return;
-    }
-    if (node.type != Node::Type::List)
+    else if (node.type == Node::Type::List)
     {
-        text += node.lexeme;
-        return;
+        text += '(';
+        for (auto &child : node.children)
+        {
+            if (&child != &node.children.front()) text += ' ';
+            render_location(child, text);
+        }
+        text += ')';
     }
-    text += '(';
-    for (auto &child : node.children)
-    {
-        if (&child != &node.children.front()) text += ' ';
-        render_location(child, text);
-    }
-    text += ')';
+    else text += node.lexeme;
+    if (node.annotation) text += type_text(*node.annotation);
+
+}
+
+void write_type(std::ostream &out, const Type &type)
+{
+    out << std::quoted(type.name) << ' ' << type.subclass.size() << ' ';
+    for (const auto &parameter : type.subclass) write_type(out, parameter);
+}
+
+Type read_type(std::istream &in)
+{
+    Type type;
+    std::size_t size;
+    if (!(in >> std::quoted(type.name) >> size))
+        throw std::runtime_error("invalid serialized type");
+    while (size--) type.subclass.push_back(read_type(in));
+    return type;
 }
 
 void write_node(std::ostream &out, const Node &node)
 {
-    out << static_cast<int>(node.type) << ' ' << std::quoted(node.lexeme)
+    out << (static_cast<int>(node.type) + (node.annotation ? 8 : 0)) << ' ' << std::quoted(node.lexeme)
         << ' ' << node.children.size() << ' ' << node.offset << ' ';
+    if (node.annotation) write_type(out, *node.annotation);
     for (const Node &child : node.children)
         write_node(out, child);
 }
@@ -44,9 +59,10 @@ Node read_node(std::istream &in)
     std::string text;
     std::size_t size;
     std::uint32_t offset;
-    if (!(in >> kind >> std::quoted(text) >> size >> offset) || kind < 0 || kind > 3)
+    if (!(in >> kind >> std::quoted(text) >> size >> offset) || kind < 0 || (kind > 3 && (kind < 8 || kind > 12)))
         throw std::runtime_error("invalid serialized syntax");
-    Node node{static_cast<Node::Type>(kind), std::move(text), {}, offset};
+    Node node{static_cast<Node::Type>(kind % 8), std::move(text), {}, offset};
+    if (kind >= 8) node.annotation = std::make_shared<const Type>(read_type(in));
     while (size--)
         node.children.push_back(read_node(in));
     return node;
@@ -88,6 +104,7 @@ void encode(std::ostream &out, const Object &value)
         else out << "q ";
         write_node(out, *node);
     }
+    else if (auto *type = value.get_if<Type>()) { out << "t "; write_type(out, *type); }
     else if (auto *list = value.get_if<List>())
     {
         out << "l " << list->items.size() << ' ';
@@ -127,6 +144,7 @@ Object decode(std::istream &in)
         }
         case 's': if (in >> std::quoted(text)) return String{std::move(text)}; break;
         case 'y': if (in >> std::quoted(text)) return Symbol{std::move(text)}; break;
+        case 't': return read_type(in);
         case 'q': return read_node(in);
         case 'Q':
         {

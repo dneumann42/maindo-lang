@@ -440,7 +440,7 @@ TEST_CASE("Eval returns live values and keeps their compiled functions available
 {
     const auto source = R"maindo(
 operation := generic "amount" 1
-value := eval "struct (class \"Quantity\" [] [(method operation (lambda self { self.amount }))]) (record [amount :: 42])"
+value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount :: 42])"
 assert (supports value operation)
 assert (= (operation value) 42)
 assert (= (eval "operation") operation)
