@@ -867,6 +867,16 @@ private:
         {
             auto value = expression(p[2], scope);
             const auto &binding = p[1];
+            if (head(binding) == ".")
+            {
+                require(value, infer(binding, scope), p[2]);
+                if (binding.annotation)
+                {
+                    validate(*binding.annotation, binding);
+                    require(value, *binding.annotation, p[2]);
+                }
+                return none;
+            }
             const std::string name(symbol(binding));
             if (scope.top_level)
             {
@@ -922,18 +932,25 @@ private:
         const auto fun = functions.find(op);
         if (fun != functions.end() && !scope.names.contains(op)) return call(fun->second, node, scope);
         if (commands.contains(op) && !scope.names.contains(op)) return dynamic;
+        bool constructs_struct = op == "make-struct";
         if (!p.empty() && !scope.names.contains(op))
         {
             const auto *definition = resolve_call(p.front());
             if (definition && head(*definition) == "fun")
                 return imported_call(*definition, node, scope);
+            if (definition && head(*definition) == "command")
+            {
+                const auto &body = definition->children.back();
+                if (head(body) == "do" && body.children.size() == 3)
+                    constructs_struct = head(body.children[2]) == "make-struct";
+            }
             if (definition && head(*definition) == "command" &&
                 op != "echo" && op != "print" && op != "assert" && op != "and" &&
-                op != "or" && op != "try" && op != "cond")
+                op != "or" && op != "try" && op != "cond" && !constructs_struct)
                 return dynamic;
         }
 
-        if (op == "struct" && p.size() == 3)
+        if (constructs_struct && p.size() == 3)
         {
             auto klass = class_bindings.find(symbol(p[1]));
             if (klass != class_bindings.end())
@@ -984,7 +1001,12 @@ private:
             return {"List", {std::move(item)}};
         }
         if (op == "." && args.size() == 2)
-            return field_type(args[0].name, symbol(p[2]));
+        {
+            const auto &receiver = args[0];
+            if (receiver.name == "Record" && receiver.subclass.size() == 2)
+                return receiver.subclass[1];
+            return field_type(receiver.name, symbol(p[2]));
+        }
         if (op == "[]" && args.size() == 2 && args[0].name == "List")
         {
             require(args[1], number, p[2]);
@@ -1012,16 +1034,18 @@ private:
                 return result == dynamic && args[0] == number && args[1] == number ? number : result;
             }
         }
-        if (op == "<" || op == "-" || op == "*" || op == "/" ||
+        const bool numeric_comparison = op == "<" || op == "number-less-or-equal";
+        if (numeric_comparison || op == "-" || op == "*" || op == "/" ||
             op == "number-add" || op == "number-subtract" ||
-            op == "number-multiply" || op == "number-divide")
+            op == "number-multiply" || op == "number-divide" ||
+            op == "number-remainder" || op == "number-floor-divide" || op == "number-power")
         {
             if (args.size() == 2)
             {
                 require(args[0], number, p[1]);
                 require(args[1], number, p[2]);
             }
-            return op == "<" ? boolean : number;
+            return numeric_comparison ? boolean : number;
         }
         if (op == "number" || op == "length") return op == "length" ? number : dynamic;
         if ((op == "=" && node.lexeme.empty()) || op == "not" ||

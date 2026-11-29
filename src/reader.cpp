@@ -180,6 +180,13 @@ bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
                reader.postfixCommands.end();
 }
 
+bool HasTypedPostfix(const Reader &reader, const std::vector<Node> &terms)
+{
+    return terms.size() >= 3 && is_type_node(terms[1]) &&
+           terms[2].type == Type::Symbol &&
+           std::ranges::find(reader.postfixCommands, terms[2].lexeme) != reader.postfixCommands.end();
+}
+
 Node TypeNode(::Type type, std::uint32_t offset)
 {
     Node literal{Type::TypeLiteral, {}, {}, offset};
@@ -245,13 +252,11 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     }
     // A type term directly before a binding command annotates the binding,
     // as in `x (List Number) := ...` or `(x Number = 5)`.
-    if (terms.size() >= 3 && terms[2].type == Type::Symbol &&
-        std::ranges::find(reader.postfixCommands, terms[2].lexeme) != reader.postfixCommands.end())
-        if (auto type = type_from_node(terms[1]))
-        {
-            terms[0].annotation = std::make_shared<const ::Type>(std::move(*type));
-            terms.erase(terms.begin() + 1);
-        }
+    if (HasTypedPostfix(reader, terms))
+    {
+        terms[0].annotation = terms[1].annotation;
+        terms.erase(terms.begin() + 1);
+    }
     if (!terms.empty() && IsNamed(terms.front(), "^"))
     {
         if (terms.size() == 1)
@@ -302,9 +307,6 @@ void ExpandDeclaration(Reader &reader, Node form, std::vector<Node> &items)
         node.offset = form.offset;
         items.push_back(std::move(node));
     };
-    const auto bind = [&](Node name, Node value) {
-        emit(Form(":=", {std::move(name), std::move(value)}));
-    };
     if (keyword == "generic" && parts.size() >= 3 && parts[1].type == Type::Symbol &&
         !parts.back().children.empty() && IsNamed(parts.back().children[0], "do"))
     {
@@ -321,58 +323,8 @@ void ExpandDeclaration(Reader &reader, Node form, std::vector<Node> &items)
             parameters.push_back(std::move(parts[i++]));
         }
         const auto name = parts[1].lexeme;
-        bind(parts[1], Form("declare-generic", {Atom(Type::String, name),
-             Form("list", std::move(parameters)), TypeNode(std::move(*result), body.offset)}));
-        return;
-    }
-    if (named_type && named_type->subclass.empty() && (keyword == "struct" ||
-        (keyword == "class" && !(parts.size() == 4 && parts.back().type == Type::List &&
-                                  !parts.back().children.empty() && IsNamed(parts.back().children[0], "do")))))
-    {
-        const auto &name = named_type->name;
-        const auto binding = Atom(Type::Symbol, "$class-" + name);
-        std::vector<Node> fields, requirements, parameters, entries;
-        for (std::size_t i = 2; i < parts.size(); ++i)
-        {
-            const auto &part = parts[i];
-            if (keyword == "class" && part.type == Type::List && part.children.size() == 3 &&
-                IsNamed(part.children[0], ".") && type_from_node(part.children[1]) == ::Type{"Self", {}})
-            {
-                if (++i >= parts.size() || !is_type_node(parts[i]))
-                    Fail(reader, "Self field requires a type");
-                fields.push_back(Form("list", {Atom(Type::String, part.children[2].lexeme), parts[i]}));
-            }
-            else if (part.type != Type::Symbol)
-                Fail(reader, "expected a field or operation name");
-            else if (keyword == "class")
-                requirements.push_back(part);
-            else
-            {
-                auto parameter = part;
-                Node annotation = Atom(Type::Symbol, "nothing");
-                if (i + 1 < parts.size() && is_type_node(parts[i + 1]))
-                {
-                    annotation = parts[++i];
-                    parameter.annotation = std::make_shared<const ::Type>(*type_from_node(annotation));
-                }
-                parameters.push_back(std::move(parameter));
-                fields.push_back(Form("list", {Atom(Type::String, part.lexeme), std::move(annotation)}));
-                auto entry = Form("=", {part, part});
-                entry.lexeme = "=";
-                entries.push_back(std::move(entry));
-            }
-        }
-        bind(binding, Form("declare-class", {parts[1], Form("list", std::move(requirements)),
-                                              Form("list", std::move(fields))}));
-        if (keyword == "struct")
-        {
-            std::vector<Node> definition{Atom(Type::Symbol, "fun"), Atom(Type::Symbol, name)};
-            for (auto &parameter : parameters) definition.push_back(std::move(parameter));
-            auto body = Form("struct", {binding, Form("record", {Form("list", std::move(entries))})});
-            body.annotation = parts[1].annotation;
-            definition.push_back(std::move(body));
-            emit({Type::List, {}, std::move(definition)});
-        }
+        emit(Form(":=", {parts[1], Form("declare-generic", {Atom(Type::String, name),
+             Form("list", std::move(parameters)), TypeNode(std::move(*result), body.offset)})}));
         return;
     }
     if (keyword == "fun" && named_type && named_type->subclass.empty())
@@ -436,7 +388,7 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
         form.finish();
         if (terms.empty())
             Fail(reader, "expected an expression before ','");
-        if (literalList && !HasPostfix(reader, terms) &&
+        if (literalList && !HasPostfix(reader, terms) && !HasTypedPostfix(reader, terms) &&
             !IsNamed(terms.front(), "^"))
         {
             for (auto &term : terms)

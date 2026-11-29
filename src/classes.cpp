@@ -103,6 +103,14 @@ const Class *named_ancestor(const Class &klass, std::string_view name)
 
 bool narrower(const Type &left, const Type &right, const Object &argument)
 {
+    // Both specializers match here. Prefer a struct's own type over the
+    // record view of its fields, even when the struct has no fields.
+    if (const auto *instance = argument.get_if<Struct>())
+    {
+        const Type own{instance->klass->name, {}};
+        if (left == own && right.name == "Record") return true;
+        if (right == own && left.name == "Record") return false;
+    }
     if (is_subtype(left, right)) return true;
     if (left.name == "List" && right.name == "List" &&
         left.subclass.size() == 1 && right.subclass.size() == 1)

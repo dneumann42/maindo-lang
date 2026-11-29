@@ -121,6 +121,7 @@ struct Entry
 struct Space
 {
     const SourceModule *source = nullptr;
+    Node program;
     std::string key;
     std::map<std::string, Entry, std::less<>> entries;
     std::map<std::string, const Entry *, std::less<>> imports;
@@ -152,7 +153,9 @@ public:
                         const SourceText *overlay_source, const Bindings *environment = nullptr)
     {
         source = &library;
-        eval_overlay = overlay;
+        Node expanded_overlay;
+        if (overlay) expanded_overlay = *overlay;
+        eval_overlay = overlay ? &expanded_overlay : nullptr;
         eval_document = overlay_source;
         static const auto builtins = []
         {
@@ -176,20 +179,47 @@ public:
                 spaces.emplace_back().source = &definition;
         for (auto &space : spaces)
         {
+            space.program = space.source->program;
             if (!space.source->name.empty())
             {
                 space.key = space.source->library + ":" + space.source->name;
                 space.initialize = &module.declare("maindo.init." + space.key, ptr());
             }
-            register_definitions(space, space.source->program, false);
         }
         base = find_module("maindo", "Base");
         auto &active = spaces.at(library.entry);
-        if (overlay) register_definitions(active, *overlay, true);
-        for (auto &space : spaces) link_exports(space);
-        for (auto &space : spaces) space.foreign.emplace("maindo", "maindo");
-        for (auto &space : spaces) link_directives(space, space.source->program);
-        if (overlay) link_directives(active, *overlay);
+        const auto link = [&](bool preliminary) {
+            for (auto &space : spaces) register_definitions(space, space.program, false);
+            if (eval_overlay) register_definitions(active, *eval_overlay, true);
+            for (auto &space : spaces) link_exports(space, preliminary);
+            for (auto &space : spaces) space.foreign.emplace("maindo", "maindo");
+            for (auto &space : spaces) link_directives(space, space.program, preliminary);
+            if (eval_overlay) link_directives(active, *eval_overlay, preliminary);
+        };
+
+        // Resolve declaration commands using the usual module and command bindings.
+        // Their output can introduce names that only the final link can validate.
+        link(true);
+        std::vector<Node> expanded;
+        expanded.reserve(spaces.size());
+        for (const auto &space : spaces)
+            expanded.push_back(expand_declarations(space, space.program, &space.source->source));
+        auto next_overlay = eval_overlay ? expand_declarations(active, *eval_overlay, eval_document) : Node{};
+        linked.clear();
+        for (std::size_t i = 0; i < spaces.size(); ++i)
+        {
+            auto &space = spaces[i];
+            space.entries.clear();
+            space.exports.clear();
+            space.imports.clear();
+            space.aliases.clear();
+            space.foreign.clear();
+            space.dependencies.clear();
+            space.program = std::move(expanded[i]);
+        }
+        expanded_overlay = std::move(next_overlay);
+        overlay = eval_overlay;
+        link(false);
         const auto check_program = [&](const Space &space, const Node &program, const SourceText *document) {
             Scope scope;
             scope.space = &space;
@@ -200,7 +230,7 @@ public:
             });
         };
         for (std::size_t i = 0; i < library.modules.size(); ++i)
-            check_program(spaces[i], spaces[i].source->program, &spaces[i].source->source);
+            check_program(spaces[i], spaces[i].program, &spaces[i].source->source);
         if (overlay) check_program(active, *overlay, overlay_source);
         use_space(active);
 
@@ -213,7 +243,7 @@ public:
         }
         else
         {
-            program_body(entry, active, overlay ? *overlay : active.source->program, bindings,
+            program_body(entry, active, overlay ? *overlay : active.program, bindings,
                          overlay ? overlay_source : &active.source->source, environment);
         }
         for (std::size_t i = 0; i < pending.size(); ++i)
@@ -221,7 +251,7 @@ public:
             const auto &space = *pending[i];
             compile_procedures(space);
             if (space.initialize)
-                program_body(*space.initialize, space, space.source->program, {}, &space.source->source);
+                program_body(*space.initialize, space, space.program, {}, &space.source->source);
         }
         return module.str();
     }
@@ -257,7 +287,7 @@ private:
                 scope.environment_names.insert(bindings[i].first);
         }
         if (!space.initialize || &program == eval_overlay) ensure(code, scope, *base);
-        if (&program == &space.source->program)
+        if (&program == &space.program)
             for (const auto *dependency : space.dependencies)
                 ensure(code, scope, *dependency);
         auto result = constant(code, Nothing{});
@@ -307,7 +337,12 @@ private:
             at_form(document, form, "definition", [&] {
                 const auto kind = head(form);
                 const bool procedure = kind == "command" || kind == "fun";
-                const bool value = kind == ":=" && !space.key.empty() && !overlay;
+                if (kind == ":=" && form.children.size() == 3 && head(form.children[1]) == ".")
+                    return;
+                const bool class_binding = kind == ":=" && form.children.size() == 3 &&
+                                           symbol(form.children[1]).starts_with("$class-") &&
+                                           head(form.children[2]) == "declare-class";
+                const bool value = kind == ":=" && ((!space.key.empty() && !overlay) || class_binding);
                 if (!procedure && !value) return;
                 const auto &parts = form.children;
                 check(parts.size() >= 3 && !symbol(parts[1]).empty(), "invalid module definition");
@@ -402,13 +437,15 @@ private:
         return find_module(scope.space->source ? scope.space->source->library : "", name);
     }
 
-    const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr) const
+    const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr,
+                        bool preliminary = false) const
     {
         if (head(node) != "." || node.children.size() != 3) return nullptr;
         auto *space = module_ref(scope, node.children[1]);
         if (!space) return nullptr;
         auto name = symbol(node.children[2]);
         const auto entry = space->exports.find(name);
+        if (preliminary && entry == space->exports.end()) return nullptr;
         check(entry != space->exports.end(), "module " + space->key + " does not export " + std::string(name));
         if (owner) *owner = space;
         return entry->second;
@@ -423,11 +460,11 @@ private:
         return symbol(node);
     }
 
-    void link_exports(Space &space)
+    void link_exports(Space &space, bool preliminary)
     {
         if (linked.contains(&space)) return;
         check(linking.insert(&space).second, "cyclic include of " + space.key);
-        const auto &program = space.source->program;
+        const auto &program = space.program;
         const auto *document = &space.source->source;
         for (const auto &form : program.children)
         {
@@ -437,12 +474,12 @@ private:
                 check(parts.size() == 2, "include expects a module name");
                 auto *target = find_module(space.source->library, name_of(parts[1]));
                 check(target, "unknown module " + syntax_text(parts[1]));
-                link_exports(*target);
+                link_exports(*target, preliminary);
                 space.dependencies.push_back(target);
                 for (const auto &[name, entry] : target->exports)
                 {
                     auto [it, inserted] = space.imports.try_emplace(name, entry);
-                    check(inserted || it->second == entry || own(space, name),
+                    check(preliminary || inserted || it->second == entry || own(space, name),
                           "ambiguous include of " + name);
                 }
             });
@@ -463,7 +500,7 @@ private:
                     std::string name(term_name(parts[1].children[i]));
                     const auto entry = definitions.find(name);
                     const auto shape = definitions.find("$class-" + name);
-                    check(entry != definitions.end() || shape != definitions.end(),
+                    check(preliminary || entry != definitions.end() || shape != definitions.end(),
                           "cannot export undefined name " + name);
                     if (entry != definitions.end()) space.exports.insert(*entry);
                     if (shape != definitions.end()) space.exports.insert(*shape);
@@ -475,7 +512,7 @@ private:
         linked.insert(&space);
     }
 
-    void link_directives(Space &space, const Node &program)
+    void link_directives(Space &space, const Node &program, bool preliminary)
     {
         const auto *document = &program == eval_overlay ? eval_document : &space.source->source;
         for (const auto &form : program.children)
@@ -531,10 +568,11 @@ private:
                 }
                 auto import = [&](std::string_view name)
                 {
+                    if (preliminary && !target->exports.contains(name)) return;
                     check(target->exports.contains(name), "module " + target->key + " does not export " + std::string(name));
                     auto *entry = target->exports.at(std::string(name));
                     auto [it, inserted] = space.imports.try_emplace(std::string(name), entry);
-                    check(inserted || it->second == entry || own(space, name), "ambiguous import of " + std::string(name));
+                    check(preliminary || inserted || it->second == entry || own(space, name), "ambiguous import of " + std::string(name));
                 };
                 if (kind == "import" && option.empty())
                     for (const auto &[name, entry] : target->exports) import(name);
@@ -600,7 +638,8 @@ private:
         if (name == "md_builtin" || name == "md_invoke" || name == "md_eval" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
             name == "md_copy" || name == "md_declare_type" || name == "md_assign" ||
-            name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref")
+            name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" ||
+            name == "md_set_field")
             trace_site(code);
         return emit_call(code, module.declare(name, type, std::move(types)), args);
     }
@@ -761,7 +800,8 @@ private:
             // Replacing the operator keeps the operands in their original scope.
             return Static{std::move(form), original->caller};
         }
-        if ((op == "length" || op == "typed-method-syntax" || op == "typed-method-lambda") &&
+        if ((op == "length" || op == "typed-method-syntax" || op == "typed-method-lambda" ||
+             op == "class-declarations" || op == "struct-declarations") &&
             parts.size() == 2)
         {
             auto value = stage(scope, parts[1], fuel);
@@ -864,6 +904,71 @@ private:
                 scope.syntax.emplace(definition.parameters[i].name, Static{parts[i + 1], context});
         }
         return true;
+    }
+
+    Node expand_declarations(const Space &space, const Node &program, const SourceText *document)
+    {
+        if (head(program) != "do") return program;
+        Node expanded = program;
+        expanded.children.resize(1);
+        Scope caller;
+        caller.space = &space;
+        caller.document = document;
+        for (std::size_t i = 1; i < program.children.size(); ++i)
+        {
+            const auto &form = program.children[i];
+            at_form(document, form, "declaration", [&] {
+                const auto op = head(form);
+                const auto &callee = form.children;
+                const Entry *entry = !op.empty() ? resolve(caller, op)
+                    : form.type == Node::Type::List && !callee.empty()
+                        ? member(caller, callee.front(), nullptr, true) : nullptr;
+                if (!entry || !entry->is_command() || head(*entry->definition->body) != "do")
+                {
+                    expanded.children.push_back(form);
+                    return;
+                }
+                const auto &body = entry->definition->body->children;
+                if (body.size() < 2 || head(body[1]) != "emit-declarations")
+                {
+                    expanded.children.push_back(form);
+                    return;
+                }
+
+                Scope local;
+                local.space = entry->space;
+                check(bind_syntax_arguments(local, caller, *entry->definition, form.children),
+                      "wrong argument count for " + std::string(op));
+                auto known = declaration_output(local, body[1]);
+                if (known.value.get_if<Nothing>())
+                {
+                    expanded.children.push_back(form);
+                    return;
+                }
+                const auto append = [&](Node generated) {
+                    generated.offset = form.offset;
+                    expanded.children.push_back(std::move(generated));
+                };
+                if (const auto *block = known.value.get_if<Node>(); block && head(*block) == "do")
+                {
+                    for (std::size_t j = 1; j < block->children.size(); ++j)
+                        append(block->children[j]);
+                }
+                else
+                    for (const auto &item : as<List>(known.value).items)
+                        append(as<Node>(item));
+            });
+        }
+        return expanded;
+    }
+
+    Static declaration_output(const Scope &scope, const Node &form)
+    {
+        check(scope.command && form.children.size() == 2,
+              "emit-declarations expects one expression in a command");
+        auto value = stage(scope, form.children[1]);
+        check(value.has_value(), "declarations must be available at compile time");
+        return std::move(*value);
     }
 
     struct Folded
@@ -1186,6 +1291,8 @@ private:
         if (!packed_source)
         {
             auto context = *source;
+            for (std::size_t i = 0; i < context.modules.size(); ++i)
+                context.modules[i].program = spaces[i].program;
             if (eval_overlay)
             {
                 auto &active = context.modules[context.entry];
@@ -1437,6 +1544,37 @@ private:
         if (op == ":=")
         {
             arity(2);
+            if (head(p[1]) == ".")
+            {
+                List path;
+                auto *root = &p[1];
+                while (head(*root) == ".")
+                {
+                    check(root->children.size() == 3 && !symbol(root->children[2]).empty(),
+                          "field assignment requires a field name");
+                    path.items.emplace_back(Symbol{root->children[2].lexeme});
+                    root = &root->children[1];
+                }
+                const auto name = symbol(*root);
+                check(!name.empty(), "field assignment requires a record binding");
+                std::ranges::reverse(path.items);
+                std::optional<Value> slot;
+                const auto local = scope.slots.find(name);
+                if (local != scope.slots.end())
+                    slot = local->second;
+                else if (const auto *entry = resolve(scope, name); entry && entry->is_value() &&
+                         entry->space == scope.space)
+                    slot = global_slot(code, scope, *entry);
+                check(slot.has_value(), "unknown record binding: " + std::string(name));
+
+                auto value = expression(code, scope, p[2]);
+                if (p[1].annotation) value = enforce_type(code, value, *p[1].annotation);
+                effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value});
+                if (scope.environment &&
+                    (local == scope.slots.end() || scope.environment_names.contains(name)))
+                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
+                return constant(code, Nothing{});
+            }
             auto name = symbol(p[1]);
             check(!name.empty(), "assignment requires a name");
             if (stage_statement(scope, node)) return constant(code, Nothing{});
@@ -1575,6 +1713,12 @@ private:
             }
             if (temporary) effect(code, "md_drop", {ref});
             return value;
+        }
+        if (op == "emit-declarations")
+        {
+            check(declaration_output(scope, node).value.get_if<Nothing>(),
+                  "declarations belong at program scope");
+            return constant(code, Nothing{});
         }
         if (op == "fun" || op == "command")
             throw std::runtime_error("definitions belong at program scope");

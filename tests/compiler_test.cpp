@@ -316,6 +316,122 @@ assert (= (to-source '(flags true (second = false))) "'(flags true (second = fal
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
 }
 
+TEST_CASE("Struct declarations accept field lists and inline default values")
+{
+    const auto source = R"maindo(
+struct Reader [
+    source String
+    index Number = 0
+    parts (List String)
+]
+struct InlineReader \
+    source String \
+    (index Number = 0)
+
+reader := Reader "source" (parts = ["part"])
+assert (= reader.source "source")
+assert (= reader.index 0)
+assert (= reader.parts ["part"])
+assert (= (Reader "source" 3 ["part"]).index 3)
+assert (= (InlineReader "source").index 0)
+(InlineReader "source" (index = 42)).index
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
+TEST_CASE("Class and struct names resolve like ordinary command names")
+{
+    const auto source = R"maindo(
+command struct forms { 20 }
+command class forms { 22 }
+result := struct TestStruct [field Number]
++ result (class TestClass)
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
+TEST_CASE("Additional numeric operators support equality, negatives, and fractional operands")
+{
+    const auto source = R"maindo(
+assert (<= 42 42)
+assert (>= 42 42)
+assert (<= -1 0)
+assert (>= 0 -1)
+assert (not (<= 2 1))
+assert (not (>= 1 2))
+assert (not (<= (/ 0 0) 0))
+assert (not (>= 0 (/ 0 0)))
+assert (!= [1 2] [1 3])
+assert (not (!= [1 2] [1 2]))
+assert (= (% -7.5 2) -1.5)
+assert (= (// -7 2) -4)
+assert (= (** 9 0.5) 3)
+
+struct OperatorValue amount Number
+method <= left OperatorValue right Number { <= left.amount right }
+method != left OperatorValue right Number { != left.amount right }
+method ** left OperatorValue right Number { OperatorValue (** left.amount right) }
+assert (<= (OperatorValue 2) 3)
+assert (not (!= (OperatorValue 2) 2))
+assert (= (** (OperatorValue 2) 3).amount 8)
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK_THROWS_WITH(maindo::eval(std::string_view("<= 1 \"text\"")),
+                      "no applicable method for <= on (number, string)");
+}
+
+TEST_CASE("Field assignment updates records through their bindings")
+{
+    const auto source = R"maindo(
+settings := record [nested = (record [amount = 1])]
+original := settings
+settings.nested.amount := 100
+settings.enabled := true
+assert (= original.nested.amount 1)
+assert (= settings.nested.amount 100)
+assert settings.enabled
+
+typed (Record Symbol Number) := record [count = 1]
+typed.count := 2
+struct Counter count Number
+counter := Counter 1
+counter.count := typed.count
++ settings.nested.amount counter.count
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{102}});
+    CHECK_THROWS_WITH(maindo::eval(std::string_view(
+        "a (Record Symbol Number) := record [b = 1]\na.b := \"text\"")),
+        "expected Number, got String");
+    CHECK_THROWS_WITH(maindo::eval(std::string_view(
+        "a := record []\na.b.c := 1")), "record key not found: b");
+}
+
+TEST_CASE("Tostring dispatches through nested collections and struct defaults")
+{
+    const auto source = R"maindo(
+struct Sample value
+struct Empty []
+assert (= (tostring (Empty)) "(Empty)")
+assert (= (tostring (Sample 42)) "(Sample (value = 42))")
+assert (is (Sample 42) ToString)
+assert (is [nothing 42 "text"] (List ToString))
+assert (is (List Number) ToString)
+assert (is (Record Symbol Number) ToString)
+assert (= (tostring [nothing 42 "text"]) "[nothing 42 \"text\"]")
+assert (= (tostring (record [value = [nothing 42]])) "(record [(value = [nothing 42])])")
+assert (= (tostring (shared 42)) "<shared reference>")
+assert (= (tostring (unique 42)) "<unique reference>")
+assert (= (tostring [[(unique 42)]]) "[[<unique reference>]]")
+
+method tostring self Sample { "custom" }
+assert (= (tostring [(Sample 42)]) "[custom]")
+assert (= "value: \((record [sample = (Sample 42)]))" "value: (record [(sample = custom)])")
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
 TEST_CASE("Named values run in call order and defaults run only when omitted")
 {
     const auto source = R"maindo(

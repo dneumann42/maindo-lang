@@ -40,6 +40,17 @@ assert (= (* 6 7) 42)
 assert (= (/ 84 2) 42)
 assert (< 41 42)
 assert (> 42 41)
+assert (<= 42 42)
+assert (>= 42 41)
+assert (!= 41 42)
+assert (= (% 17 5) 2)
+assert (= (// -7 2) -4)
+assert (= (** 2 5) 32)
 assert (not false)
 ```
+
+`%` returns the remainder with the sign of the dividend. `//` rounds the
+quotient down, and `**` raises the first number to the power of the second.
+These three operators and `<=`, `>=`, and `!=` are generics. Add a
+`method` to define their behavior for your own types.
 

@@ -1,0 +1,14 @@
+generic tostring self Self { String }
+
+method tostring self String { self }
+method tostring self (| Number Boolean Symbol Nothing Syntax Type) { to-text self }
+method tostring self (| Callable Class Generic Environment SharedRef UniqueRef WeakRef) {
+    opaque-text (move self)
+}
+
+class ToString tostring
+class Stringable tostring
+
+method tostring self (List ToString) { collection-text tostring (move self) }
+method tostring self (Record ToString ToString) { collection-text tostring self }
+method tostring self Tuple { collection-text tostring (move self) }

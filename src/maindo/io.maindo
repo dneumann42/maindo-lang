@@ -1,7 +1,7 @@
 command interpolate xs {
     text String := ""
     each-syntax xs form {
-        text := join-text text (to-text (eval form))
+        text := join-text text (tostring (eval form))
     }
     text
 }

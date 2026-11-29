@@ -1,3 +1,17 @@
-x := 1 = 2
+struct Person [name String, description String, age Number]
 
-echo x.[1] ; 2
+class Named Self.name String Self.description String
+
+fun say_hi named Named { echo "Hello, \(named.name)" }
+
+x := Person "Buck" "Fuckington" 32
+
+echo x, echo [x 42 nothing]
+echo (
+    record [
+        person = x
+        active = true
+    ]
+)
+
+say_hi x

@@ -13,6 +13,7 @@
 #include <list>
 #include <map>
 #include <set>
+#include <span>
 #include <sys/select.h>
 #include <sys/wait.h>
 #include <system_error>
@@ -361,6 +362,30 @@ void assign(Box &slot, Box *value)
     slot.value = take(value);
 }
 
+Object update_field(const Object &target, std::span<const Object> path, Object value)
+{
+    const auto *instance = target.get_if<Struct>();
+    const auto *record = instance ? &instance->fields : target.get_if<Record>();
+    if (!record || record->namespace_record)
+        throw std::runtime_error("field assignment requires a record");
+    const auto &key = path.front();
+    const auto &name = maindo::as<Symbol>(key).name;
+    if (path.size() > 1)
+    {
+        const auto nested = record->values.find(key);
+        if (nested == record->values.end())
+            throw std::runtime_error("record key not found: " + name);
+        value = update_field(nested->second, path.subspan(1), std::move(value));
+    }
+    if (instance && instance->klass->fields && !maindo::check_field(*instance->klass, key, value))
+        throw std::runtime_error("undeclared field in class " + instance->klass->name + ": " + name);
+
+    auto updated = *record;
+    updated.values.insert_or_assign(key, std::move(value));
+    if (instance) return Struct{instance->klass, std::move(updated)};
+    return updated;
+}
+
 }
 
 void maindo::declare_class(const ClassRef &klass)
@@ -462,6 +487,13 @@ extern "C" Box *md_declare_type(Box *slot, Box *type)
     return slot;
 }
 extern "C" void md_assign(Box *slot, Box *value) { assign(*slot, value); }
+extern "C" void md_set_field(Box *slot, Box *path, Box *value)
+{
+    if (slot->moved) throw std::runtime_error("use of a moved typed binding");
+    auto keys = take(path);
+    auto updated = update_field(slot->value, maindo::as<List>(keys).items, take(value));
+    assign(*slot, box(std::move(updated)));
+}
 extern "C" bool md_truth(Box *value) { return maindo::truth(take(value)); }
 extern "C" Box *md_args() { return box(List{}); }
 extern "C" void md_push(Box *args, Box *value)

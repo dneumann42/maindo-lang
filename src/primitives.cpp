@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <locale.h>
+#include <span>
 
 namespace maindo
 {
@@ -32,23 +33,207 @@ std::string_view object_type(const Object &value) noexcept
     return "environment";
 }
 
+namespace
+{
+using SyntaxType = Node::Type;
+
+Node syntax_atom(SyntaxType type, std::string_view name)
+{
+    return {type, std::string(name), {}};
+}
+
+Node syntax_form(std::string_view name, std::vector<Node> args = {})
+{
+    args.insert(args.begin(), syntax_atom(SyntaxType::Symbol, name));
+    return {SyntaxType::List, {}, std::move(args)};
+}
+
+bool syntax_named(const Node &node, std::string_view name)
+{
+    return node.type == SyntaxType::Symbol && node.lexeme == name;
+}
+
+bool syntax_head(const Node &node, std::string_view name)
+{
+    return node.type == SyntaxType::List && !node.children.empty() &&
+           syntax_named(node.children.front(), name);
+}
+
+Object class_declarations(const List &args, bool constructor)
+{
+    const auto &items = args.items;
+    if (items.empty())
+        throw std::runtime_error(constructor ? "struct expects arguments" : "class expects arguments");
+    const auto &name_node = as<Node>(items.front());
+    const auto name = type_from_node(name_node);
+    if (!constructor && items.size() == 3 && syntax_head(as<Node>(items.back()), "do"))
+        return Nothing{};
+    if (constructor && !name)
+    {
+        if (items.size() != 2) throw std::runtime_error("struct expects a class and record");
+        return Nothing{};
+    }
+    if (!name || !name->subclass.empty())
+        throw std::runtime_error("expected a class name");
+
+    std::vector<Node> operands;
+    for (std::size_t i = 1; i < items.size(); ++i)
+        operands.push_back(as<Node>(items[i]));
+    auto members = std::span<const Node>(operands);
+    if (constructor && members.size() == 1 && syntax_head(members.front(), "list"))
+        members = std::span<const Node>(members.front().children).subspan(1);
+
+    std::vector<Node> fields, requirements, parameters, entries;
+    for (std::size_t i = 0; i < members.size(); ++i)
+    {
+        const auto &member = members[i];
+        if (!constructor && syntax_head(member, ".") && member.children.size() == 3 &&
+            type_from_node(member.children[1]) == Type{"Self", {}})
+        {
+            if (++i >= members.size() || !is_type_node(members[i]))
+                throw std::runtime_error("Self field requires a type");
+            fields.push_back(syntax_form("list", {syntax_atom(SyntaxType::String, member.children[2].lexeme),
+                                                  members[i]}));
+            continue;
+        }
+
+        const auto &field = constructor ? parameter_binding(member) : member;
+        if (field.type != SyntaxType::Symbol)
+            throw std::runtime_error("expected a field or operation name");
+        if (!constructor)
+        {
+            requirements.push_back(field);
+            continue;
+        }
+
+        auto parameter = member;
+        auto annotation = syntax_atom(SyntaxType::Symbol, "nothing");
+        if (field.annotation)
+        {
+            annotation = {SyntaxType::TypeLiteral, {}, {}, field.offset};
+            annotation.annotation = field.annotation;
+        }
+        else if (i + 1 < members.size() && is_type_node(members[i + 1]))
+        {
+            annotation = members[++i];
+            auto &binding = member.type == SyntaxType::Symbol ? parameter : parameter.children[1];
+            binding.annotation = annotation.annotation;
+        }
+        parameters.push_back(std::move(parameter));
+        fields.push_back(syntax_form("list", {syntax_atom(SyntaxType::String, field.lexeme),
+                                              std::move(annotation)}));
+        auto reference = syntax_atom(SyntaxType::Symbol, field.lexeme);
+        auto entry = syntax_form("=", {reference, reference});
+        entry.lexeme = "=";
+        entries.push_back(std::move(entry));
+    }
+
+    auto binding = syntax_atom(SyntaxType::Symbol, "$class-" + name->name);
+    auto declaration = syntax_form(":=", {binding, syntax_form("declare-class", {
+        name_node, syntax_form("list", std::move(requirements)), syntax_form("list", std::move(fields))
+    })});
+    List result{{std::move(declaration)}};
+    if (constructor)
+    {
+        parameters.insert(parameters.begin(), syntax_atom(SyntaxType::Symbol, name->name));
+        auto body = syntax_form("make-struct", {binding,
+            syntax_form("record", {syntax_form("list", std::move(entries))})});
+        body.annotation = name_node.annotation;
+        parameters.push_back(std::move(body));
+        result.items.emplace_back(syntax_form("fun", std::move(parameters)));
+        auto self = syntax_atom(SyntaxType::Symbol, "self");
+        auto tostring = syntax_form(".", {syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
+                                                             syntax_atom(SyntaxType::Symbol, "Tostring")}),
+                                          syntax_atom(SyntaxType::Symbol, "tostring")});
+        auto formatter = syntax_form("lambda", {self, syntax_form("collection-text", {tostring, self})});
+        result.items.emplace_back(syntax_form("register-method", {binding, tostring, std::move(formatter)}));
+    }
+    return result;
+}
+
+bool contains_unique_value(const Object &value)
+{
+    if (const auto *reference = value.get_if<UniqueRef>()) return bool(reference->value);
+    if (const auto *list = value.get_if<List>())
+        return std::ranges::any_of(list->items, contains_unique_value);
+    if (const auto *tuple = value.get_if<Apply>())
+        return std::ranges::any_of(tuple->arguments, contains_unique_value);
+    return false;
+}
+
+String collection_text(const GenericRef &tostring, const Object &value)
+{
+    const auto render = [&](const Object &item) {
+        // Formatting a borrowed field must leave ownership with its container.
+        if (contains_unique_value(item))
+        {
+            if (item.get_if<UniqueRef>()) return std::string("<unique reference>");
+            return collection_text(tostring, item).text;
+        }
+        auto text = as<String>(dispatch(tostring, {item})).text;
+        return item.get_if<String>() ? string_literal(text) : text;
+    };
+    const auto pair = [&](const Object &key, const Object &item) {
+        const auto *symbol = key.get_if<Symbol>();
+        auto label = symbol && reads_as(symbol->name, syntax_atom(SyntaxType::Symbol, symbol->name))
+            ? symbol->name : render(key);
+        return "(" + label + " = " + render(item) + ")";
+    };
+    const auto join = [](std::string text, const std::vector<std::string> &items) {
+        for (std::size_t i = 0; i < items.size(); ++i)
+        {
+            if (i) text += ' ';
+            text += items[i];
+        }
+        return text;
+    };
+
+    if (const auto *list = value.get_if<List>())
+    {
+        std::vector<std::string> items;
+        items.reserve(list->items.size());
+        for (const auto &item : list->items) items.push_back(render(item));
+        return {join("[", items) + "]"};
+    }
+    if (const auto *tuple = value.get_if<Apply>())
+    {
+        if (tuple->ident == "=" && tuple->arguments.size() == 2)
+            return {pair(tuple->arguments[0], tuple->arguments[1])};
+        std::vector<std::string> items;
+        items.reserve(tuple->arguments.size());
+        for (const auto &item : tuple->arguments) items.push_back(render(item));
+        return {join("(" + tuple->ident + (items.empty() ? "" : " "), items) + ")"};
+    }
+    const auto *instance = value.get_if<Struct>();
+    const auto &record = instance ? instance->fields : as<Record>(value);
+    if (record.namespace_record) return {"<module>"};
+    std::vector<std::string> fields;
+    fields.reserve(record.values.size());
+    for (const auto &[key, item] : record.values) fields.push_back(pair(key, item));
+    std::ranges::sort(fields);
+    return {join(instance ? "(" + instance->klass->name + (fields.empty() ? "" : " ") : "(record [", fields)
+            + (instance ? ")" : "])")};
+}
+}
+
 std::span<const Primitive> primitives()
 {
     static constexpr Primitive table[]{
-        {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
+        {"list", -1}, {"collection-text", 2}, {"opaque-text", 1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
         {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"field-specification", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
-        {"struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
+        {"make-struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
         {"generic", 2}, {"declare-generic", 3},
-        {"declare-class", 3}, {"is", 2}, {"supports", 2}, {"check-type", 2},
+        {"class-declarations", 1}, {"struct-declarations", 1}, {"declare-class", 3}, {"is", 2}, {"supports", 2}, {"check-type", 2},
         {"make-environment", 0}, {"environment-define", 3}, {"environment-names", 1},
         {"typed-method-syntax", 1}, {"method-types", 1}, {"typed-method-lambda", 1}, {"register-typed-method", 3},
         {"[]", 2}, {"number-add", 2}, {"number-subtract", 2},
-        {"number-multiply", 2}, {"number-divide", 2}, {"<", 2}
+        {"number-multiply", 2}, {"number-divide", 2}, {"number-remainder", 2},
+        {"number-floor-divide", 2}, {"number-power", 2}, {"<", 2}, {"number-less-or-equal", 2}
     };
     return table;
 }
@@ -223,6 +408,13 @@ Object builtin(std::string_view name, std::vector<Object> args)
         return String{error->message + '\n' + error->trace};
     }
     if (name == "to-source") return String{display(args[0])};
+    if (name == "collection-text") return collection_text(as<GenericRef>(args[0]), args[1]);
+    if (name == "opaque-text")
+    {
+        if (const auto *klass = args[0].get_if<ClassRef>()) return String{"<class " + (*klass)->name + ">"};
+        if (const auto *generic = args[0].get_if<GenericRef>()) return String{"<generic " + (*generic)->name + ">"};
+        return String{"<" + std::string(object_type(args[0])) + ">"};
+    }
     if (name == "to-text")
     {
         if (const auto *text = args[0].get_if<String>()) return *text;
@@ -358,6 +550,8 @@ Object builtin(std::string_view name, std::vector<Object> args)
                                                        signature.subclass.size() - 1, {},
                                                        std::move(signature)});
     }
+    if (name == "class-declarations" || name == "struct-declarations")
+        return class_declarations(as<List>(args[0]), name == "struct-declarations");
     if (name == "declare-class")
     {
         Class klass{as<Type>(args[0]).name, {}, {}, std::vector<FieldSpec>{}, true};
@@ -511,7 +705,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
         return std::make_shared<const Class>(std::move(klass));
     }
-    if (name == "struct")
+    if (name == "make-struct")
     {
         const auto &klass = as<ClassRef>(args[0]);
         const auto *fields = args[1].get_if<Record>();
@@ -575,7 +769,11 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "number-subtract") return Number{lhs - rhs};
     if (name == "number-multiply") return Number{lhs * rhs};
     if (name == "number-divide") return Number{lhs / rhs};
+    if (name == "number-remainder") return Number{std::fmod(lhs, rhs)};
+    if (name == "number-floor-divide") return Number{std::floor(lhs / rhs)};
+    if (name == "number-power") return Number{std::pow(lhs, rhs)};
     if (name == "<") return Boolean{lhs < rhs};
+    if (name == "number-less-or-equal") return Boolean{lhs <= rhs};
     throw std::runtime_error("unknown primitive");
 }
 

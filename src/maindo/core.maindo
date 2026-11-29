@@ -2,11 +2,17 @@ fun method-entry operation Generic implementation Callable { List
     [operation implementation]
 }
 
-command class name capabilities body {
-    label String := syntax-symbol-name name
-    bases (List Class) := eval capabilities
+command struct forms {
+    emit-declarations (struct-declarations forms)
+    make-struct (eval forms.[0]) (eval forms.[1])
+}
+
+command class forms {
+    emit-declarations (class-declarations forms)
+    label String := syntax-symbol-name forms.[0]
+    bases (List Class) := eval forms.[1]
     fields (List List) := []
-    each-syntax body entry {
+    each-syntax forms.[2] entry {
         field  := field-specification entry
         fields := append (move fields) field
     }
@@ -37,6 +43,37 @@ fun > left Number right Number { Boolean
     < right left
 }
 
+generic <= left Self right Any { Boolean }
+generic >= left Self right Any { Boolean }
+generic != left Self right Any { Boolean }
+generic % left Self right Any { Any }
+generic // left Self right Any { Any }
+generic ** left Self right Any { Any }
+
+method <= left Number right Number { Boolean
+    number-less-or-equal left right
+}
+
+method >= left Number right Number { Boolean
+    number-less-or-equal right left
+}
+
+method != left Any right Any { Boolean
+    not (= (move left) (move right))
+}
+
+method % left Number right Number { Number
+    number-remainder left right
+}
+
+method // left Number right Number { Number
+    number-floor-divide left right
+}
+
+method ** left Number right Number { Number
+    number-power left right
+}
+
 generic + left Self right Any { Any }
 generic - left Self right Any { Any }
 generic * left Self right Any { Any }
@@ -60,16 +97,6 @@ class Subtractive -
 class Multiplicative *
 class Divisible /
 class Algebraic + - * /
-
-generic tostring self Self { String }
-method tostring self Number { to-text self }
-method tostring self Boolean { to-text self }
-method tostring self String { self }
-method tostring self Symbol { to-text self }
-method tostring self Nothing { to-text self }
-method tostring self List { to-text self }
-method tostring self Record { to-text self }
-class Stringable tostring
 
 generic name self Self { String }
 generic is-character self Self { Boolean }
