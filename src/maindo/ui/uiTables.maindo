@@ -86,7 +86,7 @@ fun table-header-cell id String spec TableColumn (action (| Callable Nothing) = 
 
 fun table-head content Callable -> Widget {
     row {
-        role = panel-role
+        role = bar-role
         gap = 1
         (content)
     }
@@ -105,7 +105,7 @@ fun table-row id String content Callable (select (| Callable Nothing) = nothing)
         id = id
         gap = 1
         focusable = (not (= select nothing))
-        role = (if selected badge-role else plain-role)
+        role = (if selected selected-role else plain-role)
         emits changed
         when (not (= select nothing)) { on activated select }
         (content)

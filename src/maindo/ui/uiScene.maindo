@@ -25,7 +25,23 @@ fun widget-node widget Widget metrics Callable -> Node {
     node
 }
 
-fun mount widget Widget placed Placement key String -> Mounted {
+fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounted {
+    bounds := placed.bounds
+    bounds.y += shift
+    child-shift := shift
+    offset := widget.scroll-offset
+    when (not (= offset nothing)) {
+        bottom := + placed.bounds.y placed.bounds.height
+        for child (items placed.children) {
+            edge := + child.bounds.y child.bounds.height
+            when (> edge bottom) { bottom := edge }
+        }
+        limit := - bottom (+ placed.bounds.y placed.bounds.height)
+        scroll := @ offset
+        scroll := if (< scroll 0) 0 else (if (> scroll limit) limit else scroll)
+        @= offset scroll
+        child-shift -= scroll
+    }
     children := []
     keys := []
     index := 0
@@ -33,10 +49,10 @@ fun mount widget Widget placed Placement key String -> Mounted {
         next-key := child-key key child index
         when (one-of next-key keys) { fail (interpolate "Duplicate widget key " next-key) }
         keys := append (move keys) next-key
-        children := append (move children) (mount child placed.children.[index] next-key)
+        children := append (move children) (mount child placed.children.[index] next-key child-shift)
         index += 1
     }
-    Mounted key widget placed.bounds (move children)
+    Mounted key widget bounds (move children)
 }
 
 fun run-layout-hooks app Ui node Mounted parents List {

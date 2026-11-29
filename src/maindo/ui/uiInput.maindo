@@ -2,10 +2,30 @@ include uiEvents
 
 use maindo.Layout import [Rect]
 
+fun reveal-focus app Ui key String {
+    path := widget-path (scene app) key
+    when (= (length path) 0) { ^ nothing }
+    bounds := path.[0].bounds
+    for ancestor (items path) {
+        offset := ancestor.widget.scroll-offset
+        when (not (= offset nothing)) {
+            top := ancestor.bounds.y
+            bottom := + top ancestor.bounds.height
+            delta := if (< bounds.y top) (- bounds.y top) else (- (+ bounds.y bounds.height) bottom)
+            when (or (< bounds.y top) (> delta 0)) {
+                @= offset (+ (@ offset) delta)
+                bounds.y -= delta
+            }
+        }
+    }
+    nothing
+}
+
 fun set-focus app Ui key String {
     previous := @ app.focus
     when (= key previous) { ^ nothing }
     @= app.focus key
+    when (not (= key "")) { reveal-focus app key }
     when (not (= previous "")) { send-to app previous lost-focus key }
     when (and (not (= key "")) (= (@ app.focus) key)) { send-to app key gained-focus previous }
     nothing

@@ -30,6 +30,16 @@ ClassRef declared_class(std::string_view name);
 bool is_subtype(const Type &actual, const Type &expected);
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method);
 bool check_field(const Class &klass, const Object &key, const Object &value);
+// Preparing a dispatch selects the method and checks the argument contract.
+struct DispatchTarget
+{
+    Callable implementation;
+    std::optional<Type> self;
+};
+void invalidate_dispatch_cache();
+DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args);
+void check_dispatch_result(const GenericRef &generic, const std::optional<Type> &self,
+                           const Object &result);
 Object dispatch(const GenericRef &generic, std::vector<Object> args);
 
 template<class T>
@@ -335,6 +345,9 @@ inline Object invoke(const Object &callable, std::vector<Object> args)
     return (*as<Callable>(callable).value)(std::move(args));
 }
 
+Object terminal_size();
+Object read_terminal_paste();
+bool wait_terminal_input(std::int64_t columns, std::int64_t rows);
 Object program_arguments();
 Object read_input_line(const std::string &prompt);
 int spawn_and_wait(char *const argv[], char *const environment[],

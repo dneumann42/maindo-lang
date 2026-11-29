@@ -274,3 +274,35 @@ calls := &+ 0
 view-ui.run (Headless shows) app (CounterView calls)
 assert (= (@ calls) 1)
 assert (= (view-ui.scene app).widget.text "Typed view")
+
+; A clipped widget area has the same scroll coordinates for paint and input.
+scroll-app := (ui)
+scroll-buffer := term.virtual-term-buffer 24 8
+scroll-driver := tui.terminal-driver scroll-buffer
+scroll-offset := &+ 0
+scroll-clicks := &+ 0
+scroll-view := lambda {
+    view-ui.column {
+        view-ui.scroll-area "overflow" 2 scroll-offset (lambda {
+            view-ui.column {
+                view-ui.button "first" "First" (lambda delivery { nothing })
+                view-ui.button "second" "Second" (lambda delivery { nothing })
+                view-ui.button "third" "Third" (lambda delivery { @= scroll-clicks (+ (@ scroll-clicks) 1) })
+            }
+        })
+    }
+}
+scroll-frame := lambda { tui.draw scroll-driver scroll-app (scroll-view) }
+(scroll-frame)
+assert (not (starts-with (term.virtual-lines scroll-buffer).[2] " Third"))
+view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
+view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
+view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
+assert (= (@ scroll-offset) 1)
+(scroll-frame)
+assert (starts-with (term.virtual-lines scroll-buffer).[1] " Third")
+view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.pointer-down 1.5 1.5)
+view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.pointer-up 1.5 1.5)
+assert (= (@ scroll-clicks) 1)
+view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.wheel-event 1.5 1.5 (delta = -1))
+assert (= (@ scroll-offset) 0)

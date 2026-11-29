@@ -7,7 +7,22 @@ use maindo.Ui import [ui Ui Mounted Input driver-viewport measure-text present n
 use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
 
-export [TerminalDriver terminal-driver draw step run run-terminal decode-input]
+export [TerminalTheme TerminalDriver terminal-driver draw step run run-terminal decode-input]
+
+; Complete styles for surfaces, with foreground-only accents for inherited text.
+struct TerminalTheme [
+    background Record
+    panel Record
+    bar Record
+    title Record
+    control Record
+    field Record
+    selection Record
+    hover Record
+    press Record
+    accent Record
+    muted Record
+]
 
 struct TerminalDriver [buffer TermBuffer, base-style (| Callable Nothing) = nothing]
 
@@ -121,21 +136,41 @@ fun visible-clip bounds Rect parent Clip -> Clip {
         (minimum parent.bottom (edge (+ bounds.y bounds.height))))
 }
 
-fun face-style app Ui entry Mounted inherited Record -> Record {
-    when (not entry.widget.enabled) { ^ term.dim }
-    when (view-ui.pressed app entry.key) { ^ term.reverse }
-    when (view-ui.focused app entry.key) { ^ term.join-style term.bold term.reverse }
-    when (view-ui.hovered app entry.key) { ^ term.underline }
-    cond {
-        (one-of entry.widget.role [view-ui.button-role view-ui.heading-role]) = (term.join-style inherited term.bold)
-        (= entry.widget.role view-ui.field-role) = term.on-bright-black
-        (= entry.widget.role view-ui.muted-role) = term.dim
-        (= entry.widget.role view-ui.badge-role) = term.reverse
-        (= entry.widget.role view-ui.panel-role) = term.on-bright-black
+fun face-style app Ui entry Mounted inherited Record theme (| TerminalTheme Nothing) -> Record {
+    role := entry.widget.role
+    when (= theme nothing) {
+        when (not entry.widget.enabled) { ^ term.join-style inherited term.dim }
+        when (view-ui.pressed app entry.key) { ^ term.join-style inherited term.reverse }
+        when (view-ui.focused app entry.key) { ^ term.join-style inherited (term.join-style term.bold term.reverse) }
+        when (view-ui.hovered app entry.key) { ^ term.join-style inherited term.underline }
+        ^ cond {
+            (one-of role [view-ui.button-role view-ui.heading-role view-ui.title-role]) = (term.join-style inherited term.bold)
+            (one-of role [view-ui.field-role view-ui.panel-role view-ui.bar-role]) = (term.join-style inherited term.on-bright-black)
+            (= role view-ui.muted-role) = (term.join-style inherited term.dim)
+            (one-of role [view-ui.badge-role view-ui.selected-role]) = (term.join-style inherited term.reverse)
+            true = inherited
+        }
+    }
+    style := cond {
+        (= role view-ui.title-role) = theme.title
+        (= role view-ui.bar-role) = theme.bar
+        (= role view-ui.panel-role) = theme.panel
+        (= role view-ui.field-role) = theme.field
+        (one-of role [view-ui.button-role view-ui.tab-role]) = theme.control
+        (one-of role [view-ui.selected-role view-ui.badge-role]) = theme.selection
+        (= role view-ui.heading-role) = (term.join-style inherited term.bold)
+        (= role view-ui.muted-role) = (term.join-style inherited theme.muted)
         true = inherited
     }
+    when (not entry.widget.enabled) { ^ term.join-style style term.dim }
+    when (view-ui.pressed app entry.key) { ^ theme.press }
+    when (view-ui.focused app entry.key) {
+        ^ term.join-style style (term.join-style theme.accent term.underline)
+    }
+    when (and (view-ui.hovered app entry.key)
+        (or entry.widget.focusable (one-of role [view-ui.button-role view-ui.tab-role]))) { ^ theme.hover }
+    style
 }
-
 
 fun unwrapped-lines text String -> List {
     lines := []
@@ -151,13 +186,15 @@ fun unwrapped-lines text String -> List {
     append (move lines) (Line current (text-column current 0))
 }
 
-fun build-surface app Ui entry Mounted parent Clip viewport Viewport inherited Record -> Surface {
+fun build-surface app Ui entry Mounted parent Clip viewport Viewport inherited Record theme (| TerminalTheme Nothing) -> Surface {
     clip := visible-clip entry.bounds parent
-    style := face-style app entry inherited
-    solid := one-of entry.widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role view-ui.panel-role]
+    style := face-style app entry inherited theme
+    solid := (or (one-of entry.widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role
+        view-ui.panel-role view-ui.bar-role view-ui.title-role view-ui.tab-role view-ui.selected-role view-ui.badge-role])
+        (and entry.widget.focusable (view-ui.focused app entry.key)))
     children := []
     for child (items entry.children) {
-        children := append (move children) (build-surface app child clip viewport style)
+        children := append (move children) (build-surface app child clip viewport style theme)
     }
     padding := entry.widget.layout.padding
     left := Layout.to-px padding.left viewport
@@ -227,8 +264,10 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     viewport := Viewport tree.bounds.width tree.bounds.height 1
     screen := Clip 0 viewport.width 0 viewport.height
     base := driver.base-style
-    style := if (= base nothing) (term.style []) else (base)
-    display := build-surface app tree screen viewport style
+    look := if (= base nothing) (term.style []) else (base)
+    theme := if (is look TerminalTheme) look else nothing
+    style := if (= theme nothing) look else theme.background
+    display := build-surface app tree screen viewport style theme
     background := blank style
     tooltip := view-ui.hovered-tooltip app
     grid := []
@@ -237,7 +276,7 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
         for column (range 0 viewport.width) { cells := append (move cells) (&+ background) }
         paint-row cells row display
         when (and (= row (- viewport.height 1)) (not (= tooltip ""))) {
-            tooltip-style := term.reverse
+            tooltip-style := if (= theme nothing) (term.join-style style term.reverse) else theme.selection
             for column (range 0 viewport.width) { @= cells.[column] (blank tooltip-style) }
             text := (unwrapped-lines tooltip).[0].text
             paint-line cells screen 0 text tooltip-style
@@ -290,8 +329,9 @@ fun mouse-input text String {
 
 fun decode-input key Record {
     cond {
-        (= key.name "eof") = nothing
+        (one-of key.name ["eof" "unknown"]) = nothing
         (= key.name "mouse") = mouse-input key.text
+        (= key.name "paste") = view-ui.key-input "paste" (screen-text key.text)
         true = view-ui.key-input key.name key.text
     }
 }
@@ -306,7 +346,7 @@ method next-input driver TerminalDriver -> (| Input Nothing) {
 }
 
 fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable Nothing) = nothing) {
-    buffer := (native-term-buffer)
+    buffer := native-term-buffer true
     driver := terminal-driver buffer base-style
     app := (ui)
     term.with-raw-mode (lambda {
@@ -316,8 +356,10 @@ fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable N
             (hide-cursor)
             term.term-write buffer (term.ansi "?1003h")
             term.term-write buffer (term.ansi "?1006h")
+            term.term-write buffer (term.ansi "?2004h")
             view-ui.run driver app view quit-key
         } catch error { failure := error }
+        term.term-write buffer (term.ansi "?2004l")
         term.term-write buffer (term.ansi "?1006l")
         term.term-write buffer (term.ansi "?1003l")
         (reset-style)

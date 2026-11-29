@@ -107,6 +107,7 @@ public:
   std::optional<Value> invoke(const Function &callee, const std::vector<Value> &args,
                               const Block &normal, const Block &unwind);
   Value caught_exception();
+  void cleanup_and_resume(const Function &cleanup, const std::vector<Value> &args);
 
   void jump(const Block &target);
   void branch(const Value &condition, const Block &if_true, const Block &if_false);

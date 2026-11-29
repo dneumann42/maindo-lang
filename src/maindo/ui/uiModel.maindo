@@ -1,6 +1,6 @@
 use maindo.Layout import [Node Rect Viewport Extent]
 
-enum WidgetRole [PlainRole TextRole ButtonRole CheckboxRole FieldRole HeadingRole MutedRole BadgeRole PanelRole]
+enum WidgetRole [PlainRole TextRole ButtonRole CheckboxRole FieldRole HeadingRole MutedRole BadgeRole PanelRole BarRole TitleRole TabRole SelectedRole]
 plain-role WidgetRole := low WidgetRole
 text-role WidgetRole := next plain-role
 button-role WidgetRole := next text-role
@@ -10,6 +10,10 @@ heading-role WidgetRole := next field-role
 muted-role WidgetRole := next heading-role
 badge-role WidgetRole := next muted-role
 panel-role WidgetRole := next badge-role
+bar-role WidgetRole := next panel-role
+title-role WidgetRole := next bar-role
+tab-role WidgetRole := next title-role
+selected-role WidgetRole := next tab-role
 
 struct EventKind [
     name String
@@ -49,6 +53,7 @@ struct Widget [
     face (| Callable Nothing) = nothing
     wrap Boolean = true
     tooltip String = ""
+    scroll-offset (| &+Number Nothing) = nothing
 ]
 
 struct Mounted [

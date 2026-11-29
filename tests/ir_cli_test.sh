@@ -457,3 +457,28 @@ assert (= (tostring (Html.fragment { textarea { "\n<&" } })) "<textarea>\n\n&lt;
 assert (= (tostring (try { Html.fragment { br { "invalid" } } } catch err { err })) "br cannot have children")
 assert (= (tostring (try { Html.fragment { script { "</ScRiPt>" } } } catch err { err })) "closing tag in script text")
 MAINDO
+
+dispatch_source="$fixture/project/src/dispatch.maindo"
+dispatch_ir="$fixture/dispatch.ll"
+cat > "$dispatch_source" <<'MAINDO'
+generic scored Self -> Int
+method scored value Number -> Int {
+    when (= value 0) { raise "zero" }
+    10
+}
+fun score value Number -> Int { scored value }
+assert (= (score 1) 10)
+assert (= (score 1.5) 10)
+assert (= (try { score 0 } catch error { error }) "zero")
+
+register-typed-method scored [Int] (lambda value Int -> Int { 20 })
+assert (= (score 1) 20)
+assert (= (score 1.5) 10)
+register-typed-method scored [Number] (lambda value Number -> Int { 30 })
+assert (= (score 1.5) 30)
+assert (= (score 1) 20)
+echo "dispatch checked"
+MAINDO
+[ "$("$maindo" --run --no-eval --emit-ir "$dispatch_ir" "$dispatch_source")" = 'dispatch checked' ]
+grep -F 'call ptr @"md_dispatch_prepare"' "$dispatch_ir" >/dev/null
+grep -F 'invoke ptr @"maindo.lambda.' "$dispatch_ir" >/dev/null

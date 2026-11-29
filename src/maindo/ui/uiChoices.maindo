@@ -2,6 +2,7 @@ include uiControls
 include uiInput
 
 use maindo.Layout
+use maindo.Layout import [grow]
 use maindo.LayoutResolve
 
 ; Choice controls share keyboard navigation and compose their option rows
@@ -31,6 +32,8 @@ fun change-choice delivery EventDelivery id String value &+Number next Number {
 fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> Widget {
     widget "tab-strip" {
         id = id
+        width = (grow)
+        role = bar-role
         gap = 1
         focusable = true
         tab-index = tab-index
@@ -42,13 +45,17 @@ fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> 
         do {
             children := []
             for index (range 0 (length labels)) {
-                title := if (= index (@ selected)) (interpolate "[" labels.[index] "]") else labels.[index]
-                tab := button (tostring index) title (lambda delivery {
+                active := = index (@ selected)
+                tab := button (tostring index) labels.[index] (lambda delivery {
                     change-choice delivery id selected index
                     set-focus delivery.app (parent-key delivery)
                 }) -1
                 ; The strip owns focus and event delivery. Tabs still accept clicks.
-                item := widget tab { emits changed }
+                item := widget tab {
+                    role = (if active selected-role else tab-role)
+                    wrap = false
+                    emits changed
+                }
                 children := append (move children) item
             }
             move children
@@ -59,6 +66,7 @@ fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> 
 fun tabbed-view id String labels List selected &+Number body Callable -> Widget {
     column {
         id = id
+        width = (grow)
         tab-strip id labels selected
         when (and (>= (@ selected) 0) (< (@ selected) (length labels))) { body (@ selected) }
     }

@@ -132,6 +132,21 @@ struct Space
     Function *initialize = nullptr;
 };
 
+using GenericBinding = std::pair<const Space *, std::string>;
+
+struct MethodCandidate
+{
+    Function *function;
+    std::vector<Type> parameters;
+};
+
+struct DispatchSite
+{
+    GenericBinding binding;
+    std::vector<Type> arguments;
+    Function *wrapper;
+};
+
 struct Code
 {
     Function &function;
@@ -228,11 +243,22 @@ public:
                 const auto name = symbol(callee);
                 const auto *entry = name.empty() ? member(scope, callee) : resolve(scope, name);
                 return entry ? entry->form : nullptr;
+            }, [&](const Node &expression, const Type &type) {
+                inferred_types.insert_or_assign(&expression, type);
             });
         };
         for (std::size_t i = 0; i < library.modules.size(); ++i)
             check_program(spaces[i], spaces[i].program, &spaces[i].source->source);
         if (overlay) check_program(active, *overlay, overlay_source);
+        const auto collect_local_generics = [&](const Space &space, const Node &program) {
+            if (head(program) != "do") return;
+            for (const auto &form : program.children)
+                if (head(form) == ":=" && form.children.size() == 3 &&
+                    head(form.children[2]) == "declare-generic")
+                    generic_bindings.emplace(&space, symbol(form.children[1]));
+        };
+        for (const auto &space : spaces) collect_local_generics(space, space.program);
+        if (overlay) collect_local_generics(active, *overlay);
         use_space(active);
 
         auto &entry = module.declare("maindo_entry", ptr(), {ptr()});
@@ -254,6 +280,7 @@ public:
             if (space.initialize)
                 program_body(*space.initialize, space, space.program, {}, &space.source->source);
         }
+        optimize_dispatch();
         return module.str();
     }
 
@@ -644,9 +671,10 @@ private:
     {
         std::vector<IRType> types;
         for (const auto &arg : args) types.push_back(arg.type());
-        if (name == "md_builtin" || name == "md_invoke" || name == "md_eval" ||
+        if (name == "md_primitive" || name == "md_check_annotation" ||
+            name == "md_declare_annotation" || name == "md_invoke" || name == "md_eval" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
-            name == "md_copy" || name == "md_declare_type" || name == "md_assign" ||
+            name == "md_copy" || name == "md_assign" ||
             name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" ||
             name == "md_set_field" || name == "md_borrow")
             trace_site(code);
@@ -704,12 +732,67 @@ private:
         return *call(code, "md_truth", IRType::integer(1), {value});
     }
 
+    Value literal_bytes(std::string_view text)
+    {
+        if (auto found = literal_data.find(text); found != literal_data.end())
+            return found->second;
+        auto data = module.bytes(text);
+        literal_data.emplace(text, data);
+        return data;
+    }
+
+    static bool can_share_constant(const Object &value)
+    {
+        // Record equality can observe backing-store identity when a field
+        // is non-reflexive, such as a Real NaN. Keep fresh records.
+        if (value.get_if<Record>()) return false;
+        if (const auto *list = value.get_if<List>())
+            return std::ranges::all_of(list->items, can_share_constant);
+        if (const auto *pair = value.get_if<Apply>())
+            return std::ranges::all_of(pair->arguments, can_share_constant);
+        return true;
+    }
+
     Value constant(Code &code, const Object &value)
     {
+        if (!value.diagnostics)
+        {
+            if (value.get_if<Nothing>()) return runtime(code, "md_nothing");
+            if (const auto *boolean = value.get_if<Boolean>())
+                return runtime(code, "md_boolean", {Value::boolean(boolean->truthy)});
+            if (const auto *integer = value.get_if<Int>())
+                return runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)});
+            if (const auto *real = value.get_if<Real>())
+                return runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)});
+            if (const auto *character = value.get_if<Char>())
+                return runtime(code, "md_char", {Value::unsigned_int(IRType::integer(32), character->value)});
+            if (const auto *string = value.get_if<String>())
+                return runtime(code, "md_string", {literal_bytes(string->text), size(string->text.size())});
+            if (const auto *symbol = value.get_if<Symbol>())
+                return runtime(code, "md_symbol", {literal_bytes(symbol->name), size(symbol->name.size())});
+        }
         std::ostringstream out;
         encode(out, value);
         auto text = out.str();
-        return runtime(code, "md_const", {module.bytes(text), size(text.size())});
+        return runtime(code, can_share_constant(value) ? "md_constant" : "md_const",
+                       {literal_bytes(text), size(text.size())});
+    }
+
+    Value annotation(Code &code, std::string_view operation, Value value, const Type &type)
+    {
+        std::ostringstream encoded;
+        encode(encoded, type);
+        const auto text = encoded.str();
+        return runtime(code, operation, {value, literal_bytes(text), size(text.size())});
+    }
+
+    Value primitive_call(Code &code, const Primitive &primitive, const std::vector<Value> &operands)
+    {
+        check(operands.size() <= 3, "fixed arity primitive exceeds three arguments");
+        std::vector<Value> args{Value::unsigned_int(IRType::integer(32), primitive.opcode)};
+        args.insert(args.end(), operands.begin(), operands.end());
+        args.resize(4, null());
+        return runtime(code, "md_primitive", std::move(args));
     }
 
     void cleanup(Code &code, std::size_t depth)
@@ -1212,7 +1295,11 @@ private:
             if (parameter.fallback) signature.items.emplace_back(String{parameter.name});
             else signature.items.emplace_back(Symbol{parameter.name});
         }
-        effect(code, "md_bind_arguments", {args, constant(code, signature)});
+        std::ostringstream encoded_signature;
+        encode(encoded_signature, signature);
+        const auto serialized = encoded_signature.str();
+        effect(code, "md_bind_procedure", {args, size(definition.parameters.size()),
+                                          module.bytes(serialized), size(serialized.size())});
         for (std::size_t i = 0; i < captures.size(); ++i)
         {
             auto slot = runtime(code, "md_pop", {function.parameter(1), size(i)});
@@ -1220,7 +1307,7 @@ private:
             if (captured_types)
                 if (const auto type = captured_types->find(captures[i]); type != captured_types->end())
                 {
-                    runtime(code, "md_declare_type", {slot, constant(code, type->second)});
+                    annotation(code, "md_declare_annotation", slot, type->second);
                     scope.annotations.emplace(type->first, type->second);
                 }
             code.locals.push_back(slot);
@@ -1250,7 +1337,7 @@ private:
             }
             if (parameter.annotation)
             {
-                slot = runtime(code, "md_declare_type", {slot, constant(code, *parameter.annotation)});
+                slot = annotation(code, "md_declare_annotation", slot, *parameter.annotation);
                 scope.annotations.insert_or_assign(parameter.name, *parameter.annotation);
             }
             scope.slots.insert_or_assign(parameter.name, slot);
@@ -1301,7 +1388,114 @@ private:
         return constant(code, metadata);
     }
 
-    Value closure(Code &code, const Scope &scope, const Node &lambda)
+    std::optional<GenericBinding> generic_binding(const Scope &scope, const Node &callee,
+                                                  const Entry *entry)
+    {
+        if (entry)
+        {
+            const auto &form = *entry->form;
+            if (entry->is_value() && form.children.size() == 3 &&
+                head(form.children[2]) == "declare-generic")
+                return GenericBinding{entry->space, entry->name};
+            return {};
+        }
+        if (symbol(callee).empty() || !scope.slots.contains(symbol(callee))) return {};
+        GenericBinding key{scope.space, symbol(callee)};
+        if (generic_bindings.contains(key)) return key;
+        return {};
+    }
+
+    // Hints rank native candidates. Runtime dispatch remains authoritative,
+    // including for structural types, imported code, and redefined methods.
+    static bool dispatch_subtype(const Type &actual, const Type &expected)
+    {
+        return expected == Type{"Any", {}} || actual == expected ||
+               (expected == Type{"Number", {}} &&
+                (actual == Type{"Int", {}} || actual == Type{"Real", {}}));
+    }
+
+    Function *dispatch_site(const Scope &scope, const std::vector<Node> &parts, const Entry *entry)
+    {
+        auto binding = generic_binding(scope, parts.front(), entry);
+        if (!binding) return nullptr;
+        std::vector<Type> arguments;
+        std::vector<std::string> signature;
+        bool known = false;
+        for (std::size_t i = 1; i < parts.size(); ++i)
+        {
+            const auto &argument = parts[i];
+            Type type{"?", {}};
+            if (argument.annotation && argument.type != Node::Type::TypeLiteral)
+                type = *argument.annotation;
+            else if (argument.type == Node::Type::Number)
+                type.name = integer_spelling(argument.lexeme) ? "Int" : "Real";
+            else if (argument.type == Node::Type::String)
+                type.name = "String";
+            else if (argument.type == Node::Type::Char)
+                type.name = "Char";
+            else if (auto annotation = scope.annotations.find(symbol(argument));
+                     annotation != scope.annotations.end())
+                type = annotation->second;
+            else if (auto inferred = inferred_types.find(&argument); inferred != inferred_types.end())
+                type = inferred->second;
+            known |= type.name != "?" && type.name != "Any";
+            signature.push_back(type_text(type));
+            arguments.push_back(std::move(type));
+        }
+        if (!known) return nullptr;
+        const auto key = std::pair{*binding, std::move(signature)};
+        if (auto known_site = dispatch_wrappers.find(key); known_site != dispatch_wrappers.end())
+            return known_site->second;
+        auto &wrapper = module.declare("maindo.dispatch." + std::to_string(dispatch_sites.size()),
+                                       ptr(), {ptr(), ptr()});
+        dispatch_sites.push_back({std::move(*binding), std::move(arguments), &wrapper});
+        dispatch_wrappers.emplace(key, &wrapper);
+        return &wrapper;
+    }
+
+    void optimize_dispatch()
+    {
+        for (const auto &site : dispatch_sites)
+        {
+            const MethodCandidate *selected = nullptr;
+            if (auto methods = method_candidates.find(site.binding); methods != method_candidates.end())
+            {
+                for (const auto &method : methods->second)
+                {
+                    if (!std::ranges::equal(site.arguments, method.parameters, dispatch_subtype))
+                        continue;
+                    if (!selected || std::ranges::equal(method.parameters, selected->parameters,
+                                                        dispatch_subtype))
+                        selected = &method;
+                }
+            }
+            auto &entry = site.wrapper->add_block();
+            const auto callable = site.wrapper->parameter(0);
+            const auto args = site.wrapper->parameter(1);
+            if (!selected)
+            {
+                auto &invoke = module.declare("md_invoke", ptr(), {ptr(), ptr()});
+                entry.ret(*entry.call(invoke, {callable, args}));
+                continue;
+            }
+            auto &prepare = module.declare("md_dispatch_prepare", ptr(), {ptr(), ptr(), ptr()});
+            auto &finish = module.declare("md_dispatch_finish", ptr(), {ptr(), ptr()});
+            const auto result = *entry.call(prepare, {callable, args, selected->function->address()});
+            auto &direct = site.wrapper->add_block();
+            auto &fallback = site.wrapper->add_block();
+            entry.branch(entry.compare(llvm_ir::IntPredicate::Eq, result, null()), direct, fallback);
+            fallback.ret(result);
+            auto &completed = site.wrapper->add_block();
+            auto &unwind = site.wrapper->add_block();
+            site.wrapper->set_personality(module.declare("__gxx_personality_v0", IRType::integer(32), {}, true));
+            const auto value = *direct.invoke(*selected->function, {args, null()}, completed, unwind);
+            completed.ret(*completed.call(finish, {callable, value}));
+            unwind.cleanup_and_resume(module.declare("md_drop", IRType::void_type(), {ptr()}), {callable});
+        }
+    }
+
+    Value closure(Code &code, const Scope &scope, const Node &lambda,
+                  const std::optional<GenericBinding> &method = {})
     {
         const auto definition = define(lambda.children, 1);
         std::vector<std::string> names;
@@ -1323,6 +1517,13 @@ private:
                 names.push_back(name);
         }
         auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
+        if (method && names.empty())
+        {
+            MethodCandidate candidate{&function, {}};
+            for (const auto &parameter : definition.parameters)
+                candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Any", {}});
+            method_candidates[*method].push_back(std::move(candidate));
+        }
         auto local = definition;
         local.space = scope.space;
         local.document = scope.document;
@@ -1456,10 +1657,7 @@ private:
     Value enforce_type(Code &code, Value value, const Type &type)
     {
         if (type.name == "Any" || code.returned) return value;
-        auto args = runtime(code, "md_args");
-        effect(code, "md_push", {args, value});
-        effect(code, "md_push", {args, constant(code, type)});
-        return runtime(code, "md_builtin", {module.bytes("check-type"), args});
+        return annotation(code, "md_check_annotation", value, type);
     }
 
     Value expression(Code &code, Scope &scope, const Node &node, bool top = false)
@@ -1509,9 +1707,8 @@ private:
             {
                 if (auto *entry = resolve(scope, "$type-" + node.annotation->name))
                     ensure(code, scope, *entry->space);
-                auto args = runtime(code, "md_args");
-                effect(code, "md_push", {args, constant(code, *node.annotation)});
-                return runtime(code, "md_builtin", {module.bytes("$type-value"), args});
+                return primitive_call(code, *find_primitive("$type-value"),
+                                      {constant(code, *node.annotation)});
             }
             if (auto known = stage(scope, node)) return constant(code, known->value);
             if (auto *entry = resolve(scope, name)) return entry_value(code, scope, *entry);
@@ -1549,10 +1746,7 @@ private:
             }
             else
                 push_word(command);
-            auto argv = runtime(code, "md_builtin", {module.bytes("list"), words});
-            auto args = runtime(code, "md_args");
-            effect(code, "md_push", {args, argv});
-            return runtime(code, "md_builtin", {module.bytes(op), args});
+            return primitive_call(code, *find_primitive("exec"), {words});
         }
         if (directive(op)) throw std::runtime_error("module directives belong at file scope");
         if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
@@ -1620,7 +1814,20 @@ private:
                     if (known->caller && (known->value.get_if<Node>() || known->value.get_if<List>()))
                     {
                         auto caller = *known->caller;
-                        return expression(code, caller, syntax_node(known->value));
+                        auto syntax = syntax_node(known->value);
+                        // The typed method command stages its lambda in the
+                        // declaration's scope, where the generic resolves.
+                        if (head(p[1]) == "typed-method-lambda" && p[1].children.size() == 2)
+                            if (auto forms = stage(scope, p[1].children[1]); forms && forms->caller)
+                                if (auto *list = forms->value.get_if<List>(); list && !list->items.empty())
+                                    if (auto *callee = list->items.front().get_if<Node>())
+                                    {
+                                        const auto name = symbol(*callee);
+                                        const auto *entry = name.empty() ? member(caller, *callee) : resolve(caller, name);
+                                        if (auto method = generic_binding(caller, *callee, entry))
+                                            return closure(code, caller, syntax, method);
+                                    }
+                        return expression(code, caller, syntax);
                     }
                 }
             check(eval_enabled, "dynamic eval is disabled");
@@ -1675,7 +1882,7 @@ private:
             if (p[1].annotation)
             {
                 scope.annotations.try_emplace(std::string(name), *p[1].annotation);
-                value = runtime(code, "md_declare_type", {value, constant(code, *p[1].annotation)});
+                value = annotation(code, "md_declare_annotation", value, *p[1].annotation);
             }
             auto slot = scope.slots.find(name);
             if (slot != scope.slots.end())
@@ -1827,9 +2034,9 @@ private:
         if (!scope.syntax.empty())
             if (auto known = stage(scope, node)) return constant(code, known->value);
 
-        auto args = runtime(code, "md_args");
         if (target && target->function)
         {
+            auto args = runtime(code, "md_args");
             push_arguments(code, scope, args, p);
             if (owner && owner != target->space) ensure(code, scope, *owner);
             ensure(code, scope, *target->space);
@@ -1837,37 +2044,55 @@ private:
             return *emit_call(code, *target->function, {args, null()});
         }
 
-        if (auto primitive = primitive_arity(op); primitive)
+        if (const auto *primitive = find_primitive(op))
         {
-            if (*primitive >= 0) arity(static_cast<std::size_t>(*primitive));
+            if (primitive->arity < 0)
+            {
+                auto args = runtime(code, "md_args");
+                push_arguments(code, scope, args, p);
+                return args;
+            }
+            arity(static_cast<std::size_t>(primitive->arity));
             // Infix '=' constructs a pair; call-position '=' stays equality.
             const bool pair = op == "=" && !node.lexeme.empty();
+            std::vector<Value> operands;
             for (std::size_t i = 1; i < p.size(); ++i)
             {
                 auto arg = ((op == "." && i == 2) ||
                             (pair && i == 1 && !symbol(p[i]).empty()))
                     ? constant(code, Symbol{p[i].lexeme}) : expression(code, scope, p[i]);
-                effect(code, "md_push", {args, arg});
+                operands.push_back(arg);
             }
-            return runtime(code, "md_builtin",
-                           {module.bytes(pair ? "pair" : (op == "." ? "[]" : op)), args});
+            return primitive_call(code, pair ? *find_primitive("pair") : *primitive, operands);
         }
+        auto args = runtime(code, "md_args");
         auto callable = null();
         if (head(p.front()) == "." && p.front().children.size() == 3)
         {
             const auto &member = p.front().children;
             auto receiver = expression(code, scope, member[1]);
-            auto lookup = runtime(code, "md_args");
-            effect(code, "md_push", {lookup, runtime(code, "md_copy", {receiver})});
-            effect(code, "md_push", {lookup, constant(code, Symbol{member[2].lexeme})});
-            callable = runtime(code, "md_builtin", {module.bytes("[]"), lookup});
+            auto copy = runtime(code, "md_copy", {receiver});
+            auto field = constant(code, Symbol{member[2].lexeme});
+            callable = primitive_call(code, *find_primitive("[]"), {copy, field});
             effect(code, "md_receiver", {args, receiver});
         }
         else
             callable = expression(code, scope, p.front());
         push_arguments(code, scope, args, p);
+        if (auto *site = dispatch_site(scope, p, target))
+        {
+            trace_site(code);
+            return *emit_call(code, *site, {callable, args});
+        }
         return runtime(code, "md_invoke", {callable, args});
     }
+
+    std::map<std::string, Value, std::less<>> literal_data;
+    std::map<const Node *, Type> inferred_types;
+    std::set<GenericBinding> generic_bindings;
+    std::map<GenericBinding, std::vector<MethodCandidate>> method_candidates;
+    std::vector<DispatchSite> dispatch_sites;
+    std::map<std::pair<GenericBinding, std::vector<std::string>>, Function *> dispatch_wrappers;
 
     llvm_ir::Module module;
     bool eval_enabled;

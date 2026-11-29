@@ -1,6 +1,7 @@
 include uiChoices
 
 use maindo.Layout
+use maindo.Layout import [grow]
 
 fun card-panel title String body Callable (actions (| Callable Nothing) = nothing) -> Widget {
     column {
@@ -8,6 +9,8 @@ fun card-panel title String body Callable (actions (| Callable Nothing) = nothin
         gap = 1
         role = panel-role
         row {
+            width = (grow)
+            role = bar-role
             gap = 1
             heading title
             when (not (= actions nothing)) { (actions) }
@@ -152,7 +155,8 @@ command sub-menu id title state body {
 }
 command tool-bar forms {
     result := widget-body "tool-bar" Layout.layout-x forms.[0]
-    result.role := panel-role
+    result.role := bar-role
+    result := widget-property result "width" (grow)
     widget-property result "gap" 1
 }
 

@@ -11,6 +11,7 @@ fun widget-property widget Widget property String value Any -> Widget {
         (= property "direction") = { widget.layout.direction := value }
         (= property "text") = { widget.text := value }
         (= property "tooltip") = { widget.tooltip := value }
+        (= property "scroll-offset") = { widget.scroll-offset := value }
         (= property "wrap") = { widget.wrap := value }
         (= property "face") = { widget.face := value }
         (= property "role") = { widget.role := value }

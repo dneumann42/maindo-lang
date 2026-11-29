@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 
+#include <atomic>
 #include <cctype>
 #include <mutex>
 #include <unordered_set>
@@ -37,6 +38,37 @@ ClassRef class_of(const Object &value)
 namespace
 {
 std::recursive_mutex method_mutex;
+std::atomic<std::uint64_t> dispatch_generation{1};
+
+struct DispatchCacheEntry
+{
+    std::weak_ptr<const Generic> generic;
+    std::uint64_t generation = 0;
+    std::uint32_t shape = 0;
+    std::weak_ptr<const std::function<Object(std::vector<Object>)>> implementation;
+    NativeProcedure native = nullptr;
+};
+
+// These scalar variants have no value-dependent type membership. Symbols,
+// collections, structs, and references can match based on their contents.
+std::uint32_t scalar_shape(const std::vector<Object> &args)
+{
+    if (args.size() > 8) return 0;
+    std::uint32_t shape = 1;
+    for (const auto &arg : args)
+    {
+        unsigned kind;
+        if (arg.get_if<Int>()) kind = 0;
+        else if (arg.get_if<Real>()) kind = 1;
+        else if (arg.get_if<String>()) kind = 2;
+        else if (arg.get_if<Char>()) kind = 3;
+        else if (arg.get_if<Boolean>()) kind = 4;
+        else if (arg.get_if<Nothing>()) kind = 5;
+        else return 0;
+        shape = (shape << 3) | kind;
+    }
+    return shape;
+}
 
 Type value_type(const Object &value)
 {
@@ -44,7 +76,8 @@ Type value_type(const Object &value)
     if (const auto *symbol = value.get_if<Symbol>(); symbol && is_symbol_type({symbol->name, {}}))
         return {symbol->name, {}};
     if (const auto *type = value.get_if<Type>()) return {"Type", {*type}};
-    if (is_number(value)) return {class_of(value)->name, {}};
+    if (value.get_if<Int>()) return {"Int", {}};
+    if (value.get_if<Real>()) return {"Real", {}};
     const auto kind = object_type(value);
     for (const auto &[spelling, type] : {std::pair{"shared reference", "SharedRef"},
                                         {"unique reference", "UniqueRef"}, {"weak reference", "WeakRef"},
@@ -60,6 +93,13 @@ Type replace_self(Type type, const Type &self)
     if (type.name == "Self") return self;
     for (auto &argument : type.subclass) argument = replace_self(std::move(argument), self);
     return type;
+}
+
+bool matches_contract(const Object &value, const Type &type, const std::optional<Type> &self)
+{
+    if (type.name == "Self") return !self || has_type(value, *self);
+    if (!self || type.subclass.empty()) return has_type(value, type);
+    return has_type(value, replace_self(type, *self));
 }
 
 bool conforms(const Type &actual, const GenericRef &generic, const Object *value = nullptr)
@@ -93,12 +133,18 @@ bool conforms(const Type &actual, const GenericRef &generic, const Object *value
 }
 }
 
+void invalidate_dispatch_cache()
+{
+    dispatch_generation.fetch_add(1, std::memory_order_release);
+}
+
 void register_method(const Class &klass, const GenericRef &generic, const Callable &method)
 {
     if (!klass.extensible)
         throw std::runtime_error("cannot add methods to built-in class " + klass.name);
     std::lock_guard lock(method_mutex);
     klass.methods.insert_or_assign(generic, method);
+    invalidate_dispatch_cache();
 }
 
 namespace
@@ -371,9 +417,11 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
     {
         if (entry.types != types) continue;
         entry.implementation = method;
+        invalidate_dispatch_cache();
         return;
     }
     methods.push_back({std::move(types), method});
+    invalidate_dispatch_cache();
 }
 
 bool check_field(const Class &klass, const Object &key, const Object &value)
@@ -408,8 +456,14 @@ bool check_field(const Class &klass, const Object &key, const Object &value)
 std::optional<Callable> find_method(const Class &klass, const GenericRef &generic)
 {
     std::lock_guard lock(method_mutex);
-    std::vector<const Class *> pending{&klass};
-    std::unordered_set<const Class *> visited;
+    if (const auto method = klass.methods.find(generic); method != klass.methods.end())
+        return method->second;
+    if (klass.capabilities.empty()) return std::nullopt;
+
+    std::vector<const Class *> pending;
+    for (auto it = klass.capabilities.rbegin(); it != klass.capabilities.rend(); ++it)
+        pending.push_back(it->get());
+    std::unordered_set<const Class *> visited{&klass};
     while (!pending.empty())
     {
         const auto *current = pending.back();
@@ -433,7 +487,7 @@ bool supports_generic(const Object &value, const GenericRef &generic)
     });
 }
 
-Object dispatch(const GenericRef &generic, std::vector<Object> args)
+DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args)
 {
     if (args.size() != generic->arity)
         throw std::runtime_error("wrong argument count for " + generic->name);
@@ -456,59 +510,75 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
                     break;
                 }
         }
-    const auto checked = [&](const Object &value, const Type &type) {
-        return self ? has_type(value, replace_self(type, *self)) : type.name == "Self" || has_type(value, type);
-    };
     const auto check_arguments = [&] {
         for (std::size_t i = 0; i < args.size(); ++i)
-            if (!checked(args[i], generic->signature->subclass[i]))
+            if (!matches_contract(args[i], generic->signature->subclass[i], self))
                 throw std::runtime_error("argument violates generic signature for " + generic->name);
     };
     // A symbol's singleton type can be narrower than the selected method's Self domain.
     const bool symbol_self = self && is_symbol_type(*self);
     if (enforce && !symbol_self) check_arguments();
 
-    const auto &methods = generic->methods;
+    const auto shape = symbol_self ? 0 : scalar_shape(args);
+    // Invalidation publishes registrations before cached readers can use a
+    // choice from the new generation. The weak callable keeps no eval code alive.
+    const auto generation = dispatch_generation.load(std::memory_order_acquire);
+    thread_local std::array<DispatchCacheEntry, 256> cache;
+    auto &cached = cache[(std::hash<const Generic *>{}(generic.get()) / alignof(Generic) +
+                          shape * 17) % cache.size()];
+    if (shape && cached.generation == generation && cached.shape == shape &&
+        !cached.generic.owner_before(generic) && !generic.owner_before(cached.generic))
+        if (auto implementation = cached.implementation.lock())
+            return {Callable{std::move(implementation), {}, {}, cached.native}, std::move(self)};
+
     std::optional<Callable> selected;
     bool has_typed_methods = false;
     {
         std::lock_guard lock(method_mutex);
+        const auto &methods = generic->methods;
         has_typed_methods = !methods.empty();
+        const TypedMethod *winner = nullptr;
         std::vector<const TypedMethod *> applicable;
         for (const auto &method : methods)
         {
-            bool matches = true;
-            for (std::size_t i = 0; i < args.size(); ++i)
-                if (!has_type(args[i], method.types[i])) { matches = false; break; }
-            if (matches) applicable.push_back(&method);
+            if (!std::ranges::equal(args, method.types, has_type)) continue;
+            if (!winner) winner = &method;
+            else
+            {
+                if (applicable.empty()) applicable.push_back(winner);
+                applicable.push_back(&method);
+            }
         }
-        for (const auto *candidate : applicable)
+        if (!applicable.empty())
         {
-            if (std::ranges::any_of(applicable, [&](const auto *other) {
-                return dominates(*other, *candidate, args);
-            })) continue;
-            if (selected) throw std::runtime_error("ambiguous methods for " + generic->name);
-            selected = candidate->implementation;
+            winner = nullptr;
+            for (const auto *candidate : applicable)
+            {
+                if (std::ranges::any_of(applicable, [&](const auto *other) {
+                    return dominates(*other, *candidate, args);
+                })) continue;
+                if (winner) throw std::runtime_error("ambiguous methods for " + generic->name);
+                winner = candidate;
+            }
+        }
+        if (winner)
+        {
+            selected = winner->implementation;
+            if (shape)
+                cached = {generic, generation, shape, selected->value, selected->native};
             if (symbol_self)
                 for (std::size_t i = 0; i < args.size(); ++i)
                     if (generic->signature->subclass[i] == Type{"Self", {}} &&
-                        is_subtype(candidate->types[i], Type{"Symbol", {}}))
+                        is_subtype(winner->types[i], Type{"Symbol", {}}))
                     {
-                        self = candidate->types[i];
+                        self = winner->types[i];
                         break;
                     }
         }
     }
     if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
     if (enforce && symbol_self) check_arguments();
-    if (selected)
-    {
-        auto result = (*selected->value)(std::move(args));
-        if (enforce &&
-            !checked(result, generic->signature->subclass.back()))
-            throw std::runtime_error("result violates generic signature for " + generic->name);
-        return result;
-    }
+    if (selected) return {std::move(*selected), std::move(self)};
     if (has_typed_methods)
     {
         std::string message = "no applicable method for " + generic->name + " on (";
@@ -522,4 +592,22 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
     throw std::runtime_error("no method for " + generic->name +
                              (args.empty() ? "" : " on class " + class_of(args.front())->name));
 }
+
+void check_dispatch_result(const GenericRef &generic, const std::optional<Type> &self,
+                           const Object &result)
+{
+    if (!generic->signature) return;
+    const auto &type = generic->signature->subclass.back();
+    if (!matches_contract(result, type, self))
+        throw std::runtime_error("result violates generic signature for " + generic->name);
+}
+
+Object dispatch(const GenericRef &generic, std::vector<Object> args)
+{
+    auto target = prepare_dispatch(generic, args);
+    auto result = (*target.implementation.value)(std::move(args));
+    check_dispatch_result(generic, target.self, result);
+    return result;
+}
+
 }

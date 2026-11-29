@@ -14,9 +14,9 @@ export [Widget Mounted Ui EventKind EventState EventHandler EventDelivery EventR
     ui frame scene widget-path find-widget focused hovered pressed focused-key set-focus blur focus-next focus-prev
     dispatch-input key-input pointer-input
     key-event activated changed gained-focus lost-focus pointer-down pointer-up pointer-move wheel-event
-    heading-role muted-role badge-role panel-role
+    heading-role muted-role badge-role panel-role bar-role title-role tab-role selected-role
     card card-panel stat-card card-row section prose labeled list-row list-card widget-list
-    menu sub-menu tool-bar menu-item menu-separator scrollbar scroll-panel set-scroll-position
+    menu sub-menu tool-bar menu-item menu-separator scrollbar scroll-panel scroll-area set-scroll-position
     Rope rope rope-text rope-replace
     EditorState editor-caret select-text committed multiline-field code-editor rope-editor
     label button checkbox text-field text-link switch heading body-text caption overline badge spacer

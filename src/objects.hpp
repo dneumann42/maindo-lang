@@ -160,11 +160,14 @@ struct CallableSource
     std::shared_ptr<const Object> captures;
 };
 
+using NativeProcedure = void *(*)(void *, void *);
+
 struct Callable
 {
     std::shared_ptr<const std::function<Object(std::vector<Object>)>> value;
     std::optional<Type> signature{};
     std::shared_ptr<const CallableSource> source{};
+    NativeProcedure native = nullptr;
     bool operator==(const Callable &other) const
     {
         return value == other.value && signature == other.signature;

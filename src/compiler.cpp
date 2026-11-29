@@ -318,6 +318,18 @@ Value Block::caught_exception()
   return emit_value(Type::pointer(), "extractvalue { ptr, i32 } " + name + ", 0");
 }
 
+void Block::cleanup_and_resume(const Function &cleanup, const std::vector<Value> &args)
+{
+  require_open();
+  require(instructions_.empty() && function_.personality_, "landing pad requires an empty block and a personality");
+  require(cleanup.result_.is_void(), "unwind cleanup must return void");
+  const auto operands = call_operands(cleanup, args);
+  const auto name = "%v" + std::to_string(function_.next_value_++);
+  instructions_.push_back(name + " = landingpad { ptr, i32 } cleanup");
+  instructions_.push_back("call " + operands);
+  terminate("resume { ptr, i32 } " + name);
+}
+
 void Block::jump(const Block &block)
 {
   terminate("br " + target(block));

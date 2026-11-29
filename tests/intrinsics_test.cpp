@@ -20,8 +20,10 @@ TEST_CASE("Typed method lambdas keep annotations on optional bindings")
 
 TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
 {
-    for (const auto &[name, arity] : maindo::primitives())
+    for (const auto &primitive : maindo::primitives())
     {
+        const auto name = primitive.name;
+        const auto arity = primitive.arity;
         CAPTURE(name);
         if (arity < 0)
         {

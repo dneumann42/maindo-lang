@@ -94,6 +94,15 @@ fun replace-text value &+String state EditorState start Number end Number insert
     select-text state caret caret
 }
 
+fun paste-text text String rows Number -> String {
+    when (> rows 1) { ^ text }
+    line := ""
+    for character (items text) {
+        line := join-text line (if (= character #"\n") " " else (tostring character))
+    }
+    line
+}
+
 fun printable-input input Input -> Boolean {
     or (= input.name "space") (and (= input.name input.text) (> (length input.text) 0)
         (>= (codepoint input.text.[0]) 32) (not (= (codepoint input.text.[0]) 127)))
@@ -143,6 +152,7 @@ fun edit-text delivery EventDelivery id String value &+String state EditorState 
             replace-text value state start end ""
         }
         (and (> rows 1) (= input.name "enter")) = { replace-text value state start end "\n" }
+        (= input.name "paste") = { replace-text value state start end (paste-text input.text rows) }
         (printable-input input) = { replace-text value state start end input.text }
         true = { reemit delivery }
     }

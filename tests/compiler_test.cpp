@@ -597,7 +597,7 @@ alias (second = 22) (first = 20)
     const auto entry = ir.find("define ptr @\"maindo_entry\"");
     REQUIRE(entry != std::string::npos);
     // Named arguments lower to pair values, and the callee binds them by key.
-    const auto first_pair = ir.find("call ptr @\"md_builtin\"", entry);
+    const auto first_pair = ir.find("call ptr @\"md_primitive\"", entry);
     const auto direct = ir.find("call ptr @\"maindo.fun.pair\"", entry);
     const auto indirect = ir.find("call ptr @\"md_invoke\"", entry);
     REQUIRE(first_pair != std::string::npos);
@@ -606,9 +606,9 @@ alias (second = 22) (first = 20)
     CHECK(first_pair < direct);
     CHECK(direct < indirect);
 
-    const auto next_pair = ir.find("call ptr @\"md_builtin\"", direct);
+    const auto next_pair = ir.find("call ptr @\"md_primitive\"", direct);
     REQUIRE(next_pair != std::string::npos);
-    const auto last_pair = ir.find("call ptr @\"md_builtin\"", next_pair + 1);
+    const auto last_pair = ir.find("call ptr @\"md_primitive\"", next_pair + 1);
     REQUIRE(last_pair != std::string::npos);
     CHECK(next_pair < indirect);
     CHECK(last_pair < indirect);
@@ -626,7 +626,7 @@ fun optional (value = (make-default)) { value }
     const auto end = ir.find("\n}", begin);
     REQUIRE(end != std::string::npos);
     const auto body = ir.substr(begin, end - begin);
-    const auto bind = body.find("call void @\"md_bind_arguments\"");
+    const auto bind = body.find("call void @\"md_bind_procedure\"");
     const auto pop = body.find("call ptr @\"md_pop_argument\"");
     const auto missing = body.find("icmp eq ptr");
     const auto branch = body.find("br i1");
@@ -636,6 +636,21 @@ fun optional (value = (make-default)) { value }
     CHECK(pop < missing);
     CHECK(missing < branch);
     CHECK(branch < fallback);
+}
+
+TEST_CASE("Compiled constants retain exact bytes and validate cached types on each call")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+fun bytes { "a\0b" }
+fun accepts value Any -> Boolean { is value (List Int) }
+assert (= (bytes) (join-text "a" (join-text (byte 0) "b")))
+assert (= (length (bytes)) 3)
+assert (= (bytes).[2] #"b")
+assert (accepts [9223372036854775807])
+assert (not (accepts ["text"]))
+assert (accepts [1])
+true
+)maindo")) == Object{Boolean{true}});
 }
 
 TEST_CASE("Symbolic reference operations preserve ownership semantics")

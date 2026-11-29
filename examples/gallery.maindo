@@ -4,6 +4,8 @@ use s.Term as term
 use maindo.Ui as ui
 use maindo.Ui import [Ui Widget build-view Disclosure EditorState NumberState TableSort menu-separator]
 use maindo.Tui as tui
+use maindo.Tui import [TerminalTheme]
+use maindo.Layout
 use maindo.Layout import [grow end]
 
 theme-names := ["Classic" "Light" "High contrast" "Warm sepia" "Dark"]
@@ -16,6 +18,8 @@ categories := ["Hardware" "Office" "Workshop"]
 
 struct Gallery [
     page &+Number = (&+ 0)
+    page-scroll &+Number = (&+ 0)
+    dialog-scroll &+Number = (&+ 0)
     theme &+Number = (&+ 0)
     theme-menu Disclosure = (Disclosure)
     file Disclosure = (Disclosure)
@@ -95,8 +99,34 @@ prompt := &+ "Untitled"
 prompt-edit := &+ (EditorState)
 
 ui.define-widget (component gallery-section title String content Callable -> Widget {
-    ui.widget (ui.card-panel title content) { width = (grow) }
+    ui.column {
+        width = (grow)
+        padding = 1
+        gap = 1
+        role = ui.panel-role
+        ui.widget "section-title" {
+            width = (grow)
+            role = ui.bar-role
+            ui.heading (interpolate " " title)
+        }
+        (content)
+    }
 })
+
+fun gallery-width -> Number {
+    size := (terminal-size)
+    if (= size nothing) 80 else size.width
+}
+
+fun gallery-height -> Number {
+    size := (terminal-size)
+    if (= size nothing) 24 else size.height
+}
+
+fun gallery-field-width preferred Number -> Number {
+    room := - (gallery-width) 6
+    if (< room 8) 8 else (if (< room preferred) room else preferred)
+}
 
 fun change-count model Gallery delta Number {
     @= model.count (+ (@ model.count) delta)
@@ -119,19 +149,45 @@ fun finish model Gallery answer String {
     @= dialog ""
 }
 
-fun gallery-style -> Record {
-    model := @ gallery
-    cond {
-        (= (@ model.theme) 1) = (term.join-style term.black term.on-bright-white)
-        (= (@ model.theme) 2) = (term.join-style term.bright-yellow term.on-black)
-        (= (@ model.theme) 3) = (term.join-style (term.rgb 255 225 175) (term.on-rgb 66 43 30))
-        (= (@ model.theme) 4) = (term.join-style term.bright-cyan term.on-black)
-        true = (term.style [])
-    }
+fun ink color List -> Record { term.rgb color.[0] color.[1] color.[2] }
+
+fun surface foreground List background List -> Record {
+    term.join-style (ink foreground) (term.on-rgb background.[0] background.[1] background.[2])
 }
 
-fun controls model Gallery -> Widget {
+fun gallery-style -> TerminalTheme {
+    model := @ gallery
+    ; Background, panel, button, field, selected, hover, pressed, title,
+    ; text, muted text, accent, title text.
+    palette := cond {
+        (= (@ model.theme) 1) = [[244 245 248] [255 255 255] [226 230 238] [255 255 255]
+            [206 221 248] [203 210 224] [178 187 206] [46 92 190]
+            [24 27 34] [72 78 94] [37 79 168] [255 255 255]]
+        (= (@ model.theme) 2) = [[0 0 0] [8 8 8] [24 24 24] [0 0 0]
+            [0 0 128] [64 64 64] [80 80 80] [0 0 128]
+            [255 255 255] [208 208 208] [255 214 0] [255 255 255]]
+        (= (@ model.theme) 3) = [[28 24 20] [42 36 30] [72 60 46] [34 29 24]
+            [92 74 52] [98 82 62] [46 38 29] [72 60 46]
+            [240 230 214] [200 184 158] [255 199 120] [240 230 214]]
+        (= (@ model.theme) 4) = [[12 12 16] [28 30 38] [52 56 72] [20 22 28]
+            [64 70 92] [84 90 116] [38 41 53] [40 50 79]
+            [230 232 238] [180 184 196] [155 193 249] [242 243 247]]
+        true = [[32 35 42] [47 51 61] [58 63 75] [27 30 38]
+            [47 70 104] [71 79 95] [39 44 56] [24 42 83]
+            [242 243 247] [176 184 199] [155 193 249] [255 255 255]]
+    }
+    text := palette.[8]
+    (tui.TerminalTheme (surface text palette.[0]) (surface text palette.[1])
+        (surface text palette.[2]) (surface palette.[11] palette.[7])
+        (surface text palette.[2]) (surface text palette.[3]) (surface text palette.[4])
+        (surface text palette.[5]) (surface text palette.[6]) (ink palette.[10]) (ink palette.[9]))
+}
+
+ui.define-widget (component controls model Gallery -> Widget {
+    narrow := < (gallery-width) 57
     ui.column {
+        width = (grow)
+        gap = 1
         gallery-section "Theme" (lambda {
             ui.labeled "Look" { ui.combo-box "theme" theme-names model.theme model.theme-menu }
         })
@@ -145,8 +201,9 @@ fun controls model Gallery -> Widget {
             }
         })
         gallery-section "Dropdowns" (lambda {
-            ui.row {
-                gap = 2
+            ui.widget "dropdowns" {
+                direction = (if narrow Layout.layout-y else Layout.layout-x)
+                gap = (if narrow 0 else 2)
                 ui.labeled "Renderer backend" {
                     ui.combo-box "backend" ["OpenGL" "Vulkan" "Software"] model.backend model.backend-menu
                 }
@@ -156,14 +213,14 @@ fun controls model Gallery -> Widget {
             }
         })
     }
-}
+})
 
-fun entry-controls model Gallery -> Widget {
+ui.define-widget (component entry-controls model Gallery -> Widget {
     ui.column {
         gallery-section "Text entry" (lambda {
             ui.column {
-                ui.labeled "Artist" { ui.text-field "artist" model.artist 28 (state = model.artist-edit) }
-                ui.labeled "Notes" { ui.multiline-field "notes" model.notes model.notes-edit 45 3 }
+                ui.labeled "Artist" { ui.text-field "artist" model.artist (gallery-field-width 28) (state = model.artist-edit) }
+                ui.labeled "Notes" { ui.multiline-field "notes" model.notes model.notes-edit (gallery-field-width 45) 3 }
                 ui.caption "Shift+arrows select. Ctrl+Z undoes. Ctrl+Y redoes."
             }
         })
@@ -185,9 +242,9 @@ fun entry-controls model Gallery -> Widget {
             }
         })
     }
-}
+})
 
-fun gallery-cards model Gallery -> Widget {
+ui.define-widget (component gallery-cards model Gallery -> Widget {
     gallery-section "Tabs & cards" (lambda {
         ui.tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats (lambda index {
             cond {
@@ -202,13 +259,13 @@ fun gallery-cards model Gallery -> Widget {
             }
         })
     })
-}
+})
 
 fun scroll-horizontal model Gallery delta Number {
     ui.set-scroll-position model.horizontal (+ (@ model.horizontal) delta) 10 3
 }
 
-fun scrolling model Gallery -> Widget {
+ui.define-widget (component scrolling model Gallery -> Widget {
     gallery-section "Scrolling containers" (lambda {
         ui.column {
             ui.caption "Wheel or drag the scrollbar to browse the module list."
@@ -242,7 +299,7 @@ fun scrolling model Gallery -> Widget {
             }
         }
     })
-}
+})
 
 fun compare-text left String right String -> Number {
     cursor := 0
@@ -262,14 +319,19 @@ fun item-value index Number column Number {
     }
 }
 
-fun inventory model Gallery -> Widget {
-    columns := [(ui.TableColumn "Item" 22) (ui.TableColumn "Category" 14) (ui.TableColumn "Units" 7 end)]
+ui.define-widget (component inventory model Gallery -> Widget {
+    room := - (gallery-width) 10
+    item := if (< room 24) 10 else (// (* room 0.50) 1)
+    category := if (< room 24) 7 else (// (* room 0.32) 1)
+    columns := [(ui.TableColumn "Item" item) (ui.TableColumn "Category" category) (ui.TableColumn "Units" 8 end)]
+    available := - (gallery-height) 14
+    rows := if (< available 2) 2 else (if (> available 14) 14 else available)
     gallery-section "Tables · Inventory" (lambda {
         ui.column {
             ui.caption "Select a header to sort or activate a row to select it."
             ui.data-table "inventory" columns 120 (lambda index col {
                 ui.table-text (item-value index col) columns.[col].width
-            }) model.inventory-sort model.inventory-offset (selected = model.selected) (rows = 8) (compare = (lambda left right col {
+            }) model.inventory-sort model.inventory-offset (selected = model.selected) (rows = rows) (compare = (lambda left right col {
                 if (= col 2) (- (item-value left col) (item-value right col)) else (compare-text (item-value left col) (item-value right col))
             }))
             when (>= (@ model.selected) 0) {
@@ -277,7 +339,7 @@ fun inventory model Gallery -> Widget {
             }
         }
     })
-}
+})
 
 fun member-value member Member column Number {
     cond {
@@ -290,20 +352,22 @@ fun member-value member Member column Number {
     }
 }
 
-fun members-table model Gallery -> Widget {
+ui.define-widget (component members-table model Gallery -> Widget {
     members := @ model.members
-    widths := [12 20 12 9 6 12]
-    columns := [(ui.TableColumn "Name" 12) (ui.TableColumn "Email" 20 (sortable = false))
-        (ui.TableColumn "Role" 12) (ui.TableColumn "Team" 9) (ui.TableColumn "Hours" 6 end)
-        (ui.TableColumn "Flags" 12 (sortable = false))]
+    narrow := < (gallery-width) 80
+    widths := if narrow [7 9 6 5 3 5] else [12 20 12 9 6 12]
+    hours := if narrow "Hrs" else "Hours"
+    columns := [(ui.TableColumn "Name" widths.[0]) (ui.TableColumn "Email" widths.[1] (sortable = false))
+        (ui.TableColumn "Role" widths.[2]) (ui.TableColumn "Team" widths.[3]) (ui.TableColumn hours widths.[4] end)
+        (ui.TableColumn "Flags" widths.[5] (sortable = false))]
     ui.data-table "members" columns (length members) (lambda index col {
         ui.table-text (member-value members.[index] col) widths.[col]
     }) model.member-sort model.member-offset (rows = 5) (compare = (lambda left right col {
         if (= col 4) (- members.[left].hours members.[right].hours) else (compare-text (member-value members.[left] col) (member-value members.[right] col))
     }))
-}
+})
 
-fun dialogs model Gallery -> Widget {
+ui.define-widget (component dialogs model Gallery -> Widget {
     gallery-section "Dialogs" (lambda {
         ui.column {
             ui.row {
@@ -328,7 +392,7 @@ fun dialogs model Gallery -> Widget {
             members-table model
         }
     })
-}
+})
 
 fun blank-text text String -> Boolean {
     for ch (items text) {
@@ -373,15 +437,15 @@ fun add-member model Gallery form MemberDraft {
     finish model (interpolate "Added " member.name)
 }
 
-fun identity-fields form MemberDraft -> Widget {
+ui.define-widget (component identity-fields form MemberDraft -> Widget {
     ui.column {
         ui.row {
             gap = 1
             ui.labeled "Full name" {
-                ui.text-field "name" form.name 24 (placeholder = "Grace Hopper") (state = form.name-edit)
+                ui.text-field "name" form.name (gallery-field-width 24) (placeholder = "Grace Hopper") (state = form.name-edit)
             }
             ui.labeled "Email" {
-                ui.text-field "email" form.email 28 (placeholder = "grace@example.com") (state = form.email-edit)
+                ui.text-field "email" form.email (gallery-field-width 28) (placeholder = "grace@example.com") (state = form.email-edit)
             }
         }
         ui.row {
@@ -390,9 +454,9 @@ fun identity-fields form MemberDraft -> Widget {
             ui.labeled "Team" { ui.combo-box "team" teams form.team form.team-menu "Choose a team" }
         }
     }
-}
+})
 
-fun access-fields form MemberDraft -> Widget {
+ui.define-widget (component access-fields form MemberDraft -> Widget {
     ui.column {
         ui.row {
             gap = 1
@@ -407,17 +471,17 @@ fun access-fields form MemberDraft -> Widget {
             ui.caption (interpolate "Weekly cost: $" (* (@ form.rate) (@ form.hours)))
         }
     }
-}
+})
 
-fun about-fields form MemberDraft -> Widget {
+ui.define-widget (component about-fields form MemberDraft -> Widget {
     ui.column {
-        ui.labeled "Bio" { ui.multiline-field "bio" form.bio form.bio-edit 48 3 }
+        ui.labeled "Bio" { ui.multiline-field "bio" form.bio form.bio-edit (gallery-field-width 48) 3 }
         ui.checkbox "welcome" "Send a welcome email" form.welcome
         ui.checkbox "agree" "I checked this person's details with them" form.agreed
     }
-}
+})
 
-fun member-form model Gallery form MemberDraft -> Widget {
+ui.define-widget (component member-form model Gallery form MemberDraft -> Widget {
     gallery-section "Add team member" (lambda {
         ui.column {
             event ui.committed delivery { add-member model form }
@@ -438,13 +502,13 @@ fun member-form model Gallery form MemberDraft -> Widget {
             }
         }
     })
-}
+})
 
-fun answer-button model Gallery id String label String answer String -> Widget {
+ui.define-widget (component answer-button model Gallery id String label String answer String -> Widget {
     ui.button id label (lambda delivery { finish model answer })
-}
+})
 
-fun popup model Gallery kind String -> Widget {
+ui.define-widget (component popup model Gallery kind String -> Widget {
     title := cond {
         (= kind "alert") = "Build"
         (= kind "confirm") = "Delete"
@@ -478,7 +542,7 @@ fun popup model Gallery kind String -> Widget {
                     }
                 })
                 true = (ui.column {
-                    ui.labeled "Name the new folder" { ui.text-field "prompt" prompt 28 (state = (@ prompt-edit)) }
+                    ui.labeled "Name the new folder" { ui.text-field "prompt" prompt (gallery-field-width 28) (state = (@ prompt-edit)) }
                     ui.row {
                         gap = 1
                         ui.button "ok" "OK" (lambda delivery { finish model (interpolate "prompt: " (@ prompt)) })
@@ -488,16 +552,30 @@ fun popup model Gallery kind String -> Widget {
             }
         }
     })
-}
+})
 
-fun main-page model Gallery -> Widget {
+ui.define-widget (component main-page model Gallery -> Widget {
+    width := (gallery-width)
+    tabs := if (< width 51) ["Ctl" "Edit" "Cards" "List" "Tbl" "Dlg"] else ["Controls" "Entry" "Cards" "Scroll" "Tables" "Dialogs"]
+    status-height := if (@ model.intro) 2 else 0
+    available := - (- (gallery-height) 10) status-height
+    body-height := if (< available 1) 1 else available
     ui.column {
+        width = (grow)
+        gap = 1
+        event ui.changed delivery {
+            change := ui.payload delivery
+            if (and (is change Record) (= change.id "gallery")) { @= model.page-scroll 0 } else { ui.reemit delivery }
+        }
         ui.tool-bar {
             ui.menu "file" "File" model.file {
                 ui.menu-item "increment" "Increment" model.file (lambda delivery { change-count model 1 })
                 ui.menu-item "decrement" "Decrement" model.file (lambda delivery { change-count model -1 })
                 (menu-separator)
-                ui.menu-item "first" "First section" model.file (lambda delivery { @= model.page 0 })
+                ui.menu-item "first" "First section" model.file (lambda delivery {
+                    @= model.page 0
+                    @= model.page-scroll 0
+                })
                 ui.menu-item "member" "Add team member…" model.file (lambda delivery { (open-member) })
                 ui.menu-item "reset" "Reset gallery" model.file (lambda delivery { (reset-gallery) })
             }
@@ -507,7 +585,9 @@ fun main-page model Gallery -> Widget {
             }
         }
         when (@ model.intro) { ui.caption "Explore controls, cards, scrolling, tables, and dialogs." }
-        ui.tabbed-view "gallery" ["Controls" "Entry" "Cards" "Scroll" "Tables" "Dialogs"] model.page (lambda page {
+        ui.tab-strip "gallery" tabs model.page
+        ui.scroll-area "gallery-page" body-height model.page-scroll (lambda {
+            page := @ model.page
             cond {
                 (= page 0) = (controls model)
                 (= page 1) = (entry-controls model)
@@ -517,22 +597,30 @@ fun main-page model Gallery -> Widget {
                 true = (dialogs model)
             }
         })
-        ui.row {
+        ui.widget "status" {
+            width = (grow)
+            role = ui.bar-role
             gap = 1
             ui.text-link "intro" "Toggle intro" (lambda delivery { @= model.intro (not (@ model.intro)) })
             ui.badge (if (@ model.vsync) "vsync on" else "vsync off")
             ui.caption (interpolate "Count: " (@ model.count))
         }
     }
-}
+})
 
 struct GalleryView current &+Gallery
 
 method build-view view GalleryView app Ui -> Widget {
     model := @ view.current
     active := @ dialog
+    available := - (gallery-height) 4
+    dialog-height := if (< available 1) 1 else available
+    when (= active "") { @= model.dialog-scroll 0 }
     ui.column {
+        width = (grow)
+        height = (grow)
         padding = 1
+        gap = 1
         event ui.key-event delivery {
             name := (ui.payload delivery).name
             cond {
@@ -542,18 +630,24 @@ method build-view view GalleryView app Ui -> Widget {
                 true = (ui.reemit delivery)
             }
         }
-        ui.row {
+        ui.widget "gallery-title" {
             width = (grow)
-            ui.heading "Widget Gallery"
-            ui.widget "help" {
-                text = "Tab · arrows · Ctrl+Q exits"
-                justify-self = end
+            role = ui.title-role
+            gap = 2
+            ui.heading " Widget Gallery"
+            when (> (gallery-width) 55) {
+                ui.widget "help" {
+                    text = "Tab · arrows · Ctrl+Q exits "
+                    justify-self = end
+                    wrap = false
+                }
             }
         }
         cond {
             (= active "") = (main-page model)
-            (= active "member") = (member-form model (@ draft))
-            true = (popup model active)
+            true = (ui.scroll-area active dialog-height model.dialog-scroll (lambda {
+                if (= active "member") (member-form model (@ draft)) else (popup model active)
+            }))
         }
     }
 }

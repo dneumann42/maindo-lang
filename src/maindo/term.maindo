@@ -500,7 +500,7 @@ fun key-sequence-name tail String -> String {
         (= tail "[1;2D") = "shift-left"
         (= tail "[1;2H") = "shift-home"
         (= tail "[1;2F") = "shift-end"
-        true            = "escape"
+        true            = "unknown"
     }
 }
 
@@ -551,6 +551,7 @@ fun read-key -> Record {
             }))
         }
     }
+    when (= tail "[200~") { ^ record [text = (terminal-paste), name = "paste"] }
     record [
         text = (join-text first tail)
         name = (key-sequence-name tail)
@@ -613,7 +614,11 @@ class TermBuffer term-write term-put-cells term-put-grid term-cursor \
 
 ; -- native terminal ---------------------------------------------------------
 
-struct NativeTermBuffer []
+struct NativeTermBuffer [
+    incremental Boolean = false
+    size &+Any = (&+ nothing)
+    frame &+List = (&+ [])
+]
 
 ; `term-resize` sends the xterm CSI 8;rows;cols t request and remembers it,
 ; so `term-size` stays consistent even when `tput` cannot see the new size.
@@ -641,8 +646,8 @@ fun native-term-width -> Number {
     (number-or text 80)
 }
 
-fun native-term-buffer -> NativeTermBuffer {
-    (NativeTermBuffer)
+fun native-term-buffer (incremental Boolean = false) -> NativeTermBuffer {
+    NativeTermBuffer incremental
 }
 
 fun term-cell-sequence row Number column Number cell Record -> String {
@@ -654,9 +659,13 @@ fun term-cell-sequence row Number column Number cell Record -> String {
     join-text position (styled (style parameters) cell.text)
 }
 
-method term-write self NativeTermBuffer text String { (print text) }
+method term-write self NativeTermBuffer text String {
+    @= self.frame []
+    print text
+}
 
 method term-put-cells self NativeTermBuffer cells (List Record) {
+    @= self.frame []
     output := ""
     index := 0
     while (< index (length cells)) {
@@ -668,34 +677,45 @@ method term-put-cells self NativeTermBuffer cells (List Record) {
     nothing
 }
 
-method term-put-grid self NativeTermBuffer rows (List (List Record)) {
-    output := ""
-    row := 1
-    for cells (items rows) {
-        output := join-text output (ansi (interpolate row ";1H"))
-        parameters := nothing
-        column := 1
-        cursor := 1
-        for cell (items cells) {
-            ; A wide glyph advances over its own continuation cells.
-            when (not (= cell.text "")) {
-                when (not (= cursor column)) {
-                    output := join-text output (ansi (interpolate row ";" column "H"))
-                    cursor := column
-                }
-                when (not (= cell.style.parameters parameters)) {
-                    parameters := cell.style.parameters
-                    output := join-text output (sgr [])
-                    when (> (length parameters) 0) { output := join-text output (style-sequence cell.style) }
-                }
-                output := join-text output cell.text
-                cursor += if (= cell.text " ") 1 else (text-column cell.text 0)
+fun grid-row-sequence cells List row Number -> String {
+    output := ansi (interpolate row ";1H")
+    parameters := nothing
+    column := 1
+    cursor := 1
+    for cell (items cells) {
+        ; A wide glyph advances over its own continuation cells.
+        when (not (= cell.text "")) {
+            when (not (= cursor column)) {
+                output := join-text output (ansi (interpolate row ";" column "H"))
+                cursor := column
             }
-            column += 1
+            when (not (= cell.style.parameters parameters)) {
+                parameters := cell.style.parameters
+                output := join-text output (sgr [])
+                when (> (length parameters) 0) { output := join-text output (style-sequence cell.style) }
+            }
+            output := join-text output cell.text
+            cursor += if (= cell.text " ") 1 else (text-column cell.text 0)
+        }
+        column += 1
+    }
+    output
+}
+
+method term-put-grid self NativeTermBuffer rows (List (List Record)) {
+    previous := @ self.frame
+    full := (or (not self.incremental) (not (= (length previous) (length rows)))
+        (and (> (length rows) 0) (not (= (length previous.[0]) (length rows.[0])))))
+    output := ""
+    row := 0
+    for cells (items rows) {
+        when (or full (not (= cells previous.[row]))) {
+            output := join-text output (grid-row-sequence cells (+ row 1))
         }
         row += 1
     }
-    (print (join-text output (sgr [])))
+    when (not (= output "")) { print (join-text output (sgr [])) }
+    when self.incremental { @= self.frame (move rows) }
     nothing
 }
 
@@ -703,17 +723,35 @@ method term-cursor self NativeTermBuffer row Number column Number {
     (move-cursor row column)
 }
 
-method term-read-key self NativeTermBuffer { (read-key) }
+method term-read-key self NativeTermBuffer {
+    size := @ self.size
+    when (and (not (= size nothing)) (not (terminal-wait size.width size.height))) {
+        @= self.frame []
+        @= self.size (terminal-size)
+        ^ record [text = "", name = "resize"]
+    }
+    (read-key)
+}
 
-method term-clear self NativeTermBuffer { (clear-screen) }
+method term-clear self NativeTermBuffer {
+    @= self.frame []
+    (clear-screen)
+}
 
-method term-erase-line self NativeTermBuffer { (clear-line) }
+method term-erase-line self NativeTermBuffer {
+    @= self.frame []
+    (clear-line)
+}
 
 method term-size self NativeTermBuffer -> Record {
+    size := (terminal-size)
+    @= self.size size
+    when (and (not (= size nothing)) (= requested-width nothing)) { ^ size }
     record [width = (native-term-width), height = (native-term-height)]
 }
 
 method term-resize self NativeTermBuffer width Number height Number {
+    @= self.frame []
     columns := width
     rows := height
     if (< columns 1) { columns := 1 }
@@ -731,6 +769,7 @@ method term-save-cursor self NativeTermBuffer { (save-cursor) }
 method term-restore-cursor self NativeTermBuffer { (restore-cursor) }
 
 method term-scroll self NativeTermBuffer lines Number {
+    @= self.frame []
     if (> lines 0) {
         (scroll-up lines)
     } else {

@@ -87,3 +87,26 @@ fun scroll-panel id String count Number offset &+Number item Callable (rows Numb
         scrollbar "scrollbar" offset count rows
     }
 }
+
+; Scroll arbitrary widgets by visible cells. The same mounted coordinates
+; drive painting and pointer hit testing.
+fun scroll-area id String height Number offset &+Number body Callable -> Widget {
+    column {
+        id = id
+        width = (grow)
+        height = height
+        scroll-offset = offset
+        event wheel-event delivery {
+            entry := find-widget delivery.app delivery.current
+            previous := @ offset
+            bottom := + entry.bounds.y entry.bounds.height
+            for child (items entry.children) {
+                bottom := LayoutResolve.larger bottom (+ (+ child.bounds.y child.bounds.height) previous)
+            }
+            limit := - bottom (+ entry.bounds.y entry.bounds.height)
+            next := LayoutResolve.clamp-size (+ previous (payload delivery).delta) 0 limit
+            if (= previous next) { reemit delivery } else { @= offset next }
+        }
+        (body)
+    }
+}

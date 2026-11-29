@@ -130,8 +130,8 @@ struct Method
 class Checker
 {
 public:
-    Checker(const SourceText *source, ResolveTypeCall resolve)
-        : source(source), resolve_call(std::move(resolve)) {}
+    Checker(const SourceText *source, ResolveTypeCall resolve, RecordExpressionType record)
+        : source(source), resolve_call(std::move(resolve)), record_type(std::move(record)) {}
 
     void run(const Node &program)
     {
@@ -164,6 +164,7 @@ public:
 private:
     const SourceText *source;
     ResolveTypeCall resolve_call;
+    RecordExpressionType record_type;
     Environment global;
     bool collecting_globals = false;
     std::size_t next_variable = 0;
@@ -934,9 +935,12 @@ private:
         if (node.annotation && node.type != Node::Type::TypeLiteral)
         {
             require(inferred, *node.annotation, node);
+            if (record_type) record_type(node, *node.annotation);
             return *node.annotation;
         }
-        return resolved(inferred);
+        auto result = resolved(inferred);
+        if (record_type) record_type(node, result);
+        return result;
     }
 
     Type infer(const Node &node, Environment &scope)
@@ -1248,8 +1252,9 @@ private:
 };
 }
 
-void check_types(const Node &program, const SourceText *source, ResolveTypeCall resolve)
+void check_types(const Node &program, const SourceText *source, ResolveTypeCall resolve,
+                 RecordExpressionType record)
 {
-    Checker(source, std::move(resolve)).run(program);
+    Checker(source, std::move(resolve), std::move(record)).run(program);
 }
 }

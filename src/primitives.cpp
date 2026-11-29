@@ -291,34 +291,127 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
 
 }
 
+namespace
+{
+// Keep existing entries in order. Generated IR uses their numeric identifiers.
+#define MAINDO_PRIMITIVES(X) \
+    X(List, "list", -1) \
+    X(CollectionParts, "collection-parts", 2) \
+    X(SortText, "sort-text", 1) \
+    X(OpaqueText, "opaque-text", 1) \
+    X(ToText, "to-text", 1) \
+    X(ToSource, "to-source", 1) \
+    X(JoinText, "join-text", 2) \
+    X(StartsWith, "starts-with", 2) \
+    X(Write, "write", 1) \
+    X(ReadInputLine, "read-input-line", 1) \
+    X(ErrorDetails, "error-details", 1) \
+    X(Number, "number", 1) \
+    X(Symbol, "symbol", 1) \
+    X(Char, "char", 1) \
+    X(Codepoint, "codepoint", 1) \
+    X(Byte, "byte", 1) \
+    X(Fail, "fail", 1) \
+    X(RaiseValue, "raise-value", 1) \
+    X(Exec, "exec", 1) \
+    X(ReadSourceFile, "read-source-file", 1) \
+    X(SourceParts, "source-parts", 2) \
+    X(SameSourceSyntax, "same-source-syntax", 2) \
+    X(TextColumn, "text-column", 2) \
+    X(SyntaxSymbolName, "syntax-symbol-name", 1) \
+    X(SyntaxAtomText, "syntax-atom-text", 1) \
+    X(FieldSpecification, "field-specification", 1) \
+    X(Equal, "=", 2) \
+    X(SharedReference, "&+", 1) \
+    X(UniqueReference, "&^", 1) \
+    X(WeakReference, "&!", 1) \
+    X(Shared, "shared", 1) \
+    X(Unique, "unique", 1) \
+    X(Weak, "weak", 1) \
+    X(FileStreamOperations, "file-stream-operations", 2) \
+    X(StringStreamOperations, "string-stream-operations", 1) \
+    X(ProgramArguments, "program-arguments", 0) \
+    X(Lock, "lock", 1) \
+    X(Length, "length", 1) \
+    X(Append, "append", 2) \
+    X(Record, "record", 1) \
+    X(Pair, "pair", 2) \
+    X(Member, ".", 2) \
+    X(MakeStruct, "make-struct", 2) \
+    X(MakeClass, "make-class", 3) \
+    X(MakeFieldClass, "make-field-class", 3) \
+    X(RegisterMethod, "register-method", 3) \
+    X(ClassOf, "class-of", 1) \
+    X(ClassName, "class-name", 1) \
+    X(ClassCapabilities, "class-capabilities", 1) \
+    X(Generic, "generic", 2) \
+    X(DeclareGeneric, "declare-generic", 3) \
+    X(EnumDeclarations, "enum-declarations", 1) \
+    X(TypeDeclarations, "type-declarations", 1) \
+    X(DeclareType, "declare-type", 2) \
+    X(TypeValue, "$type-value", 1) \
+    X(EnumMember, "$enum-member", 3) \
+    X(ClassDeclarations, "class-declarations", 1) \
+    X(StructDeclarations, "struct-declarations", 1) \
+    X(DeclareClass, "declare-class", 3) \
+    X(Is, "is", 2) \
+    X(Supports, "supports", 2) \
+    X(CheckType, "check-type", 2) \
+    X(MakeEnvironment, "make-environment", 0) \
+    X(EnvironmentDefine, "environment-define", 3) \
+    X(EnvironmentNames, "environment-names", 1) \
+    X(TypedMethodSyntax, "typed-method-syntax", 1) \
+    X(MethodTypes, "method-types", 1) \
+    X(TypedMethodLambda, "typed-method-lambda", 1) \
+    X(RegisterTypedMethod, "register-typed-method", 3) \
+    X(Index, "[]", 2) \
+    X(NumberAdd, "number-add", 2) \
+    X(NumberSubtract, "number-subtract", 2) \
+    X(NumberMultiply, "number-multiply", 2) \
+    X(NumberDivide, "number-divide", 2) \
+    X(NumberRemainder, "number-remainder", 2) \
+    X(NumberFloorDivide, "number-floor-divide", 2) \
+    X(RealPower, "real-power", 2) \
+    X(Less, "<", 2) \
+    X(NumberLessOrEqual, "number-less-or-equal", 2) \
+    X(TerminalSize, "terminal-size", 0) \
+    X(TerminalWait, "terminal-wait", 2) \
+    X(TerminalPaste, "terminal-paste", 0)
+
+enum class Opcode : std::uint32_t
+{
+#define MAINDO_OPCODE(id, name, arity) id,
+    MAINDO_PRIMITIVES(MAINDO_OPCODE)
+#undef MAINDO_OPCODE
+};
+
+constexpr Primitive primitive_table[]{
+#define MAINDO_PRIMITIVE(id, name, arity) {name, arity, static_cast<std::uint32_t>(Opcode::id)},
+    MAINDO_PRIMITIVES(MAINDO_PRIMITIVE)
+#undef MAINDO_PRIMITIVE
+};
+#undef MAINDO_PRIMITIVES
+
+static_assert(std::ranges::all_of(primitive_table, [](const Primitive &entry) {
+    return entry.arity <= 3;
+}));
+}
+
 std::span<const Primitive> primitives()
 {
-    static constexpr Primitive table[]{
-        {"list", -1}, {"collection-parts", 2}, {"sort-text", 1}, {"opaque-text", 1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
-        {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"char", 1}, {"codepoint", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
-        {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
-        {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"syntax-atom-text", 1}, {"field-specification", 1},
-        {"=", 2}, {"&+", 1}, {"&^", 1}, {"&!", 1}, {"shared", 1}, {"unique", 1}, {"weak", 1},
-        {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
-        {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
-        {"make-struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
-        {"generic", 2}, {"declare-generic", 3},
-        {"enum-declarations", 1}, {"type-declarations", 1}, {"declare-type", 2},
-        {"$type-value", 1}, {"$enum-member", 3},
-        {"class-declarations", 1}, {"struct-declarations", 1}, {"declare-class", 3}, {"is", 2}, {"supports", 2}, {"check-type", 2},
-        {"make-environment", 0}, {"environment-define", 3}, {"environment-names", 1},
-        {"typed-method-syntax", 1}, {"method-types", 1}, {"typed-method-lambda", 1}, {"register-typed-method", 3},
-        {"[]", 2}, {"number-add", 2}, {"number-subtract", 2},
-        {"number-multiply", 2}, {"number-divide", 2}, {"number-remainder", 2},
-        {"number-floor-divide", 2}, {"real-power", 2}, {"<", 2}, {"number-less-or-equal", 2}
-    };
-    return table;
+    return primitive_table;
+}
+
+const Primitive *find_primitive(std::string_view name)
+{
+    for (const auto &primitive : primitive_table)
+        if (primitive.name == name) return &primitive;
+    return nullptr;
 }
 
 std::optional<int> primitive_arity(std::string_view name)
 {
-    for (const auto &[primitive, arity] : primitives())
-        if (primitive == name) return arity;
+    if (const auto *primitive = find_primitive(name)) return primitive->arity;
     return std::nullopt;
 }
 
@@ -445,14 +538,25 @@ double text_column(std::string_view text, double column)
 
 }
 
-Object builtin(std::string_view name, std::vector<Object> args)
+namespace
 {
-    const auto arity = primitive_arity(name);
-    if (!arity) throw std::runtime_error("unknown primitive: " + std::string(name));
-    if (*arity >= 0 && args.size() != static_cast<std::size_t>(*arity))
-        throw std::runtime_error("wrong argument count for " + std::string(name));
+struct PrimitiveArguments
+{
+    std::span<Object *const> values;
+    Object &operator[](std::size_t index) const { return *values[index]; }
+};
+}
 
-    if (name == "read-source-file")
+Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
+{
+    if (id >= std::size(primitive_table)) throw std::runtime_error("unknown primitive");
+    if (operands.size() != static_cast<std::size_t>(primitive_table[id].arity))
+        throw std::runtime_error("wrong argument count for " + std::string(primitive_table[id].name));
+    const PrimitiveArguments args{operands};
+    const auto op = static_cast<Opcode>(id);
+    switch (op)
+    {
+    case Opcode::ReadSourceFile:
     {
         const auto &path = as<String>(args[0]).text;
         if (path.find('\0') != std::string::npos)
@@ -468,7 +572,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (input.bad()) throw std::runtime_error("cannot read source: " + path);
         return String{std::move(source)};
     }
-    if (name == "source-parts")
+    case Opcode::SourceParts:
     {
         const auto &source = as<String>(args[0]).text;
         SourcePart root{"root", 0, source.size(), {}};
@@ -476,7 +580,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         Read(reader);
         return source_part(root, source);
     }
-    if (name == "same-source-syntax")
+    case Opcode::SameSourceSyntax:
     {
         const auto original = Read(as<String>(args[0]).text);
         try
@@ -488,24 +592,26 @@ Object builtin(std::string_view name, std::vector<Object> args)
             return Boolean{false};
         }
     }
-    if (name == "text-column")
+    case Opcode::TextColumn:
         return Real{text_column(as<String>(args[0]).text, as_real(args[1]))};
 
-    if (name == "file-stream-operations")
+    case Opcode::FileStreamOperations:
         return file_stream_operations(as<String>(args[0]).text, as<String>(args[1]).text);
-    if (name == "string-stream-operations")
+    case Opcode::StringStreamOperations:
         return string_stream_operations(as<String>(args[0]).text);
-    if (name == "program-arguments") return program_arguments();
-    if (name == "list") return List{std::move(args)};
-    if (name == "error-details")
+    case Opcode::ProgramArguments:
+        return program_arguments();
+    case Opcode::ErrorDetails:
     {
         const auto &error = args[0].diagnostics;
         if (!error) return Nothing{};
         return String{error->message + '\n' + error->trace};
     }
-    if (name == "to-source") return String{display(args[0])};
-    if (name == "collection-parts") return collection_parts(as<GenericRef>(args[0]), args[1]);
-    if (name == "sort-text")
+    case Opcode::ToSource:
+        return String{display(args[0])};
+    case Opcode::CollectionParts:
+        return collection_parts(as<GenericRef>(args[0]), args[1]);
+    case Opcode::SortText:
     {
         as<List>(args[0]);
         auto &items = args[0].get_if<List>()->items;
@@ -514,33 +620,34 @@ Object builtin(std::string_view name, std::vector<Object> args)
         std::ranges::sort(items, {}, text);
         return std::move(args[0]);
     }
-    if (name == "opaque-text")
+    case Opcode::OpaqueText:
     {
         if (args[0].get_if<Callable>()) return String{display(args[0])};
         if (const auto *klass = args[0].get_if<ClassRef>()) return String{"<class " + (*klass)->name + ">"};
         if (const auto *generic = args[0].get_if<GenericRef>()) return String{"<generic " + (*generic)->name + ">"};
         return String{"<" + std::string(object_type(args[0])) + ">"};
     }
-    if (name == "to-text")
+    case Opcode::ToText:
     {
         if (const auto *text = args[0].get_if<String>()) return *text;
         if (const auto *character = args[0].get_if<Char>()) return String{utf8::encode(character->value)};
         if (const auto *real = args[0].get_if<Real>()) return String{number_literal(real->value)};
         return String{display(args[0])};
     }
-    if (name == "syntax-symbol-name" || name == "syntax-atom-text")
+    case Opcode::SyntaxSymbolName:
+    case Opcode::SyntaxAtomText:
     {
         const auto &syntax = as<Node>(args[0]);
         // A capitalized class name reads as a type literal.
         if (syntax.type == Node::Type::TypeLiteral && syntax.annotation && !syntax.annotation->name.empty())
             return String{syntax.annotation->name};
         if (syntax.type == Node::Type::Symbol ||
-            (name == "syntax-atom-text" && syntax.type == Node::Type::String))
+            (op == Opcode::SyntaxAtomText && syntax.type == Node::Type::String))
             return String{syntax.lexeme};
-        throw std::runtime_error(name == "syntax-atom-text"
+        throw std::runtime_error(op == Opcode::SyntaxAtomText
             ? "expected a syntax name or string literal" : "expected a bare symbol");
     }
-    if (name == "field-specification")
+    case Opcode::FieldSpecification:
     {
         const auto &syntax = as<Node>(args[0]);
         // A field is a bare symbol, optionally followed by a type term or
@@ -563,30 +670,31 @@ Object builtin(std::string_view name, std::vector<Object> args)
         return List{{Symbol{binding.lexeme},
                      binding.annotation ? Object{*binding.annotation} : Object{Nothing{}}}};
     }
-    if (name == "symbol") return Symbol{as<String>(args[0]).text};
-    if (name == "join-text")
+    case Opcode::Symbol:
+        return Symbol{as<String>(args[0]).text};
+    case Opcode::JoinText:
     {
         as<String>(args[0]);
         auto &text = *args[0].get_if<String>();
         text.text += as<String>(args[1]).text;
         return String{std::move(text)};
     }
-    if (name == "starts-with")
+    case Opcode::StartsWith:
     {
         const auto &text = as<String>(args[0]).text;
         const auto &prefix = as<String>(args[1]).text;
         return Boolean{text.starts_with(prefix) && utf8::is_boundary(text, prefix.size())};
     }
-    if (name == "write")
+    case Opcode::Write:
     {
         std::cout << as<String>(args[0]).text;
         std::cout.flush();
         if (!std::cout) throw std::runtime_error("write to stdout failed");
         return Nothing{};
     }
-    if (name == "read-input-line")
+    case Opcode::ReadInputLine:
         return read_input_line(as<String>(args[0]).text);
-    if (name == "exec")
+    case Opcode::Exec:
     {
         const auto &words = as<List>(args[0]).items;
         std::vector<std::string> command;
@@ -594,7 +702,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         for (const auto &word : words) command.push_back(as<String>(word).text);
         return exec_command(std::move(command));
     }
-    if (name == "number")
+    case Opcode::Number:
     {
         const auto &text = as<String>(args[0]).text;
         const auto start = text.find_first_not_of(" \t\r\n\v\f");
@@ -618,9 +726,11 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
         return Nothing{};
     }
-    if (name == "fail") raise_value(as<String>(args[0]));
-    if (name == "raise-value") raise_value(std::move(args[0]));
-    if (name == "char")
+    case Opcode::Fail:
+        raise_value(as<String>(args[0]));
+    case Opcode::RaiseValue:
+        raise_value(std::move(args[0]));
+    case Opcode::Char:
     {
         if (const auto *text = args[0].get_if<String>())
         {
@@ -637,50 +747,59 @@ Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("char expects a Unicode scalar value");
         return Char{static_cast<char32_t>(number)};
     }
-    if (name == "codepoint") return Int{as<Char>(args[0]).value};
-    if (name == "byte")
+    case Opcode::Codepoint:
+        return Int{as<Char>(args[0]).value};
+    case Opcode::Byte:
     {
         const double number = as_real(args[0]);
         if (!(number >= 0 && number <= 255 && number == std::floor(number)))
             throw std::runtime_error("byte expects an integer from 0 to 255");
         return String{std::string(1, static_cast<char>(static_cast<unsigned char>(number)))};
     }
-    if (name == "=") return Boolean{args[0] == args[1]};
-    if (name == "shared" || name == "&+") return SharedRef{std::make_shared<Object>(std::move(args[0]))};
-    if (name == "unique" || name == "&^") return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
-    if (name == "weak" || name == "&!")
+    case Opcode::Equal:
+        return Boolean{args[0] == args[1]};
+    case Opcode::Shared:
+    case Opcode::SharedReference:
+        return SharedRef{std::make_shared<Object>(std::move(args[0]))};
+    case Opcode::Unique:
+    case Opcode::UniqueReference:
+        return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
+    case Opcode::Weak:
+    case Opcode::WeakReference:
     {
         if (args[0].get_if<Nothing>()) return WeakRef{};
         return WeakRef{as<SharedRef>(args[0]).value};
     }
-    if (name == "lock")
+    case Opcode::Lock:
     {
         if (args[0].get_if<Nothing>()) return Nothing{};
         auto owner = as<WeakRef>(args[0]).value.lock();
         if (!owner) return Nothing{};
         return SharedRef{std::move(owner)};
     }
-    if (name == "length")
+    case Opcode::Length:
     {
         if (auto *list = args[0].get_if<List>()) return Int{static_cast<std::int64_t>(list->items.size())};
         if (auto *node = args[0].get_if<Node>()) return Int{static_cast<std::int64_t>(node->children.size())};
         return Int{static_cast<std::int64_t>(utf8::length(as<String>(args[0]).text))};
     }
-    if (name == "append")
+    case Opcode::Append:
     {
         auto *list = args[0].get_if<List>();
         if (!list) throw std::runtime_error("append expects a list");
         list->items.push_back(std::move(args[1]));
         return std::move(*list);
     }
-    if (name == "class-of") return class_of(args[0]);
-    if (name == "class-name") return String{as<ClassRef>(args[0])->name};
-    if (name == "class-capabilities")
+    case Opcode::ClassOf:
+        return class_of(args[0]);
+    case Opcode::ClassName:
+        return String{as<ClassRef>(args[0])->name};
+    case Opcode::ClassCapabilities:
     {
         const auto &capabilities = as<ClassRef>(args[0])->capabilities;
         return List{{capabilities.begin(), capabilities.end()}};
     }
-    if (name == "generic")
+    case Opcode::Generic:
     {
         const auto &label = as<String>(args[0]).text;
         const auto count = as_real(args[1]);
@@ -688,25 +807,26 @@ Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("generic arity must be a positive integer");
         return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
     }
-    if (name == "type-declarations")
+    case Opcode::TypeDeclarations:
     {
         const auto &items = as<List>(args[0]).items;
         if (items.size() != 2) throw std::runtime_error("type expects a name and a type definition");
         return List{{type_declaration(as<Node>(items[0]), as<Node>(items[1]))}};
     }
-    if (name == "enum-declarations") return enum_declarations(as<List>(args[0]));
-    if (name == "declare-type")
+    case Opcode::EnumDeclarations:
+        return enum_declarations(as<List>(args[0]));
+    case Opcode::DeclareType:
     {
         declare_named_type(type_argument(args[0]), type_argument(args[1]));
         return Nothing{};
     }
-    if (name == "$type-value")
+    case Opcode::TypeValue:
     {
         const auto &type = as<Type>(args[0]);
         if (is_symbol_type(type)) return Symbol{type.name};
         return type;
     }
-    if (name == "$enum-member")
+    case Opcode::EnumMember:
     {
         const auto &members = as<List>(args[0]).items;
         const auto member = std::ranges::find(members, args[1]);
@@ -717,7 +837,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (op == "prev") return member == members.begin() ? members.back() : *std::prev(member);
         throw std::runtime_error("unknown enum operation: " + op);
     }
-    if (name == "declare-generic")
+    case Opcode::DeclareGeneric:
     {
         Type signature{"Function", {}};
         for (const auto &parameter : as<List>(args[1]).items)
@@ -727,9 +847,10 @@ Object builtin(std::string_view name, std::vector<Object> args)
                                                        signature.subclass.size() - 1, {},
                                                        std::move(signature)});
     }
-    if (name == "class-declarations" || name == "struct-declarations")
-        return class_declarations(as<List>(args[0]), name == "struct-declarations");
-    if (name == "declare-class")
+    case Opcode::ClassDeclarations:
+    case Opcode::StructDeclarations:
+        return class_declarations(as<List>(args[0]), op == Opcode::StructDeclarations);
+    case Opcode::DeclareClass:
     {
         Class klass{type_argument(args[0]).name, {}, {}, std::vector<FieldSpec>{}, true};
         for (const auto &requirement : as<List>(args[1]).items)
@@ -748,14 +869,14 @@ Object builtin(std::string_view name, std::vector<Object> args)
         declare_class(result);
         return result;
     }
-    if (name == "is")
+    case Opcode::Is:
     {
         const auto expected = type_argument(args[1]);
         if (const auto *actual = args[0].get_if<Type>())
             return Boolean{has_type(args[0], expected) || is_subtype(*actual, expected)};
         return Boolean{has_type(args[0], expected)};
     }
-    if (name == "check-type")
+    case Opcode::CheckType:
     {
         const auto type = type_argument(args[1]);
         if (!has_type(args[0], type))
@@ -763,8 +884,9 @@ Object builtin(std::string_view name, std::vector<Object> args)
                                      std::string(object_type(args[0])));
         return std::move(args[0]);
     }
-    if (name == "make-environment") return std::make_shared<Environment>();
-    if (name == "environment-define")
+    case Opcode::MakeEnvironment:
+        return std::make_shared<Environment>();
+    case Opcode::EnvironmentDefine:
     {
         auto scope = as<std::shared_ptr<Environment>>(args[0]);
         if (!scope) throw std::runtime_error("environment-define expects an environment");
@@ -777,7 +899,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         (*scope)[key] = std::move(args[2]);
         return Nothing{};
     }
-    if (name == "environment-names")
+    case Opcode::EnvironmentNames:
     {
         const auto scope = as<std::shared_ptr<Environment>>(args[0]);
         if (!scope) throw std::runtime_error("environment-names expects an environment");
@@ -785,7 +907,9 @@ Object builtin(std::string_view name, std::vector<Object> args)
         for (const auto &[key, item] : scope->env) names.items.push_back(key);
         return names;
     }
-    if (name == "typed-method-syntax" || name == "method-types" || name == "typed-method-lambda")
+    case Opcode::TypedMethodSyntax:
+    case Opcode::MethodTypes:
+    case Opcode::TypedMethodLambda:
     {
         const auto &forms = as<List>(args[0]).items;
         List types;
@@ -804,15 +928,15 @@ Object builtin(std::string_view name, std::vector<Object> args)
                 annotation = as<Node>(forms[++i]).annotation;
             typed |= bool(annotation);
             types.items.emplace_back(annotation ? *annotation : Type{"Any", {}});
-            if (name == "typed-method-lambda")
+            if (op == Opcode::TypedMethodLambda)
             {
                 auto &copy = lambda.children.emplace_back(parameter);
                 auto &copy_binding = copy.type == Node::Type::List ? copy.children[1] : copy;
                 copy_binding.annotation = std::move(annotation);
             }
         }
-        if (name == "typed-method-syntax") return Boolean{typed};
-        if (name == "typed-method-lambda")
+        if (op == Opcode::TypedMethodSyntax) return Boolean{typed};
+        if (op == Opcode::TypedMethodLambda)
         {
             if (forms.empty()) throw std::runtime_error("expected a method form");
             lambda.children.push_back(as<Node>(forms.back()));
@@ -820,7 +944,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
         return types;
     }
-    if (name == "register-typed-method")
+    case Opcode::RegisterTypedMethod:
     {
         std::vector<Type> types;
         for (const auto &entry : as<List>(args[1]).items)
@@ -832,12 +956,13 @@ Object builtin(std::string_view name, std::vector<Object> args)
         register_typed_method(as<GenericRef>(args[0]), std::move(types), as<Callable>(args[2]));
         return Nothing{};
     }
-    if (name == "register-method")
+    case Opcode::RegisterMethod:
     {
         register_method(*as<ClassRef>(args[0]), as<GenericRef>(args[1]), as<Callable>(args[2]));
         return Nothing{};
     }
-    if (name == "make-class" || name == "make-field-class")
+    case Opcode::MakeClass:
+    case Opcode::MakeFieldClass:
     {
         const auto &label = as<String>(args[0]).text;
         Node symbol_name{Node::Type::Symbol, label, {}};
@@ -849,7 +974,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         Class klass{label, {}, {}, {}, true};
         for (const auto &capability : as<List>(args[1]).items)
             klass.capabilities.push_back(as<ClassRef>(capability));
-        if (name == "make-field-class")
+        if (op == Opcode::MakeFieldClass)
         {
             auto &fields = klass.fields.emplace();
             for (const auto &entry : as<List>(args[2]).items)
@@ -877,7 +1002,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
         return std::make_shared<const Class>(std::move(klass));
     }
-    if (name == "make-struct")
+    case Opcode::MakeStruct:
     {
         const auto &klass = as<ClassRef>(args[0]);
         const auto *fields = args[1].get_if<Record>();
@@ -893,9 +1018,9 @@ Object builtin(std::string_view name, std::vector<Object> args)
                 }
         return Struct{klass, *fields};
     }
-    if (name == "supports")
+    case Opcode::Supports:
         return Boolean{supports_generic(args[0], as<GenericRef>(args[1]))};
-    if (name == "record")
+    case Opcode::Record:
     {
         Record record;
         const auto &items = as<List>(args[0]).items;
@@ -911,8 +1036,16 @@ Object builtin(std::string_view name, std::vector<Object> args)
         }
         return record;
     }
-    if (name == "pair") return Apply{"=", std::move(args)};
-    if (name == "[]" || name == ".")
+    case Opcode::Pair:
+    {
+        Apply pair{"=", {}};
+        pair.arguments.reserve(2);
+        pair.arguments.push_back(std::move(args[0]));
+        pair.arguments.push_back(std::move(args[1]));
+        return pair;
+    }
+    case Opcode::Index:
+    case Opcode::Member:
     {
         const Object *receiver = &args[0];
         if (const auto *borrow = receiver->get_if<BorrowedRef>())
@@ -962,52 +1095,90 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *list = receiver->get_if<List>()) return item_at(list->items, offset, "list");
         throw std::runtime_error("indexing expects a list, tuple, record, struct, string, or syntax");
     }
-    if (name == "<" || name == "number-less-or-equal")
+    case Opcode::Less:
+    case Opcode::NumberLessOrEqual:
     {
         const auto order = compare_numbers(args[0], args[1]);
-        return Boolean{order < 0 || (name == "number-less-or-equal" && order == 0)};
+        return Boolean{order < 0 || (op == Opcode::NumberLessOrEqual && order == 0)};
     }
-    const auto *left = args[0].get_if<Int>();
-    const auto *right = args[1].get_if<Int>();
-    if (left && right)
+    case Opcode::NumberAdd:
+    case Opcode::NumberSubtract:
+    case Opcode::NumberMultiply:
+    case Opcode::NumberDivide:
+    case Opcode::NumberRemainder:
+    case Opcode::NumberFloorDivide:
+    case Opcode::RealPower:
     {
-        const auto lhs = left->value;
-        const auto rhs = right->value;
-        std::int64_t result;
-        if (name == "number-add")
+        const auto *left = args[0].get_if<Int>();
+        const auto *right = args[1].get_if<Int>();
+        if (left && right)
         {
-            if (__builtin_add_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
-            return Int{result};
-        }
-        if (name == "number-subtract")
-        {
-            if (__builtin_sub_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
-            return Int{result};
-        }
-        if (name == "number-multiply") return Int{multiply_integers(lhs, rhs)};
-        if (name == "number-remainder" || name == "number-floor-divide")
-        {
-            if (rhs == 0) throw std::runtime_error("integer division by zero");
-            if (rhs == -1)
+            const auto lhs = left->value;
+            const auto rhs = right->value;
+            std::int64_t result;
+            if (op == Opcode::NumberAdd)
             {
-                if (name == "number-remainder") return Int{0};
-                return Int{multiply_integers(lhs, -1)};
+                if (__builtin_add_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+                return Int{result};
             }
-            const auto remainder = lhs % rhs;
-            if (name == "number-remainder") return Int{remainder};
-            return Int{lhs / rhs - (remainder != 0 && ((remainder < 0) != (rhs < 0)))};
+            if (op == Opcode::NumberSubtract)
+            {
+                if (__builtin_sub_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+                return Int{result};
+            }
+            if (op == Opcode::NumberMultiply) return Int{multiply_integers(lhs, rhs)};
+            if (op == Opcode::NumberRemainder || op == Opcode::NumberFloorDivide)
+            {
+                if (rhs == 0) throw std::runtime_error("integer division by zero");
+                if (rhs == -1)
+                {
+                    if (op == Opcode::NumberRemainder) return Int{0};
+                    return Int{multiply_integers(lhs, -1)};
+                }
+                const auto remainder = lhs % rhs;
+                if (op == Opcode::NumberRemainder) return Int{remainder};
+                return Int{lhs / rhs - (remainder != 0 && ((remainder < 0) != (rhs < 0)))};
+            }
         }
+        const auto lhs = as_real(args[0]);
+        const auto rhs = as_real(args[1]);
+        if (op == Opcode::NumberAdd) return Real{lhs + rhs};
+        if (op == Opcode::NumberSubtract) return Real{lhs - rhs};
+        if (op == Opcode::NumberMultiply) return Real{lhs * rhs};
+        if (op == Opcode::NumberDivide) return Real{lhs / rhs};
+        if (op == Opcode::NumberRemainder) return Real{std::fmod(lhs, rhs)};
+        if (op == Opcode::NumberFloorDivide) return Real{std::floor(lhs / rhs)};
+        if (op == Opcode::RealPower) return Real{std::pow(lhs, rhs)};
+        throw std::runtime_error("unknown primitive");
     }
-    const auto lhs = as_real(args[0]);
-    const auto rhs = as_real(args[1]);
-    if (name == "number-add") return Real{lhs + rhs};
-    if (name == "number-subtract") return Real{lhs - rhs};
-    if (name == "number-multiply") return Real{lhs * rhs};
-    if (name == "number-divide") return Real{lhs / rhs};
-    if (name == "number-remainder") return Real{std::fmod(lhs, rhs)};
-    if (name == "number-floor-divide") return Real{std::floor(lhs / rhs)};
-    if (name == "real-power") return Real{std::pow(lhs, rhs)};
+    case Opcode::TerminalSize:
+        return terminal_size();
+    case Opcode::TerminalWait:
+    {
+        const auto *columns = args[0].get_if<Int>();
+        const auto *rows = args[1].get_if<Int>();
+        if (!columns || !rows) throw std::runtime_error("terminal-wait expects integer dimensions");
+        return Boolean{wait_terminal_input(columns->value, rows->value)};
+    }
+    case Opcode::TerminalPaste:
+        return read_terminal_paste();
+    case Opcode::List:
+        break;
+    }
     throw std::runtime_error("unknown primitive");
 }
 
+Object builtin(std::string_view name, std::vector<Object> args)
+{
+    const auto *primitive = find_primitive(name);
+    if (!primitive) throw std::runtime_error("unknown primitive: " + std::string(name));
+    if (primitive->arity >= 0 && args.size() != static_cast<std::size_t>(primitive->arity))
+        throw std::runtime_error("wrong argument count for " + std::string(name));
+
+    if (primitive->opcode == static_cast<std::uint32_t>(Opcode::List)) return List{std::move(args)};
+    if (primitive->opcode == static_cast<std::uint32_t>(Opcode::Pair)) return Apply{"=", std::move(args)};
+    std::array<Object *, 3> operands{};
+    for (std::size_t i = 0; i < args.size(); ++i) operands[i] = &args[i];
+    return execute_primitive(primitive->opcode, std::span(operands).first(args.size()));
+}
 }
