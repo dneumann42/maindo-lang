@@ -1,5 +1,11 @@
 #include "runtime.hpp"
+#include "diagnostics.hpp"
 #include "primitives.hpp"
+
+#include <cwchar>
+#include <fstream>
+#include <iterator>
+#include <locale.h>
 
 namespace maindo
 {
@@ -30,7 +36,8 @@ std::span<const Primitive> primitives()
     static constexpr Primitive table[]{
         {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
-        {"exec", 1},
+        {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
+        {"same-source-syntax", 2}, {"text-column", 2},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
@@ -58,6 +65,98 @@ const auto &item_at(const Items &items, std::size_t index, std::string_view coll
                                 " out of range (size " + std::to_string(items.size()) + ')');
     return items[index];
 }
+
+Object source_part(const SourcePart &part, std::string_view source)
+{
+    auto text = source.substr(part.begin, part.end - part.begin);
+    if (part.kind == "comment")
+        while (!text.empty() && IsWhitespace(text.back())) text.remove_suffix(1);
+    List children;
+    const bool sequence = part.kind == "root" || part.kind == "block" || part.kind == "list";
+    const bool term = part.kind == "term";
+    const bool opaque = term && std::ranges::any_of(part.children, [](const auto &child) {
+        return child.kind == "comment";
+    });
+    const auto add_literal = [&](std::size_t begin, std::size_t end) {
+        if (begin < end)
+            children.items.push_back(source_part({"literal", begin, end, {}}, source));
+    };
+    auto kind = part.kind;
+    if (term && !opaque && !part.children.empty() &&
+        (part.children.size() != 1 || part.children.front().begin != part.begin ||
+         part.children.front().end != part.end))
+        kind = "attached";
+    auto end = part.begin;
+    if (!opaque)
+    {
+        for (const auto &child : part.children)
+        {
+            if (sequence && end != part.begin)
+            {
+                const auto gap = source.substr(end, child.begin - end);
+                std::size_t lines = 0;
+                for (std::size_t i = 0; i < gap.size(); ++i)
+                    if (gap[i] == '\n' || (gap[i] == '\r' && gap.substr(i + 1, 1) != "\n"))
+                        ++lines;
+                if (lines > 1)
+                    children.items.emplace_back(Record{{{Symbol{"kind"}, String{"blank"}}}});
+            }
+            if (term)
+            {
+                auto literal_end = child.begin;
+                // The quote marker attaches to its operand.
+                if (end == part.begin && source[end] == '\'' && child.kind == "term")
+                    literal_end = end + 1;
+                add_literal(end, literal_end);
+            }
+            children.items.push_back(source_part(child, source));
+            end = child.end;
+        }
+        if (term && !part.children.empty()) add_literal(end, part.end);
+    }
+    return Record{{
+        {Symbol{"kind"}, String{std::string(kind)}},
+        {Symbol{"text"}, String{std::string(text)}},
+        {Symbol{"multiline"}, Boolean{text.find_first_of("\r\n") != text.npos}},
+        {Symbol{"children"}, std::move(children)},
+    }};
+}
+
+double text_column(std::string_view text, double column)
+{
+    // Use UTF-8 display widths independently of the caller's locale.
+    static const auto utf8 = [] {
+        if (const auto locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr))
+            return locale;
+        return newlocale(LC_CTYPE_MASK, "en_US.UTF-8", nullptr);
+    }();
+    const auto previous = utf8 ? uselocale(utf8) : nullptr;
+    std::mbstate_t state{};
+    while (!text.empty())
+    {
+        const auto ch = static_cast<unsigned char>(text.front());
+        if (ch == '\n' || ch == '\r') column = 0;
+        else if (ch == '\t') column = (std::floor(column / 8) + 1) * 8;
+        else if (ch >= 128 && previous)
+        {
+            wchar_t codepoint{};
+            const auto bytes = std::mbrtowc(&codepoint, text.data(), text.size(), &state);
+            if (bytes != std::size_t(-1) && bytes != std::size_t(-2))
+            {
+                column += std::max(0, wcwidth(codepoint));
+                text.remove_prefix(bytes);
+                continue;
+            }
+            state = {};
+            ++column;
+        }
+        else ++column;
+        text.remove_prefix(1);
+    }
+    if (previous) uselocale(previous);
+    return column;
+}
+
 }
 
 Object builtin(std::string_view name, std::vector<Object> args)
@@ -66,6 +165,45 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (!arity) throw std::runtime_error("unknown primitive: " + std::string(name));
     if (*arity >= 0 && args.size() != static_cast<std::size_t>(*arity))
         throw std::runtime_error("wrong argument count for " + std::string(name));
+
+    if (name == "read-source-file")
+    {
+        const auto &path = as<String>(args[0]).text;
+        if (path.find('\0') != std::string::npos)
+            throw std::runtime_error("source path contains a null byte");
+        std::ifstream file;
+        if (path != "-")
+        {
+            file.open(path, std::ios::binary);
+            if (!file) throw std::runtime_error("cannot open source: " + path);
+        }
+        auto &input = path == "-" ? std::cin : file;
+        std::string source{std::istreambuf_iterator<char>(input), {}};
+        if (input.bad()) throw std::runtime_error("cannot read source: " + path);
+        return String{std::move(source)};
+    }
+    if (name == "source-parts")
+    {
+        const auto &source = as<String>(args[0]).text;
+        SourcePart root{"root", 0, source.size(), {}};
+        Reader reader{.source = source, .filename = as<String>(args[1]).text, .parts = &root.children};
+        Read(reader);
+        return source_part(root, source);
+    }
+    if (name == "same-source-syntax")
+    {
+        const auto original = Read(as<String>(args[0]).text);
+        try
+        {
+            return Boolean{original == Read(as<String>(args[1]).text)};
+        }
+        catch (const Diagnostic &)
+        {
+            return Boolean{false};
+        }
+    }
+    if (name == "text-column")
+        return Number{text_column(as<String>(args[0]).text, as<Number>(args[1]).value)};
 
     if (name == "file-stream-operations")
         return file_stream_operations(as<String>(args[0]).text, as<String>(args[1]).text);

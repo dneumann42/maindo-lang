@@ -183,3 +183,35 @@ if "$maindo" --unknown > "$fixture/output" 2> "$fixture/error"; then
     exit 1
 fi
 grep -F -- 'unknown option --unknown' "$fixture/error" >/dev/null
+
+cat > "$fixture/format-input" <<'MAINDO'
+; keep this comment
+x  := (+ 2 3)
+long-name  :=  record [a :: 1, width :: (+ 2 3)]
+
+fun render (value = 42) {
+echo  ((value)), echo (value = 20)
+echo value "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz"
+echo "prefix \(echo "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz") suffix"
+}
+MAINDO
+"$maindo" --format "$fixture/format-input" > "$fixture/formatted"
+"$maindo" --format - < "$fixture/formatted" > "$fixture/formatted-again"
+cmp "$fixture/formatted" "$fixture/formatted-again"
+"$maindo" --ast "$fixture/format-input" > "$fixture/before-ast"
+"$maindo" --ast "$fixture/formatted" > "$fixture/after-ast"
+cmp "$fixture/before-ast" "$fixture/after-ast"
+grep -Fx '; keep this comment' "$fixture/formatted" >/dev/null
+grep -Fx 'x         := + 2 3' "$fixture/formatted" >/dev/null
+grep -Fx 'long-name := record [' "$fixture/formatted" >/dev/null
+grep -Fx '    a     :: 1' "$fixture/formatted" >/dev/null
+grep -Fx '    width :: + 2 3' "$fixture/formatted" >/dev/null
+grep -Fx '    echo (value), echo (value = 20)' "$fixture/formatted" >/dev/null
+grep -F ' \' "$fixture/formatted" >/dev/null
+awk 'length > 79 { exit 1 }' "$fixture/formatted"
+
+if printf '(\n' | "$maindo" --format - > "$fixture/output" 2> "$fixture/error"; then
+    exit 1
+fi
+test ! -s "$fixture/output"
+grep -F '<stdin>' "$fixture/error" >/dev/null

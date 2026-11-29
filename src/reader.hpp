@@ -7,6 +7,15 @@
 
 inline constexpr std::string_view DefaultPostfixCommands[]{":=", "::", "="};
 
+// Optional lossless structure for source tooling. Offsets refer to the input.
+struct SourcePart
+{
+    std::string_view kind;
+    std::size_t begin;
+    std::size_t end;
+    std::vector<SourcePart> children;
+};
+
 struct Reader
 {
     std::string_view source;
@@ -15,6 +24,7 @@ struct Reader
 
     std::string_view filename = "<input>";
     unsigned nesting = 0;
+    std::vector<SourcePart> *parts = nullptr;
 
     bool atEof() noexcept;
     void next(std::size_t count = 1) noexcept;

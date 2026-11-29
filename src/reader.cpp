@@ -69,6 +69,29 @@ private:
     Reader &reader;
 };
 
+class Capture
+{
+public:
+    Capture(Reader &reader, std::string_view kind)
+        : reader(reader), parent(reader.parts), part{kind, reader.index, reader.index, {}}
+    {
+        if (parent) reader.parts = &part.children;
+    }
+    ~Capture() { reader.parts = parent; }
+
+    void finish()
+    {
+        if (!parent) return;
+        part.end = reader.index;
+        parent->push_back(std::move(part));
+    }
+
+private:
+    Reader &reader;
+    std::vector<SourcePart> *parent;
+    SourcePart part;
+};
+
 bool IsNewline(char chr)
 {
     return chr == '\n' || chr == '\r';
@@ -100,8 +123,11 @@ void SkipTrivia(Reader &reader, bool includeNewlines)
             reader.next();
         else if (chr == ';')
         {
+            const auto start = reader.index;
             while (!reader.atEof() && !IsNewline(reader.chr()))
                 reader.next();
+            if (reader.parts)
+                reader.parts->push_back({"comment", start, reader.index, {}});
         }
         else if (chr == '\\' && IsNewline(Peek(reader, 1)))
         {
@@ -191,8 +217,10 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
             return terms;
         if (chr == '^' && terms.empty())
         {
+            Capture marker(reader, "term");
             terms.emplace_back(Type::Symbol, "^", std::vector<Node>{}, static_cast<std::uint32_t>(reader.index));
             reader.next();
+            marker.finish();
         }
         else
             terms.emplace_back(ReadTerm(reader));
@@ -228,7 +256,9 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
             reader.next();
             break;
         }
+        Capture form(reader, "form");
         auto terms = ReadTerms(reader, closing, false);
+        form.finish();
         if (terms.empty())
             Fail(reader, "expected an expression before ','");
         if (literalList && !HasPostfix(reader, terms) &&
@@ -273,8 +303,12 @@ Node ReadString(Reader &reader)
             if (!literal.empty())
                 parts.emplace_back(Atom(Type::String, literal));
             literal.clear();
-            reader.next();
-            parts.emplace_back(ReadDelimitedExpression(reader, ')'));
+            {
+                Capture interpolation(reader, "interpolation");
+                reader.next();
+                parts.emplace_back(ReadDelimitedExpression(reader, ')'));
+                interpolation.finish();
+            }
             continue;
         case 'n':
             literal += '\n';
@@ -304,11 +338,15 @@ Node ReadPrimary(Reader &reader)
     case '(':
         return ReadList(reader);
     case '[':
-        reader.next();
-        return ReadSequence(reader, ']', true);
     case '{':
+    {
+        const bool list = reader.chr() == '[';
+        Capture group(reader, list ? "list" : "block");
         reader.next();
-        return ReadSequence(reader, '}', false);
+        auto result = ReadSequence(reader, list ? ']' : '}', list);
+        group.finish();
+        return result;
+    }
     case '"':
         return ReadString(reader);
     case '\'':
@@ -331,21 +369,27 @@ Node ReadTerm(Reader &reader)
         !std::string_view("([{\"'").contains(reader.chr()))
         Fail(reader, "expected an expression");
     const auto start = static_cast<std::uint32_t>(reader.index);
+    Capture term(reader, "term");
     auto expression = ReadPrimary(reader);
     expression.offset = start;
     while (reader.chr() == '.')
     {
-        reader.next();
-        if (reader.chr() == '[')
+        if (Peek(reader, 1) == '[')
         {
-            reader.next();
+            Capture index(reader, "index");
+            reader.next(2);
             expression = Form("[]", {std::move(expression),
                                      ReadDelimitedExpression(reader, ']')});
+            index.finish();
         }
         else
+        {
+            reader.next();
             expression = Form(".", {std::move(expression), ReadSymbol(reader)});
+        }
     }
     expression.offset = start;
+    term.finish();
     return expression;
 }
 } // namespace
@@ -354,11 +398,13 @@ Node ReadList(Reader &reader)
 {
     if (reader.chr() != '(')
         Fail(reader, "expected '('");
+    Capture group(reader, "parens");
     reader.next();
     auto terms = ReadTerms(reader, ')', true);
     if (reader.atEof())
         Fail(reader, "expected ')'");
     reader.next();
+    group.finish();
     return Combine(reader, std::move(terms), true);
 }
 

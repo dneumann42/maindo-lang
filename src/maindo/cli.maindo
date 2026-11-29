@@ -1,11 +1,13 @@
 require std
 import std.Cligen
 use maindo.Repl import [start-repl]
+use maindo.Format import [format-source]
 
 parser := command-line {
     flag "repl" ["--repl" "-i"] "Start an interactive REPL"
     flag "run" ["--run" "-r"] "Compile and run the source"
     flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
+    flag "format" ["--format"] "Format source and write it to stdout"
     flag "ast" ["--ast"] "Print parsed source"
     flag "no-eval" ["--no-eval"] "Build without dynamic evaluation"
     flag "keep-ir" ["--keep-ir"] "Keep intermediate LLVM IR in the cache"
@@ -25,9 +27,21 @@ fun dispatch parsed {
     when options.run { actions := + actions 1 }
     when options.build { actions := + actions 1 }
     when options.ast { actions := + actions 1 }
-    when (> actions 1) { fail "choose one of --repl, --run, --build, or --ast" }
+    when options.format { actions := + actions 1 }
+    when (> actions 1) {
+        fail "choose one of --repl, --run, --build, --ast, or --format"
+    }
     when (and (not options.run) (> (length parsed.rest) 0)) {
         fail "program arguments require --run"
+    }
+    when options.format {
+        when (or options.output options.ir options.no-eval options.keep-ir) {
+            fail "--format does not accept build options"
+        }
+        path := or options.source "-"
+        name := if (= path "-") "<stdin>" else path
+        write (format-source (read-source-file path) name)
+        ^ nothing
     }
     when options.repl {
         when (or options.source options.output options.ir options.no-eval options.keep-ir) {

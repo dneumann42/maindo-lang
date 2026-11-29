@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'prog-mode)
+(require 'subr-x)
 
 (defgroup maindo nil
   "Editing Maindo source."
@@ -15,6 +16,59 @@
 (defcustom maindo-indent-offset 4
   "Number of columns to indent a Maindo block."
   :type 'natnum)
+
+(defcustom maindo-format-on-save t
+  "Format Maindo buffers before saving."
+  :type 'boolean)
+
+(defcustom maindo-executable nil
+  "Path or command name for the Maindo CLI.
+When nil, look next to this mode, then on `exec-path'."
+  :type '(choice (const :tag "Find automatically" nil) string))
+
+(defconst maindo--mode-directory
+  (file-name-directory (or load-file-name buffer-file-name)))
+
+(defun maindo--formatter-executable ()
+  (or (and maindo-executable (executable-find maindo-executable))
+      (and (not maindo-executable)
+           (let ((local (expand-file-name "bin/maindo" maindo--mode-directory)))
+             (if (file-executable-p local) local (executable-find "maindo"))))
+      (user-error "Cannot find the Maindo executable")))
+
+(defun maindo-format-buffer ()
+  "Replace the current buffer with its formatted Maindo source."
+  (interactive)
+  (let ((executable (maindo--formatter-executable))
+        (output (generate-new-buffer " *maindo format*"))
+        (errors (make-temp-file "maindo-format-"))
+        (coding-system-for-read 'utf-8-unix)
+        (coding-system-for-write 'utf-8-unix))
+    (unwind-protect
+        (save-restriction
+          (widen)
+          (let ((status (call-process-region (point-min) (point-max)
+                                             executable nil
+                                             (list output errors) nil
+                                             "--format" "-")))
+            (unless (equal status 0)
+              (user-error "Maindo formatting failed: %s"
+                          (with-temp-buffer
+                            (insert-file-contents errors)
+                            (string-trim (buffer-string)))))
+            (atomic-change-group
+              (if (fboundp 'replace-region-contents)
+                  (replace-region-contents (point-min) (point-max) output)
+                (with-suppressed-warnings ((obsolete replace-buffer-contents))
+                  (replace-buffer-contents output))))))
+      (kill-buffer output)
+      (delete-file errors))))
+
+(defun maindo--format-before-save ()
+  (when maindo-format-on-save
+    (condition-case err
+        (maindo-format-buffer)
+      (error (display-warning 'maindo (error-message-string err))))))
 
 (defvar maindo-mode-syntax-table
   (let ((table (make-syntax-table)))
@@ -83,6 +137,7 @@
   (setq-local comment-start-skip ";+[ \t]*")
   (setq-local indent-line-function #'maindo-indent-line)
   (setq-local indent-tabs-mode nil)
+  (add-hook 'before-save-hook #'maindo--format-before-save nil t)
   (setq-local imenu-generic-expression
               `((nil ,maindo--definition-regexp 2))))
 

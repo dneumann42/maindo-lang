@@ -24,6 +24,22 @@ Use `-o path` to save an executable, `--emit-ir path` to save LLVM IR, and
 `--ast` to inspect parsed source. `--run` can also pass program arguments
 after `--`. Run `make test` for the compiler and command-line test suites.
 
+## Formatting
+
+Run `bin/maindo --format path.maindo` to print formatted source, or
+`bin/maindo --format -` to read from stdin. The formatter uses four-space
+indentation, `\` continuations, and commas for short forms. Consecutive
+`:=` and `::` forms in the same scope align at the colon. Lines target
+79 columns. An indivisible token, literal, or comment can exceed that width.
+
+The layout policy lives in [`src/maindo/format.maindo`](src/maindo/format.maindo).
+Maindo callers can pass a rule record to `maindo.Format.format-source-with`
+to change the widths, alignment and compaction rules, or parenthesis removal.
+
+The bundled Emacs mode formats Maindo buffers on save and exposes
+`M-x maindo-format-buffer`. Set `maindo-executable` to select a CLI or
+`maindo-format-on-save` to disable the save hook.
+
 ## Documentation
 
 - [The Maindo language](docs/tutorial.md)
