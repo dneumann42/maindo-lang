@@ -1,4 +1,4 @@
-operation := generic "amount" 1
+generic operation Any -> Any
 value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount = 42])"
 assert (supports value operation)
 assert (= (operation value) 42)

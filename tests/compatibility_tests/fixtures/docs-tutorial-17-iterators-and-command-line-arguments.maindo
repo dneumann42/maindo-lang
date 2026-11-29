@@ -1,4 +1,4 @@
-for (items ["first" "second"]) (lambda item { echo item })
+for item (items ["first" "second"]) { echo item }
 next := range 0 4
 assert (= (next) 0)
 assert (= (into-list next) [1 2 3])

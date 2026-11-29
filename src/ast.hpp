@@ -16,6 +16,14 @@ struct Type
     bool operator==(const Type &) const = default;
 };
 
+inline const Type *self_parameter(const Type &type)
+{
+    if (type.name == "Self") return &type;
+    if (type.name == "Type" && type.subclass.size() == 1 && type.subclass.front().name == "Self")
+        return &type.subclass.front();
+    return nullptr;
+}
+
 inline bool is_reference_type(std::string_view name)
 {
     return name == "Ref" || name == "SharedRef" || name == "UniqueRef" || name == "WeakRef";
@@ -32,7 +40,7 @@ inline std::string type_text(const Type &type)
         return text + "-> " + type_text(type.subclass.back()) + ")";
     }
     std::string text = "(" + (type.name == "Intersection" ? "&" :
-                              type.name == "Union" ? "|" : type.name);
+                              type.name == "Union" ? "|" : type.name == "Type" ? "type" : type.name);
     for (const auto &parameter : type.subclass)
         text += " " + type_text(parameter);
     return text + ")";

@@ -340,10 +340,12 @@ private:
                 const bool procedure = is_command_declaration(kind) || kind == "fun";
                 if (kind == ":=" && form.children.size() == 3 && head(form.children[1]) == ".")
                     return;
+                const bool type_binding = kind == ":=" && form.children.size() == 3 &&
+                                          head(form.children[2]) == "declare-type";
                 const bool class_binding = kind == ":=" && form.children.size() == 3 &&
                                            symbol(form.children[1]).starts_with("$class-") &&
                                            head(form.children[2]) == "declare-class";
-                const bool value = kind == ":=" && ((!space.key.empty() && !overlay) || class_binding);
+                const bool value = kind == ":=" && ((!space.key.empty() && !overlay) || class_binding || type_binding);
                 if (!procedure && !value) return;
                 const auto &parts = form.children;
                 check(parts.size() >= 3 && !symbol(parts[1]).empty(), "invalid module definition");
@@ -501,10 +503,13 @@ private:
                     std::string name(term_name(parts[1].children[i]));
                     const auto entry = definitions.find(name);
                     const auto shape = definitions.find("$class-" + name);
-                    check(preliminary || entry != definitions.end() || shape != definitions.end(),
+                    const auto type = definitions.find("$type-" + name);
+                    check(preliminary || entry != definitions.end() || shape != definitions.end() ||
+                          type != definitions.end(),
                           "cannot export undefined name " + name);
                     if (entry != definitions.end()) space.exports.insert(*entry);
                     if (shape != definitions.end()) space.exports.insert(*shape);
+                    if (type != definitions.end()) space.exports.insert(*type);
                 }
             });
         }
@@ -584,9 +589,12 @@ private:
                     {
                         const auto name = term_name(p[3].children[i]);
                         const auto shape = "$class-" + std::string(name);
+                        const auto type = "$type-" + std::string(name);
                         const bool has_shape = target->exports.contains(shape);
+                        const bool has_type = target->exports.contains(type);
                         if (has_shape) import(shape);
-                        if (!has_shape || target->exports.contains(name)) import(name);
+                        if (has_type) import(type);
+                        if ((!has_shape && !has_type) || target->exports.contains(name)) import(name);
                     }
                 }
             });
@@ -831,7 +839,8 @@ private:
             return Static{std::move(form), original->caller};
         }
         if ((op == "length" || op == "typed-method-syntax" || op == "typed-method-lambda" ||
-             op == "class-declarations" || op == "struct-declarations") &&
+             op == "class-declarations" || op == "struct-declarations" ||
+             op == "type-declarations" || op == "enum-declarations") &&
             parts.size() == 2)
         {
             auto value = stage(scope, parts[1], fuel);
@@ -1496,6 +1505,14 @@ private:
             auto name = symbol(node);
             if (auto slot = scope.slots.find(name); slot != scope.slots.end())
                 return runtime(code, "md_copy", {slot->second});
+            if (is_type_node(node) && node.annotation->subclass.empty())
+            {
+                if (auto *entry = resolve(scope, "$type-" + node.annotation->name))
+                    ensure(code, scope, *entry->space);
+                auto args = runtime(code, "md_args");
+                effect(code, "md_push", {args, constant(code, *node.annotation)});
+                return runtime(code, "md_builtin", {module.bytes("$type-value"), args});
+            }
             if (auto known = stage(scope, node)) return constant(code, known->value);
             if (auto *entry = resolve(scope, name)) return entry_value(code, scope, *entry);
             if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
@@ -1572,6 +1589,27 @@ private:
             arity(1);
             check(eval_enabled, "dynamic read is disabled");
             return runtime(code, "md_read", {expression(code, scope, p[1])});
+        }
+        if (op == "$eval-with-binding")
+        {
+            arity(3);
+            const auto body = stage(scope, p[1]);
+            const auto binding = stage(scope, p[2]);
+            const auto *block = body ? body->value.get_if<Node>() : nullptr;
+            const auto *name = binding ? binding->value.get_if<Node>() : nullptr;
+            check(scope.command && block && body->caller && head(*block) == "do",
+                  "for expects a block");
+            check(name && binding->caller == body->caller && !symbol(*name).empty() && !name->annotation,
+                  "for expects a binding name");
+            auto caller = *body->caller;
+            const auto label = std::string(symbol(*name));
+            auto value = expression(code, scope, p[3]);
+            code.locals.push_back(value);
+            caller.slots.insert_or_assign(label, value);
+            caller.annotations.erase(label);
+            caller.syntax.erase(label);
+            caller.environment_names.erase(label);
+            return expression(code, caller, *block);
         }
         if (op == "eval")
         {

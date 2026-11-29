@@ -768,6 +768,28 @@ int main()
             "."
         }
 
+        p {
+            "Use "
+            code { "type Name Definition" }
+            " to name a type expression. The standard library defines "
+            code { "Text" }
+            " for characters and strings, "
+            code { "Scalar" }
+            " for booleans, numbers, symbols, and text, and "
+            code { "Reference" }
+            " for borrowed, shared, unique, and weak references. "
+            code { "OwningReference" }
+            " covers shared and unique references."
+        }
+
+        Handbook.example "type Caption (| String Char)
+fun caption value Caption -> Text { value }
+
+assert (= (caption \"heading\") \"heading\")
+assert (is 42 Scalar)
+assert (is (shared 1) OwningReference)
+" "{\"no_eval\": true}"
+
         Handbook.subheading "types-and-dispatch-records-and-structural-classes" "Records and structural classes"
 
         p {
@@ -803,7 +825,7 @@ method / self Vec3 other Vec3 -> Vec3 {
 method name self Vec3 { \"Vec3\" }
 method is-character self Vec3 { true }
 
-generic describe self Self { String }
+generic describe Self -> String
 method describe self Algebraic & Character { name self }
 
 a := Vec3 10 20 (z = 30)
@@ -973,14 +995,16 @@ assert (= (render label 42) \"42\")
             li {
                 strong { "Check generic contracts." }
                 " "
-                code { "generic combine left Self right Self { Self }" }
+                code { "generic combine Self Self -> Self" }
                 " binds "
                 code { "Self" }
-                " from the first parameter declared directly as "
+                " from the first parameter declared as "
                 code { "Self" }
-                " and substitutes that type throughout the signature. The checker uses the "
-                "substituted contract when it knows the generic declaration. The runtime "
-                "checks arguments and results when a generic is invoked."
+                " or from the type object passed to a "
+                code { "(type Self)" }
+                " parameter. The checker substitutes that type throughout the signature when "
+                "it knows the generic declaration. The runtime checks arguments and results "
+                "when a generic is invoked."
             }
             li {
                 strong { "Prove capability membership." }
@@ -1037,7 +1061,7 @@ assert (= (render label 42) \"42\")
 
         Handbook.example "base := class Reading [] { value Number }
 derived := class Adjusted [base] { offset Number }
-measure := generic \"measure\" 1
+generic measure Any -> Any
 method measure base self { self.value }
 sample := struct derived (record [value = 40, offset = 2])
 
@@ -1062,7 +1086,7 @@ echo (measure sample)
             " adds or replaces a receiver method."
         }
 
-        Handbook.example "measure := generic \"measure\" 1
+        Handbook.example "generic measure Any -> Any
 meter := make-class \"Meter\" [] [
     (method-entry measure (lambda self { self.value }))
 ]
@@ -1081,7 +1105,7 @@ assert (= (measure sample) 42)
             ", or an unconstrained argument in the same method table."
         }
 
-        Handbook.example "generic summarize left Any right Any { String }
+        Handbook.example "generic summarize Any Any -> String
 method summarize left Number right Number { tostring (+ left right) }
 method summarize left (List Number) right Number {
     tostring (+ left.[0] right)
@@ -1097,7 +1121,7 @@ assert (= (summarize true \"ready\") \"ready\")
             "in a different argument."
         }
 
-        Handbook.example "choose := generic \"choose\" 2
+        Handbook.example "generic choose Any Any -> Any
 method choose left Number right { left }
 method choose left right Number { right }
 choose 1 2

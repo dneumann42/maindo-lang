@@ -247,15 +247,16 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     {
         const bool arrow = IsNamed(terms[terms.size() - 2], "->");
         const bool intersection = IsNamed(terms.front(), "&");
-        const bool union_type = IsNamed(terms.front(), "|");
+        const bool union_type = IsNamed(terms.front(), "|") || IsNamed(terms.front(), "\\|");
         const auto &constructor = terms.front();
+        const bool metatype = IsNamed(constructor, "type");
         const bool application = is_type_node(constructor) && constructor.annotation->subclass.empty() &&
             (constructor.annotation->name == "List" || constructor.annotation->name == "Record" ||
              is_reference_type(constructor.annotation->name));
-        if (arrow || intersection || union_type || application)
+        if (arrow || intersection || union_type || metatype || application)
         {
             ::Type compound{arrow ? "Function" : intersection ? "Intersection" :
-                            union_type ? "Union" : constructor.annotation->name, {}};
+                            union_type ? "Union" : metatype ? "Type" : constructor.annotation->name, {}};
             for (std::size_t i = arrow ? 0 : 1; i < terms.size(); ++i)
             {
                 if (arrow && i == terms.size() - 2) continue;
@@ -347,26 +348,20 @@ void ExpandDeclaration(Reader &reader, Node form, std::vector<Node> &items)
         node.offset = form.offset;
         items.push_back(std::move(node));
     };
-    if (keyword == "generic" && parts.size() >= 3 && parts[1].type == Type::Symbol &&
-        !parts.back().children.empty() && IsNamed(parts.back().children[0], "do"))
+    if (keyword == "generic" && parts.size() >= 4 && parts[1].type == Type::Symbol &&
+        IsNamed(parts[parts.size() - 2], "->"))
     {
-        const auto &body = parts.back();
-        auto result = body.children.size() == 2 && !body.annotation
-            ? type_from_node(body.children[1]) : std::nullopt;
-        if (!result) Fail(reader, "generic requires a result type in braces");
-        std::vector<Node> parameters;
-        for (std::size_t i = 2; i + 1 < parts.size();)
-        {
-            const auto &name = parts[i++];
-            if (name.type != Type::Symbol || i + 1 >= parts.size() || !is_type_node(parts[i]))
-                Fail(reader, "generic parameters require a name and type");
-            parameters.push_back(std::move(parts[i++]));
-        }
-        const auto name = parts[1].lexeme;
-        emit(Form(":=", {parts[1], Form("declare-generic", {Atom(Type::String, name),
-             Form("list", std::move(parameters)), TypeNode(std::move(*result), body.offset)})}));
+        if (!is_type_node(parts.back())) Fail(reader, "generic requires a result type");
+        std::vector<Node> parameters(parts.begin() + 2, parts.end() - 2);
+        if (!std::ranges::all_of(parameters, is_type_node))
+            Fail(reader, "generic parameters require types");
+        emit(Form(":=", {parts[1], Form("declare-generic", {
+            Atom(Type::String, parts[1].lexeme), Form("list", std::move(parameters)), parts.back()})}));
         return;
     }
+    if (keyword == "generic" && parts[1].type == Type::Symbol &&
+        !parts.back().children.empty() && IsNamed(parts.back().children[0], "do"))
+        Fail(reader, "generic declarations use 'generic name Types -> Result'");
     if (keyword == "fun" && named_type && named_type->subclass.empty())
         parts[1] = Atom(Type::Symbol, named_type->name);
     items.push_back(std::move(form));
@@ -508,6 +503,11 @@ Node ReadString(Reader &reader, bool interpolate = true)
 
 Node ReadPrimary(Reader &reader)
 {
+    if (reader.chr() == '\\' && Peek(reader, 1) == '|')
+    {
+        reader.next(2);
+        return Atom(Type::Symbol, "\\|");
+    }
     if (reader.allowBlockTypes && reader.chr() == '-' && Peek(reader, 1) == '>' &&
         !IsSymbolChar(Peek(reader, 2)))
     {
@@ -589,7 +589,8 @@ Node ReadTerm(Reader &reader)
     const auto next = Peek(reader, 1);
     const bool leadingDot = reader.chr() == '.' && IsSymbolChar(next) && !IsDigit(next);
     if (!IsSymbolChar(reader.chr()) &&
-        !std::string_view("([{\"'").contains(reader.chr()) && !leadingDot)
+        !std::string_view("([{\"'").contains(reader.chr()) && !leadingDot &&
+        !(reader.chr() == '\\' && next == '|'))
         Fail(reader, "expected an expression");
     const auto start = static_cast<std::uint32_t>(reader.index);
     Capture term(reader, "term");

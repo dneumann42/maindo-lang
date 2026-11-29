@@ -225,7 +225,7 @@ cat > "$fixture/class.maindo" <<'MAINDO'
 parser-label := "unrelated binding"
 base        := class BaseParser [] { source }
 parser-type := class CliParser [base] { options }
-parse       := generic "parse" 1
+generic parse Any -> Any
 sample      := struct parser-type (record [source = 40, options = 2])
 assert (= (class-name parser-type) "CliParser")
 
@@ -245,7 +245,7 @@ fi
 grep -F 'undeclared field in class Empty' "$fixture/error" >/dev/null
 
 cat > "$fixture/types.maindo" <<'MAINDO'
-choose := generic "choose" 2
+generic choose Any Any -> Any
 method choose left Number right Number { + left right }
 method choose left Number right String { right }
 method choose left (List Number) right Number { + left.[0] right }
@@ -296,14 +296,14 @@ values (List Number) := [1 "text"]
 MAINDO
 
 reject_with_type_error 'ambiguous methods for choose' <<'MAINDO'
-choose := generic "choose" 2
+generic choose Any Any -> Any
 method choose left Number right { left }
 method choose left right Number { right }
 choose 1 2
 MAINDO
 
 reject_with_type_error 'no applicable method for choose' <<'MAINDO'
-choose := generic "choose" 2
+generic choose Any Any -> Any
 method choose left Number right String { right }
 choose 1 true
 MAINDO
@@ -338,17 +338,13 @@ assert (= (+ 2 value) 42)
 assert (= (+ 20 22) 42)
 MAINDO
 
-# The structural declarations and arithmetic examples also run without eval.
-awk '
-    /^<!-- example:.*"error":/ { expected_error=1; next }
-    /^```maindo/ { code=!expected_error; next }
-    /^```/ { code=0; expected_error=0; next }
-    code
-' "$script_dir/../docs/oops.md" > "$fixture/oops.maindo"
+# Compile the structural declarations and arithmetic documentation fixture without eval.
+cp "$script_dir/compatibility_tests/fixtures/docs-oops-01-records-and-structural-classes.maindo" \
+    "$fixture/oops.maindo"
 "$maindo" --run --no-eval "$fixture/oops.maindo"
 
 "$maindo" --run --no-eval - <<'MAINDO'
-generic combine left Self right Self { Self }
+generic combine Self Self -> Self
 method combine left Number right Number { + left right }
 class Combinable combine
 method combine left Combinable right Combinable { left }
@@ -366,7 +362,7 @@ assert (is Number Ordered)
 MAINDO
 
 reject_with_type_error 'expected String, got Int' <<'MAINDO'
-generic title self Self { String }
+generic title Self -> String
 method title self Number { 4 }
 MAINDO
 

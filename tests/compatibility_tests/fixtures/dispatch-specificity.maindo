@@ -1,4 +1,4 @@
-choose := generic "choose" 2
+generic choose Any Any -> Any
 method choose left Number right Number { + left right }
 method choose left Number right String { right }
 method choose left (List Number) right Number { + left.[0] right }

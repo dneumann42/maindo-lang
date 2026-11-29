@@ -272,16 +272,30 @@ TEST_CASE("For consumes any iterator up to the first nothing")
     const auto source = R"maindo(
 seen := shared []
 save := lambda value { write-ref seen (append (read-ref seen) value) }
-for (items [false 0]) save
-for (range 2 5) save
-for (items []) (lambda value { fail "called for empty iterator" })
+for value (items [false 0]) { save value }
+for value (range 2 5) { save value }
+for value (items []) { fail "called for empty iterator" }
 calls := shared 0
 custom := lambda {
     write-ref calls (+ (read-ref calls) 1)
     if (= (read-ref calls) 1) "last" else nothing
 }
-assert (= (for custom save) nothing)
+assert (= (for value custom { save value }) nothing)
 assert (= (read-ref calls) 2)
+
+value := 99
+total := 0
+for value (range 1 4) { total += value }
+assert (= total 6)
+assert (= value 99)
+
+fun first-match {
+    for value (range 0 5) {
+        when (= value 2) { ^ value }
+    }
+    nothing
+}
+assert (= (first-match) 2)
 read-ref seen
 )maindo";
     const Object expected = List{{Boolean{false}, Number{0}, Number{2}, Number{3}, Number{4}, String{"last"}}};
@@ -395,7 +409,7 @@ result := struct TestStruct [field Number]
 TEST_CASE("Int and Real keep distinct types, precision, and dispatch")
 {
     const auto source = R"maindo(
-generic numeric-kind self Self { String }
+generic numeric-kind Self -> String
 method numeric-kind self Number { "number" }
 method numeric-kind self Int { "int" }
 method numeric-kind self Real { "real" }
@@ -654,7 +668,7 @@ into-list (args)
 TEST_CASE("Eval returns live values and keeps their compiled functions available")
 {
     const auto source = R"maindo(
-operation := generic "amount" 1
+generic operation Any -> Any
 value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount = 42])"
 assert (supports value operation)
 assert (= (operation value) 42)
@@ -690,4 +704,85 @@ TEST_CASE("Conditional bindings release their owners when the conditional ends")
         }
         lock observer
     )") == Object{Nothing{}});
+}
+
+TEST_CASE("Enums dispatch on type objects and runtime symbols")
+{
+    const auto source = R"maindo(
+enum Justify [Start, Center, End]
+enum Only [Single]
+fun advance value Justify -> Justify { next value }
+
+kind (type Justify) := Justify
+assert (is kind Enum)
+assert (is kind (type Justify))
+assert (not (is kind (type Only)))
+assert (= (low kind) Start)
+assert (= (high Justify) End)
+assert (= (low Only) Single)
+assert (= (next Single) Single)
+assert (= (advance Start) Center)
+assert (= (next End) Start)
+assert (= (prev Start) End)
+assert (= (ord End) 2)
+cursor := items Justify
+fresh := items Justify
+assert (= (cursor) Start)
+assert (= (into-list cursor) [Center End])
+assert (= (cursor) nothing)
+assert (= (cursor) nothing)
+assert (= (into-list fresh) [Start Center End])
+assert (= (into-list (items Only)) [Single])
+assert (is Start Justify)
+assert (is Start Enum)
+assert (is Center JustifySymbol)
+assert (not (is Single Justify))
+assert (= Start (symbol "Start"))
+prev End
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Center"}});
+    CHECK_THROWS_WITH(maindo::compile_ir(Read("enum Empty []"), false),
+                      "enum expects a type name and a nonempty list of members");
+    CHECK_THROWS_WITH(maindo::compile_ir(Read("enum Duplicate [One, One]"), false),
+                      "duplicate enum member: One");
+    CHECK_THROWS(maindo::compile_ir(Read(R"maindo(
+enum Leftward [Left]
+enum Rightward [Right]
+value Rightward := low Leftward
+)maindo"), false));
+}
+
+TEST_CASE("Named symbol types and metatype dispatch work outside enum declarations")
+{
+    const auto source = R"maindo(
+type ShadeSymbol Symbol
+type Light ShadeSymbol
+type Dark ShadeSymbol
+type Shade (\| Light Dark)
+generic first (type Self) -> Self
+generic successor Self -> Self
+method first kind (type Shade) -> Shade { Light }
+method successor shade Shade -> Shade { Dark }
+
+shade Shade := first Shade
+assert (= shade Light)
+assert (= (eval "Light") Light)
+assert (is Light ShadeSymbol)
+assert (not (is (symbol "other") Shade))
+successor shade
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Dark"}});
+    CHECK_THROWS_WITH(maindo::compile_ir(Read("type Alpha Beta\ntype Beta Alpha"), false),
+                      doctest::Contains("cyclic type declaration"));
+}
+
+TEST_CASE("Enum declarations use the core generics when an operation name is shadowed")
+{
+    const auto source = R"maindo(
+fun next n Int -> Int { + n 1 }
+enum Shade [Light, Dark]
+assert (= (next 1) 2)
+maindo.Core.next Light
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Dark"}});
 }

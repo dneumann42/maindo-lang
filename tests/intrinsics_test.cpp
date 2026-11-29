@@ -119,7 +119,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
 {
     CHECK(maindo::eval(R"(
         combine := +
-        measure := generic "measure" 1
+        generic measure Any -> Any
         measurable := make-class "Measurable" [] [(method-entry measure (lambda self { self.amount }))]
         quantity := make-class "Quantity" [measurable] [
             (method-entry combine (lambda self other { + (measure self) other }))

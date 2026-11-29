@@ -1,13 +1,13 @@
 seen := shared []
 save := lambda value { write-ref seen (append (read-ref seen) value) }
-for (items [false 0]) save
-for (range 2 5) save
-for (items []) (lambda value { fail "called for empty iterator" })
+for value (items [false 0]) { save value }
+for value (range 2 5) { save value }
+for value (items []) { fail "called for empty iterator" }
 calls := shared 0
 custom := lambda {
     write-ref calls (+ (read-ref calls) 1)
     if (= (read-ref calls) 1) "last" else nothing
 }
-assert (= (for custom save) nothing)
+assert (= (for value custom { save value }) nothing)
 assert (= (read-ref calls) 2)
 echo (read-ref seen)

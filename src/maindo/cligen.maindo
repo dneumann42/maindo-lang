@@ -1,8 +1,8 @@
 export [command-line flag option operand parse-args usage]
 
-parse-args := generic "parse-args" 2
-usage      := generic "usage" 2
-matches    := generic "matches-option" 2
+generic parse-args Any Any -> Any
+generic usage Any Any -> Any
+generic matches-option Any Any -> Any
 
 switch-class := class CliOption [] {
     key Symbol, names (List String), label, description String
@@ -11,7 +11,7 @@ operand-class := class CliOperand [] {
     key Symbol, label String, description String
 }
 
-method matches self CliOption argument String -> Boolean {
+method matches-option self CliOption argument String -> Boolean {
     names := self.names
     found := false
     when (one-of argument names) {
@@ -54,7 +54,7 @@ fun find-option options (List CliOption) argument String {
     while true {
         spec := (next)
         when (= spec nothing) { ^ nothing }
-        when (matches spec argument) { ^ spec }
+        when (matches-option spec argument) { ^ spec }
     }
 }
 
@@ -169,7 +169,7 @@ fun make-parser specs List -> CliParser {
         if (= (class-of spec) operand-class) {
             operands := append (move operands) (move spec)
         } else {
-            when (or (matches spec "--help") (matches spec "-h")) {
+            when (or (matches-option spec "--help") (matches-option spec "-h")) {
                 fail "--help and -h are reserved by command-line"
             }
             switches := append (move switches) (move spec)

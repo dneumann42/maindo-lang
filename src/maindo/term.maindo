@@ -553,20 +553,20 @@ fun read-key -> Record {
 ;   use s.Term as term
 ;   use s.Term import [TermBuffer]
 
-generic term-write self Self text String { Nothing }
-generic term-put-cells self Self cells (List Record) { Nothing }
-generic term-put-grid self Self rows (List (List Record)) { Nothing }
-generic term-cursor self Self row Number column Number { Nothing }
-generic term-read-key self Self { Record }
-generic term-clear self Self { Nothing }
-generic term-erase-line self Self { Nothing }
-generic term-size self Self { Record }
-generic term-resize self Self width Number height Number { Nothing }
-generic term-flush self Self { Nothing }
-generic term-save-cursor self Self { Nothing }
-generic term-restore-cursor self Self { Nothing }
-generic term-scroll self Self lines Number { Nothing }
-generic term-raw-mode self Self enabled Boolean { Nothing }
+generic term-write Self String -> Nothing
+generic term-put-cells Self (List Record) -> Nothing
+generic term-put-grid Self (List (List Record)) -> Nothing
+generic term-cursor Self Number Number -> Nothing
+generic term-read-key Self -> Record
+generic term-clear Self -> Nothing
+generic term-erase-line Self -> Nothing
+generic term-size Self -> Record
+generic term-resize Self Number Number -> Nothing
+generic term-flush Self -> Nothing
+generic term-save-cursor Self -> Nothing
+generic term-restore-cursor Self -> Nothing
+generic term-scroll Self Number -> Nothing
+generic term-raw-mode Self Boolean -> Nothing
 
 class TermBuffer term-write term-put-cells term-put-grid term-cursor \
     term-read-key term-clear term-erase-line term-size term-resize \

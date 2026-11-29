@@ -61,6 +61,86 @@ bool syntax_head(const Node &node, std::string_view name)
            syntax_named(node.children.front(), name);
 }
 
+Type type_argument(const Object &value)
+{
+    if (const auto *type = value.get_if<Type>()) return *type;
+    if (const auto *symbol = value.get_if<Symbol>())
+    {
+        Type type{symbol->name, {}};
+        if (is_symbol_type(type)) return type;
+    }
+    throw std::runtime_error("expected a type");
+}
+
+Node syntax_type(Type type)
+{
+    Node node{SyntaxType::TypeLiteral, {}, {}};
+    node.annotation = std::make_shared<const Type>(std::move(type));
+    return node;
+}
+
+Node type_declaration(const Node &name, const Node &definition)
+{
+    if (!is_type_node(name) || !name.annotation->subclass.empty() || !is_type_node(definition))
+        throw std::runtime_error("type expects a name and a type definition");
+    auto binding = syntax_atom(SyntaxType::Symbol, "$type-" + name.annotation->name);
+    return syntax_form(":=", {std::move(binding), syntax_form("declare-type", {name, definition})});
+}
+
+Object enum_declarations(const List &args)
+{
+    const auto &items = args.items;
+    if (items.size() != 2)
+        throw std::runtime_error("enum expects a name and a list of members");
+    const auto &name = as<Node>(items[0]);
+    const auto &list = as<Node>(items[1]);
+    if (!is_type_node(name) || !name.annotation->subclass.empty() ||
+        !syntax_head(list, "list") || list.children.size() < 2)
+        throw std::runtime_error("enum expects a type name and a nonempty list of members");
+
+    const auto family = syntax_type({name.annotation->name + "Symbol", {}});
+    List result{{type_declaration(family, syntax_type({"Symbol", {}}))}};
+    Type members{"Union", {}};
+    for (std::size_t i = 1; i < list.children.size(); ++i)
+    {
+        const auto &member = list.children[i];
+        if (!is_type_node(member) || !member.annotation->subclass.empty() ||
+            *member.annotation == *name.annotation || *member.annotation == *family.annotation)
+            throw std::runtime_error("expected a distinct enum member type name");
+        if (std::ranges::find(members.subclass, *member.annotation) != members.subclass.end())
+            throw std::runtime_error("duplicate enum member: " + member.annotation->name);
+        members.subclass.push_back(*member.annotation);
+        result.items.emplace_back(type_declaration(member, family));
+    }
+    // A one-member enum still has its own type object and dispatch identity.
+    result.items.emplace_back(type_declaration(name, syntax_type(std::move(members))));
+    const auto values = syntax_atom(SyntaxType::Symbol, "$enum-" + name.annotation->name);
+    result.items.emplace_back(syntax_form(":=", {values, list}));
+
+    const auto argument = syntax_atom(SyntaxType::Symbol, "member");
+    const auto meta = syntax_type({"Type", {*name.annotation}});
+    const auto operation = [](std::string_view module, std::string_view name) {
+        return syntax_form(".", {syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
+                                                   syntax_atom(SyntaxType::Symbol, module)}),
+                                  syntax_atom(SyntaxType::Symbol, name)});
+    };
+    const auto add_method = [&](Node generic, const Node &domain, Node expression, const Node &returns) {
+        auto body = syntax_form("do", {std::move(expression)});
+        body.annotation = returns.annotation;
+        result.items.emplace_back(syntax_form("method", {
+            std::move(generic),
+            argument, domain, std::move(body)}));
+    };
+    add_method(operation("Core", "low"), meta, list.children[1], name);
+    add_method(operation("Core", "high"), meta, list.children.back(), name);
+    const auto iterate = operation("Iterators", "items");
+    add_method(iterate, meta, Node{SyntaxType::List, {}, {iterate, values}}, syntax_type({"Callable", {}}));
+    for (const auto op : {"next", "prev", "ord"})
+        add_method(operation("Core", op), name, syntax_form("$enum-member", {values, argument, syntax_atom(SyntaxType::String, op)}),
+                   op == std::string_view("ord") ? syntax_type({"Int", {}}) : name);
+    return result;
+}
+
 Object class_declarations(const List &args, bool constructor)
 {
     const auto &items = args.items;
@@ -223,6 +303,8 @@ std::span<const Primitive> primitives()
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
         {"make-struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
         {"generic", 2}, {"declare-generic", 3},
+        {"enum-declarations", 1}, {"type-declarations", 1}, {"declare-type", 2},
+        {"$type-value", 1}, {"$enum-member", 3},
         {"class-declarations", 1}, {"struct-declarations", 1}, {"declare-class", 3}, {"is", 2}, {"supports", 2}, {"check-type", 2},
         {"make-environment", 0}, {"environment-define", 3}, {"environment-names", 1},
         {"typed-method-syntax", 1}, {"method-types", 1}, {"typed-method-lambda", 1}, {"register-typed-method", 3},
@@ -606,12 +688,41 @@ Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("generic arity must be a positive integer");
         return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
     }
+    if (name == "type-declarations")
+    {
+        const auto &items = as<List>(args[0]).items;
+        if (items.size() != 2) throw std::runtime_error("type expects a name and a type definition");
+        return List{{type_declaration(as<Node>(items[0]), as<Node>(items[1]))}};
+    }
+    if (name == "enum-declarations") return enum_declarations(as<List>(args[0]));
+    if (name == "declare-type")
+    {
+        declare_named_type(type_argument(args[0]), type_argument(args[1]));
+        return Nothing{};
+    }
+    if (name == "$type-value")
+    {
+        const auto &type = as<Type>(args[0]);
+        if (is_symbol_type(type)) return Symbol{type.name};
+        return type;
+    }
+    if (name == "$enum-member")
+    {
+        const auto &members = as<List>(args[0]).items;
+        const auto member = std::ranges::find(members, args[1]);
+        if (member == members.end()) throw std::runtime_error("value is not an enum member");
+        const auto &op = as<String>(args[2]).text;
+        if (op == "ord") return Int{member - members.begin()};
+        if (op == "next") return std::next(member) == members.end() ? members.front() : *std::next(member);
+        if (op == "prev") return member == members.begin() ? members.back() : *std::prev(member);
+        throw std::runtime_error("unknown enum operation: " + op);
+    }
     if (name == "declare-generic")
     {
         Type signature{"Function", {}};
         for (const auto &parameter : as<List>(args[1]).items)
-            signature.subclass.push_back(as<Type>(parameter));
-        signature.subclass.push_back(as<Type>(args[2]));
+            signature.subclass.push_back(type_argument(parameter));
+        signature.subclass.push_back(type_argument(args[2]));
         return std::make_shared<const Generic>(Generic{as<String>(args[0]).text,
                                                        signature.subclass.size() - 1, {},
                                                        std::move(signature)});
@@ -620,7 +731,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         return class_declarations(as<List>(args[0]), name == "struct-declarations");
     if (name == "declare-class")
     {
-        Class klass{as<Type>(args[0]).name, {}, {}, std::vector<FieldSpec>{}, true};
+        Class klass{type_argument(args[0]).name, {}, {}, std::vector<FieldSpec>{}, true};
         for (const auto &requirement : as<List>(args[1]).items)
             klass.requirements.push_back(as<GenericRef>(requirement));
         for (const auto &field : as<List>(args[2]).items)
@@ -630,8 +741,8 @@ Object builtin(std::string_view name, std::vector<Object> args)
             Symbol key{as<String>(spec[0]).text};
             if (std::ranges::find(*klass.fields, key, &FieldSpec::name) != klass.fields->end())
                 throw std::runtime_error("duplicate class field: " + key.name);
-            const auto *annotation = spec[1].get_if<Type>();
-            klass.fields->push_back({std::move(key), annotation ? std::optional<Type>(*annotation) : std::nullopt});
+            auto annotation = spec[1].get_if<Nothing>() ? std::nullopt : std::optional{type_argument(spec[1])};
+            klass.fields->push_back({std::move(key), std::move(annotation)});
         }
         auto result = std::make_shared<const Class>(std::move(klass));
         declare_class(result);
@@ -639,16 +750,16 @@ Object builtin(std::string_view name, std::vector<Object> args)
     }
     if (name == "is")
     {
-        const auto &expected = as<Type>(args[1]);
-        if (const auto *actual = args[0].get_if<Type>()) return Boolean{is_subtype(*actual, expected)};
+        const auto expected = type_argument(args[1]);
+        if (const auto *actual = args[0].get_if<Type>())
+            return Boolean{has_type(args[0], expected) || is_subtype(*actual, expected)};
         return Boolean{has_type(args[0], expected)};
     }
     if (name == "check-type")
     {
-        const auto *type = args[1].get_if<Type>();
-        if (!type) throw std::runtime_error("expected a type literal");
-        if (!has_type(args[0], *type))
-            throw std::runtime_error("expected " + type_text(*type) + ", got " +
+        const auto type = type_argument(args[1]);
+        if (!has_type(args[0], type))
+            throw std::runtime_error("expected " + type_text(type) + ", got " +
                                      std::string(object_type(args[0])));
         return std::move(args[0]);
     }
@@ -750,7 +861,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
                 if (std::ranges::find(fields, field, &FieldSpec::name) != fields.end())
                     throw std::runtime_error("duplicate class field: " + field.name);
                 std::optional<Type> type;
-                if (!specification[1].get_if<Nothing>()) type = as<Type>(specification[1]);
+                if (!specification[1].get_if<Nothing>()) type = type_argument(specification[1]);
                 fields.push_back({field, std::move(type)});
             }
             return std::make_shared<const Class>(std::move(klass));

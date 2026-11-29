@@ -152,3 +152,31 @@ fun multiply a b { * a b }
 
     CHECK(maindo::eval_library(fixture.load()) == Object{Number{42}});
 }
+
+TEST_CASE("Exported type declarations participate in checking and runtime dispatch")
+{
+    LibraryFixture fixture;
+    fixture.write("app/kinds.maindo", R"maindo(
+export [Caption Token]
+type Caption (| String Char)
+type Token Symbol
+)maindo");
+    fixture.write("app/main.maindo", R"maindo(
+use kinds import [Caption Token]
+fun caption value Caption -> Text { value }
+value Caption := "label"
+token Symbol := Token
+assert (= (caption value) value)
+assert (is Token Symbol)
+assert (is (shared 1) OwningReference)
+assert (is (shared 1) Reference)
+assert (is 42 Scalar)
+assert (not (is [] Scalar))
+token
+)maindo");
+    CHECK(maindo::eval_library(fixture.load()) == Object{Symbol{"Token"}});
+
+    fixture.write("app/main.maindo", "use kinds import [Caption]\nvalue Caption := 42\n");
+    CHECK_THROWS_WITH(maindo::eval_library(fixture.load()),
+                      doctest::Contains("expected Caption, got Int"));
+}

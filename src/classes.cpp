@@ -41,6 +41,9 @@ std::recursive_mutex method_mutex;
 Type value_type(const Object &value)
 {
     if (const auto *instance = value.get_if<Struct>()) return {instance->klass->name, {}};
+    if (const auto *symbol = value.get_if<Symbol>(); symbol && is_symbol_type({symbol->name, {}}))
+        return {symbol->name, {}};
+    if (const auto *type = value.get_if<Type>()) return {"Type", {*type}};
     if (is_number(value)) return {class_of(value)->name, {}};
     const auto kind = object_type(value);
     for (const auto &[spelling, type] : {std::pair{"shared reference", "SharedRef"},
@@ -71,6 +74,12 @@ bool conforms(const Type &actual, const GenericRef &generic, const Object *value
             if (value && (!parameter || parameter->name == "Self" || parameter->name == "Any"))
             {
                 if (!has_type(*value, method.types[i])) return false;
+            }
+            else if (parameter && parameter->name == "Type" && self_parameter(*parameter) &&
+                     is_symbol_type(actual) && method.types[i].name == "Type" &&
+                     method.types[i].subclass.size() == 1)
+            {
+                if (!is_subtype(actual, method.types[i].subclass.front())) return false;
             }
             else
             {
@@ -151,6 +160,14 @@ bool dominates(const TypedMethod &left, const TypedMethod &right, const std::vec
 bool is_subtype(const Type &actual, const Type &expected)
 {
     if (actual == expected || actual.name == "Never" || expected.name == "Any") return true;
+    if (actual.name == "Type" && expected.name == "Type")
+        return expected.subclass.empty();
+    if (actual.subclass.empty())
+        if (const auto *definition = named_type(actual.name))
+            if (is_subtype(*definition, expected)) return true;
+    if (expected.subclass.empty() && !is_symbol_type(expected))
+        if (const auto *definition = named_type(expected.name))
+            return is_subtype(actual, *definition);
     if (actual.name == "Union")
         return std::ranges::all_of(actual.subclass, [&](const auto &type) { return is_subtype(type, expected); });
     if (expected.name == "Intersection")
@@ -221,6 +238,18 @@ bool has_type(const Object &value, const Type &type)
 {
     if (type.name == "Any" || type.name == "?") return type.subclass.empty();
     if (type.name == "Never") return false;
+    if (type.name == "Type" && type.subclass.size() == 1)
+    {
+        const auto *actual = value.get_if<Type>();
+        return actual && *actual == type.subclass.front();
+    }
+    if (type.subclass.empty())
+        if (const auto *definition = named_type(type.name))
+        {
+            if (!is_symbol_type(type)) return has_type(value, *definition);
+            const auto *symbol = value.get_if<Symbol>();
+            return symbol && is_subtype({symbol->name, {}}, type);
+        }
     if (type.name == "Union" || type.name == "Intersection")
     {
         const auto matches = [&](const auto &member) { return has_type(value, member); };
@@ -413,18 +442,31 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
     std::optional<Type> self;
     if (enforce)
         for (std::size_t i = 0; i < args.size(); ++i)
-            if (generic->signature->subclass[i].name == "Self")
+        {
+            const auto &parameter = generic->signature->subclass[i];
+            if (parameter.name == "Self")
             {
                 self = value_type(args[i]);
                 break;
             }
+            if (self_parameter(parameter))
+                if (const auto *type = args[i].get_if<Type>())
+                {
+                    self = *type;
+                    break;
+                }
+        }
     const auto checked = [&](const Object &value, const Type &type) {
         return self ? has_type(value, replace_self(type, *self)) : type.name == "Self" || has_type(value, type);
     };
-    if (enforce)
+    const auto check_arguments = [&] {
         for (std::size_t i = 0; i < args.size(); ++i)
             if (!checked(args[i], generic->signature->subclass[i]))
                 throw std::runtime_error("argument violates generic signature for " + generic->name);
+    };
+    // A symbol's singleton type can be narrower than the selected method's Self domain.
+    const bool symbol_self = self && is_symbol_type(*self);
+    if (enforce && !symbol_self) check_arguments();
 
     const auto &methods = generic->methods;
     std::optional<Callable> selected;
@@ -447,9 +489,18 @@ Object dispatch(const GenericRef &generic, std::vector<Object> args)
             })) continue;
             if (selected) throw std::runtime_error("ambiguous methods for " + generic->name);
             selected = candidate->implementation;
+            if (symbol_self)
+                for (std::size_t i = 0; i < args.size(); ++i)
+                    if (generic->signature->subclass[i] == Type{"Self", {}} &&
+                        is_subtype(candidate->types[i], Type{"Symbol", {}}))
+                    {
+                        self = candidate->types[i];
+                        break;
+                    }
         }
     }
     if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
+    if (enforce && symbol_self) check_arguments();
     if (selected)
     {
         auto result = (*selected->value)(std::move(args));

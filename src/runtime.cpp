@@ -321,6 +321,7 @@ struct Box
 struct ModuleState
 {
     List arguments;
+    std::map<std::string, Type, std::less<>> types;
     std::map<std::string, ClassRef, std::less<>> classes;
     std::map<const char *, std::map<const char *, std::shared_ptr<const maindo::SourceText>>> sources;
     using Code = std::vector<std::shared_ptr<void>>;
@@ -392,6 +393,40 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
     return updated;
 }
 
+}
+
+const Type *maindo::named_type(std::string_view name)
+{
+    if (!modules) return nullptr;
+    const auto found = modules->types.find(name);
+    return found == modules->types.end() ? nullptr : &found->second;
+}
+
+void maindo::declare_named_type(const Type &name, const Type &definition)
+{
+    if (!modules || !name.subclass.empty() || name.name.empty())
+        throw std::runtime_error("expected a named type declaration");
+    std::set<std::string_view> seen;
+    const auto depends_on_name = [&](const auto &visit, const Type &type) -> bool {
+        if (type.name == name.name) return true;
+        if (const auto *parent = named_type(type.name); parent && seen.insert(type.name).second)
+            if (visit(visit, *parent)) return true;
+        return std::ranges::any_of(type.subclass, [&](const Type &member) {
+            return visit(visit, member);
+        });
+    };
+    if (depends_on_name(depends_on_name, definition))
+        throw std::runtime_error("cyclic type declaration: " + name.name);
+    const auto [entry, inserted] = modules->types.try_emplace(name.name, definition);
+    if (!inserted && entry->second != definition)
+        throw std::runtime_error("conflicting type declaration: " + name.name);
+}
+
+bool maindo::is_symbol_type(const Type &type)
+{
+    if (!type.subclass.empty()) return false;
+    const auto *definition = named_type(type.name);
+    return definition && (*definition == Type{"Symbol", {}} || is_symbol_type(*definition));
 }
 
 void maindo::declare_class(const ClassRef &klass)

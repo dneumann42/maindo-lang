@@ -22,6 +22,9 @@ std::optional<Callable> find_method(const Class &klass, const GenericRef &generi
 void register_method(const Class &klass, const GenericRef &generic, const Callable &method);
 bool has_type(const Object &value, const Type &type);
 bool supports_generic(const Object &value, const GenericRef &generic);
+void declare_named_type(const Type &name, const Type &definition);
+const Type *named_type(std::string_view name);
+bool is_symbol_type(const Type &type);
 void declare_class(const ClassRef &klass);
 ClassRef declared_class(std::string_view name);
 bool is_subtype(const Type &actual, const Type &expected);

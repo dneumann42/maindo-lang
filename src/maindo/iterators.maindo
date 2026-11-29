@@ -1,4 +1,6 @@
-fun items values -> Callable {
+generic items Any -> Callable
+
+method items values Any -> Callable {
     index := shared 0
     end := length values
     lambda {
@@ -25,11 +27,12 @@ fun range start Number end Number -> Callable {
     }
 }
 
-fun for next Callable consume Callable {
+command for binding iterator body {
+    cursor Callable := eval iterator
     while true {
-        value := (next)
+        value := (cursor)
         when (= value nothing) { ^ nothing }
-        consume value
+        $eval-with-binding body binding value
     }
 }
 

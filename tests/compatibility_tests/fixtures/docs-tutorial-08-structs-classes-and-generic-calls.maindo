@@ -1,4 +1,4 @@
-magnitude := generic "magnitude" 1
+generic magnitude Any -> Any
 measurable := class Measurable [] { amount }
 quantity := class Quantity [measurable] {}
 

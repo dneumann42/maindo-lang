@@ -391,164 +391,109 @@ assert (is true Bool)
 
     (Handbook.chapter "structs-classes-and-generic-calls" "Structs, classes, and generic calls" (Html.fragment {
         p {
-            "Every value has a class. "
-            code { "class-of value" }
-            " returns that class, and "
-            code { "class-name class-value" }
-            " returns its name as text. For example, the class of "
-            code { "1" }
-            " is named "
-            code { "number" }
-            ". The reference classes are named "
-            code { "shared-reference" }
-            ", "
-            code { "unique-reference" }
-            ", and "
-            code { "weak-reference" }
-            "."
+            "A "
+            code { "struct" }
+            " declaration gives a type named fields and creates a constructor with the "
+            "same name. Put each field's optional type after its name. Pass constructor "
+            "arguments by position or by name, and read fields with dot access."
         }
 
-        p {
-            "A struct combines a class with a record of fields. Read its fields with "
-            "dot access or an index, just as with a record. Struct equality compares "
-            "class identity and field contents. Two separately created classes are "
-            "distinct even if their names and methods match."
-        }
+        Handbook.example "struct Quantity amount Number unit String
+class HasAmount Self.amount Number
 
-        p {
-            "A generic is a callable whose implementation is selected when you invoke "
-            "it. Typed methods dispatch on the types of all arguments. A receiver "
-            "method dispatches on the class of the first argument. Either method "
-            "receives the original arguments."
-        }
-
-        Handbook.example "magnitude := generic \"magnitude\" 1
-measurable := class Measurable [] { amount }
-quantity := class Quantity [measurable] {}
-
-method magnitude measurable self { self.amount }
-method + quantity self increment { + (magnitude self) increment }
-
-value := struct quantity (record [amount = 40])
-
-assert (= (class-of value) quantity)
-assert (= (class-name (class-capabilities (class-of 1)).[0]) \"Number\")
-assert (= (class-name (class-of value)) \"Quantity\")
+value := Quantity 40 (unit = \"items\")
 assert (= value.amount 40)
-assert (= value.[(symbol \"amount\")] 40)
-assert (supports value magnitude)
-assert (supports value +)
-assert (not (supports 1 magnitude))
-assert (= (magnitude value) 40)
-assert (= (+ value 2) 42)
-assert (= (+ 1 2) 3)
+assert (= (class-name (class-of value)) \"Quantity\")
+assert (is value HasAmount)
+assert (is (record [amount = 42]) HasAmount)
 " "{\"no_eval\": true}"
 
-        ul {
-            li {
-                code { "generic name arity" }
-                " creates a callable generic with its own identity. Its arity is a positive"
-                " integer and includes the receiver. Pass arguments by position. Two "
-                "generics with the same name are separate operations."
-            }
-            li {
-                code { "class Name capabilities { field, ... }" }
-                " declares a class and its fields. Write the class and field names as bare "
-                "symbols — the class name is capitalized because it is a type. Separate "
-                "fields with commas or newlines. Instances can also use fields declared by "
-                "the class's capabilities. A field may carry a tag, such as "
-                code { "amount Number" }
-                "."
-            }
-            li {
-                code { "method generic class receiver arguments... { ... }" }
-                " defines a method outside the class. Pass the class value and name the "
-                "receiver as the first parameter. A later definition for the same generic "
-                "and class replaces its previous method."
-            }
-            li {
-                code { "make-class name capabilities methods" }
-                " is the lower-level constructor for a class with an unrestricted set of "
-                "fields. It takes a string name and two lists. Use "
-                code { "method-entry generic function" }
-                " to build entries for its method list."
-            }
+        p {
+            "A "
+            code { "class" }
+            " declaration describes what a value must provide. "
+            code { "HasAmount" }
+            " requires a numeric field named "
+            code { "amount" }
+            ". A struct or record with that field satisfies the class. A class can "
+            "also require generic operations, as "
+            code { "Measurable" }
+            " does below."
         }
 
         p {
-            "A method can specialize on more than the receiver. Use tagged parameters "
-            "in a standalone "
+            "Declare a generic with "
+            code { "generic name ArgumentType ... -> ResultType" }
+            ". The types go in argument order. Name the arguments in each "
             code { "method" }
-            " declaration. An untagged parameter in that form is a wildcard for "
-            "dispatch. The method whose signature is at least as specific at every "
-            "position and more specific at one position wins. Incomparable best matches"
-            " are ambiguous. An empty list satisfies every element constraint, so "
-            "unrelated list specializers can be ambiguous on an empty list. A "
-            "receiver-only method can serve as a fallback."
+            ", where their types determine when that implementation applies. "
+            code { "Self" }
+            " ties a generic signature to the type of its receiver."
         }
 
-        Handbook.example "choose := generic \"choose\" 2
+        Handbook.example "struct Quantity amount Number
+generic magnitude Self -> Number
+method magnitude value Quantity -> Number { value.amount }
+class Measurable magnitude
 
-method choose left Number right Number { + left right }
-method choose left Number right String { right }
-method choose left (List Number) right Number { + left.[0] right }
-method choose left Any right { nothing }
+generic combine Any Any -> String
+method combine left Any right Any -> String { \"unsupported\" }
+method combine left Quantity right String -> String {
+    interpolate left.amount \" \" right
+}
 
-assert (= (choose 40 2) 42)
-assert (= (choose 40 \"text\") \"text\")
-assert (= (choose [40] 2) 42)
-assert (= (choose true 2) nothing)
+value := Quantity 40
+assert (is value Measurable)
+assert (= (magnitude value) 40)
+assert (= (combine value \"items\") \"40 items\")
+assert (= (combine value 2) \"unsupported\")
 " "{\"no_eval\": true}"
 
         p {
-            "For receiver-only dispatch, Maindo checks the receiver's own class first. "
-            "If the class has no method, Maindo searches its capability classes. It "
-            "checks each capability and that capability's own capabilities before "
-            "continuing to the next one. The first matching method wins. "
-            code { "class-capabilities" }
-            " lists a class's direct capabilities."
+            "Typed dispatch considers all argument positions. When several methods apply, "
+            "the winner must be at least as specific as every other match in every "
+            "position and more specific in at least one. Incomparable best matches are "
+            "ambiguous."
         }
 
         p {
-            code { "supports value generic" }
-            " checks whether a method accepts the receiver. Supply the remaining "
-            "arguments in a generic call to resolve the method. A class can provide a "
-            "generic directly without adopting a specific capability class. A call with"
-            " no matching method reports the generic and receiver class names."
-        }
-
-        p {
-            "The "
-            code { "number" }
-            " class gets "
-            code { "+" }
-            " from its "
-            code { "algebraic" }
-            " capability. The built-in method adds two numbers. A custom method can "
-            "accept other operands. "
-            code { "-" }
+            "A generic can also take a type object. In a signature such as "
+            code { "generic low (type Self) -> Self" }
+            ", the argument supplies the type and the result is a value of that type. "
+            code { "enum" }
+            " defines a named union of symbol values and installs the methods for the "
+            code { "Enum" }
+            " class. Use the enum's type with "
+            code { "low" }
+            " and "
+            code { "high" }
+            ", and use a member with "
+            code { "next" }
             ", "
-            code { "*" }
-            ", and "
-            code { "/" }
-            " are also overloadable. The "
-            code { "<" }
-            " primitive compares numbers, and the "
-            code { "less-than" }
-            " generic offers an overloadable comparison."
+            code { "prev" }
+            ", or "
+            code { "ord" }
+            "."
         }
 
+        Handbook.example "enum Justify [Start, Center, End]
+
+assert (= (low Justify) Start)
+assert (= (high Justify) End)
+assert (= (next Start) Center)
+assert (= (prev Start) End)
+assert (= (ord Center) 1)
+assert (is Center Justify)
+assert (= (into-list (items Justify)) [Start Center End])
+" "{\"no_eval\": true}"
+
         p {
-            "A callable stored in a record or struct field is also callable with dot "
-            "notation. "
-            code { "value.action x" }
-            " fetches the field and passes "
-            code { "value" }
-            " as the first argument. Generic calls such as "
-            code { "(magnitude value)" }
-            " use class methods and do not look up a field named "
-            code { "magnitude" }
-            "."
+            code { "next" }
+            " and "
+            code { "prev" }
+            " wrap at the ends. "
+            code { "ord" }
+            " returns the member's zero-based position in the declaration."
         }
     }))
 
@@ -868,18 +813,20 @@ assert (= total 42)
             code { "nothing" }
             " ends iteration. "
             code { "items" }
-            " reads from a list. "
+            " reads from a list. Pass an enum type, as in "
+            code { "items Justify" }
+            ", to visit its members in declaration order. "
             code { "range start end" }
             " adds one at each step and excludes "
             code { "end" }
             ". "
-            code { "for iterator action" }
-            " calls the action for each item. "
+            code { "for item iterator { ... }" }
+            " binds each item in the block and stops when the iterator returns nothing. "
             code { "into-list iterator" }
             " consumes the remaining items and returns them in order."
         }
 
-        Handbook.example "for (items [\"first\" \"second\"]) (lambda item { echo item })
+        Handbook.example "for item (items [\"first\" \"second\"]) { echo item }
 next := range 0 4
 assert (= (next) 0)
 assert (= (into-list next) [1 2 3])
@@ -1441,18 +1388,18 @@ assert (= failure \"process exited with status 7\")
         p {
             "Save this as "
             code { "sum.maindo" }
-            ". It parses every command-line argument as a number, uses a shared cell to"
-            " accumulate the sum from inside a closure, and reports invalid input with "
+            ". It parses every command-line argument as a number, accumulates the sum in"
+            " the loop, and reports invalid input with "
             "the original argument text."
         }
 
-        Handbook.example "total := shared 0
-for (args) (lambda text {
+        Handbook.example "total := 0
+for text (args) {
     value := number text
     when (= value nothing) { fail \"expected a number, got \\(text)\" }
-    @= total (+ (@ total) value)
-})
-echo \"Sum: \\(@ total)\"
+    total += value
+}
+echo \"Sum: \\(total)\"
 " "{\"args\": [\"10\", \"20\", \"12\"], \"stdout\": \"Sum: 42\", \"no_eval\": true}"
 
         Handbook.snippet "sh" "bin/maindo --run --no-eval sum.maindo -- 10 20 12

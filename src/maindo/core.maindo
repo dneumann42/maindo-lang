@@ -43,12 +43,12 @@ fun > left Number right Number -> Boolean {
     < right left
 }
 
-generic <= left Self right Any { Boolean }
-generic >= left Self right Any { Boolean }
-generic != left Self right Any { Boolean }
-generic % left Self right Any { Any }
-generic // left Self right Any { Any }
-generic ** left Self right Any { Any }
+generic <= Self Any -> Boolean
+generic >= Self Any -> Boolean
+generic != Self Any -> Boolean
+generic % Self Any -> Any
+generic // Self Any -> Any
+generic ** Self Any -> Any
 
 method <= left Number right Number -> Boolean {
     number-less-or-equal left right
@@ -74,10 +74,10 @@ method ** left Number right Number -> Number {
     number-power left right
 }
 
-generic + left Self right Any { Any }
-generic - left Self right Any { Any }
-generic * left Self right Any { Any }
-generic / left Self right Any { Any }
+generic + Self Any -> Any
+generic - Self Any -> Any
+generic * Self Any -> Any
+generic / Self Any -> Any
 
 method + left Number right Number -> Number {
     number-add left right
@@ -102,17 +102,17 @@ class Remainder %
 class FloorDivisible //
 class Exponentiable **
 
-generic name self Self { String }
-generic is-character self Self { Boolean }
+generic name Self -> String
+generic is-character Self -> Boolean
 class Named name
 class Character name is-character
 
-generic size self Self { Number }
+generic size Self -> Number
 method size self String { length self }
 method size self List { length self }
 class Sized size
 
-generic less-than left Self right Self { Boolean }
+generic less-than Self Self -> Boolean
 method less-than left Number right Number { < left right }
 class Ordered less-than
 
@@ -146,3 +146,19 @@ fun number-power left Number right Number -> Number {
     }
     real-power left right
 }
+
+command type forms {
+    emit-declarations (type-declarations forms)
+}
+
+command enum forms {
+    emit-declarations (enum-declarations forms)
+}
+
+generic low (type Self) -> Self
+generic high (type Self) -> Self
+generic next Self -> Self
+generic prev Self -> Self
+generic ord Self -> Int
+
+class Enum low high next prev ord
