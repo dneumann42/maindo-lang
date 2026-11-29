@@ -1,5 +1,7 @@
 #pragma once
 
+#include <spawn.h>
+
 #include "objects.hpp"
 #include "reader.hpp"
 
@@ -232,6 +234,9 @@ inline Object invoke(const Object &callable, std::vector<Object> args)
 
 Object program_arguments();
 Object read_input_line(const std::string &prompt);
+int spawn_and_wait(char *const argv[], char *const environment[],
+                   const posix_spawn_file_actions_t *actions = nullptr);
+Object exec_command(std::vector<std::string> command);
 [[noreturn]] void raise_value(Object value, const char *diagnostic = nullptr);
 Object file_stream_operations(const std::string &path, std::string_view mode);
 Object string_stream_operations(const std::string &text);

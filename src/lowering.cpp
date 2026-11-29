@@ -1173,6 +1173,31 @@ private:
         auto arity = [&](std::size_t n) { check(count == n, "wrong argument count for " + std::string(op)); };
         if (p.empty()) return constant(code, List{});
         if (op == "do") return sequence(code, scope, p, top);
+        if (op == "exec")
+        {
+            arity(1);
+            check(head(p[1]) == "do" && p[1].children.size() == 2,
+                  "exec expects a block containing one command");
+            const auto &command = p[1].children[1];
+            auto words = runtime(code, "md_args");
+            auto push_word = [&](const Node &word)
+            {
+                auto value = word.type == Node::Type::List
+                    ? expression(code, scope, word) : constant(code, String{word.lexeme});
+                effect(code, "md_push", {words, value});
+            };
+            if (command.type == Node::Type::List && head(command) != "interpolate")
+            {
+                check(!command.children.empty(), "exec expects a command");
+                for (const auto &word : command.children) push_word(word);
+            }
+            else
+                push_word(command);
+            auto argv = runtime(code, "md_builtin", {module.bytes("list"), words});
+            auto args = runtime(code, "md_args");
+            effect(code, "md_push", {args, argv});
+            return runtime(code, "md_builtin", {module.bytes(op), args});
+        }
         if (directive(op)) throw std::runtime_error("module directives belong at file scope");
         if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
         if (auto *entry = member(scope, node)) return entry_value(code, scope, *entry);

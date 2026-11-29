@@ -27,6 +27,7 @@ std::span<const Primitive> primitives()
     static constexpr Primitive table[]{
         {"list", -1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
+        {"exec", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
@@ -90,6 +91,14 @@ Object builtin(std::string_view name, std::vector<Object> args)
     }
     if (name == "read-input-line")
         return read_input_line(as<String>(args[0]).text);
+    if (name == "exec")
+    {
+        const auto &words = as<List>(args[0]).items;
+        std::vector<std::string> command;
+        command.reserve(words.size());
+        for (const auto &word : words) command.push_back(as<String>(word).text);
+        return exec_command(std::move(command));
+    }
     if (name == "number")
     {
         const auto &text = as<String>(args[0]).text;

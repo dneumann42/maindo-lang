@@ -10,9 +10,7 @@
 #include <dlfcn.h>
 #include <fstream>
 #include <iostream>
-#include <spawn.h>
 #include <system_error>
-#include <sys/wait.h>
 
 extern char **environ;
 
@@ -100,14 +98,7 @@ int execute(std::vector<std::string> command,
         settings.push_back(std::string(name) + '=' + value);
     for (auto &setting : settings) env.push_back(setting.data());
     env.push_back(nullptr);
-    pid_t child;
-    if (int error = posix_spawnp(&child, args.front(), nullptr, nullptr, args.data(), env.data()))
-        throw std::system_error(error, std::generic_category(), command.front());
-    int status;
-    while (waitpid(child, &status, 0) == -1)
-        if (errno != EINTR)
-            throw std::system_error(errno, std::generic_category(), "waitpid");
-    return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    return spawn_and_wait(args.data(), env.data());
 }
 
 std::string clang_driver()
