@@ -1285,8 +1285,16 @@ private:
         return signature;
     }
 
-    Value closure(Code &code, const Scope &scope, const Definition &definition)
+    Value closure_source(Code &code, const Node &lambda, const std::vector<std::string> &parameters = {})
     {
+        List metadata{{String{syntax_text(lambda, true)}}};
+        for (const auto &parameter : parameters) metadata.items.emplace_back(String{parameter});
+        return constant(code, metadata);
+    }
+
+    Value closure(Code &code, const Scope &scope, const Node &lambda)
+    {
+        const auto definition = define(lambda.children, 1);
         std::vector<std::string> names;
         for (const auto &[name, slot] : scope.slots)
         {
@@ -1311,9 +1319,16 @@ private:
         local.document = scope.document;
         procedure(function, local, names, "<lambda>", &scope.annotations);
         auto captures = names.empty() ? null() : runtime(code, "md_args");
+        std::vector<std::string> parameters;
         for (const auto &name : names)
+        {
             effect(code, "md_push", {captures, runtime(code, "md_copy", {scope.slots.at(name)})});
-        return runtime(code, "md_closure", {function.address(), captures, constant(code, procedure_signature(definition))});
+            auto annotation = scope.annotations.find(name);
+            parameters.push_back(annotation == scope.annotations.end() ? name :
+                                 name + " " + type_text(annotation->second));
+        }
+        return runtime(code, "md_closure", {function.address(), captures,
+            constant(code, procedure_signature(definition)), closure_source(code, lambda, parameters)});
     }
 
     Value eval_source(Code &code)
@@ -1390,7 +1405,11 @@ private:
         if (entry.is_command())
             return constant(code, *entry.form);
         ensure(code, scope, *entry.space);
-        return runtime(code, "md_closure", {entry.function->address(), null(), constant(code, procedure_signature(*entry.definition))});
+        auto lambda = *entry.form;
+        lambda.children.erase(lambda.children.begin() + 1);
+        lambda.children.front().lexeme = "lambda";
+        return runtime(code, "md_closure", {entry.function->address(), null(),
+            constant(code, procedure_signature(*entry.definition)), closure_source(code, lambda)});
     }
 
     Value module_value(Code &code, const Scope &scope, const Space &space)
@@ -1716,7 +1735,7 @@ private:
             }
             return constant(code, Nothing{});
         }
-        if (op == "lambda") return closure(code, scope, define(p, 1));
+        if (op == "lambda") return closure(code, scope, node);
         const bool read_ref = op == "read-ref" || op == "@";
         const bool write_ref = op == "write-ref" || op == "@=";
         if (op == "move" || op == "ref" || read_ref || write_ref)

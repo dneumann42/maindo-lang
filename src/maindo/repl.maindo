@@ -1,9 +1,21 @@
 export [start-repl]
 
 maindo_version := "0.0.0"
-repl_version := "0.0.0"
 
 environment := (make-environment)
+
+repl := record [
+    help = record [
+        description = "Display's the help screen for the repl."
+        action      = lambda { echo "Hello, there." }
+    ]
+]
+
+echo repl.help.description
+
+fun help { echo "HELP IS WIP" }
+
+environment-define environment "help" help
 
 fun evaluate line String {
     try {
@@ -16,14 +28,14 @@ fun evaluate line String {
 }
 
 fun start-repl {
-    echo "Maindo repl"
-    echo "Maindo version: \(maindo_version)"
-    echo "Repl version: \(repl_version)"
+    echo "Maindo repl (\(maindo_version))"
     while true {
         line := read-line ">> "
-        when (or (= line nothing) (= line "q") (= line "quit")) {
-            ^ nothing
+        cond {
+            (= line nothing)  = { ^ nothing }
+            (= line "quit")   = { ^ nothing }
+            (= line "q")      = { ^ nothing }
+            (not (= line "")) = evaluate line
         }
-        when (not (= line "")) { evaluate line }
     }
 }

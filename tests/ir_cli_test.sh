@@ -166,8 +166,9 @@ MAINDO
 [ "$(./a.out)" = 42 ]
 
 check_repl() {
-    output=$(printf '%s\n' '+ 20 22' 'quit' | "$maindo" "$@")
+    output=$(printf '%s\n' '(help)' '+ 20 22' 'quit' | "$maindo" "$@")
     printf '%s\n' "$output" | grep -F 'Maindo repl' >/dev/null
+    printf '%s\n' "$output" | grep -Fx '>> HELP IS WIP' >/dev/null
     printf '%s\n' "$output" | grep -F '>> 42' >/dev/null
 }
 check_repl
@@ -210,6 +211,9 @@ grep -Fx '    width = + 2 3' "$fixture/formatted" >/dev/null
 grep -Fx '    echo (value), echo (value = 20)' "$fixture/formatted" >/dev/null
 grep -F ' \' "$fixture/formatted" >/dev/null
 awk 'length > 79 { exit 1 }' "$fixture/formatted"
+
+# Formatting stdout contains only source, including when the source prints.
+[ "$(printf 'echo 42\n' | "$maindo" --format -)" = 'echo 42' ]
 
 if printf '(\n' | "$maindo" --format - > "$fixture/output" 2> "$fixture/error"; then
     exit 1

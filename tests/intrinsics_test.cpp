@@ -175,6 +175,24 @@ TEST_CASE("Evaluated programs share an optional environment")
     )"), "environment name must be a symbol or string");
 }
 
+TEST_CASE("Rendered lambda values can be evaluated again")
+{
+    CHECK(maindo::eval(R"(
+        original := record [action = lambda (value Number = 40) { Number, + value 2 }]
+        restored := eval (tostring original)
+        action := restored.action
+        assert (= (action) 42)
+        assert (= (action 1) 3)
+
+        make-action := lambda amount Number { lambda value { + value amount } }
+        captured := make-action 40
+        amount := 1
+        restored-action := eval (to-source captured)
+        assert (= (restored-action 2) 42)
+        assert (= amount 1)
+    )") == Object{Nothing{}});
+}
+
 TEST_CASE("String operations count and index UTF-8 scalars")
 {
     using maindo::builtin;

@@ -153,11 +153,22 @@ struct WeakRef
     }
 };
 
+struct CallableSource
+{
+    std::string expression;
+    std::vector<std::string> parameters;
+    std::shared_ptr<const Object> captures;
+};
+
 struct Callable
 {
     std::shared_ptr<const std::function<Object(std::vector<Object>)>> value;
     std::optional<Type> signature{};
-    bool operator==(const Callable &) const = default;
+    std::shared_ptr<const CallableSource> source{};
+    bool operator==(const Callable &other) const
+    {
+        return value == other.value && signature == other.signature;
+    }
 };
 
 struct TypedMethod

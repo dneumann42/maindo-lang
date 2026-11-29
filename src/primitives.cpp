@@ -433,6 +433,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "collection-text") return collection_text(as<GenericRef>(args[0]), args[1]);
     if (name == "opaque-text")
     {
+        if (args[0].get_if<Callable>()) return String{display(args[0])};
         if (const auto *klass = args[0].get_if<ClassRef>()) return String{"<class " + (*klass)->name + ">"};
         if (const auto *generic = args[0].get_if<GenericRef>()) return String{"<generic " + (*generic)->name + ">"};
         return String{"<" + std::string(object_type(args[0])) + ">"};

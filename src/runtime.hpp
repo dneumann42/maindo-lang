@@ -115,6 +115,12 @@ inline std::string syntax_text(const Node &node, bool source = false)
         if (node.type == Node::Type::TypeLiteral) return type_text(*node.annotation);
         auto plain = node;
         plain.annotation.reset();
+        if (source && !plain.children.empty() && plain.children.front().type == Node::Type::Symbol &&
+            plain.children.front().lexeme == "do")
+        {
+            auto text = syntax_text(plain, true);
+            return "{" + type_text(*node.annotation) + ", " + text.substr(1);
+        }
         return syntax_text(plain, source) + " " + type_text(*node.annotation);
     }
     if (node.type == Node::Type::Char)
@@ -204,6 +210,19 @@ inline std::string pair_text(const Object &key, const Object &value)
 
 inline std::string display(const Object &value)
 {
+    if (auto *callable = value.get_if<Callable>(); callable && callable->source)
+    {
+        const auto &source = *callable->source;
+        if (!source.captures) return source.expression;
+        const auto &values = source.captures->get_if<List>()->items;
+        std::string text = "((lambda";
+        for (const auto &parameter : source.parameters)
+            text += " " + parameter;
+        text += " { " + source.expression + " })";
+        for (const auto &capture : values)
+            text += " " + display(capture);
+        return text + ')';
+    }
     if (auto *type = value.get_if<Type>()) return type_text(*type);
     if (auto *c = value.get_if<Char>()) return "#" + string_literal(utf8::encode(c->value));
     if (auto *s = value.get_if<String>()) return string_literal(s->text);

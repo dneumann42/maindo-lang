@@ -1,17 +1,6 @@
-struct Person [name String, description String, age Number]
-
-class Named Self.name String Self.description String
-
-fun say_hi named Named { echo "Hello, \(named.name)" }
-
-x := Person "Buck" "Fuckington" 32
-
-echo x, echo [x 42 nothing]
-echo (
-    record [
-        person = x
-        active = true
-    ]
-)
-
-say_hi x
+div {
+    class   = "some class"
+    onclick = "() => console.log('Hello')"
+    h1 { "Hello, World!" }
+    p { style = "color: pink", "Hello" }
+}

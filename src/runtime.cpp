@@ -626,16 +626,23 @@ extern "C" void md_write_ref(Box *ref, Box *value)
     else maindo::referent(ref->value) = std::move(next);
 }
 using Procedure = Box *(*)(Box *, Box *);
-extern "C" Box *md_closure(Procedure procedure, Box *captures, Box *signature)
+extern "C" Box *md_closure(Procedure procedure, Box *captures, Box *signature, Box *source)
 {
     auto type = maindo::as<Type>(take(signature));
     auto captured = captures ? std::make_shared<Object>(take(captures)) : nullptr;
+    auto source_parts = take(source);
+    const auto &parts = maindo::as<List>(source_parts).items;
+    auto metadata = std::make_shared<CallableSource>();
+    metadata->expression = maindo::as<String>(parts.front()).text;
+    metadata->captures = captured;
+    for (std::size_t i = 1; i < parts.size(); ++i)
+        metadata->parameters.push_back(maindo::as<String>(parts[i]).text);
     return box(Callable{std::make_shared<const std::function<Object(std::vector<Object>)>>(
         // Procedure addresses from eval remain live for as long as any closure uses them.
         [procedure, captured, code = modules->code](std::vector<Object> args)
         {
             return take(procedure(box(List{std::move(args)}), captured ? box(*captured) : nullptr));
-        }), std::move(type)});
+        }), std::move(type), std::move(metadata)});
 }
 extern "C" Box *md_invoke(Box *callable, Box *args)
 {

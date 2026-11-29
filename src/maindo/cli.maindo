@@ -1,6 +1,5 @@
 require std
 import std.Cligen
-use maindo.Repl import [start-repl]
 use maindo.Format import [format-source]
 
 parser := command-line {
@@ -14,6 +13,11 @@ parser := command-line {
     option "output" ["-o"] "FILE" "Save an executable to FILE"
     option "ir" ["--emit-ir"] "FILE" "Write LLVM IR to FILE (use - for stdout)"
     operand "source" "PATH" "Maindo source (use - to read stdin)"
+}
+
+fun launch-repl {
+    start := maindo.Repl.start-repl
+    (start)
 }
 
 fun dispatch parsed Record {
@@ -47,7 +51,7 @@ fun dispatch parsed Record {
         when (or options.source options.output options.ir options.no-eval options.keep-ir) {
             fail "--repl does not accept a source path or build options"
         }
-        ^ (start-repl)
+        ^ (launch-repl)
     }
 
     when (and options.run (not options.source)) { fail "--run expects PATH" }
@@ -73,7 +77,7 @@ fun dispatch parsed Record {
 
 arguments := (program-arguments)
 if (= (length arguments) 0) {
-    (start-repl)
+    (launch-repl)
 } else {
     dispatch (parse-args parser arguments)
 }
