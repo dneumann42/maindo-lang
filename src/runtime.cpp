@@ -1,6 +1,7 @@
 #include "runtime.hpp"
 #include "eval_internal.hpp"
 #include "diagnostics.hpp"
+#include "envs.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -588,6 +589,36 @@ maindo::Bindings md_bindings(void *value)
     auto bindings = std::move(*context->bindings);
     md_drop(context);
     return bindings;
+}
+
+namespace
+{
+thread_local std::vector<std::shared_ptr<Environment>> eval_environments;
+}
+
+void push_eval_environment(std::shared_ptr<Environment> scope)
+{
+    eval_environments.push_back(std::move(scope));
+}
+
+void pop_eval_environment() { eval_environments.pop_back(); }
+
+extern "C" Box *md_eval_env()
+{
+    if (eval_environments.empty())
+        throw std::runtime_error("eval environment is not available");
+    return box(Object{eval_environments.back()});
+}
+
+extern "C" void md_env_define(void *environment, const char *name, Box *value)
+{
+    auto *holder = environment
+        ? static_cast<Box *>(environment)->value.get_if<std::shared_ptr<Environment>>() : nullptr;
+    if (!holder || !*holder || !name)
+        throw std::runtime_error("eval environment is not available");
+    // Unique references cannot be copied, so they stay out of the environment.
+    if (value->value.get_if<UniqueRef>()) return;
+    (**holder)[Symbol{name}] = value->value;
 }
 
 namespace

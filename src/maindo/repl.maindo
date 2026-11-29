@@ -3,9 +3,11 @@ export [start-repl]
 maindo_version := "0.0.0"
 repl_version := "0.0.0"
 
+environment := (make-environment)
+
 fun evaluate line<String> {
     try {
-        result := eval line
+        result := eval line environment
         echo result
     } catch error {
         details := error-details error

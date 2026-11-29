@@ -70,6 +70,45 @@ assert (= (update 40) 42)
 The code runs in the same process, with access to Maindo's usual
 operations, including file access and process execution.
 
+## Environments
+
+`eval` accepts an optional second argument: an environment holding extra
+name bindings. Create one with `make-environment`, add entries with
+`environment-define`, and list the names with `environment-names`. The
+environment's bindings are generated at the top of the compiled program,
+so evaluated code can read and assign them like any other name.
+
+```maindo
+environment := (make-environment)
+environment-define environment "base" 40
+assert (= (eval "+ base 2" environment) 42)
+```
+
+Definitions and assignments at the top level of evaluated code are
+written back to the environment, so a series of evaluations can build on
+each other. This is how the repl keeps your definitions between lines.
+
+```maindo
+environment := (make-environment)
+eval "counter := 40" environment
+assert (= (eval "+ counter 2" environment) 42)
+```
+
+Local names at the call shadow same-named environment entries, and
+environment names shadow module definitions. `environment-define` and
+the write-back of evaluated code store copies, so unique references stay
+out of the environment. `environment-names` returns the current keys.
+
+```maindo
+environment := (make-environment)
+environment-define environment "value" 40
+value := 22
+assert (= (eval "value" environment) 40)
+fun shadow value { eval "value" environment }
+assert (= (shadow 22) 22)
+assert (= (environment-names environment) [(symbol "value")])
+```
+
 ## Values and errors
 
 The result is returned directly to the caller. It can contain a live

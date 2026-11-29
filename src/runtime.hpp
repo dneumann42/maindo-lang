@@ -47,6 +47,7 @@ const T &as(const Object &value)
         if constexpr (std::is_same_v<T, Type>) return "type";
         if constexpr (std::is_same_v<T, ClassRef>) return "class";
         if constexpr (std::is_same_v<T, GenericRef>) return "generic";
+        if constexpr (std::is_same_v<T, std::shared_ptr<Environment>>) return "environment";
     }();
     throw std::runtime_error(std::string("expected ") + expected + ", got " +
                              std::string(object_type(value)));

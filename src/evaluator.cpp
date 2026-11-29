@@ -1,5 +1,6 @@
 #include "eval_internal.hpp"
 
+#include "envs.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
 
@@ -246,7 +247,41 @@ Object run_eval(const std::string &text, Bindings bindings, bool preserve_native
     }
 }
 
-Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
+namespace
+{
+// Keeps one eval environment active for the duration of a nested run.
+class EvalEnvironment
+{
+public:
+    explicit EvalEnvironment(std::shared_ptr<Environment> scope)
+    {
+        if (!scope) return;
+        push_eval_environment(scope);
+        active = std::move(scope);
+    }
+
+    ~EvalEnvironment()
+    {
+        if (active) pop_eval_environment();
+    }
+
+    EvalEnvironment(const EvalEnvironment &) = delete;
+    EvalEnvironment &operator=(const EvalEnvironment &) = delete;
+
+private:
+    std::shared_ptr<Environment> active;
+};
+
+std::string binding_name(const Object &key)
+{
+    if (auto *symbol = key.get_if<Symbol>()) return symbol->name;
+    if (auto *text = key.get_if<String>()) return text->text;
+    throw std::runtime_error("environment keys must be symbols or strings");
+}
+}
+
+Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules,
+                  const Bindings *environment = nullptr)
 {
     Node expression;
     auto document = value.syntax_source();
@@ -270,12 +305,12 @@ Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
     {
         if (modules)
         {
-            auto ir = compile_ir(*modules, true, bindings, &expression, document.get());
+            auto ir = compile_ir(*modules, true, bindings, &expression, document.get(), environment);
             return run_eval(ir, std::move(bindings));
         }
         SourceLibrary standalone{{SourceModule{"", "", std::move(expression), {}}}, 0};
         if (document) standalone.modules[0].source = *document;
-        auto ir = compile_ir(standalone, true, bindings);
+        auto ir = compile_ir(standalone, true, bindings, nullptr, nullptr, environment);
         return run_eval(ir, std::move(bindings));
     }
     catch (const Raised &) { throw; }
@@ -295,12 +330,40 @@ Object eval(std::string_view source) { return run_eval(compile_source(source, "<
 Object eval(const Object &value) { return eval_value(value, {}, nullptr); }
 }
 
-extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_t active)
+extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_t active,
+                         void *environment)
 {
     auto code = md_take(entry);
     auto bindings = md_bindings(context);
     auto modules = maindo::unpack_library(md_take(library), active);
-    return md_box(maindo::eval_value(std::move(code), std::move(bindings), &modules));
+    std::shared_ptr<Environment> scope;
+    maindo::Bindings imports;
+    if (environment)
+    {
+        auto holder = md_take(environment);
+        if (!holder.get_if<Nothing>())
+        {
+            const auto *found = holder.get_if<std::shared_ptr<Environment>>();
+            if (!found || !*found)
+                throw std::runtime_error("eval environment must be an environment");
+            scope = *found;
+            // Environment bindings come after the caller's own, so caller
+            // names shadow same-named environment entries.
+            for (const auto &[key, item] : scope->env)
+            {
+                auto name = maindo::binding_name(key);
+                const bool known = std::any_of(bindings.begin(), bindings.end(),
+                    [&](const auto &slot) { return slot.first == name; });
+                if (known) continue;
+                bindings.emplace_back(name, md_box(Object{item}));
+                imports.emplace_back(std::move(name), nullptr);
+            }
+        }
+    }
+    const bool tracked = static_cast<bool>(scope);
+    maindo::EvalEnvironment guard(std::move(scope));
+    return md_box(maindo::eval_value(std::move(code), std::move(bindings), &modules,
+                                     tracked ? &imports : nullptr));
 }
 
 extern "C" void *md_read(void *entry)

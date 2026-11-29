@@ -128,3 +128,49 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         + 20 22
     )") == Object{Number{42}});
 }
+
+TEST_CASE("Evaluated programs share an optional environment")
+{
+    CHECK(maindo::eval(R"(
+        environment := (make-environment)
+        environment-define environment "base" 40
+        assert (= (eval "+ base 2" environment) 42)
+        assert (= (environment-names environment) [(symbol "base")])
+        environment-define environment "base" 41
+        assert (= (eval "+ base 1" environment) 42)
+    )") == Object{Nothing{}});
+
+    CHECK(maindo::eval(R"(
+        environment := (make-environment)
+        ; Definitions made inside evaluated code land in the environment.
+        eval "counter := 40" environment
+        assert (= (eval "+ counter 2" environment) 42)
+        ; Assignments to imported names update the environment too.
+        eval "counter := + counter 1" environment
+        assert (= (eval "counter" environment) 41)
+        assert (= (environment-names environment) [(symbol "counter")])
+    )") == Object{Nothing{}});
+
+    CHECK(maindo::eval(R"(
+        environment := (make-environment)
+        environment-define environment "value" 40
+        ; Local names shadow environment entries.
+        value := 22
+        assert (= (eval "value" environment) 22)
+        ; New top-level definitions of evaluated code land in the
+        ; environment, even when eval runs inside a closure.
+        bump := lambda x {
+            eval "sparkle := + x 1" environment
+            eval "sparkle" environment
+        }
+        assert (= (bump 1) 2)
+        assert (= (eval "sparkle" environment) 2)
+    )") == Object{Nothing{}});
+
+    CHECK_THROWS_WITH(maindo::eval(R"(
+        eval "1" 5
+    )"), "eval environment must be an environment");
+    CHECK_THROWS_WITH(maindo::eval(R"(
+        environment-define (make-environment) 5 1
+    )"), "environment name must be a symbol or string");
+}

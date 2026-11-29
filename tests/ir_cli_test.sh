@@ -322,3 +322,12 @@ method + left<Number> right<Value> { + left right.amount }
 assert (= (+ 2 value) 42)
 assert (= (+ 20 22) 42)
 MAINDO
+
+# The repl keeps definitions in an environment shared by every eval.
+repl="$fixture/repl"
+printf 'counter := 40\n+ counter 2\ncounter := + counter 1\ncounter\n' |
+    "$maindo" --repl > "$repl" 2>&1
+grep -q '^>> nothing$' "$repl" &&
+    grep -q '^>> 42$' "$repl" &&
+    grep -q '^>> 41$' "$repl" ||
+    { echo "repl environment test failed"; cat "$repl"; exit 1; }

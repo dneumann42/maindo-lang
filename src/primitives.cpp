@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "diagnostics.hpp"
+#include "envs.hpp"
 #include "primitives.hpp"
 
 #include <cwchar>
@@ -43,6 +44,7 @@ std::span<const Primitive> primitives()
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
         {"struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
         {"generic", 2}, {"supports", 2}, {"check-type", 2},
+        {"make-environment", 0}, {"environment-define", 3}, {"environment-names", 1},
         {"typed-method-syntax", 1}, {"method-types", 1}, {"register-typed-method", 3},
         {"[]", 2}, {"+", 2}, {"-", 2}, {"*", 2}, {"/", 2}, {"<", 2}
     };
@@ -328,6 +330,28 @@ Object builtin(std::string_view name, std::vector<Object> args)
             throw std::runtime_error("expected " + type_text(*type) + ", got " +
                                      std::string(object_type(args[0])));
         return std::move(args[0]);
+    }
+    if (name == "make-environment") return std::make_shared<Environment>();
+    if (name == "environment-define")
+    {
+        auto scope = as<std::shared_ptr<Environment>>(args[0]);
+        if (!scope) throw std::runtime_error("environment-define expects an environment");
+        Object key;
+        if (auto *symbol = args[1].get_if<Symbol>()) key = *symbol;
+        else if (auto *text = args[1].get_if<String>()) key = Symbol{text->text};
+        else throw std::runtime_error("environment name must be a symbol or string");
+        if (args[2].get_if<UniqueRef>())
+            throw std::runtime_error("unique references cannot be stored in an environment");
+        (*scope)[key] = std::move(args[2]);
+        return Nothing{};
+    }
+    if (name == "environment-names")
+    {
+        const auto scope = as<std::shared_ptr<Environment>>(args[0]);
+        if (!scope) throw std::runtime_error("environment-names expects an environment");
+        List names;
+        for (const auto &[key, item] : scope->env) names.items.push_back(key);
+        return names;
     }
     if (name == "typed-method-syntax" || name == "method-types")
     {

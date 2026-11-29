@@ -70,6 +70,11 @@ struct Scope
     bool command = false;
     const Space *space = nullptr;
     const SourceText *document = nullptr;
+    // Present when the program runs with an eval environment. Top-level
+    // bindings are written back to it, and environment_names lists which
+    // slots were imported from it.
+    std::optional<Value> environment;
+    std::set<std::string, std::less<>> environment_names;
 };
 
 struct Parameter
@@ -135,7 +140,8 @@ class Lowering
 public:
     explicit Lowering(bool enable_eval) : eval_enabled(enable_eval) {}
 
-    std::string compile(const SourceLibrary &library, const Bindings &bindings, const Node *overlay, const SourceText *overlay_source)
+    std::string compile(const SourceLibrary &library, const Bindings &bindings, const Node *overlay,
+                        const SourceText *overlay_source, const Bindings *environment = nullptr)
     {
         source = &library;
         eval_overlay = overlay;
@@ -200,7 +206,7 @@ public:
         else
         {
             program_body(entry, active, overlay ? *overlay : active.source->program, bindings,
-                         overlay ? overlay_source : &active.source->source);
+                         overlay ? overlay_source : &active.source->source, environment);
         }
         for (std::size_t i = 0; i < pending.size(); ++i)
         {
@@ -219,7 +225,8 @@ private:
     static Value null() { return Value::null_pointer(); }
 
     void program_body(Function &function, const Space &space, const Node &program,
-                      const Bindings &bindings, const SourceText *document)
+                      const Bindings &bindings, const SourceText *document,
+                      const Bindings *environment = nullptr)
     {
         Code code{function, &function.add_block(), {}};
         Scope scope;
@@ -228,8 +235,19 @@ private:
         code.function_name = space.source && !space.source->name.empty()
             ? std::string_view(space.source->name) : "<program>";
         trace_enter(code, code.function_name, document);
+        // The eval environment sits at the top of the generated code: every
+        // environment binding is imported before the program itself runs.
+        if (environment) scope.environment = runtime(code, "md_eval_env");
+        std::set<std::string, std::less<>> imported;
+        if (environment)
+            for (const auto &name : *environment) imported.insert(name.first);
         for (std::size_t i = 0; i < bindings.size(); ++i)
-            scope.slots.emplace(bindings[i].first, runtime(code, "md_import", {function.parameter(0), size(i)}));
+        {
+            scope.slots.emplace(bindings[i].first,
+                                runtime(code, "md_import", {function.parameter(0), size(i)}));
+            if (imported.contains(bindings[i].first))
+                scope.environment_names.insert(bindings[i].first);
+        }
         if (!space.initialize || &program == eval_overlay) ensure(code, scope, *base);
         if (&program == &space.source->program)
             for (const auto *dependency : space.dependencies)
@@ -1357,24 +1375,26 @@ private:
         }
         if (op == "eval")
         {
-            arity(1);
-            if (auto known = stage(scope, p[1]))
-            {
-                if (known->caller && (known->value.get_if<Node>() || known->value.get_if<List>()))
+            check(count == 1 || count == 2, "wrong argument count for eval");
+            if (count == 1)
+                if (auto known = stage(scope, p[1]))
                 {
-                    auto caller = *known->caller;
-                    return expression(code, caller, syntax_node(known->value));
+                    if (known->caller && (known->value.get_if<Node>() || known->value.get_if<List>()))
+                    {
+                        auto caller = *known->caller;
+                        return expression(code, caller, syntax_node(known->value));
+                    }
                 }
-            }
             check(eval_enabled, "dynamic eval is disabled");
             auto value = expression(code, scope, p[1]);
+            auto environment = count == 2 ? expression(code, scope, p[2]) : null();
             auto context = runtime(code, "md_context");
             for (const auto &[name, slot] : scope.slots)
                 effect(code, "md_bind", {context, module.bytes(name), slot});
             auto active = source->entry;
             if (scope.space && scope.space->source)
                 active = static_cast<std::size_t>(scope.space - spaces.data());
-            return runtime(code, "md_eval", {value, context, eval_source(code), size(active)});
+            return runtime(code, "md_eval", {value, context, eval_source(code), size(active), environment});
         }
         if (op == ":=")
         {
@@ -1390,18 +1410,26 @@ private:
             }
             auto slot = scope.slots.find(name);
             if (slot != scope.slots.end())
+            {
                 effect(code, "md_assign", {slot->second, value});
+                if (scope.environment && scope.environment_names.contains(name))
+                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
+            }
             else if (auto *entry = resolve(scope, name); entry && entry->is_value() && entry->space == scope.space)
             {
                 if (top)
                     effect(code, "md_global_set", {module.bytes(entry->space->key + "." + entry->name), value});
                 else
                     effect(code, "md_assign", {global_slot(code, scope, *entry), value});
+                if (scope.environment)
+                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
             }
             else
             {
                 scope.slots.emplace(name, value);
                 code.locals.push_back(value);
+                if (scope.environment)
+                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
             }
             return constant(code, Nothing{});
         }
@@ -1599,9 +1627,10 @@ std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bi
 }
 
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
-                       const Node *overlay, const SourceText *overlay_source)
+                       const Node *overlay, const SourceText *overlay_source,
+                       const Bindings *environment)
 {
-    return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source);
+    return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment);
 }
 
 std::string compile_source(std::string_view source, std::string_view filename, bool enable_eval)
