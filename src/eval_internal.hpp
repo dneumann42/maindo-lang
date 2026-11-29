@@ -3,8 +3,6 @@
 #include "evaluator.hpp"
 #include "libraries.hpp"
 
-#include <iosfwd>
-
 namespace maindo
 {
 struct Raised final : std::runtime_error
@@ -23,7 +21,6 @@ Object eval_library(const SourceLibrary &library);
 
 void *md_box(Object &&value);
 Object md_take(void *value);
-void md_keep_code(std::shared_ptr<void> code);
+Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code);
 maindo::Bindings md_bindings(void *value);
-extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings,
-                       int argc, char **argv);
+extern "C" void md_run(void *(*entry)(void *), int argc, char **argv);

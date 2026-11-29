@@ -13,6 +13,9 @@ std::string_view object_type(const Object &value) noexcept
     if (value.get_if<Node>()) return "syntax";
     if (value.get_if<List>()) return "list";
     if (value.get_if<Record>()) return "record";
+    if (value.get_if<Struct>()) return "struct";
+    if (value.get_if<ClassRef>()) return "class";
+    if (value.get_if<GenericRef>()) return "generic";
     if (value.get_if<Apply>()) return "tuple";
     if (value.get_if<SharedRef>()) return "shared reference";
     if (value.get_if<UniqueRef>()) return "unique reference";
@@ -31,6 +34,8 @@ std::span<const Primitive> primitives()
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"::", 2}, {".", 2},
+        {"struct", 2}, {"class", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
+        {"generic", 2}, {"supports", 2},
         {"[]", 2}, {"+", 2}, {"-", 2}, {"*", 2}, {"/", 2}, {"<", 2}
     };
     return table;
@@ -150,6 +155,50 @@ Object builtin(std::string_view name, std::vector<Object> args)
         list->items.push_back(std::move(args[1]));
         return std::move(*list);
     }
+    if (name == "class-of") return class_of(args[0]);
+    if (name == "class-name") return String{as<ClassRef>(args[0])->name};
+    if (name == "class-capabilities")
+    {
+        const auto &capabilities = as<ClassRef>(args[0])->capabilities;
+        return List{{capabilities.begin(), capabilities.end()}};
+    }
+    if (name == "generic")
+    {
+        const auto &label = as<String>(args[0]).text;
+        const auto count = as<Number>(args[1]).value;
+        if (!(count >= 1 && count <= std::numeric_limits<int>::max() && count == std::floor(count)))
+            throw std::runtime_error("generic arity must be a positive integer");
+        return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
+    }
+    if (name == "class")
+    {
+        const auto &label = as<String>(args[0]).text;
+        if (label.empty() || !reads_as(label, Node{Node::Type::Symbol, label, {}}))
+            throw std::runtime_error("class name must be a single symbol");
+        Class klass{label, {}, {}};
+        for (const auto &capability : as<List>(args[1]).items)
+            klass.capabilities.push_back(as<ClassRef>(capability));
+        for (const auto &entry : as<List>(args[2]).items)
+        {
+            const auto *pair = entry.get_if<List>();
+            if (!pair || pair->items.size() != 2)
+                throw std::runtime_error("class method must be a generic and callable pair");
+            const auto &generic = as<GenericRef>(pair->items[0]);
+            if (!klass.methods.emplace(generic, as<Callable>(pair->items[1])).second)
+                throw std::runtime_error("duplicate method for " + generic->name);
+        }
+        return std::make_shared<const Class>(std::move(klass));
+    }
+    if (name == "struct")
+    {
+        const auto &klass = as<ClassRef>(args[0]);
+        const auto *fields = args[1].get_if<Record>();
+        if (!fields || fields->namespace_record)
+            throw std::runtime_error("struct expects a field record");
+        return Struct{klass, *fields};
+    }
+    if (name == "supports")
+        return Boolean{find_method(*class_of(args[0]), as<GenericRef>(args[1])) != nullptr};
     if (name == "record")
     {
         Record record;
@@ -169,7 +218,9 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (name == "::") return Apply{"::", std::move(args)};
     if (name == "[]" || name == ".")
     {
-        if (const auto *record = args[0].get_if<Record>())
+        const auto *record = args[0].get_if<Record>();
+        if (const auto *instance = args[0].get_if<Struct>()) record = &instance->fields;
+        if (record)
         {
             const auto field = record->values.find(args[1]);
             if (field == record->values.end()) throw std::out_of_range("record key not found");
@@ -185,11 +236,11 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *tuple = args[0].get_if<Apply>(); tuple && tuple->ident == "::")
             return item_at(tuple->arguments, offset, "tuple");
         if (const auto *list = args[0].get_if<List>()) return item_at(list->items, offset, "list");
-        throw std::runtime_error("indexing expects a list, tuple, record, or syntax");
+        throw std::runtime_error("indexing expects a list, tuple, record, struct, or syntax");
     }
+    if (name == "+") return dispatch(addition(), std::move(args));
     const auto lhs = as<Number>(args[0]).value;
     const auto rhs = as<Number>(args[1]).value;
-    if (name == "+") return Number{lhs + rhs};
     if (name == "-") return Number{lhs - rhs};
     if (name == "*") return Number{lhs * rhs};
     if (name == "/") return Number{lhs / rhs};

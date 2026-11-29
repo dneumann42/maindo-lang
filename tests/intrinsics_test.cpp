@@ -53,6 +53,7 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"lock", {Number{2}}, "expected weak reference, got number"},
         {"length", {Number{2}}, "expected string, got number"},
         {"append", {Number{2}, Number{3}}, "append expects a list"},
+        {"class", {String{"two words"}, List{}, List{}}, "class name must be a single symbol"},
         {"record", {Number{2}}, "expected list, got number"},
         {"record", {List{{Apply{"::", {Number{2}}}}}}, "record entry must be a pair"},
         {".", {Record{}, Symbol{"missing"}}, "record key not found"},
@@ -62,7 +63,7 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"[]", {Node{}, Number{0}}, "syntax index 0 out of range (size 0)"},
         {"file-stream-operations", {String{"unused"}, String{"invalid"}}, "file stream mode must be r, w, or a"},
         {"string-stream-operations", {Number{2}}, "expected string, got number"},
-        {"+", {String{"text"}, Number{2}}, "expected number, got string"},
+        {"+", {String{"text"}, Number{2}}, "no method for + on class string"},
         {"-", {String{"text"}, Number{2}}, "expected number, got string"},
         {"*", {String{"text"}, Number{2}}, "expected number, got string"},
         {"/", {String{"text"}, Number{2}}, "expected number, got string"},
@@ -99,4 +100,31 @@ TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
         }
     }
     CHECK_THROWS_WITH(maindo::compile_source("(lambda)", "<intrinsic test>"), "missing procedure body");
+}
+
+TEST_CASE("Structs dispatch generics through their class and capabilities")
+{
+    CHECK(maindo::eval(R"(
+        combine := +
+        measure := generic "measure" 1
+        measurable := class "Measurable" [] [(method measure (lambda self { self.amount }))]
+        quantity := class "Quantity" [measurable] [
+            (method combine (lambda self other { + (measure self) other }))
+        ]
+        value := struct quantity (record [amount :: 40])
+        assert (= (class-of value) quantity)
+        assert (= (class-name (class-capabilities (class-of 1)).[0]) "algebraic")
+        assert (= (class-name (class-of (shared 0))) "shared-reference")
+        assert (= (class-name (class-of (unique 0))) "unique-reference")
+        assert (= (class-name (class-of (weak nothing))) "weak-reference")
+        assert (supports value measure)
+        assert (supports value +)
+        assert (not (supports 1 measure))
+        assert (= (measure value) 40)
+        assert (= (+ value 2) 42)
+        assert (= (combine value 2) 42)
+        assert (= value.[(symbol "amount")] 40)
+        assert (= value (struct quantity (record [amount :: 40])))
+        + 20 22
+    )") == Object{Number{42}});
 }

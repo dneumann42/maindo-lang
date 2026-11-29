@@ -1,3 +1,7 @@
+fun method operation implementation {
+    [operation implementation]
+}
+
 command if xs {
     when (= (length xs) 2) {
         when (eval xs.[0]) { ^ eval xs.[1] }

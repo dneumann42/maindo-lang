@@ -317,7 +317,8 @@ struct ModuleState
 {
     List arguments;
     std::map<const char *, std::shared_ptr<const maindo::SourceText>> sources;
-    std::vector<std::shared_ptr<void>> code;
+    using Code = std::vector<std::shared_ptr<void>>;
+    std::shared_ptr<Code> code;
     std::map<std::string, Box, std::less<>> slots;
     std::set<std::string, std::less<>> initialized;
 };
@@ -369,11 +370,6 @@ extern "C" Box *md_start(const char *name, Box *(*initialize)())
 extern "C" void md_initialize(const char *name, Box *(*initialize)())
 {
     if (!modules->initialized.contains(name)) take(md_start(name, initialize));
-}
-
-void md_keep_code(std::shared_ptr<void> code)
-{
-    if (modules) modules->code.push_back(std::move(code));
 }
 
 extern "C" Box *md_const(const char *data, std::uint64_t size)
@@ -500,6 +496,8 @@ Object maindo::program_arguments()
     return modules->arguments;
 }
 
+extern "C" Box *md_addition() { return box(maindo::addition()); }
+
 extern "C" Box *md_builtin(const char *name, Box *args)
 {
     auto value = take(args);
@@ -512,7 +510,8 @@ extern "C" Box *md_closure(Procedure procedure, Box *captures)
 {
     auto captured = captures ? std::make_shared<Object>(take(captures)) : nullptr;
     return box(Callable{std::make_shared<const std::function<Object(std::vector<Object>)>>(
-        [procedure, captured](std::vector<Object> args)
+        // Procedure addresses from eval remain live for as long as any closure uses them.
+        [procedure, captured, code = modules->code](std::vector<Object> args)
         {
             return take(procedure(box(List{std::move(args)}), captured ? box(*captured) : nullptr));
         })});
@@ -549,8 +548,10 @@ maindo::Bindings md_bindings(void *value)
     return bindings;
 }
 
-extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindings,
-                       int argc, char **argv)
+namespace
+{
+Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
+           std::shared_ptr<void> code)
 {
     ModuleState local_modules;
     auto *previous_modules = modules;
@@ -576,8 +577,12 @@ extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindi
     } restore{previous, previous_modules, maindo::trace_depth()};
     try
     {
-        if (auto result = take(static_cast<Box *>(entry(bindings))); output)
-            maindo::encode(*output, result);
+        if (code)
+        {
+            if (!modules->code) modules->code = std::make_shared<ModuleState::Code>();
+            modules->code->push_back(std::move(code));
+        }
+        return take(static_cast<Box *>(entry(bindings)));
     }
     catch (const maindo::Raised &) { throw; }
     catch (const maindo::Diagnostic &) { throw; }
@@ -585,4 +590,15 @@ extern "C" void md_run(void *(*entry)(void *), std::ostream *output, void *bindi
     {
         throw maindo::Diagnostic(error.what(), maindo::stack_trace(), std::current_exception(), true);
     }
+}
+}
+
+Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code)
+{
+    return run(entry, &bindings, 0, nullptr, std::move(code));
+}
+
+extern "C" void md_run(void *(*entry)(void *), int argc, char **argv)
+{
+    run(entry, nullptr, argc, argv, {});
 }

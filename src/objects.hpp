@@ -16,6 +16,15 @@
 struct Environment;
 struct Object;
 struct Record;
+struct Struct;
+struct Class;
+struct Generic
+{
+    std::string name;
+    std::size_t arity;
+};
+using ClassRef = std::shared_ptr<const Class>;
+using GenericRef = std::shared_ptr<const Generic>;
 namespace maindo { struct SourceText; }
 
 struct ErrorDetails
@@ -149,6 +158,9 @@ struct Object
     Object(Type value) : value(std::move(value)) {}
     Object(List value) : value(std::move(value)) {}
     Object(Record value);
+    Object(Struct value);
+    Object(ClassRef value) : value(std::move(value)) {}
+    Object(GenericRef value) : value(std::move(value)) {}
     Object(std::shared_ptr<Environment> scope) : value(std::move(scope)) {}
 
     template <typename T> const T *get_if() const
@@ -158,10 +170,10 @@ struct Object
             const auto *syntax = std::get_if<std::shared_ptr<const Syntax>>(&value);
             return syntax && *syntax ? &(*syntax)->node : nullptr;
         }
-        else if constexpr (std::is_same_v<T, Record>)
+        else if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Struct>)
         {
-            const auto *record = std::get_if<std::shared_ptr<const Record>>(&value);
-            return record ? record->get() : nullptr;
+            const auto *entry = std::get_if<std::shared_ptr<const T>>(&value);
+            return entry ? entry->get() : nullptr;
         }
         else
         {
@@ -171,7 +183,7 @@ struct Object
 
     template <typename T> auto get_if()
     {
-        if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Node>)
+        if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Struct> || std::is_same_v<T, Node>)
             return static_cast<const Object &>(*this).get_if<T>();
         else
             return std::get_if<T>(&value);
@@ -190,7 +202,8 @@ struct Object
     // Indirection lets Record own an Object map after Object is complete.
     std::variant<Nothing, Number, Boolean, Symbol, Apply, Type, List,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
-                 String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, Callable> value;
+                 String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, Callable,
+                 ClassRef, GenericRef, std::shared_ptr<const Struct>> value;
 };
 
 inline UniqueRef::UniqueRef(std::unique_ptr<Object> value) : value(std::move(value)) {}
@@ -228,6 +241,26 @@ struct Record
     bool operator==(const Record &) const = default;
 };
 
+struct Class
+{
+    std::string name;
+    std::vector<ClassRef> capabilities;
+    std::unordered_map<GenericRef, Callable> methods;
+};
+
+struct Struct
+{
+    ClassRef klass;
+    Record fields;
+
+    bool operator==(const Struct &) const = default;
+};
+
+inline Object::Object(Struct value)
+    : value(std::make_shared<const Struct>(std::move(value)))
+{
+}
+
 inline Object::Object(Record value)
     : value(std::make_shared<const Record>(std::move(value)))
 {
@@ -241,6 +274,11 @@ inline bool Object::operator==(const Object &other) const
             std::get_if<std::shared_ptr<const Record>>(&other.value);
         return other_record && (*record == *other_record ||
                                 (*record && *other_record && **record == **other_record));
+    }
+    if (const auto *instance = get_if<Struct>())
+    {
+        const auto *other_instance = other.get_if<Struct>();
+        return other_instance && (instance == other_instance || *instance == *other_instance);
     }
     if (const auto *syntax = get_if<Node>())
     {
@@ -280,6 +318,14 @@ inline std::size_t hash_items(const std::vector<Object> &items)
         hash = combine(hash, item.hash());
     return hash;
 }
+inline std::size_t hash_record(const Record &record)
+{
+    auto hash = record.values.size();
+    // Equal records can iterate in different orders.
+    for (const auto &[key, mapped] : record.values)
+        hash += combine(key.hash(), mapped.hash());
+    return hash;
+}
 } // namespace object_detail
 
 inline std::size_t Object::hash() const
@@ -317,16 +363,12 @@ inline std::size_t Object::hash() const
                 return std::hash<Object *>{}(entry.value.get());
             else if constexpr (std::is_same_v<T, WeakRef>)
                 return 0;
+            else if constexpr (std::is_same_v<T, std::shared_ptr<const Record>>)
+                return entry ? hash_record(*entry) : 0;
+            else if constexpr (std::is_same_v<T, std::shared_ptr<const Struct>>)
+                return entry ? combine(std::hash<ClassRef>{}(entry->klass), hash_record(entry->fields)) : 0;
             else
-            {
-                if (!entry)
-                    return 0;
-                auto hash = entry->values.size();
-                // Equal records can iterate in different orders.
-                for (const auto &[key, mapped] : entry->values)
-                    hash += combine(key.hash(), mapped.hash());
-                return hash;
-            }
+                return std::hash<T>{}(entry);
         },
         value);
     return combine(value.index(), payload_hash);

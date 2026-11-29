@@ -435,3 +435,44 @@ into-list (args)
     CHECK_THROWS_WITH(maindo::eval(Read("(into-list)")), "into-list expects one iterator");
     CHECK_THROWS_WITH(maindo::eval(Read("into-list (args) (args)")), "into-list expects one iterator");
 }
+
+TEST_CASE("Eval returns live values and keeps their compiled functions available")
+{
+    const auto source = R"maindo(
+operation := generic "amount" 1
+value := eval "struct (class \"Quantity\" [] [(method operation (lambda self { self.amount }))]) (record [amount :: 42])"
+assert (supports value operation)
+assert (= (operation value) 42)
+assert (= (eval "operation") operation)
+
+callbacks := eval "[(lambda { lambda { 42 } })]"
+make-callback := callbacks.[0]
+callback := (make-callback)
+assert (= (callback) 42)
+
+owner := shared 0
+alias := eval "owner"
+write-ref alias 42
+assert (= (read-ref owner) 42)
+unique-owner := eval "unique 42"
+assert (= (read-ref unique-owner) 42)
+value
+)maindo";
+    const auto result = maindo::eval(std::string_view(source));
+    const auto *instance = result.get_if<Struct>();
+    REQUIRE(instance != nullptr);
+    CHECK(instance->klass->name == "Quantity");
+    CHECK(instance->fields.values.at(Symbol{"amount"}) == Object{Number{42}});
+}
+
+TEST_CASE("Conditional bindings release their owners when the conditional ends")
+{
+    CHECK(maindo::eval(R"(
+        observer := nothing
+        when (= (owner := shared 42) nothing) {
+            observer := weak owner
+            assert (= (@ (lock observer)) 42)
+        }
+        lock observer
+    )") == Object{Nothing{}});
+}

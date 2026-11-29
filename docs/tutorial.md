@@ -1,14 +1,20 @@
-# Maindo language tutorial
+---
+title: The Maindo language
+description: A practical guide to writing and running Maindo programs.
+lang: en
+---
 
-Maindo programs are sequences of calls, assignments, and definitions. Start
-with a small command-line program, then learn how to use functions, write
-commands that control evaluation, and compose modules. Each Maindo block is
-a separate program unless the text names files that go together.
+Maindo uses prefix calls such as `+ 20 22` and groups statements with braces.
+This guide introduces the language through runnable examples. Each Maindo
+block is a separate program unless it names files that go together.
 
 ## Build and run your first program
 
-Run `make` from the repository root. Save this as `hello.maindo`.
+Build with `make` from the repository root. The build needs a C++23 compiler
+and Make. Running a Maindo program through the compiler also needs `clang++`.
+Save the following example as `hello.maindo`.
 
+<!-- example: {"stdout": "Hello, Ada!"} -->
 ```maindo
 name := "Ada"
 echo "Hello, " name "!"
@@ -22,21 +28,27 @@ bin/maindo --run hello.maindo
 Maindo emits LLVM IR and uses Clang to build the executable. `--run` builds
 and launches it. Add `--keep-ir` to retain the generated IR in `.maindocache`.
 Use `-o hello` to export the executable, `--emit-ir hello.ll` to export the
-program IR, or `--ast` to inspect what the reader parsed. Add
-`--no-eval` when the program needs no dynamic parsing or evaluation.
+program IR, or `--ast` to print the parsed program. Add `--no-eval` to build without the
+compiler components used by dynamic `read` and `eval`. With no `--run`, `-o`, or
+`--emit-ir`, the CLI writes LLVM IR to standard output. Use `-` as the input
+filename to read source from standard input.
 
 ## Calls, values, and bindings
 
 Write the command or function name first, followed by space-separated
 arguments. A line normally ends the call. Parenthesize a call to use its
 result as an argument. For a zero-argument call used as an expression, write
-`(name)`. A bare name fetches the value stored under that name.
+`(name)`. A bare name fetches a value. Bare function names can be passed as values.
+For example, `callback := read-line` stores the function and `(callback)`
+calls it.
 
 Numbers, double-quoted strings, `true`, `false`, and `nothing` are values.
 Only `false` and `nothing` are false in conditions. A semicolon starts a
-comment. A trailing backslash continues a line, and commas can separate
+comment. A backslash immediately before a newline continues the line. Commas can separate
 forms on the same line. Braces group forms into a block that returns its
-last value.
+last value. An empty block returns `nothing`. Use `name := expression` to
+bind a value or replace an existing binding. An assignment itself returns
+`nothing`. A new local binding inside a block is visible within that block.
 
 ```maindo
 total := + 40 1
@@ -70,9 +82,16 @@ assert (not false)
 
 Square brackets and `list` both construct lists. Indices start at zero.
 `append` returns a list with one extra item, and `length` counts list
-items, string bytes, or the children of a syntax form. Use `::` to
-associate record keys with values. The dot form takes a literal field name,
-while the bracket form evaluates the index or key expression.
+items, string bytes, or the children of a syntax form. Out-of-range indices and missing record
+keys raise errors. A record takes a list of entries. Each `key :: value` is
+a two-element tuple. A bare name on the left becomes a symbol key. To
+compute a key from a binding, use an expression such as `(symbol name)`.
+Unpaired entries use their zero-based position in the input list as the
+key. If a key occurs more than once, the last entry wins.
+
+The dot form uses a literal symbol key. The bracket form evaluates its
+index or key expression. A string, a symbol with the same text, and quoted
+syntax are distinct values.
 
 ```maindo
 numbers := list 20 21
@@ -88,7 +107,9 @@ assert (= person.name "Ada")
 assert (= person.[key] 42)
 ```
 
-Use `number` to parse finite numbers from strings. It returns `nothing`
+Numbers use double-precision floating point. Number literals accept an
+optional sign and decimal fraction, as in `-3.5`. Use `number` to parse finite
+numbers from strings, including scientific notation such as `"1e3"`. It returns `nothing`
 if parsing fails. `symbol` makes a symbol from a string. `byte` makes a
 single-byte string from an integer from 0 through 255. `join-text`
 concatenates two strings. `interpolate` evaluates its arguments and
@@ -96,8 +117,10 @@ concatenates their text, and `\(form)` embeds an expression in a string.
 
 `to-text` leaves a string's contents as-is. `to-source` adds the quotes
 and escapes needed to represent it as Maindo source. Both can format values
-such as numbers and lists. Live references and callables have no standalone
-source representation.
+such as numbers and lists. Formatting raises an error for values without a standalone source
+representation, including live references, functions, classes, generics,
+and structs. This also applies when one of these values occurs inside a
+list or record being formatted.
 
 ```maindo
 assert (= (number "42") 42)
@@ -111,12 +134,85 @@ assert (= (to-text "Ada") "Ada")
 assert (= (to-source "Ada") "\"Ada\"")
 ```
 
+## Structs, classes, and generic calls
+
+Every value has a class. `class-of value` returns that class, and
+`class-name class-value` returns its name as text. For example, the class of
+`1` is named `number`. The reference classes are named `shared-reference`,
+`unique-reference`, and `weak-reference`.
+
+A struct combines a class with a record of fields. Read its fields with
+dot access or an index, just as with a record. Struct equality compares
+class identity and field contents. Two separately created classes are
+distinct even if their names and methods match.
+
+A generic is a function whose implementation is selected when you call
+it. The first argument is the receiver. Maindo looks at its class to select
+a function, called a method, and passes all the original arguments to it.
+
+```maindo
+magnitude := generic "magnitude" 1
+measurable := class "Measurable" [] [
+    (method magnitude (lambda self { self.amount }))
+]
+quantity := class "Quantity" [measurable] [
+    (method + (lambda self increment { + (magnitude self) increment }))
+]
+value := struct quantity (record [amount :: 40])
+
+assert (= (class-of value) quantity)
+assert (= (class-name (class-capabilities (class-of 1)).[0]) "algebraic")
+assert (= (class-name (class-of value)) "Quantity")
+assert (= value.amount 40)
+assert (= value.[(symbol "amount")] 40)
+assert (supports value magnitude)
+assert (supports value +)
+assert (not (supports 1 magnitude))
+assert (= (magnitude value) 40)
+assert (= (+ value 2) 42)
+assert (= (+ 1 2) 3)
+```
+
+- `generic name arity` creates a callable generic with its own identity.
+  Its arity is a positive integer and includes the receiver. Pass arguments
+  by position. Two generics with the same name are separate operations.
+- `class name capabilities methods` creates a class. The name is a string
+  whose contents must be one Maindo symbol. Both other arguments are lists.
+  Use an empty list for capabilities or methods you do not need.
+- `method generic function` associates a generic with a function in the
+  class's method list. Give the function parameters for the generic's
+  receiver and other arguments. A class can define at most one method for
+  each generic.
+
+Maindo checks the receiver's own class first. If the class has no method,
+Maindo searches its capability classes. It checks each capability and
+that capability's own capabilities before continuing to the next one.
+The first matching method wins. `class-capabilities` lists a class's direct
+capabilities.
+
+`supports value generic` checks whether this lookup would find a method.
+It does not check whether the method accepts any particular remaining
+arguments. A class can provide a generic directly without adopting a
+specific capability class. A call with no matching method reports the
+generic and receiver class names.
+
+The `number` class gets `+` from its `algebraic` capability. The built-in
+method adds two numbers. A custom method can accept other operands.
+`-`, `*`, `/`, and `<` are numeric operations with fixed implementations.
+
+A callable stored in a record or struct field is also callable with dot
+notation. `value.action x` fetches the field and passes `value` as the first
+argument. Generic calls such as `(magnitude value)` use class methods and
+do not look up a field named `magnitude`.
+
 ## Control flow
 
-`when condition { ... }` runs a block when its condition is true. `if`
+`when condition { ... }` returns the block's value when the condition is
+true and `nothing` otherwise. `if`
 evaluates only the selected branch and returns its value. If its condition
 is false and the `else` branch is omitted, it returns `nothing`. `while`
-checks its condition before each iteration.
+checks its condition before each iteration and returns `nothing` on normal
+completion.
 
 `cond` checks the clauses in a block from top to bottom and returns the
 body of the first truthy clause. If no clause matches, it returns `nothing`.
@@ -137,14 +233,16 @@ evaluated. With no arguments, `(and)` returns `true` and `(or)` returns
 `false`. `assert` raises an error on a false value. `fail message`
 raises an error with the given text.
 
-`raise value` raises any Maindo value. `try` runs its first block and returns
-its result if it completes normally. When a value is raised, the nearest
+`raise value` raises any Maindo value. `try` evaluates an expression or
+block and returns its result if it completes normally. When a value is raised, the nearest
 enclosing `catch` binds the original value and returns the handler's result.
 `fail` raises its message as a string. A handler can use `raise` again to
 pass a value to an outer handler. Use `error-details error` to get the
 message, source window, and stack trace as a string. It returns `nothing`
 for a value without a recorded error. The command-line runner prints the
-same information for uncaught errors.
+same information for uncaught errors. Direct runtime errors such as an
+out-of-range index are reported by the runtime and propagate past `catch`.
+Dynamic `eval` reports those errors as catchable values.
 
 ```maindo
 result := try {
@@ -174,6 +272,7 @@ assert (not (or))
 To see an intentional error, run this as a separate program. It exits with a
 nonzero status and reports `maindo: missing input`.
 
+<!-- example: {"error": "maindo: missing input"} -->
 ```maindo
 fail "missing input"
 ```
@@ -186,7 +285,7 @@ once, from left to right. The body returns its last value or an explicit
 
 Write `(parameter = expression)` for a default. At the call site, positional
 arguments bind the leading parameters and named arguments fill the remaining
-slots in any order. A required parameter can be supplied by name. Omitted
+parameter positions in any order. A required parameter can be supplied by name. Omitted
 defaults are evaluated in parameter order and can use earlier parameters.
 
 ```maindo
@@ -210,7 +309,9 @@ assert (= (add-two 40) 42)
 `lambda` creates a callable and captures used local values by value. Capturing
 a shared reference copies its handle, so the closure can observe later
 updates to the same cell. Named functions receive local inputs through their
-parameters.
+parameters and can also refer to file-level bindings. A lambda captures
+enclosing local names used in its code. A local name appearing only inside a
+string passed to `eval` does not cause a capture.
 
 ## Commands and syntax
 
@@ -239,16 +340,18 @@ unless false { echo (sum value 1 1) }  ; 42
 ```
 
 Use `'form` or `quote form` to keep syntax as data. `read` parses a string
-as one expression, and `eval` can execute syntax, source text, or a list of
-code and values. Dynamic evaluation can read active bindings. It requires
-the runtime compiler, which is included by default. Command argument
-expansion also works with `--no-eval`.
+as a program and returns its syntax without running it. `eval` executes
+syntax, source text, a symbol used as a name, or a list that can be
+converted to a call. Other values pass through unchanged. Dynamic
+evaluation can use the bindings available at the call. It requires the
+runtime compiler, which is included by default. Command argument expansion
+also works with `--no-eval`.
 
 Dynamic `eval` raises a `('syntax-error :: message)` tuple if the source
 cannot be parsed and a `('runtime-error :: message)` tuple if the code
-cannot be compiled or run. `read` also raises `'syntax-error` for invalid
-source. Values raised explicitly by the evaluated code reach the handler
-unchanged.
+cannot be compiled or run. Invalid input to `read` also raises a tuple whose
+first element is `'syntax-error`. Values raised explicitly by the evaluated
+code reach the handler unchanged.
 
 ```maindo
 base := 40
@@ -259,13 +362,19 @@ assert (= (eval quoted) 42)
 assert (= (eval (read "(+ base 2)")) 42)
 assert (= (eval "(+ base 2)") 42)
 assert (= (eval (list '+ base 2)) 42)
+callback := eval "lambda value { + value 2 }"
+assert (= (callback 40) 42)
 ```
+
+Evaluated code runs in the same process and can modify reachable state.
+Functions, references, and structs returned by `eval` remain usable.
+See [How evaluation works](eval.md) for details.
 
 ## Iterators and command-line arguments
 
 An iterator is a zero-argument function that returns one item per call.
-`nothing` ends iteration. `items` reads from a list and `range start end`
-walks upward by one, excluding `end`. `for iterator action` calls the
+`nothing` ends iteration. `items` reads from a list. `range start end`
+adds one at each step and excludes `end`. `for iterator action` calls the
 action for each item. `into-list iterator` consumes the remaining items
 and returns them in order.
 
@@ -283,6 +392,7 @@ excluding the executable name. Save this block as `arguments.maindo`.
 The underlying `(program-arguments)` primitive returns the same arguments
 as a list.
 
+<!-- example: {"args": ["--flag", "two words", ""], "stdout": "[\"--flag\" \"two words\" \"\"]"} -->
 ```maindo
 arguments := into-list (args)
 assert (= arguments (program-arguments))
@@ -336,8 +446,6 @@ assert (= (@ result) 42)
 result := nothing
 ```
 
-For more ownership examples, see [memory.maindo](../examples/memory.maindo).
-
 ## Input and output
 
 `print` writes its arguments without adding a separator or newline.
@@ -365,6 +473,7 @@ to standard output.
 Save the next block as `input.maindo` and run
 `printf 'first\nsecond\n' | bin/maindo --run input.maindo`.
 
+<!-- example: {"stdin": "first\nsecond\n", "stdout": "first / second"} -->
 ```maindo
 first := (read-line)
 second := stream-read stdin
@@ -418,14 +527,22 @@ write-file "raw operations\n"
 
 ## Modules and libraries
 
-A directory of Maindo files forms a library. A module's name comes from
-its filename with the first letter capitalized. `export` selects
+When compiling a file, Maindo reads the `.maindo` files in the same
+directory as modules of the current library. A module's name comes from
+its filename stem. An initial lowercase ASCII letter is capitalized. `export` selects
 public definitions. Without an export list, all top-level definitions
 and bindings are public.
+
+Each imported module's top-level statements run once per program. Functions
+and commands can refer to later definitions. A top-level value must be
+initialized before another expression reads it. A module used as a value
+produces a record of its current exports. Calling a function through that
+module record passes only the arguments given in the call.
 
 Save these next two blocks in the same directory. In `numbers.maindo`,
 define and export two functions.
 
+<!-- example: {"fixture": "numbers.maindo"} -->
 ```maindo
 export [double twice-plus-two]
 fun double value { * value 2 }
@@ -435,6 +552,7 @@ fun twice-plus-two value { + (double value) 2 }
 In `main.maindo`, use qualified names, unqualified imports, and aliases.
 Run `bin/maindo --run path/to/main.maindo`.
 
+<!-- example: {"files": ["numbers.maindo"]} -->
 ```maindo
 use numbers
 import numbers
@@ -448,20 +566,36 @@ assert (= (n.double 21) 42)
 assert (= (math.double 21) 42)
 assert (= (twice-plus-two 20) 42)
 assert (= (Numbers.double 21) 42)
+
+module-value := eval "numbers"
+assert (= (module-value.double 21) 42)
 ```
 
-To share `numbers.maindo` across projects, place a copy under
-`~/.local/maindo/tutorialTools/numbers.maindo`. In a separate project,
-use `require` to load that library. Use `as` to give the library a shorter
-name, or access the installed name directly.
+To share `numbers.maindo` across projects, install it as
+`~/.local/maindo/tutorialTools/numbers.maindo`. In another project,
+`require tutorialTools as tools` loads the library under the name
+`tools`. Then `use tools.Numbers import [double]` makes `double` available
+without qualification. A library can also be a single installed file named
+`~/.local/maindo/tutorialTools.maindo`.
+
+## Run another program
+
+`exec` runs one command from a block. Bare words and string literals become
+arguments directly. Parenthesized Maindo expressions can supply strings.
+The child process inherits standard input and the environment. Maindo
+captures standard output and standard error. A successful command returns
+its standard output as a string. Any nonempty standard error is raised as a
+string, even if the process exits successfully. With empty standard error,
+a nonzero exit status raises a message that includes the status.
 
 ```maindo
-require tutorialTools as tools
-require tutorialTools
-use tools.Numbers import [double]
-assert (= (double 21) 42)
-assert (= (tutorialTools.Numbers.double 21) 42)
+name := "Ada"
+result := exec { printf "%s" (join-text "Hello, " name) }
+assert (= result "Hello, Ada")
 ```
+
+The command runs directly. Shell syntax is interpreted only when a shell
+is the program being run.
 
 ## Put it together
 
@@ -469,6 +603,7 @@ Save this as `sum.maindo`. It parses every command-line argument as a number,
 uses a shared cell to accumulate the sum from inside a closure, and reports
 invalid input with the original argument text.
 
+<!-- example: {"args": ["10", "20", "12"], "stdout": "Sum: 42", "no_eval": true} -->
 ```maindo
 total := shared 0
 for (args) (lambda text {

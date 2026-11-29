@@ -17,6 +17,10 @@
 namespace maindo
 {
 std::string_view object_type(const Object &value) noexcept;
+ClassRef class_of(const Object &value);
+const GenericRef &addition();
+const Callable *find_method(const Class &klass, const GenericRef &generic);
+Object dispatch(const GenericRef &generic, std::vector<Object> args);
 
 template<class T>
 const T &as(const Object &value)
@@ -32,6 +36,8 @@ const T &as(const Object &value)
         if constexpr (std::is_same_v<T, SharedRef>) return "shared reference";
         if constexpr (std::is_same_v<T, WeakRef>) return "weak reference";
         if constexpr (std::is_same_v<T, Callable>) return "callable";
+        if constexpr (std::is_same_v<T, ClassRef>) return "class";
+        if constexpr (std::is_same_v<T, GenericRef>) return "generic";
     }();
     throw std::runtime_error(std::string("expected ") + expected + ", got " +
                              std::string(object_type(value)));
@@ -229,6 +235,8 @@ bind_arguments(const std::vector<std::string_view> &parameters,
 
 inline Object invoke(const Object &callable, std::vector<Object> args)
 {
+    if (const auto *generic = callable.get_if<GenericRef>())
+        return dispatch(*generic, std::move(args));
     return (*as<Callable>(callable).value)(std::move(args));
 }
 

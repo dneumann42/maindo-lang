@@ -809,18 +809,21 @@ private:
         auto result = constant(code, Nothing{});
         auto &yes = code.function.add_block();
         auto &end = code.function.add_block();
+        const auto depth = code.locals.size();
         auto test = expression(code, scope, condition);
         const bool condition_returned = code.returned;
         auto truthy = boolean(code, test);
         code.block->branch(truthy, yes, end);
         code.block = &yes;
-        auto depth = code.locals.size();
+        const auto after_test = code.locals.size();
         auto value = expression(code, scope, body);
         effect(code, "md_assign", {result, value});
-        cleanup(code, depth);
-        code.locals.resize(depth, null());
+        cleanup(code, after_test);
         code.block->jump(end);
         code.block = &end;
+        code.locals.resize(after_test, null());
+        cleanup(code, depth);
+        code.locals.resize(depth, null());
         code.returned = condition_returned;
         return result;
     }
@@ -1162,6 +1165,7 @@ private:
                 return runtime(code, "md_copy", {slot->second});
             if (auto known = stage(scope, node)) return constant(code, known->value);
             if (auto *entry = resolve(scope, name)) return entry_value(code, scope, *entry);
+            if (name == "+") return runtime(code, "md_addition");
             if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
             if (auto library = foreign(scope, node); !library.empty()) return library_value(code, scope, library);
             throw std::runtime_error("unknown name: " + node.lexeme);
@@ -1387,7 +1391,8 @@ private:
             return *emit_call(code, *target->function, {args, null()});
         }
 
-        if (auto primitive = primitive_arity(op))
+        if (auto primitive = primitive_arity(op); primitive &&
+            (op != "+" || (!target && !scope.slots.contains(op))))
         {
             if (*primitive >= 0) arity(static_cast<std::size_t>(*primitive));
             for (std::size_t i = 1; i < p.size(); ++i)

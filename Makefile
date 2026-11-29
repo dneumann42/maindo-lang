@@ -76,3 +76,25 @@ gen_test_suite:
 	sh tests/generate.sh suite "$${NAME:-example}"
 
 -include $(DEPS) $(TEST_OBJECTS:.o=.d)
+
+PANDOC ?= pandoc
+DOCS_DIR := $(CACHE_DIR)/docs
+DOCS_ARTICLES := $(addprefix $(DOCS_DIR)/,tutorial.html eval.html)
+DOCS_STYLE := docs/article.html docs/article.css docs/article.lua
+
+.PHONY: docs docs-check
+
+docs: $(DOCS_ARTICLES) $(DOCS_DIR)/maindo.ebnf
+
+docs-check: docs $(TARGET)
+	python3 tools/check_docs.py "$(abspath $(TARGET))" docs/tutorial.md docs/eval.md
+
+$(DOCS_DIR)/%.html: docs/%.md $(DOCS_STYLE) Makefile
+	@mkdir -p "$(@D)"
+	$(PANDOC) --standalone --to=html5 --toc --toc-depth=2 --section-divs \
+		--template=docs/article.html --css=docs/article.css --embed-resources \
+		--lua-filter=docs/article.lua -o "$@" "$<"
+
+$(DOCS_DIR)/maindo.ebnf: docs/maindo.ebnf
+	@mkdir -p "$(@D)"
+	cp "$<" "$@"

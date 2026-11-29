@@ -143,7 +143,8 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
         clang_driver(), "-Wno-override-module", "-x", "ir", ir.string(), "-x", "none",
         (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
         (objects / "reader.o").string(), (objects / "diagnostics.o").string(),
-        (objects / "primitives.o").string(), (objects / "serialization.o").string()
+        (objects / "primitives.o").string(), (objects / "classes.o").string(),
+        (objects / "serialization.o").string()
     };
     if (enable_eval)
     {
@@ -235,17 +236,14 @@ Object run_eval(const std::string &text, Bindings bindings, bool preserve_native
     if (!handle) throw std::runtime_error(dlerror());
     auto close = [](void *library) { dlclose(library); };
     std::shared_ptr<void> loaded(handle, close);
-    md_keep_code(loaded);
     auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(loaded.get(), "maindo_entry"));
     if (!entry) throw std::runtime_error("eval library has no entry point");
-    std::stringstream result;
-    try { md_run(entry, &result, &bindings, 0, nullptr); }
+    try { return md_run_eval(entry, bindings, std::move(loaded)); }
     catch (const Diagnostic &error)
     {
         if (preserve_native && error.original) std::rethrow_exception(error.original);
         throw;
     }
-    return decode(result);
 }
 
 Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules)
