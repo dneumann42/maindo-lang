@@ -1,0 +1,3112 @@
+[
+  {
+    "name": "docs-tutorial-01-build-and-run-your-first-program",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-01-build-and-run-your-first-program.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-02-calls-values-and-bindings",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-02-calls-values-and-bindings.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-03-calls-values-and-bindings",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-03-calls-values-and-bindings.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-04-lists-records-and-text",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-04-lists-records-and-text.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-05-lists-records-and-text",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-05-lists-records-and-text.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-06-types-and-inference",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-06-types-and-inference.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-07-types-and-inference",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-07-types-and-inference.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-08-structs-classes-and-generic-calls",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-08-structs-classes-and-generic-calls.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-09-structs-classes-and-generic-calls",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-09-structs-classes-and-generic-calls.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-10-control-flow",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-10-control-flow.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-11-control-flow",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-11-control-flow.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-12-control-flow",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-12-control-flow.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-13-control-flow",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-13-control-flow.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-14-functions-and-closures",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-14-functions-and-closures.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-15-commands-and-syntax",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-15-commands-and-syntax.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-16-commands-and-syntax",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-16-commands-and-syntax.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-17-iterators-and-command-line-arguments",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-17-iterators-and-command-line-arguments.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-18-iterators-and-command-line-arguments",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--",
+          "--flag",
+          "two words",
+          ""
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-18-iterators-and-command-line-arguments.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-19-shared-and-unique-references",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-19-shared-and-unique-references.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-20-shared-and-unique-references",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-20-shared-and-unique-references.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-21-input-and-output",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-21-input-and-output.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-22-input-and-output",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-22-input-and-output.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-23-input-and-output",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": "first\nsecond\n"
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-23-input-and-output.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-24-input-and-output",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-24-input-and-output.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-25-input-and-output",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-25-input-and-output.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-26-modules-and-libraries",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-26-modules-and-libraries.maindo",
+      "app/numbers.maindo": "docs-tutorial-numbers.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-27-declare-a-command-line",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-27-declare-a-command-line.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-28-run-another-program",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-28-run-another-program.maindo"
+    }
+  },
+  {
+    "name": "docs-tutorial-29-put-it-together",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo",
+          "--",
+          "10",
+          "20",
+          "12"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-tutorial-29-put-it-together.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-01-evaluating-a-command-argument",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-01-evaluating-a-command-argument.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-02-evaluating-code-at-runtime",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-02-evaluating-code-at-runtime.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-03-evaluating-code-at-runtime",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-03-evaluating-code-at-runtime.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-04-environments",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-04-environments.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-05-environments",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-05-environments.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-06-environments",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-06-environments.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-07-values-and-errors",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-07-values-and-errors.maindo"
+    }
+  },
+  {
+    "name": "docs-eval-08-values-and-errors",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-eval-08-values-and-errors.maindo"
+    }
+  },
+  {
+    "name": "docs-oops-01-records-and-structural-classes",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-oops-01-records-and-structural-classes.maindo"
+    }
+  },
+  {
+    "name": "docs-oops-02-passing-functions",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "docs-oops-02-passing-functions.maindo"
+    }
+  },
+  {
+    "name": "command-hygiene",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "command-hygiene.maindo"
+      }
+    ]
+  },
+  {
+    "name": "eval-lexical",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "eval-lexical.maindo"
+      }
+    ]
+  },
+  {
+    "name": "eval-caught-errors",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "eval-caught-errors.maindo"
+      }
+    ]
+  },
+  {
+    "name": "references-alias-move-expiry",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "references-alias-move-expiry.maindo"
+      }
+    ]
+  },
+  {
+    "name": "command-compile-time-condition",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "command-compile-time-condition.maindo"
+      }
+    ]
+  },
+  {
+    "name": "prelude-lazy-logic",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "prelude-lazy-logic.maindo"
+      }
+    ]
+  },
+  {
+    "name": "prelude-cond",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "prelude-cond.maindo"
+      }
+    ]
+  },
+  {
+    "name": "raise-unwind",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "raise-unwind.maindo"
+      }
+    ]
+  },
+  {
+    "name": "iterators-independent",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "iterators-independent.maindo"
+      }
+    ]
+  },
+  {
+    "name": "iterators-custom",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "iterators-custom.maindo"
+      }
+    ]
+  },
+  {
+    "name": "serialization-record",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "serialization-record.maindo"
+      }
+    ]
+  },
+  {
+    "name": "streams-alias",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "streams-alias.maindo"
+      }
+    ]
+  },
+  {
+    "name": "functions-named-defaults",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "functions-named-defaults.maindo"
+      }
+    ]
+  },
+  {
+    "name": "functions-argument-order",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "functions-argument-order.maindo"
+      }
+    ]
+  },
+  {
+    "name": "references-symbolic",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "references-symbolic.maindo"
+      }
+    ]
+  },
+  {
+    "name": "iterators-into-list",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "iterators-into-list.maindo"
+      }
+    ]
+  },
+  {
+    "name": "eval-live-values",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "eval-live-values.maindo"
+      }
+    ]
+  },
+  {
+    "name": "references-condition-lifetime",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "references-condition-lifetime.maindo"
+      }
+    ]
+  },
+  {
+    "name": "cli-help",
+    "steps": [
+      {
+        "args": [
+          "--help"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-help-short",
+    "steps": [
+      {
+        "args": [
+          "-h"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-help-precedence",
+    "steps": [
+      {
+        "args": [
+          "--help",
+          "--ast",
+          "--run"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-unknown-option",
+    "steps": [
+      {
+        "args": [
+          "--unknown"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-missing-option-value",
+    "steps": [
+      {
+        "args": [
+          "-o"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-missing-ir-value",
+    "steps": [
+      {
+        "args": [
+          "--emit-ir"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-too-many-operands",
+    "steps": [
+      {
+        "args": [
+          "a",
+          "b"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-conflicting-actions",
+    "steps": [
+      {
+        "args": [
+          "-r",
+          "-b",
+          "-"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-run-without-source",
+    "steps": [
+      {
+        "args": [
+          "-r"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-arguments-without-run",
+    "steps": [
+      {
+        "args": [
+          "--",
+          "extra"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-format-build-options",
+    "steps": [
+      {
+        "args": [
+          "--format",
+          "--no-eval"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-repl-build-options",
+    "steps": [
+      {
+        "args": [
+          "-i",
+          "--keep-ir"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-repl-source",
+    "steps": [
+      {
+        "args": [
+          "-i",
+          "file"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-link-stdout-ir",
+    "steps": [
+      {
+        "args": [
+          "-b",
+          "--emit-ir",
+          "-",
+          "-"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-equal-output-paths",
+    "steps": [
+      {
+        "args": [
+          "-o",
+          "same",
+          "--emit-ir",
+          "same",
+          "-"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-missing-source",
+    "steps": [
+      {
+        "args": [
+          "missing.maindo"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-missing-ast-source",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "missing"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-missing-format-source",
+    "steps": [
+      {
+        "args": [
+          "--format",
+          "missing"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-missing-output-parent",
+    "steps": [
+      {
+        "args": [
+          "--emit-ir",
+          "missing/file",
+          "-"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "repl-default",
+    "steps": [
+      {
+        "args": [],
+        "stdin": "counter := 40\n+ counter 2\ncounter := + counter 1\ncounter\n",
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "repl-long",
+    "steps": [
+      {
+        "args": [
+          "--repl"
+        ],
+        "stdin": "\n)\n+ 20 22\nquit\n",
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "repl-short",
+    "steps": [
+      {
+        "args": [
+          "-i"
+        ],
+        "stdin": "fail \"oops\"\nq\nfail \"unreachable\"\n",
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "repl-eof",
+    "steps": [
+      {
+        "args": [
+          "--repl"
+        ],
+        "stdin": "",
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-build-default",
+    "steps": [
+      {
+        "args": [
+          "-b",
+          "--no-eval",
+          "app/main.maindo"
+        ],
+        "cache": true
+      },
+      {
+        "args": [
+          "--x",
+          "",
+          "two words"
+        ],
+        "program": "a.out"
+      }
+    ],
+    "files": {
+      "app/main.maindo": "cli-program.maindo"
+    }
+  },
+  {
+    "name": "cli-build-explicit",
+    "steps": [
+      {
+        "args": [
+          "--build",
+          "--emit-ir",
+          "export.ll",
+          "-o",
+          "result",
+          "app/main.maindo"
+        ],
+        "artifacts": [
+          "export.ll"
+        ],
+        "cache": true
+      },
+      {
+        "args": [
+          "café"
+        ],
+        "program": "result"
+      }
+    ],
+    "files": {
+      "app/main.maindo": "cli-program.maindo"
+    }
+  },
+  {
+    "name": "cli-run-explicit",
+    "steps": [
+      {
+        "args": [
+          "-r",
+          "--no-eval",
+          "-o",
+          "result",
+          "app/main.maindo",
+          "--",
+          "--flag",
+          "",
+          "two words"
+        ],
+        "cache": true
+      },
+      {
+        "args": [
+          "other"
+        ],
+        "program": "result"
+      }
+    ],
+    "files": {
+      "app/main.maindo": "cli-program.maindo"
+    }
+  },
+  {
+    "name": "cli-run-eval-cache",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--keep-ir",
+          "-",
+          "--",
+          "eval"
+        ],
+        "stdin": "echo (eval \"into-list (args)\")\n",
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-ir-stdout",
+    "steps": [
+      {
+        "args": [
+          "--no-eval",
+          "--keep-ir",
+          "app/main.maindo"
+        ],
+        "cache": true
+      }
+    ],
+    "files": {
+      "app/main.maindo": "cli-program.maindo"
+    }
+  },
+  {
+    "name": "cli-ir-explicit-stdout",
+    "steps": [
+      {
+        "args": [
+          "--emit-ir",
+          "-",
+          "-"
+        ],
+        "stdin": "echo 42\n",
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-ir-file",
+    "steps": [
+      {
+        "args": [
+          "--no-eval",
+          "--emit-ir",
+          "export.ll",
+          "-"
+        ],
+        "stdin": "echo 42\n",
+        "artifacts": [
+          "export.ll"
+        ],
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "cli-clang-failure",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin": "echo 42\n",
+        "env": {
+          "MAINDO_CLANG": "/bin/false"
+        },
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "reader-ast-stdin",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin_file": "reader-syntax.maindo"
+      }
+    ]
+  },
+  {
+    "name": "reader-ast-file",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "syntax.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "syntax.maindo": "reader-syntax.maindo"
+    }
+  },
+  {
+    "name": "reader-empty",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": ""
+      }
+    ]
+  },
+  {
+    "name": "reader-comment-only",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "; ok\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-crlf",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "echo 1\r\n)\r\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-unclosed-call",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "(foo\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-unclosed-list",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "[1\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-unclosed-block",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "{a\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-unclosed-string",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "\"foo"
+      }
+    ]
+  },
+  {
+    "name": "reader-unclosed-interpolation",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "\"a\\(f 1"
+      }
+    ]
+  },
+  {
+    "name": "reader-mismatched-token",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "[1)"
+      }
+    ]
+  },
+  {
+    "name": "reader-bad-field",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "value."
+      }
+    ]
+  },
+  {
+    "name": "reader-bad-index",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "value.["
+      }
+    ]
+  },
+  {
+    "name": "reader-incomplete-arrow-shape",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "fun f x (Number ->) { x }"
+      }
+    ]
+  },
+  {
+    "name": "reader-dangling-quote",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "'"
+      }
+    ]
+  },
+  {
+    "name": "reader-nesting-limit",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((("
+      }
+    ]
+  },
+  {
+    "name": "format-layout",
+    "steps": [
+      {
+        "args": [
+          "--format",
+          "source.maindo"
+        ]
+      },
+      {
+        "args": [
+          "--format",
+          "-"
+        ],
+        "stdin_file": "format-layout.maindo"
+      },
+      {
+        "args": [
+          "--format",
+          "-"
+        ],
+        "pipe_stdout": true
+      },
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "pipe_stdout": true
+      },
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin_file": "format-layout.maindo"
+      }
+    ],
+    "files": {
+      "source.maindo": "format-layout.maindo"
+    }
+  },
+  {
+    "name": "format-empty",
+    "steps": [
+      {
+        "args": [
+          "--format"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "format-crlf-unicode",
+    "steps": [
+      {
+        "args": [
+          "--format"
+        ],
+        "stdin": "; café\r\nwide  := \"界\"\r\nx:=  2\r\n"
+      }
+    ]
+  },
+  {
+    "name": "format-error",
+    "steps": [
+      {
+        "args": [
+          "--format",
+          "-"
+        ],
+        "stdin": "(\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-type-argument",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun decrement x { - x 1 }\ndecrement \"text\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-typed-list",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "values (List Number) := [1 \"text\"]\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-typed-field",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "kind := class Counter [] { count Number }\nstruct kind (record [count = \"text\"])\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-typed-result",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun increment x { + x 1 }\nresult String := increment 1\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-ambiguous-method",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "p := generic \"p\" 2\nmethod p l Number r { l }\nmethod p l r Number { r }\np 1 2\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-unavailable-method",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "p := generic \"p\" 2\nmethod p l Number r String { r }\np 1 true\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-macro-expansion",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "command invalid { missing }\n(invalid)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-invalid-cond",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "cond { + 1 2 }\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-invalid-catch",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "try {} catch 1 {}\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-invalid-lambda",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(lambda)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-unknown-named",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun f x { x }\nf (y = 1)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-duplicate-named",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun f x { x }\nf (x = 1) (x = 2)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-duplicate-positional-named",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun f x { x }\nf 1 (x = 2)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-missing-required",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun f x (y = 2) { x }\nf (y = 1)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-duplicate-parameter",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun f x (x = 1) { x }\n(f)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-unique-copy",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "x := unique 1\ny := x\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-byte",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "print \"before\"\nfun explode { byte 256 }\n(explode)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-list-index",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "[].[1]\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-negative-index",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "[1].[-1]\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-record-key",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(record []).missing\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-tuple-index",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(pair 1 2).[2]\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-undeclared-field",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "struct (class Empty [] {}) (record [extra = 1])\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-assert",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "assert false\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-raise",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "echo \"already printed\"\nraise \"unhandled\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-eval-parse",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "eval \")\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-nested-eval",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "eval \"fun boom { byte 256 }\\neval \\\"(boom)\\\"\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-bad-environment",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "eval \"1\" 5\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-into-list-arity",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(into-list)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-missing-file",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "open-file-stream \"missing\" \"r\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-invalid-file-mode",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "open-file-stream \"unused\" \"invalid\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-stdin-write",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "stream-write stdin \"bad\"\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-runtime-stdout-read",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "stream-read stdout\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-eval-disabled",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin": "eval \"42\"\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-to-text",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(to-text)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-to-source",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(to-source)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-join-text",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(join-text)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-starts-with",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(starts-with)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-write",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(write)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-read-input-line",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(read-input-line)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-error-details",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(error-details)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-number",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(number)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-symbol",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(symbol)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-byte",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(byte)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-fail",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(fail)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-raise-value",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(raise-value)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-exec",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(exec)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-read-source-file",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(read-source-file)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-source-parts",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(source-parts)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-same-source-syntax",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(same-source-syntax)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-text-column",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(text-column)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-syntax-symbol-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(syntax-symbol-name)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-field-specification",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(field-specification)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-shared",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(shared)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-unique",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(unique)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-weak",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(weak)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-file-stream-operations",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(file-stream-operations)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-string-stream-operations",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(string-stream-operations)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-program-arguments",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(program-arguments 1)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-lock",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(lock)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-length",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(length)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-append",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(append)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-record",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(record)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-pair",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(pair)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-struct",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(struct)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-make-class",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(make-class)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-make-field-class",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(make-field-class)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-register-method",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(register-method)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-class-of",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(class-of)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-class-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(class-name)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-class-capabilities",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(class-capabilities)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-generic",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(generic)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-declare-generic",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(declare-generic)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-declare-class",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(declare-class)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-is",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(is)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-supports",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(supports)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-check-type",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(check-type)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-make-environment",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(make-environment 1)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-environment-define",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(environment-define)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-environment-names",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(environment-names)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-typed-method-syntax",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(typed-method-syntax)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-method-types",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(method-types)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-typed-method-lambda",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(typed-method-lambda)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-register-typed-method",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(register-typed-method)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-number-add",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(number-add)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-number-subtract",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(number-subtract)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-number-multiply",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(number-multiply)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-number-divide",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(number-divide)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-<",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(<)\n"
+      }
+    ]
+  },
+  {
+    "name": "streams-stdin",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "input.maindo"
+        ],
+        "stdin": "Ada\n\nlast"
+      }
+    ],
+    "files": {
+      "input.maindo": "streams-stdin.maindo"
+    }
+  },
+  {
+    "name": "streams-file",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "streams-file.maindo",
+        "artifacts": [
+          "data.txt"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "runtime-binary-stdout",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "runtime-binary-stdout.maindo"
+      }
+    ]
+  },
+  {
+    "name": "runtime-exec",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "runtime-exec.maindo"
+      }
+    ]
+  },
+  {
+    "name": "terminal-escape-sequences",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "terminal-escape-sequences.maindo"
+      }
+    ]
+  },
+  {
+    "name": "library-cyclic-imports",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-0-app-main.maindo",
+      "app/a.maindo": "library-0-app-a.maindo",
+      "app/helloWorld.maindo": "library-0-app-helloWorld.maindo",
+      "app/other.maindo": "library-0-app-other.maindo"
+    }
+  },
+  {
+    "name": "library-private-export",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-private.maindo",
+      "app/a.maindo": "library-0-app-a.maindo",
+      "app/helloWorld.maindo": "library-0-app-helloWorld.maindo",
+      "app/other.maindo": "library-0-app-other.maindo"
+    }
+  },
+  {
+    "name": "library-transitive-eval",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-1-app-main.maindo",
+      "home/.local/maindo/tools/numbers.maindo": "library-1-installed-tools-numbers.maindo",
+      "home/.local/maindo/arithmetic/math.maindo": "library-1-installed-arithmetic-math.maindo"
+    }
+  },
+  {
+    "name": "library-unknown-library",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-unknown-library.maindo"
+    }
+  },
+  {
+    "name": "library-invalid-library-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-invalid-library-name.maindo"
+    }
+  },
+  {
+    "name": "library-unknown-module",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-unknown-module.maindo"
+    }
+  },
+  {
+    "name": "library-unknown-import",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "library-unknown-import.maindo"
+    }
+  },
+  {
+    "name": "diagnostic-module-standalone",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "app/main.maindo"
+        ],
+        "cache": true
+      },
+      {
+        "args": [
+          "--build",
+          "--no-eval",
+          "-o",
+          "program",
+          "app/main.maindo"
+        ]
+      },
+      {
+        "args": [],
+        "program": "program",
+        "remove": [
+          "app/broken.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "diagnostic-module-main.maindo",
+      "app/broken.maindo": "diagnostic-module-broken.maindo"
+    }
+  },
+  {
+    "name": "eval-explicit-environment",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "eval-explicit-environment.maindo"
+      }
+    ]
+  },
+  {
+    "name": "eval-detail-rethrow",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "eval-detail-rethrow.maindo"
+      }
+    ]
+  },
+  {
+    "name": "values-numeric-text-boundaries",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "values-numeric-text-boundaries.maindo"
+      }
+    ]
+  },
+  {
+    "name": "dispatch-specificity",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "dispatch-specificity.maindo"
+      }
+    ]
+  },
+  {
+    "name": "class-inheritance-override",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "class-inheritance-override.maindo"
+      }
+    ]
+  },
+  {
+    "name": "exec-stderr-and-status",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "exec-stderr-and-status.maindo"
+      }
+    ]
+  },
+  {
+    "name": "command-shadow-prelude",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "command-shadow-prelude.maindo"
+      }
+    ]
+  },
+  {
+    "name": "reader-nested-types",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "(Record Symbol (List (Number -> String | Nothing)))\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-number-delimiter",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "echo 123abc\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-return-type",
+    "steps": [
+      {
+        "args": [
+          "--ast",
+          "-"
+        ],
+        "stdin": "fun f n (List Number) { Number\n n.[0]\n}\n{ Number }\n"
+      }
+    ]
+  },
+  {
+    "name": "cli-ir-direct-and-indirect",
+    "steps": [
+      {
+        "args": [
+          "--no-eval",
+          "--emit-ir",
+          "-",
+          "-"
+        ],
+        "stdin": "fun pair first (second = first) { list first second }\nalias := pair\npair 20 (second = 22)\nalias (second = 22) (first = 20)\n"
+      }
+    ]
+  },
+  {
+    "name": "cli-ir-default-branch",
+    "steps": [
+      {
+        "args": [
+          "--no-eval",
+          "--emit-ir",
+          "-",
+          "-"
+        ],
+        "stdin": "fun make-default { 42 }\nfun optional (value = (make-default)) { value }\n(optional)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-to-source-callable",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "to-source (lambda { 0 })\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-to-text-reference",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "to-text (shared 1)\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-weak-nonreference",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "weak 2\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-lock-nonreference",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "lock 2\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-index-syntax",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(read \"\").[3]\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-bad-class-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "make-class \"two words\" [] []\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-bad-append",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "append 2 3\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-bad-environment-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "environment-define (make-environment) 5 1\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-generic-method-return",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic title self Self { String }\nmethod title self Number { 4 }\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-typed-callback",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun apply operation (String -> String) { operation \"value\" }\nfun label value Number { String\n tostring value\n}\napply label\n"
+      }
+    ]
+  }
+]

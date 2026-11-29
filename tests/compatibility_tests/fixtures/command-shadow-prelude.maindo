@@ -1,0 +1,2 @@
+command if xs { 42 }
+echo (if)

@@ -1,0 +1,3 @@
+
+use Other
+fun even n { if (= n 0) true else (Other.odd (- n 1)) }

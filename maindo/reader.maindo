@@ -1,0 +1,6 @@
+struct Reader [
+    source String
+    index Number
+    postfixCommands (List String)
+    parts (List String)
+]

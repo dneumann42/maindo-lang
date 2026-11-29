@@ -1,0 +1,20 @@
+fun choose value {
+    picked := cond {
+        (= value 1) = { ^ 21 }
+        (= value 2) = nothing
+        (= value 3) = { fail "unexpected branch" }
+        true = 42
+    }
+    assert (not (= value 1))
+    picked
+}
+assert (= (choose 1) 21)
+assert (= (choose 2) nothing)
+assert (= (choose 4) 42)
+assert (= (cond {}) nothing)
+result := cond {
+    false = (fail "unexpected branch")
+    true = (+ 20 22)
+    (fail "unexpected condition") = 0
+}
+echo result

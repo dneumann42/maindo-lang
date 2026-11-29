@@ -1,0 +1,3 @@
+use Broken
+fun call-it { (Broken.explode 0) }
+(call-it)

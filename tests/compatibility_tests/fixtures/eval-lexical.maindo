@@ -1,0 +1,5 @@
+fun twice n { + n n }
+x := 20
+form := list 'twice x
+assert (= (eval form) 40)
+echo (eval (read "(+ x (twice 11))"))

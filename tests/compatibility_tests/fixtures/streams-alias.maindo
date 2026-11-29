@@ -1,0 +1,12 @@
+assert (= stdout stdout)
+assert (= stdin stdin)
+input := open-string-stream "first\n\nlast"
+alias := input
+assert (= (stream-read input) "first")
+assert (= (stream-read alias) "")
+assert (= (stream-read input) "last")
+assert (= (stream-read alias) nothing)
+alias.write "more\n"
+assert (= (stream-read input) "more")
+stream-write input "again"
+echo (stream-read alias)

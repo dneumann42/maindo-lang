@@ -1,0 +1,3 @@
+arguments := into-list (args)
+assert (= arguments (program-arguments))
+echo arguments

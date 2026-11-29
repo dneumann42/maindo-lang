@@ -1,0 +1,34 @@
+struct Vec3 x Number y Number z Number
+class Point Self.x Number Self.y Number
+
+method + self Vec3 other Vec3 { Vec3
+    Vec3 (+ self.x other.x) (+ self.y other.y) (+ self.z other.z)
+}
+method - self Vec3 other Vec3 { Vec3
+    Vec3 (- self.x other.x) (- self.y other.y) (- self.z other.z)
+}
+method * self Vec3 other Vec3 { Vec3
+    Vec3 (* self.x other.x) (* self.y other.y) (* self.z other.z)
+}
+method / self Vec3 other Vec3 { Vec3
+    Vec3 (/ self.x other.x) (/ self.y other.y) (/ self.z other.z)
+}
+
+method name self Vec3 { "Vec3" }
+method is-character self Vec3 { true }
+
+generic describe self Self { String }
+method describe self Algebraic & Character { name self }
+
+a := Vec3 10 20 (z = 30)
+b := Vec3 30 20 10
+assert (is a Point)
+assert (is (record [x = 1, y = 2]) Point)
+assert (is Vec3 (& Algebraic Character))
+assert (= (describe a) "Vec3")
+assert (= (+ a b) (Vec3 40 40 40))
+assert (= (- a b) (Vec3 -20 0 20))
+assert (= (* a b) (Vec3 300 400 300))
+assert (= (/ a a) (Vec3 1 1 1))
+
+labels (Record String String) := record [("name" = "Vec3")]

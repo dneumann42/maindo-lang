@@ -1,0 +1,3 @@
+environment := (make-environment)
+eval "counter := 40" environment
+assert (= (eval "+ counter 2" environment) 42)

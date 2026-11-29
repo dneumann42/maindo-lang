@@ -23,6 +23,8 @@ sources live in `src/maindo/` alongside the other bundled modules.
 Use `-o path` to save an executable, `--emit-ir path` to save LLVM IR, and
 `--ast` to inspect parsed source. `--run` can also pass program arguments
 after `--`. Run `make test` for the compiler and command-line test suites.
+To compare a rebuilt compiler with the original CLI, run
+`python3 tests/compatibility_tests/run.py /path/to/rebuilt/maindo`.
 
 ## Formatting
 
@@ -43,15 +45,16 @@ The bundled Emacs mode formats Maindo buffers on save and exposes
 
 ## Documentation
 
-- [The Maindo language](docs/tutorial.md)
+- [The Maindo language](docs/tutorial/)
 - [How evaluation works](docs/eval.md)
 - [Types, classes, and generics](docs/oops.md)
 - [Surface grammar](docs/maindo.ebnf)
 
-Run `make docs` with Pandoc installed to generate the HTML articles. Open
-[`.maindocache/docs/tutorial.html`](.maindocache/docs/tutorial.html) after the
-build. Run `make docs-check` with Python 3 to build the articles and execute
-their Maindo examples.
+Run `make docs` with Pandoc installed to generate the HTML articles and copy
+the grammar into `bin/`. Open [`bin/tutorial.html`](bin/tutorial.html) after
+the build. The language guide is assembled in order from the numbered
+Markdown files in `docs/tutorial/`. Run `make docs-check` with Python 3 to
+build the articles and execute their Maindo examples.
 
 ## C++ API
 

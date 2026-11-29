@@ -1,0 +1,15 @@
+use numbers
+import numbers
+import numbers as n
+use numbers as math
+use numbers import [twice-plus-two]
+
+assert (= (numbers.double 21) 42)
+assert (= (double 21) 42)
+assert (= (n.double 21) 42)
+assert (= (math.double 21) 42)
+assert (= (twice-plus-two 20) 42)
+assert (= (Numbers.double 21) 42)
+
+module-value := eval "numbers"
+assert (= (module-value.double 21) 42)

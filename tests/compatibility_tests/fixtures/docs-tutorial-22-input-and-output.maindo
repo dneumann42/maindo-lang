@@ -1,0 +1,4 @@
+require std
+use std.Term import [clear-screen]
+(clear-screen)
+echo "Ready"

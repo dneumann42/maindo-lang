@@ -1,0 +1,8 @@
+command choose xs {
+    temporary := true
+    when temporary { ^ eval xs.[0] }
+}
+fun choose-value temporary {
+    choose (+ temporary 2)
+}
+echo (choose-value 40)

@@ -148,3 +148,69 @@ Use `bin/maindo --ast file.maindo` to inspect the parser's result. Use
 temporary IR, including dynamically generated IR, under `.maindocache`.
 `error-details` returns the source location and trace for a caught value
 with attached diagnostics.
+
+## Checking compiler compatibility
+
+Build the compiler with `make`, then run the compatibility suite from the
+repository root. Pass the rebuilt compiler's executable in place of
+`bin/maindo` to compare it with the frozen reference.
+
+```sh
+python3 tests/compatibility_tests/run.py bin/maindo
+```
+
+The runner reports progress as cases finish and compares stdout, stderr, and
+exit status. Selected cases also check generated IR, output files, and cache
+cleanup. The snapshots cover the recorded cases. Use `make test` for the C++
+API and compiler tests, and `make docs-check` to run the examples in these
+articles.
+
+## Inspecting caught diagnostics
+
+`catch` binds the original value from `raise`. The lower-level staged
+`catch-raised` form takes caller syntax for the body, binding, and handler.
+The prelude uses it to implement `try`. Re-raising the caught value
+preserves its original source window. To catch a native error such as an
+invalid index as a value, execute the failing code through dynamic `eval`.
+
+```maindo
+fun origin { raise 42 }
+caught := try { (origin) } catch value { value }
+report := error-details caught
+later := try { raise caught } catch value { error-details value }
+assert (= caught 42)
+assert (= report later)
+assert (starts-with report "raised 42")
+
+bad-index := try { eval "[].[1]" } catch value { value }
+assert (= bad-index.[0] 'runtime-error)
+assert (error-details bad-index)
+```
+
+## Embedding Maindo in C++
+
+Include `evaluator.hpp` to evaluate source, a parsed `Node`, or an
+`Object`. Include `reader.hpp` for `Read`, which accepts source text or
+a `Reader`. A custom `Reader` can supply a postfix-command registry and
+collect source parts. Link the objects in `.maindocache/build` with
+`-rdynamic -ldl`, excluding `main.o` and `program_entry.o`.
+
+```cpp
+#include "evaluator.hpp"
+#include "reader.hpp"
+
+#include <iostream>
+
+int main()
+{
+    const auto syntax = Read("+ 20 22", "<embedded>");
+    const auto result = maindo::eval(syntax);
+    if (const auto *number = result.get_if<Number>())
+        std::cout << number->value << '\n';
+}
+```
+
+Use `compile_ir` to emit IR from a parsed node, `compile_source` to
+compile a string with a diagnostic filename, or `compile_file` to
+compile a file with module loading. Each accepts an evaluation flag.
+`finish_build` handles IR export, linking, and optional execution.

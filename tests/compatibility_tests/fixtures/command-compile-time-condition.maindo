@@ -1,0 +1,5 @@
+command maybe xs {
+    when (= (length xs) 0) { ^ 41 }
+    eval xs.[0]
+}
+echo (+ (maybe) (maybe 1))

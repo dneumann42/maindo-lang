@@ -81,7 +81,7 @@ comment             = ";", { ? any source character except CR and LF ? } ;
    If the second term is a symbol registered as a postfix command, the reader
    requires at least one term on the right and rewrites the form to
    (operator left right). The right-hand terms are combined recursively.
-   The default registry contains :=, ::, and =. The postfix form of =
+   The default registry contains := and =. The postfix form of =
    is recognized inside parentheses and retains its postfix origin.
    A leading ^ wraps the remaining form as (return ...).
 

@@ -1,0 +1,9 @@
+env := (make-environment)
+environment-define env "base" 40
+echo (eval "+ base 2" env)
+eval "counter := 40" env
+eval "counter := + counter 1" env
+echo (eval "counter" env)
+base := 22
+echo (eval "base" env)
+echo (environment-names env)

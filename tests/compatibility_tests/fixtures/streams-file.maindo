@@ -1,0 +1,11 @@
+out := open-file-stream "data.txt" "w"
+stream-write out "first\n\n"
+out := nothing
+out := open-file-stream "data.txt" "a"
+stream-write out "last"
+out := nothing
+input := open-file-stream "data.txt" "r"
+echo (stream-read input)
+echo (to-source (stream-read input))
+echo (stream-read input)
+echo (stream-read input)

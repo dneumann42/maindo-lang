@@ -1,0 +1,10 @@
+fun blow-up { raise 42 }
+error := try { (blow-up) } catch caught { caught }
+echo (error-details error)
+echo (= (try { raise error } catch again { error-details again }) (error-details error))
+dynamic := try {
+    eval (read "first := 0\n[].[(+ first 1)]")
+} catch error {
+    error-details error
+}
+print dynamic

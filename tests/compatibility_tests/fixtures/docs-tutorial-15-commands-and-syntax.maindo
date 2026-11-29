@@ -1,0 +1,14 @@
+command unless condition action {
+    when (not (eval condition)) { eval action }
+}
+
+command sum forms {
+    result := 0
+    each-syntax forms form {
+        result := + result (eval form)
+    }
+    result
+}
+
+value := 40
+unless false { echo (sum value 1 1) }  ; 42

@@ -1,0 +1,2 @@
+code := read "echo \"first\"\n+ 20 22"
+assert (= (eval code) 42)

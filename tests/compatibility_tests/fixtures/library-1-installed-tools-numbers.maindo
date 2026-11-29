@@ -1,0 +1,10 @@
+
+require arithmetic
+import arithmetic.Math
+export [times increment count]
+count := 0
+fun times x { multiply x 2 }
+fun increment step {
+    count := + count step
+    count
+}

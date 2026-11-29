@@ -1,0 +1,10 @@
+
+require tools as kit
+use kit.Numbers import [times]
+use kit.Numbers as n
+assert (= (times 5) 10)
+assert (= (eval '(n.increment 1)) 1)
+assert (= n.count 1)
+data := kit
+numbers := data.Numbers
+echo (numbers.times 21)

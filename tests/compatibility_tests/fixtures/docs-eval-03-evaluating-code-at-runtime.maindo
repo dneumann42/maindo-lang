@@ -1,0 +1,6 @@
+fun update value {
+    eval "value := + value 2"
+    value
+}
+
+assert (= (update 40) 42)

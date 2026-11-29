@@ -1,0 +1,7 @@
+fun first values (List Number) { Number
+    values.[0]
+}
+numbers (List Number) := [42 43]
+result Number := (first numbers)
+assert (= result 42)
+assert (= (to-text (List Number)) "(List Number)")

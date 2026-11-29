@@ -1,0 +1,15 @@
+buffer := open-string-stream "first\n"
+stream-write buffer "second\n"
+assert (= (stream-read buffer) "first")
+assert (= (stream-read buffer) "second")
+assert (= (stream-read buffer) nothing)
+
+output := open-file-stream "tutorial-output.txt" "w"
+output.write "first\n"
+output := nothing
+output := open-file-stream "tutorial-output.txt" "a"
+stream-write output "second\n"
+output := nothing
+input := open-file-stream "tutorial-output.txt" "r"
+assert (= (stream-read input) "first")
+assert (= (stream-read input) "second")

@@ -147,3 +147,74 @@ Existing explicit class values and receiver methods continue to work.
 A legacy receiver method is considered after typed dispatch finds no
 applicable method. Named structural classes are looked up in the current
 program's class registry.
+
+## Explicit class values and receiver methods
+
+Use the class constructor form `class Name [bases] { fields }` when
+implementations or base classes are held in bindings. `struct class-value
+field-record` creates an instance. `generic "label" arity` creates a generic
+value without a typed declaration. A receiver method can target the base
+class or the derived class. `supports` checks whether an operation can be
+used on a value, and `class-of`, `class-name`, and `class-capabilities`
+inspect its class.
+
+```maindo
+base := class Reading [] { value Number }
+derived := class Adjusted [base] { offset Number }
+measure := generic "measure" 1
+method measure base self { self.value }
+sample := struct derived (record [value = 40, offset = 2])
+
+assert (supports sample measure)
+assert (= (class-of sample) derived)
+assert (= (class-name derived) "Adjusted")
+assert (= (class-capabilities derived) [base])
+assert (= (measure sample) 40)
+
+method measure derived self { + self.value self.offset }
+echo (measure sample)
+```
+
+Use `make-class` to construct a class from a label, base classes, and
+method entries. Each `method-entry` pairs a generic with its callable.
+`register-method class generic callable` adds or replaces a receiver method.
+
+```maindo
+measure := generic "measure" 1
+meter := make-class "Meter" [] [
+    (method-entry measure (lambda self { self.value }))
+]
+sample := struct meter (record [value = 40])
+assert (= (measure sample) 40)
+register-method meter measure (lambda self { + self.value 2 })
+assert (= (measure sample) 42)
+```
+
+## Choosing among overloaded methods
+
+Every argument participates in typed dispatch. You can use a concrete
+type, a compound type such as `(List Number)`, or an unconstrained
+argument in the same method table.
+
+```maindo
+generic summarize left Any right Any { String }
+method summarize left Number right Number { tostring (+ left right) }
+method summarize left (List Number) right Number {
+    tostring (+ left.[0] right)
+}
+method summarize left right String { right }
+assert (= (summarize 40 2) "42")
+assert (= (summarize [40] 2) "42")
+assert (= (summarize true "ready") "ready")
+```
+
+This example fails with an ambiguity because each method is more specific
+in a different argument.
+
+<!-- example: {"error": "ambiguous methods for choose"} -->
+```maindo
+choose := generic "choose" 2
+method choose left Number right { left }
+method choose left right Number { right }
+choose 1 2
+```

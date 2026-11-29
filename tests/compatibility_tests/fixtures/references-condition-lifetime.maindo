@@ -1,0 +1,6 @@
+        observer := nothing
+        when (= (owner := shared 42) nothing) {
+            observer := weak owner
+            assert (= (@ (lock observer)) 42)
+        }
+        echo (lock observer)

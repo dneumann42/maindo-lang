@@ -1,0 +1,20 @@
+fun vec3 x (y = 69) (z = 20) {
+    record [x = x, y = y, z = z]
+}
+point := vec3 10 (z = 20) (y = 3)
+assert (= point.x 10)
+assert (= point.y 3)
+assert (= point.z 20)
+default-point := vec3 (x = 10)
+assert (= default-point.y 69)
+assert (= default-point.z 20)
+assert (= (vec3 10 3 20) point)
+assert (= (eval '(vec3 10 (z = 20) (y = 3))) point)
+alias := vec3
+assert (= (alias (z = 20) (y = 3) (x = 10)) point)
+
+fun flags first (second = first) { list first second }
+assert (= (flags (= 2 2)) [true true])
+assert (= (flags true (second = nothing)) [true nothing])
+assert (= (to-source '(flags true (second = false))) "'(flags true (second = false))")
+echo 42

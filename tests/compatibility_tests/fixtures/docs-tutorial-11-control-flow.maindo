@@ -1,0 +1,6 @@
+result := try {
+    raise ('value-error = "Expected a name")
+} catch error {
+    error.[1]
+}
+assert (= result "Expected a name")

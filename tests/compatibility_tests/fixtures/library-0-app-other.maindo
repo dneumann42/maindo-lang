@@ -1,0 +1,3 @@
+
+use HelloWorld
+fun odd n { if (= n 0) false else (HelloWorld.even (- n 1)) }

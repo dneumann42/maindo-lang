@@ -1,0 +1,15 @@
+require std
+import std.Cligen
+
+parser := command-line {
+    flag "verbose" ["--verbose" "-v"] "Print progress"
+    option "output" ["--output" "-o"] "FILE" "Save results to FILE"
+    operand "source" "PATH" "Input file"
+}
+
+result := parse-args parser ["-v" "-o" "result.txt" "input.txt" "--" "--extra"]
+assert result.values.verbose
+assert (= result.values.output "result.txt")
+assert (= result.values.source "input.txt")
+assert (= result.rest ["--extra"])
+assert (parse-args parser ["-h"]).values.help

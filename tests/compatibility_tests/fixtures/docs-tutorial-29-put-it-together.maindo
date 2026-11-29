@@ -1,0 +1,7 @@
+total := shared 0
+for (args) (lambda text {
+    value := number text
+    when (= value nothing) { fail "expected a number, got \(text)" }
+    @= total (+ (@ total) value)
+})
+echo "Sum: \(@ total)"
