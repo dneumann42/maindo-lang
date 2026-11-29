@@ -1,0 +1,80 @@
+include layoutModel
+
+export [row column box]
+
+fun as-length value {
+    when (is value Number) { ^ px value }
+    value
+}
+
+fun as-size value {
+    when (is value Size) { ^ value }
+    fixed (as-length value)
+}
+
+fun as-padding value {
+    when (is value Edges) { ^ value }
+    inset (as-length value)
+}
+
+fun apply-property node Node property String value -> Node {
+    cond {
+        (= property "id") = { node.id := value }
+        (= property "width") = { node.width := as-size value }
+        (= property "height") = { node.height := as-size value }
+        (= property "padding") = { node.padding := as-padding value }
+        (= property "gap") = { node.gap := as-length value }
+        (= property "align") = { node.align := value }
+        (= property "justify") = { node.justify := value }
+        (= property "align-self") = { node.align-self := value }
+        (= property "justify-self") = { node.justify-self := value }
+        (= property "content") = { node.content := value }
+        true = fail (interpolate "Unknown layout property: " property)
+    }
+    node
+}
+
+fun add-children children List value -> List {
+    when (= value nothing) { ^ move children }
+    when (is value Node) { ^ append (move children) value }
+    when (is value List) {
+        index := 0
+        while (< index (length value)) {
+            children := add-children (move children) value.[index]
+            index += 1
+        }
+        ^ move children
+    }
+    fail "Layout children must be nodes, lists of nodes, or nothing"
+}
+
+command node-block direction block-expression {
+    axis := eval direction
+    block := eval block-expression
+    when (or (= (length block) 0) (not (= block.[0] 'do))) {
+        ^ fail "Expected a layout block"
+    }
+    node := Node (direction = axis)
+    children := []
+    each-syntax block form {
+        if (and (= (length form) 3) (= form.[0] '=)) {
+            property := syntax-symbol-name form.[1]
+            node := apply-property node property (eval form.[2])
+        } else {
+            value := eval form
+            children := add-children (move children) value
+        }
+    }
+    node.children := move children
+    node
+}
+
+command build-node direction arguments {
+    forms := eval arguments
+    when (not (= (length forms) 1)) { ^ fail "Expected exactly one layout block" }
+    node-block (eval direction) forms.[0]
+}
+
+command row forms { build-node layout-x forms }
+command column forms { build-node layout-y forms }
+command box forms { build-node layout-x forms }

@@ -1,0 +1,23 @@
+include layoutModel
+include layoutResolve
+include layoutSize
+include layoutPlace
+include layoutDsl
+
+export [Axis layout-x layout-y cross Unit pixels view-width view-height text-units
+    SizeKind fixed-size fit-size grow-size Length Size Edges Viewport Extent Rect
+    Place start center end Distribution between around evenly
+    Node Placement Measurable measure infinity px vw vh pt fixed fit grow limits
+    inset to-px row column box layout]
+
+fun layout root Node viewport Viewport -> Placement {
+    checked-number viewport.width "Viewport width"
+    checked-number viewport.height "Viewport height"
+    checked-number viewport.text-size "Viewport text size"
+    tree := resolve-tree root viewport true
+    fit-axis tree layout-x
+    grow-axis tree layout-x
+    fit-axis tree layout-y
+    grow-axis tree layout-y
+    place-tree tree
+}

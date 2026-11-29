@@ -49,8 +49,9 @@ $(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc
 
 STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
 BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
+LAYOUT_MODULES := $(wildcard src/maindo/layout/*.maindo)
 
-$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) src/maindo Makefile
+$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(LAYOUT_MODULES) src/maindo src/maindo/layout Makefile
 $(BUILD_DIR)/builtin_base.inc: src/maindo/base.maindo Makefile
 
 $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:
@@ -79,6 +80,7 @@ run: all
 test: $(TEST_TARGET) $(TARGET)
 	./$(TEST_TARGET)
 	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
+	./$(TARGET) -r tests/layout.maindo
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LDLIBS)
