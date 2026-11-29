@@ -1,0 +1,138 @@
+include uiEvents
+
+use maindo.Layout import [Rect]
+
+fun set-focus app Ui key String {
+    previous := @ app.focus
+    when (= key previous) { ^ nothing }
+    @= app.focus key
+    when (not (= previous "")) { send-to app previous lost-focus key }
+    when (and (not (= key "")) (= (@ app.focus) key)) { send-to app key gained-focus previous }
+    nothing
+}
+
+fun blur app Ui { set-focus app "" }
+
+fun focusables entry -> List {
+    when (or (= entry nothing) (not entry.widget.enabled)) { ^ [] }
+    result := []
+    when entry.widget.focusable {
+        result := append (move result) entry
+    }
+    for child (items entry.children) {
+        for candidate (items (focusables child)) { result := append (move result) candidate }
+    }
+    move result
+}
+
+fun tab-order entries List -> List {
+    ordered := []
+    for entry (items entries) {
+        rank := entry.widget.tab-index
+        when (>= rank 0) {
+            index := 0
+            when (> rank 0) {
+                while (and (< index (length ordered))
+                    (> ordered.[index].widget.tab-index 0)
+                    (<= ordered.[index].widget.tab-index rank)) {
+                    index += 1
+                }
+            }
+            when (= rank 0) { index := length ordered }
+            ordered := insert-at ordered index entry
+        }
+    }
+    move ordered
+}
+
+fun move-focus app Ui direction Number {
+    entries := focusables (scene app)
+    current := @ app.focus
+    known := = current ""
+    for entry (items entries) {
+        when (= entry.key current) { known := true }
+    }
+    when (not known) { ^ nothing }
+    ordered := tab-order entries
+    count := length ordered
+    when (= count 0) { ^ nothing }
+    next := if (< direction 0) (- count 1) else 0
+    index := 0
+    for entry (items ordered) {
+        when (= entry.key current) { next := % (+ (+ index direction) count) count }
+        index += 1
+    }
+    set-focus app ordered.[next].key
+}
+
+fun focus-next app Ui { move-focus app 1 }
+fun focus-prev app Ui { move-focus app -1 }
+
+fun contains-point bounds Rect x Number y Number -> Boolean {
+    (and (<= bounds.x x) (< x (+ bounds.x bounds.width))
+        (<= bounds.y y) (< y (+ bounds.y bounds.height)))
+}
+
+fun hit entry x Number y Number {
+    when (or (= entry nothing) (not entry.widget.enabled) (not (contains-point entry.bounds x y))) {
+        ^ nothing
+    }
+    index := length entry.children
+    while (> index 0) {
+        index -= 1
+        found := hit entry.children.[index] x y
+        when (not (= found nothing)) { ^ found }
+    }
+    entry
+}
+
+fun input-focus path List -> String {
+    for entry (items path) {
+        when (and entry.widget.focusable entry.widget.enabled) { ^ entry.key }
+    }
+    ""
+}
+
+fun key-input name String (text String = "") -> Input { Input key-event name text }
+fun pointer-input kind EventKind x Number y Number (button Number = 0) (delta Number = 0) -> Input {
+    Input kind (x = x) (y = y) (button = button) (delta = delta)
+}
+
+fun dispatch-key app Ui input Input -> Boolean {
+    when (= input.name "tab") { focus-next app, ^ true }
+    when (= input.name "shift-tab") { focus-prev app, ^ true }
+    root := scene app
+    when (= root nothing) { ^ false }
+    key := @ app.focus
+    when (= key "") { key := root.key }
+    when (send-to app key key-event input) { ^ true }
+    when (and (not (= (@ app.focus) "")) (one-of input.name ["enter" "space"])) {
+        ^ send-to app key activated input
+    }
+    false
+}
+
+fun dispatch-input app Ui input Input -> Boolean {
+    when (= input.kind.name key-event.name) { ^ dispatch-key app input }
+    root := scene app
+    when (= root nothing) { ^ false }
+    @= app.pointer input
+    target := hit root input.x input.y
+    key := if (= target nothing) "" else target.key
+    @= app.hover key
+    candidate := input-focus (widget-path root key)
+    when (and (= input.kind.name pointer-down.name) (= input.button 0)) {
+        @= app.pressed candidate
+        set-focus app candidate
+    }
+    captured := @ app.pressed
+    releasing := and (= input.kind.name pointer-up.name) (= input.button 0)
+    when releasing { @= app.pressed "" }
+    recipient := if (and (not (= captured "")) (one-of input.kind.name [pointer-up.name pointer-move.name])) captured else key
+    handled := false
+    when (not (= recipient "")) { handled := send-to app recipient input.kind input }
+    when (and releasing (not (= captured "")) (= captured candidate)) {
+        when (send-to app captured activated input) { handled := true }
+    }
+    handled
+}

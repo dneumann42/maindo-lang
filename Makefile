@@ -21,7 +21,7 @@ TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(CORE_OBJECTS)
 
 export NAME
 
-.PHONY: all clean run test gen_test gen_test_suite
+.PHONY: all clean run test format gen_test gen_test_suite
 
 all: $(TARGET)
 
@@ -50,8 +50,9 @@ $(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc
 STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
 BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
 LAYOUT_MODULES := $(wildcard src/maindo/layout/*.maindo)
+UI_MODULES := $(wildcard src/maindo/ui/*.maindo)
 
-$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(LAYOUT_MODULES) src/maindo src/maindo/layout Makefile
+$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(LAYOUT_MODULES) $(UI_MODULES) src/maindo src/maindo/layout src/maindo/ui Makefile
 $(BUILD_DIR)/builtin_base.inc: src/maindo/base.maindo Makefile
 
 $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:
@@ -77,10 +78,25 @@ clean:
 run: all
 	./$(TARGET)
 
+format: $(TARGET)
+	find . \( -path ./.git -o -path ./$(CACHE_DIR) \) -prune -o -type f -name '*.maindo' \
+	  -exec sh -eu -c 'for file do \
+	    tmp=$$(mktemp "$$file.XXXXXX"); \
+	    trap '\''rm -f -- "$$tmp"'\'' EXIT; \
+	    ./$(TARGET) --format "$$file" > "$$tmp"; \
+	    if ! cmp -s "$$file" "$$tmp"; then \
+	      chmod --reference="$$file" "$$tmp"; \
+	      mv -- "$$tmp" "$$file"; \
+	    fi; \
+	    rm -f -- "$$tmp"; \
+	    trap - EXIT; \
+	  done' sh {} +
+
 test: $(TEST_TARGET) $(TARGET)
 	./$(TEST_TARGET)
 	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
 	./$(TARGET) -r tests/layout.maindo
+	./$(TARGET) -r tests/ui.maindo
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LDLIBS)

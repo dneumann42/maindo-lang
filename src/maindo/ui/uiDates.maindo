@@ -1,0 +1,179 @@
+include uiNumbers
+
+use maindo.LayoutResolve
+use maindo.Layout
+
+struct DurationValue [
+    amount &+Number = (&+ 1)
+    unit &+Number = (&+ 0)
+    number NumberState = (NumberState)
+    units Disclosure = (Disclosure)
+    presets Disclosure = (Disclosure)
+]
+
+struct TimeOfDay [
+    hour &+Number = (&+ 0)
+    minute &+Number = (&+ 0)
+    hours Disclosure = (Disclosure)
+    minutes Disclosure = (Disclosure)
+]
+
+struct CalendarDate [
+    year &+Number = (&+ 1970)
+    month &+Number = (&+ 1)
+    day &+Number = (&+ 1)
+    year-edit NumberState = (NumberState)
+    months Disclosure = (Disclosure)
+]
+
+struct CalendarSchedule [
+    pattern &+Number = (&+ 0)
+    weekday &+Number = (&+ 0)
+    date CalendarDate = (CalendarDate)
+    time TimeOfDay = (TimeOfDay)
+    patterns Disclosure = (Disclosure)
+    weekdays Disclosure = (Disclosure)
+]
+
+months := ["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"]
+weekdays := ["Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday" "Sunday"]
+
+fun two-digits value Number -> String {
+    if (< value 10) (interpolate "0" value) else (tostring value)
+}
+
+fun clock-options count Number -> List {
+    labels := []
+    for index (range 0 count) { labels := append (move labels) (two-digits index) }
+    move labels
+}
+
+fun duration-picker id String value DurationValue (tab-index Number = 0) -> Widget {
+    presets := [1 5 10 15 30 45 60]
+    preset := &+ -1
+    row {
+        id = id
+        gap = 1
+        emits changed
+        event changed delivery {
+            data := payload delivery
+            when (= data.id "preset") { @= value.amount presets.[data.value] }
+            notify-change delivery id (record [amount = (@ value.amount), unit = (@ value.unit)])
+        }
+        int-number-field "amount" value.amount 1 1 99999 7 tab-index value.number
+        combo-box "unit" ["Seconds" "Minutes" "Hours" "Days"] value.unit value.units (tab-index = tab-index)
+        combo-box "preset" ["1" "5" "10" "15" "30" "45" "60"] preset value.presets "Quick pick" tab-index
+    }
+}
+
+fun time-picker id String value TimeOfDay (tab-index Number = 0) -> Widget {
+    row {
+        id = id
+        gap = 1
+        emits changed
+        event changed delivery {
+            notify-change delivery id (record [hour = (@ value.hour), minute = (@ value.minute)])
+        }
+        combo-box "hour" (clock-options 24) value.hour value.hours (tab-index = tab-index)
+        label ":"
+        combo-box "minute" (clock-options 60) value.minute value.minutes (tab-index = tab-index)
+        caption "24-hour time"
+    }
+}
+
+fun days-in-month year Number month Number -> Number {
+    when (one-of month [4 6 9 11]) { ^ 30 }
+    when (not (= month 2)) { ^ 31 }
+    leap := and (= (% year 4) 0) (or (not (= (% year 100) 0)) (= (% year 400) 0))
+    if leap 29 else 28
+}
+
+fun first-weekday year Number month Number -> Number {
+    when (< month 3) {
+        year -= 1
+        month += 12
+    }
+    ; Zeller's congruence, shifted to Monday = 0.
+    total := + (+ (+ (+ 1 (// (* 13 (+ month 1)) 5)) year) (// year 4)) (// year 400)
+    % (+ (- total (// year 100)) 5) 7
+}
+
+fun calendar-cell child Widget -> Widget {
+    box { width = 4, height = 1, justify = Layout.center, child }
+}
+
+fun calendar-week value CalendarDate first Number days Number week Number tab-index Number -> Widget {
+    row {
+        do {
+            widgets := []
+            for col (range 0 7) {
+                day := + 1 (- (+ (* week 7) col) first)
+                cell := spacer 4 1
+                when (and (>= day 1) (<= day days)) {
+                    title := if (= day (@ value.day)) (interpolate "[" day "]") else (tostring day)
+                    control := text-link (tostring day) title (lambda delivery {
+                        when (not (= day (@ value.day))) {
+                            @= value.day day
+                            notify-change delivery "day" day
+                        }
+                    }) tab-index
+                    cell := calendar-cell (widget control { emits changed })
+                }
+                widgets := append (move widgets) cell
+            }
+            move widgets
+        }
+    }
+}
+
+fun date-picker id String value CalendarDate (tab-index Number = 0) -> Widget {
+    month := LayoutResolve.clamp-size (@ value.month) 1 12
+    previous := &+ (- month 1)
+    days := days-in-month (@ value.year) month
+    first := first-weekday (@ value.year) month
+    column {
+        id = id
+        emits changed
+        event changed delivery {
+            @= value.month (+ (@ previous) 1)
+            @= value.day (LayoutResolve.clamp-size (@ value.day) 1 (days-in-month (@ value.year) (@ value.month)))
+            notify-change delivery id (record [year = (@ value.year), month = (@ value.month), day = (@ value.day)])
+        }
+        row {
+            gap = 1
+            combo-box "month" months previous value.months (tab-index = tab-index)
+            int-number-field "year" value.year 1 1970 9999 6 tab-index value.year-edit
+        }
+        row {
+            do {
+                labels := []
+                for day (items ["Mo" "Tu" "We" "Th" "Fr" "Sa" "Su"]) {
+                    labels := append (move labels) (calendar-cell (caption day))
+                }
+                move labels
+            }
+        }
+        do {
+            weeks := []
+            for week (range 0 (// (+ (+ days first) 6) 7)) {
+                weeks := append (move weeks) (calendar-week value first days week tab-index)
+            }
+            move weeks
+        }
+    }
+}
+
+fun calendar-picker id String value CalendarSchedule (tab-index Number = 0) -> Widget {
+    column {
+        id = id
+        gap = 1
+        emits changed
+        event changed delivery { notify-change delivery id value }
+        combo-box "pattern" ["Every day" "Monday to Friday" "Once a week" "On a specific date"] value.pattern value.patterns (tab-index = tab-index)
+        when (= (@ value.pattern) 2) {
+            combo-box "weekday" weekdays value.weekday value.weekdays (tab-index = tab-index)
+        }
+        when (= (@ value.pattern) 3) { date-picker "date" value.date tab-index }
+        time-picker "time" value.time tab-index
+    }
+}

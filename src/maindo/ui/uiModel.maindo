@@ -1,0 +1,90 @@
+use maindo.Layout import [Node Rect Viewport Extent]
+
+enum WidgetRole [PlainRole TextRole ButtonRole CheckboxRole FieldRole HeadingRole MutedRole BadgeRole PanelRole]
+plain-role WidgetRole := low WidgetRole
+text-role WidgetRole := next plain-role
+button-role WidgetRole := next text-role
+checkbox-role WidgetRole := next button-role
+field-role WidgetRole := next checkbox-role
+heading-role WidgetRole := next field-role
+muted-role WidgetRole := next heading-role
+badge-role WidgetRole := next muted-role
+panel-role WidgetRole := next badge-role
+
+struct EventKind [
+    name String
+    validate (| Callable Nothing) = nothing
+]
+struct EventState payload Any bubble Boolean
+
+struct EventDelivery [
+    kind EventKind
+    source String
+    current String
+    state &+EventState
+    app Ui
+]
+generic handle-event Self EventDelivery -> Nothing
+class EventAction handle-event
+method handle-event action Callable delivery EventDelivery -> Nothing {
+    action delivery
+    nothing
+}
+struct EventHandler kind EventKind action EventAction
+struct EventRecord kind EventKind source String path List handled-by List consumed Boolean
+
+struct Widget [
+    name String
+    id String = ""
+    layout Node = (Node)
+    text String = ""
+    role WidgetRole = plain-role
+    focusable Boolean = false
+    tab-index Number = 0
+    enabled Boolean = true
+    emits List = []
+    after-layout (| Callable Nothing) = nothing
+    handlers List = []
+    children List = []
+    face (| Callable Nothing) = nothing
+    wrap Boolean = true
+    tooltip String = ""
+]
+
+struct Mounted [
+    key String
+    widget Widget
+    bounds Rect
+    children List
+]
+
+struct Ui [
+    mounted (&+ (| Mounted Nothing))
+    focus &+String
+    hover &+String
+    pressed &+String
+    events &+List
+    route &+List
+    dispatching &+Boolean
+    pointer (&+ (| Input Nothing)) = (&+ nothing)
+]
+
+struct Input [
+    kind EventKind
+    name String = ""
+    text String = ""
+    x Number = 0
+    y Number = 0
+    button Number = 0
+    delta Number = 0
+]
+
+generic to-widget Self -> Widget
+class WidgetLike to-widget
+method to-widget value Widget -> Widget { value }
+
+generic driver-viewport Self -> Viewport
+generic measure-text Self String Number -> Extent
+generic present Self Ui Mounted -> Nothing
+generic next-input Self -> (| Input Nothing)
+class UiDriver driver-viewport measure-text present next-input

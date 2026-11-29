@@ -1,6 +1,6 @@
 include layoutModel
 
-export [row column box]
+export [row column box apply-property]
 
 fun as-length value {
     when (is value Number) { ^ px value }

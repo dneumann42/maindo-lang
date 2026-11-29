@@ -1,0 +1,276 @@
+require std as s
+use s.Term as term
+use maindo.Layout import [Viewport Extent]
+use maindo.Ui as view-ui
+use maindo.Ui import [Disclosure EditorState CalendarDate build-view]
+use maindo.Ui import [ui EventDelivery handle-event to-widget Widget driver-viewport
+    measure-text present next-input Ui Mounted Input]
+use maindo.Tui as tui
+
+struct Label text String
+method to-widget value Label -> Widget { view-ui.label value.text }
+
+struct Sink values &+List
+method handle-event sink Sink delivery EventDelivery -> Nothing {
+    @= sink.values (append (@ sink.values) (view-ui.payload delivery))
+    nothing
+}
+
+struct Headless shows &+Number
+method driver-viewport driver Headless -> Viewport { Viewport 24 8 1 }
+method measure-text driver Headless text String width Number -> Extent {
+    Extent (length text) 1
+}
+method present driver Headless app Ui tree Mounted -> Nothing {
+    @= driver.shows (+ (@ driver.shows) 1)
+    nothing
+}
+method next-input driver Headless -> (| Input Nothing) { nothing }
+
+app := (ui)
+values := &+ []
+shows := &+ 0
+reported-depth := &+ 0
+report := view-ui.define-event "Report" (lambda value { is value Number })
+translated := view-ui.define-event "Translated"
+lost := view-ui.define-event "NobodyListening"
+body := view-ui.slot (with value {
+    view-ui.widget "leaf" {
+        id = "stable"
+        emits report
+        after-layout model node {
+            @= reported-depth (view-ui.event-depth model)
+            assert (= node.key (view-ui.current-widget-key model))
+            assert (view-ui.emit-from model node.key report value)
+        }
+        event report delivery { view-ui.reemit delivery }
+        Label "custom"
+    }
+})
+tree := view-ui.handle-events {
+    view-ui.on translated (Sink values)
+    view-ui.on report (Sink values)
+    view-ui.widget "middle" {
+        emits translated
+        event report delivery {
+            view-ui.set-payload delivery 42
+            assert (view-ui.emit-from delivery.app delivery.current translated "nested")
+            view-ui.reemit delivery
+        }
+        view-ui.label "positional"
+        body 7
+    }
+}
+
+mounted := view-ui.render-frame (Headless shows) app tree
+assert (= (@ shows) 1)
+assert (= (@ values) ["nested" 42])
+assert (= (@ reported-depth) 3)
+assert (= (view-ui.event-depth app) 0)
+log := view-ui.event-log app
+assert (= (length log) 2)
+assert (= log.[0].kind.name translated.name)
+assert (= log.[1].source mounted.children.[0].children.[1].key)
+assert (= (length log.[1].handled-by) 3)
+assert (= (length log.[1].path) 3)
+assert (not (view-ui.emit app log.[1].source lost nothing))
+assert (not (view-ui.event-log app).[2].consumed)
+
+make-tree := lambda prepend {
+    view-ui.column {
+        if prepend (view-ui.label "extra")
+        view-ui.label "implicit"
+        view-ui.widget "keyed" { id = "same" }
+    }
+}
+first := view-ui.render-frame (Headless shows) app (make-tree false)
+second := view-ui.render-frame (Headless shows) app (make-tree true)
+assert (not (= first.children.[0].key second.children.[1].key))
+assert (= first.children.[1].key second.children.[2].key)
+
+buffer := term.virtual-term-buffer 24 8
+driver := tui.terminal-driver buffer
+clicks := &+ 0
+checked := &+ false
+text := &+ ""
+action := lambda delivery { @= clicks (+ (@ clicks) 1) }
+view := lambda {
+    view-ui.column {
+        padding = 1
+        event view-ui.changed delivery {
+            @= values (append (@ values) (view-ui.payload delivery).id)
+        }
+        view-ui.label "界 title"
+        view-ui.row {
+            gap = 1
+            view-ui.button "a" "A" action
+            view-ui.button "b" "B" action 2
+            view-ui.checkbox "c" "C" checked 1
+            view-ui.button "d" "D" action -1
+        }
+        view-ui.text-field "field" text 10
+    }
+}
+
+tree := tui.draw driver app (view)
+assert (starts-with (term.virtual-lines buffer).[1] " 界 title")
+row := tree.children.[1]
+a := row.children.[0].key
+b := row.children.[1].key
+c := row.children.[2].key
+d := row.children.[3]
+view-ui.dispatch-input app (view-ui.key-input "tab")
+assert (view-ui.focused app c)
+view-ui.dispatch-input app (view-ui.key-input "space" " ")
+assert (@ checked)
+assert (= (@ values).[(- (length (@ values)) 1)] "c")
+view-ui.dispatch-input app (view-ui.key-input "tab")
+assert (view-ui.focused app b)
+view-ui.dispatch-input app (view-ui.key-input "tab")
+assert (view-ui.focused app a)
+view-ui.dispatch-input app (view-ui.key-input "shift-tab")
+assert (view-ui.focused app b)
+
+tree := tui.draw driver app (view)
+d := tree.children.[1].children.[3]
+point-x := + d.bounds.x 0.5
+point-y := + d.bounds.y 0.5
+view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-down point-x point-y)
+assert (view-ui.focused app d.key)
+view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-up 0 0)
+assert (= (@ clicks) 0)
+view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-down point-x point-y)
+view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-up point-x point-y)
+assert (= (@ clicks) 1)
+
+view-ui.set-focus app tree.children.[2].key
+term.queue-virtual-key buffer "é" "é"
+assert (tui.step driver app (view))
+assert (= (@ text) "é")
+term.queue-virtual-key buffer "" "backspace"
+assert (tui.step driver app (view))
+assert (= (@ text) "")
+term.term-resize buffer 12 6
+tree := tui.draw driver app (view)
+assert (= tree.bounds.width 12)
+assert (= (length (term.virtual-lines buffer)) 6)
+
+mouse := tui.decode-input (record [name = "mouse", text = (join-text (byte 27) "[<0;4;3M")])
+assert (= mouse.kind.name view-ui.pointer-down.name)
+assert (= mouse.x 3.5)
+assert (= mouse.y 2.5)
+assert (= (tui.decode-input (record [name = "mouse", text = "bad"])) nothing)
+
+tui.draw driver app (view-ui.column { view-ui.label "empty" })
+assert (= (view-ui.focused-key app) "")
+
+; Named components can take typed slots and decorate an existing widget.
+view-ui.define-widget (component settings id String body Callable -> Widget {
+    view-ui.widget (view-ui.card-panel "Settings" body) {
+        id = id
+    }
+})
+
+tab := &+ 0
+option := &+ -1
+picker := (Disclosure)
+number-value := &+ 5
+document := &+ "one"
+editor := (EditorState)
+offset := &+ 0
+items := ["First" "Second" "Third"]
+build := lambda {
+    settings "settings" (lambda {
+        view-ui.widget-list {
+            view-ui.tab-strip "tabs" ["General" "Advanced"] tab
+            view-ui.combo-box "options" items option picker
+            view-ui.number-field "quantity" number-value 2 0 6
+            view-ui.code-editor "text" document editor 14 2
+            view-ui.scroll-panel "items" (length items) offset (lambda index {
+                view-ui.label items.[index] (tostring index)
+            }) 1
+        }
+    })
+}
+
+term.term-resize buffer 40 22
+tree := view-ui.draw driver app (build)
+tabs := tree.children.[1]
+assert (= tabs.widget.id "tabs")
+view-ui.set-focus app tabs.key
+view-ui.dispatch-input app (view-ui.key-input "right")
+assert (= (@ tab) 1)
+
+picker-node := tree.children.[2]
+view-ui.set-focus app picker-node.key
+view-ui.dispatch-input app (view-ui.key-input "enter")
+assert (@ picker.open)
+view-ui.dispatch-input app (view-ui.key-input "down")
+view-ui.dispatch-input app (view-ui.key-input "enter")
+assert (= (@ option) 1)
+assert (not (@ picker.open))
+
+view-ui.set-focus app tree.children.[3].key
+view-ui.dispatch-input app (view-ui.key-input "up")
+assert (= (@ number-value) 6)
+
+view-ui.set-focus app tree.children.[4].key
+view-ui.dispatch-input app (view-ui.key-input "ctrl-a")
+view-ui.dispatch-input app (view-ui.key-input "é" "é")
+view-ui.dispatch-input app (view-ui.key-input "enter")
+view-ui.dispatch-input app (view-ui.key-input "t" "t")
+assert (= (@ document) "é\nt")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-z")
+assert (= (@ document) "é\n")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-y")
+assert (= (@ document) "é\nt")
+assert (= (term.key-sequence-name "[1;2D") "shift-left")
+
+panel := tree.children.[5]
+view-ui.dispatch-input app (view-ui.pointer-input view-ui.wheel-event (+ panel.bounds.x 0.5) (+ panel.bounds.y 0.5) 1 1)
+assert (= (@ offset) 1)
+tree := view-ui.draw driver app (build)
+assert (= tree.children.[5].children.[0].children.[0].widget.text "Second")
+
+assert (= (view-ui.table-order 3 (view-ui.TableSort 0) (lambda left right column { - right left })) [2 1 0])
+samples := view-ui.ChartLine "Samples" [-2 2 4]
+bounds := view-ui.chart-range [samples]
+assert (= bounds.low -2)
+assert (= bounds.high 4)
+assert (= (view-ui.chart-point 4 bounds 5) 0)
+assert (= (view-ui.chart-point -2 bounds 5) 4)
+
+assert (= (view-ui.days-in-month 2000 2) 29)
+assert (= (view-ui.days-in-month 2100 2) 28)
+date := CalendarDate (&+ 2024) (&+ 2) (&+ 29)
+tree := view-ui.draw driver app (view-ui.date-picker "date" date)
+year := tree.children.[0].children.[1]
+view-ui.set-focus app year.key
+view-ui.dispatch-input app (view-ui.key-input "up")
+assert (= (@ date.year) 2025)
+assert (= (@ date.day) 28)
+
+source := view-ui.rope "one\ntwo"
+view-ui.rope-replace source 4 7 "three"
+assert (= (view-ui.rope-text source) "one\nthree")
+tree := view-ui.draw driver app (view-ui.rope-editor "source" source editor 14 3)
+view-ui.set-focus app tree.children.[0].key
+view-ui.dispatch-input app (view-ui.key-input "ctrl-a")
+view-ui.dispatch-input app (view-ui.key-input "X" "X")
+assert (= (view-ui.rope-text source) "X")
+
+wide := view-ui.table-text "界字" 3
+assert (= wide.text "界…")
+assert (= wide.tooltip "界字")
+assert (= (view-ui.table-order 3 (view-ui.TableSort 0 true) (lambda left right column { 0 })) [0 1 2])
+
+struct CounterView calls &+Number
+method build-view provider CounterView app Ui -> Widget {
+    @= provider.calls (+ (@ provider.calls) 1)
+    view-ui.label "Typed view"
+}
+
+calls := &+ 0
+view-ui.run (Headless shows) app (CounterView calls)
+assert (= (@ calls) 1)
+assert (= (view-ui.scene app).widget.text "Typed view")

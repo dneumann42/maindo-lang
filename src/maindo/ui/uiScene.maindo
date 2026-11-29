@@ -1,0 +1,87 @@
+include uiEvents
+
+use maindo.Layout
+use maindo.Layout import [Node Placement Viewport]
+
+fun child-key parent String widget Widget index Number -> String {
+    part := if (= widget.id "") (interpolate "#" index) else (interpolate ":" (length widget.id) ":" widget.id)
+    interpolate parent "/" (length widget.name) ":" widget.name part
+}
+
+; Drivers supply intrinsic measurement. A widget can also provide its own
+; Measurable through its layout template.
+fun widget-node widget Widget metrics Callable -> Node {
+    node := widget.layout
+    when (> (length node.children) 0) { ^ fail "Declare children in the widget block" }
+    children := []
+    for child (items widget.children) {
+        children := append (move children) (widget-node child metrics)
+    }
+    node.children := move children
+    when (and (= node.content nothing) (= (length node.children) 0) (not (= widget.text ""))) {
+        text := widget.text
+        node.content := lambda width { metrics text width }
+    }
+    node
+}
+
+fun mount widget Widget placed Placement key String -> Mounted {
+    children := []
+    keys := []
+    index := 0
+    for child (items widget.children) {
+        next-key := child-key key child index
+        when (one-of next-key keys) { fail (interpolate "Duplicate widget key " next-key) }
+        keys := append (move keys) next-key
+        children := append (move children) (mount child placed.children.[index] next-key)
+        index += 1
+    }
+    Mounted key widget placed.bounds (move children)
+}
+
+fun run-layout-hooks app Ui node Mounted parents List {
+    route := [node]
+    for parent (items parents) { route := append (move route) parent }
+    callback := node.widget.after-layout
+    when (not (= callback nothing)) {
+        with-route app route false (lambda { callback app node })
+    }
+    for child (items node.children) { run-layout-hooks app child route }
+    nothing
+}
+
+fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
+    placed := Layout.layout (widget-node root metrics) viewport
+    tree := mount root placed (child-key "" root 0)
+    @= app.mounted tree
+    @= app.events []
+    when (and (not (= (@ app.focus) "")) (= (find-widget app (@ app.focus)) nothing)) { @= app.focus "" }
+    when (and (not (= (@ app.hover) "")) (= (find-widget app (@ app.hover)) nothing)) { @= app.hover "" }
+    when (and (not (= (@ app.pressed) "")) (= (find-widget app (@ app.pressed)) nothing)) { @= app.pressed "" }
+    run-layout-hooks app tree []
+    tree
+}
+
+fun render-checked driver UiDriver app Ui view WidgetLike -> Mounted {
+    metrics := lambda text width { measure-text driver text width }
+    tree := frame app (to-widget view) (driver-viewport driver) metrics
+    present driver app tree
+    tree
+}
+
+; Calls across modules may supply capability implementations by value.
+fun render-frame driver Any app Ui view Any -> Mounted {
+    render-checked driver app view
+}
+
+fun widget-face app Ui entry Mounted -> String {
+    face := entry.widget.face
+    if (= face nothing) entry.widget.text else (face app entry)
+}
+
+fun hovered-tooltip app Ui -> String {
+    for entry (items (widget-path (scene app) (@ app.hover))) {
+        when (not (= entry.widget.tooltip "")) { ^ entry.widget.tooltip }
+    }
+    ""
+}

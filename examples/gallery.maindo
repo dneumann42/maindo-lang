@@ -1,0 +1,561 @@
+; Run with bin/maindo -r examples/gallery.maindo.
+require std as s
+use s.Term as term
+use maindo.Ui as ui
+use maindo.Ui import [Ui Widget build-view Disclosure EditorState NumberState TableSort menu-separator]
+use maindo.Tui as tui
+use maindo.Layout import [grow end]
+
+theme-names := ["Classic" "Light" "High contrast" "Warm sepia" "Dark"]
+module-names := ["Render" "Audio" "Input" "Networking" "Logging"]
+roles := ["Engineer" "Designer" "Product manager" "Support" "Contractor"]
+teams := ["Platform" "Renderer" "Widgets" "Tooling"]
+access-areas := ["Source code" "CI pipelines" "Production" "Billing" "Analytics"]
+inventory-items := ["Cable ties" "Labels" "Storage bins" "Tape" "Fasteners" "Markers" "Clamps" "Gloves"]
+categories := ["Hardware" "Office" "Workshop"]
+
+struct Gallery [
+    page &+Number = (&+ 0)
+    theme &+Number = (&+ 0)
+    theme-menu Disclosure = (Disclosure)
+    file Disclosure = (Disclosure)
+    view-menu Disclosure = (Disclosure)
+    count &+Number = (&+ 0)
+    large &+Boolean = (&+ false)
+    intro &+Boolean = (&+ true)
+    vsync &+Boolean = (&+ true)
+    wifi &+Boolean = (&+ false)
+    backend &+Number = (&+ 1)
+    backend-menu Disclosure = (Disclosure)
+    modules &+List = (&+ [0 2])
+    modules-menu Disclosure = (Disclosure)
+    artist &+String = (&+ "Ada Lovelace")
+    artist-edit EditorState = (EditorState)
+    notes &+String = (&+ "")
+    notes-edit EditorState = (EditorState)
+    quantity &+Number = (&+ 2)
+    quantity-edit NumberState = (NumberState)
+    volume &+Number = (&+ 0.5)
+    volume-edit NumberState = (NumberState)
+    stats &+Number = (&+ 0)
+    vertical &+Number = (&+ 0)
+    horizontal &+Number = (&+ 0)
+    inventory-sort &+TableSort = (&+ (TableSort))
+    inventory-offset &+Number = (&+ 0)
+    selected &+Number = (&+ -1)
+    member-sort &+TableSort = (&+ (TableSort))
+    member-offset &+Number = (&+ 0)
+    members &+List = (&+ [])
+    answer &+String = (&+ "")
+]
+
+struct Member [
+    name String
+    email String
+    bio String
+    role Number
+    team Number
+    access List
+    hours Number
+    rate Number
+    admin Boolean
+    remote Boolean
+    welcome Boolean
+]
+
+struct MemberDraft [
+    name &+String = (&+ "")
+    email &+String = (&+ "")
+    bio &+String = (&+ "")
+    name-edit EditorState = (EditorState)
+    email-edit EditorState = (EditorState)
+    bio-edit EditorState = (EditorState)
+    role &+Number = (&+ 0)
+    role-menu Disclosure = (Disclosure)
+    team &+Number = (&+ -1)
+    team-menu Disclosure = (Disclosure)
+    access &+List = (&+ [0])
+    access-menu Disclosure = (Disclosure)
+    hours &+Number = (&+ 40)
+    hours-edit NumberState = (NumberState)
+    rate &+Number = (&+ 85)
+    rate-edit NumberState = (NumberState)
+    admin &+Boolean = (&+ false)
+    remote &+Boolean = (&+ false)
+    welcome &+Boolean = (&+ true)
+    agreed &+Boolean = (&+ false)
+    tried &+Boolean = (&+ false)
+    page &+Number = (&+ 0)
+]
+
+gallery := &+ (Gallery)
+draft := &+ (MemberDraft)
+dialog := &+ ""
+prompt := &+ "Untitled"
+prompt-edit := &+ (EditorState)
+
+ui.define-widget (component gallery-section title String content Callable -> Widget {
+    ui.widget (ui.card-panel title content) { width = (grow) }
+})
+
+fun change-count model Gallery delta Number {
+    @= model.count (+ (@ model.count) delta)
+}
+
+fun reset-gallery {
+    current := @ gallery
+    next := (Gallery)
+    next.members := current.members
+    @= gallery next
+}
+
+fun open-member {
+    @= draft (MemberDraft)
+    @= dialog "member"
+}
+
+fun finish model Gallery answer String {
+    @= model.answer answer
+    @= dialog ""
+}
+
+fun gallery-style -> Record {
+    model := @ gallery
+    cond {
+        (= (@ model.theme) 1) = (term.join-style term.black term.on-bright-white)
+        (= (@ model.theme) 2) = (term.join-style term.bright-yellow term.on-black)
+        (= (@ model.theme) 3) = (term.join-style (term.rgb 255 225 175) (term.on-rgb 66 43 30))
+        (= (@ model.theme) 4) = (term.join-style term.bright-cyan term.on-black)
+        true = (term.style [])
+    }
+}
+
+fun controls model Gallery -> Widget {
+    ui.column {
+        gallery-section "Theme" (lambda {
+            ui.labeled "Look" { ui.combo-box "theme" theme-names model.theme model.theme-menu }
+        })
+        gallery-section "Toggles & buttons" (lambda {
+            ui.row {
+                gap = 2
+                ui.checkbox "vsync" "VSync" model.vsync
+                ui.switch "wifi" "Wifi" model.wifi
+                ui.button "increment" "Increment" (lambda delivery { change-count model 1 })
+                ui.badge "beta"
+            }
+        })
+        gallery-section "Dropdowns" (lambda {
+            ui.row {
+                gap = 2
+                ui.labeled "Renderer backend" {
+                    ui.combo-box "backend" ["OpenGL" "Vulkan" "Software"] model.backend model.backend-menu
+                }
+                ui.labeled "Engine modules" {
+                    ui.multi-select "modules" module-names model.modules model.modules-menu "None selected"
+                }
+            }
+        })
+    }
+}
+
+fun entry-controls model Gallery -> Widget {
+    ui.column {
+        gallery-section "Text entry" (lambda {
+            ui.column {
+                ui.labeled "Artist" { ui.text-field "artist" model.artist 28 (state = model.artist-edit) }
+                ui.labeled "Notes" { ui.multiline-field "notes" model.notes model.notes-edit 45 3 }
+                ui.caption "Shift+arrows select. Ctrl+Z undoes. Ctrl+Y redoes."
+            }
+        })
+        gallery-section "Numbers" (lambda {
+            ui.column {
+                ui.row {
+                    gap = 2
+                    ui.labeled "Quantity" { ui.int-number-field "quantity" model.quantity (state = model.quantity-edit) }
+                    ui.labeled "Volume (0–1)" {
+                        ui.number-field "volume" model.volume 0.05 0 1 (state = model.volume-edit)
+                    }
+                }
+                ui.row {
+                    gap = 1
+                    if (@ model.large) (ui.badge (tostring (@ model.count))) else (ui.label (tostring (@ model.count)))
+                    ui.button "minus" "Decrement" (lambda delivery { change-count model -1 })
+                    ui.button "plus" "Increment" (lambda delivery { change-count model 1 })
+                }
+            }
+        })
+    }
+}
+
+fun gallery-cards model Gallery -> Widget {
+    gallery-section "Tabs & cards" (lambda {
+        ui.tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats (lambda index {
+            cond {
+                (= index 0) = (ui.card-row {
+                    ui.stat-card "Count" (@ model.count) "Menu or buttons"
+                    ui.stat-card "Quantity" (@ model.quantity)
+                    ui.stat-card "Modules" (length (@ model.modules)) "of 5"
+                })
+                (= index 1) = (ui.card "Session" { ui.switch "wifi" "Wifi" model.wifi })
+                true = (ui.card-panel "Actions" (lambda { ui.caption "Restore the gallery defaults." })
+                    (lambda { ui.button "reset" "Reset gallery" (lambda delivery { (reset-gallery) }) }))
+            }
+        })
+    })
+}
+
+fun scroll-horizontal model Gallery delta Number {
+    ui.set-scroll-position model.horizontal (+ (@ model.horizontal) delta) 10 3
+}
+
+fun scrolling model Gallery -> Widget {
+    gallery-section "Scrolling containers" (lambda {
+        ui.column {
+            ui.caption "Wheel or drag the scrollbar to browse the module list."
+            ui.scroll-panel "modules" 24 model.vertical (lambda index {
+                ui.list-row (tostring index) { ui.label (interpolate "Module entry " (+ index 1)) }
+            }) 5
+            ui.label "Horizontal strip"
+            ui.widget "strip" {
+                focusable = true
+                gap = 1
+                event ui.key-event delivery {
+                    key := (ui.payload delivery).name
+                    cond {
+                        (= key "left") = (scroll-horizontal model -1)
+                        (= key "right") = (scroll-horizontal model 1)
+                        true = (ui.reemit delivery)
+                    }
+                }
+                event ui.wheel-event delivery { scroll-horizontal model (ui.payload delivery).delta }
+                ui.button "previous" "‹" (lambda delivery { scroll-horizontal model -1 })
+                do {
+                    cards := []
+                    first := @ model.horizontal
+                    for index (range first (+ first 3)) {
+                        card := ui.list-card (tostring index) { ui.label (interpolate "Card " (+ index 1)) }
+                        cards := append (move cards) card
+                    }
+                    move cards
+                }
+                ui.button "next" "›" (lambda delivery { scroll-horizontal model 1 })
+            }
+        }
+    })
+}
+
+fun compare-text left String right String -> Number {
+    cursor := 0
+    while (and (< cursor (length left)) (< cursor (length right))) {
+        order := - (codepoint left.[cursor]) (codepoint right.[cursor])
+        when (not (= order 0)) { ^ order }
+        cursor += 1
+    }
+    - (length left) (length right)
+}
+
+fun item-value index Number column Number {
+    cond {
+        (= column 0) = (interpolate inventory-items.[(% index (length inventory-items))] " " (+ index 1))
+        (= column 1) = categories.[(% index (length categories))]
+        true = (% (+ (* index 17) 9) 101)
+    }
+}
+
+fun inventory model Gallery -> Widget {
+    columns := [(ui.TableColumn "Item" 22) (ui.TableColumn "Category" 14) (ui.TableColumn "Units" 7 end)]
+    gallery-section "Tables · Inventory" (lambda {
+        ui.column {
+            ui.caption "Select a header to sort or activate a row to select it."
+            ui.data-table "inventory" columns 120 (lambda index col {
+                ui.table-text (item-value index col) columns.[col].width
+            }) model.inventory-sort model.inventory-offset (selected = model.selected) (rows = 8) (compare = (lambda left right col {
+                if (= col 2) (- (item-value left col) (item-value right col)) else (compare-text (item-value left col) (item-value right col))
+            }))
+            when (>= (@ model.selected) 0) {
+                ui.caption (interpolate "Selected item: " (item-value (@ model.selected) 0))
+            }
+        }
+    })
+}
+
+fun member-value member Member column Number {
+    cond {
+        (= column 0) = member.name
+        (= column 1) = member.email
+        (= column 2) = roles.[member.role]
+        (= column 3) = teams.[member.team]
+        (= column 4) = member.hours
+        true = (interpolate (if member.admin "Admin " else "") (if member.remote "Remote" else ""))
+    }
+}
+
+fun members-table model Gallery -> Widget {
+    members := @ model.members
+    widths := [12 20 12 9 6 12]
+    columns := [(ui.TableColumn "Name" 12) (ui.TableColumn "Email" 20 (sortable = false))
+        (ui.TableColumn "Role" 12) (ui.TableColumn "Team" 9) (ui.TableColumn "Hours" 6 end)
+        (ui.TableColumn "Flags" 12 (sortable = false))]
+    ui.data-table "members" columns (length members) (lambda index col {
+        ui.table-text (member-value members.[index] col) widths.[col]
+    }) model.member-sort model.member-offset (rows = 5) (compare = (lambda left right col {
+        if (= col 4) (- members.[left].hours members.[right].hours) else (compare-text (member-value members.[left] col) (member-value members.[right] col))
+    }))
+}
+
+fun dialogs model Gallery -> Widget {
+    gallery-section "Dialogs" (lambda {
+        ui.column {
+            ui.row {
+                gap = 1
+                ui.button "member" "Add team member…" (lambda delivery { (open-member) })
+                ui.badge (interpolate (length (@ model.members)) " added")
+            }
+            ui.label "Quick popups"
+            ui.row {
+                gap = 1
+                ui.button "alert" "Alert" (lambda delivery { @= dialog "alert" })
+                ui.button "confirm" "Confirm" (lambda delivery { @= dialog "confirm" })
+                ui.button "ask" "Ask" (lambda delivery { @= dialog "ask" })
+                ui.button "prompt" "Prompt" (lambda delivery {
+                    @= prompt "Untitled"
+                    @= prompt-edit (EditorState)
+                    @= dialog "prompt"
+                })
+                ui.button "toast" "Toast" (lambda delivery { @= model.answer "Copied to clipboard (toast example)" })
+            }
+            when (not (= (@ model.answer) "")) { ui.caption (interpolate "Last answer: " (@ model.answer)) }
+            members-table model
+        }
+    })
+}
+
+fun blank-text text String -> Boolean {
+    for ch (items text) {
+        when (not (one-of ch [#" " #"\t" #"\r" #"\n"])) { ^ false }
+    }
+    true
+}
+
+fun valid-email text String -> Boolean {
+    at := -1
+    dot := -1
+    for index (range 0 (length text)) {
+        ch := text.[index]
+        when (one-of ch [#" " #"\t" #"\r" #"\n"]) { ^ false }
+        when (= ch #"@") {
+            when (>= at 0) { ^ false }
+            at := index
+        }
+        when (and (>= at 0) (= ch #".")) { dot := index }
+    }
+    (and (> at 0) (> dot (+ at 1)) (< dot (- (length text) 1)))
+}
+
+fun member-error form MemberDraft -> String {
+    cond {
+        (blank-text (@ form.name)) = "A name is required."
+        (not (valid-email (@ form.email))) = "Enter a valid email address."
+        (< (@ form.team) 0) = "Pick a team."
+        (= (length (@ form.access)) 0) = "Grant at least one access area."
+        (and (= (@ form.role) 4) (> (@ form.hours) 30)) = "Contractors are capped at 30 hours a week."
+        (not (@ form.agreed)) = "Confirm that you checked the details."
+        true = ""
+    }
+}
+
+fun add-member model Gallery form MemberDraft {
+    @= form.tried true
+    when (not (= (member-error form) "")) { ^ nothing }
+    member := (Member (@ form.name) (@ form.email) (@ form.bio) (@ form.role) (@ form.team)
+        (@ form.access) (@ form.hours) (@ form.rate) (@ form.admin) (@ form.remote) (@ form.welcome))
+    @= model.members (append (@ model.members) member)
+    finish model (interpolate "Added " member.name)
+}
+
+fun identity-fields form MemberDraft -> Widget {
+    ui.column {
+        ui.row {
+            gap = 1
+            ui.labeled "Full name" {
+                ui.text-field "name" form.name 24 (placeholder = "Grace Hopper") (state = form.name-edit)
+            }
+            ui.labeled "Email" {
+                ui.text-field "email" form.email 28 (placeholder = "grace@example.com") (state = form.email-edit)
+            }
+        }
+        ui.row {
+            gap = 2
+            ui.labeled "Role" { ui.combo-box "role" roles form.role form.role-menu }
+            ui.labeled "Team" { ui.combo-box "team" teams form.team form.team-menu "Choose a team" }
+        }
+    }
+}
+
+fun access-fields form MemberDraft -> Widget {
+    ui.column {
+        ui.row {
+            gap = 1
+            ui.labeled "Access areas" { ui.multi-select "access" access-areas form.access form.access-menu }
+            ui.labeled "Hours / week" { ui.int-number-field "hours" form.hours 1 1 60 12 (state = form.hours-edit) }
+            ui.labeled "Hourly rate" { ui.number-field "rate" form.rate 5 0 500 12 (state = form.rate-edit) }
+        }
+        ui.row {
+            gap = 2
+            ui.switch "admin" "Administrator" form.admin
+            ui.switch "remote" "Remote" form.remote
+            ui.caption (interpolate "Weekly cost: $" (* (@ form.rate) (@ form.hours)))
+        }
+    }
+}
+
+fun about-fields form MemberDraft -> Widget {
+    ui.column {
+        ui.labeled "Bio" { ui.multiline-field "bio" form.bio form.bio-edit 48 3 }
+        ui.checkbox "welcome" "Send a welcome email" form.welcome
+        ui.checkbox "agree" "I checked this person's details with them" form.agreed
+    }
+}
+
+fun member-form model Gallery form MemberDraft -> Widget {
+    gallery-section "Add team member" (lambda {
+        ui.column {
+            event ui.committed delivery { add-member model form }
+            ui.caption "Changes remain in the draft until you add the member."
+            ui.tabbed-view "member-draft" ["Identity" "Access & schedule" "About"] form.page (lambda tab {
+                cond {
+                    (= tab 0) = (identity-fields form)
+                    (= tab 1) = (access-fields form)
+                    true = (about-fields form)
+                }
+            })
+            when (@ form.tried) { ui.caption (member-error form) }
+            ui.row {
+                gap = 1
+                ui.text-link "reset" "Reset form" (lambda delivery { (open-member) })
+                ui.button "cancel" "Cancel" (lambda delivery { @= dialog "" })
+                ui.button "add" "Add member" (lambda delivery { add-member model form })
+            }
+        }
+    })
+}
+
+fun answer-button model Gallery id String label String answer String -> Widget {
+    ui.button id label (lambda delivery { finish model answer })
+}
+
+fun popup model Gallery kind String -> Widget {
+    title := cond {
+        (= kind "alert") = "Build"
+        (= kind "confirm") = "Delete"
+        (= kind "ask") = "Unsaved changes"
+        true = "New folder"
+    }
+    gallery-section title (lambda {
+        ui.column {
+            event ui.committed delivery { finish model (interpolate "prompt: " (@ prompt)) }
+            cond {
+                (= kind "alert") = (ui.column {
+                    ui.label "The build finished without warnings."
+                    ui.caption "412 files, 3.1 s"
+                    answer-button model "ok" "OK" "alert closed"
+                })
+                (= kind "confirm") = (ui.column {
+                    ui.label "Delete the 3 selected files?"
+                    ui.row {
+                        gap = 1
+                        answer-button model "delete" "Delete" "confirm: deleted"
+                        answer-button model "keep" "Keep" "confirm: kept"
+                    }
+                })
+                (= kind "ask") = (ui.column {
+                    ui.label "Save changes to notes.txt before closing?"
+                    ui.row {
+                        gap = 1
+                        answer-button model "save" "Save" "ask: save"
+                        answer-button model "discard" "Don't save" "ask: discard"
+                        answer-button model "cancel" "Cancel" "ask: cancel"
+                    }
+                })
+                true = (ui.column {
+                    ui.labeled "Name the new folder" { ui.text-field "prompt" prompt 28 (state = (@ prompt-edit)) }
+                    ui.row {
+                        gap = 1
+                        ui.button "ok" "OK" (lambda delivery { finish model (interpolate "prompt: " (@ prompt)) })
+                        ui.button "cancel" "Cancel" (lambda delivery { @= dialog "" })
+                    }
+                })
+            }
+        }
+    })
+}
+
+fun main-page model Gallery -> Widget {
+    ui.column {
+        ui.tool-bar {
+            ui.menu "file" "File" model.file {
+                ui.menu-item "increment" "Increment" model.file (lambda delivery { change-count model 1 })
+                ui.menu-item "decrement" "Decrement" model.file (lambda delivery { change-count model -1 })
+                (menu-separator)
+                ui.menu-item "first" "First section" model.file (lambda delivery { @= model.page 0 })
+                ui.menu-item "member" "Add team member…" model.file (lambda delivery { (open-member) })
+                ui.menu-item "reset" "Reset gallery" model.file (lambda delivery { (reset-gallery) })
+            }
+            ui.menu "view" "View" model.view-menu {
+                ui.menu-item "intro" "Intro text" model.view-menu (lambda delivery { @= model.intro (not (@ model.intro)) })
+                ui.menu-item "large" "Large count" model.view-menu (lambda delivery { @= model.large (not (@ model.large)) })
+            }
+        }
+        when (@ model.intro) { ui.caption "Explore controls, cards, scrolling, tables, and dialogs." }
+        ui.tabbed-view "gallery" ["Controls" "Entry" "Cards" "Scroll" "Tables" "Dialogs"] model.page (lambda page {
+            cond {
+                (= page 0) = (controls model)
+                (= page 1) = (entry-controls model)
+                (= page 2) = (gallery-cards model)
+                (= page 3) = (scrolling model)
+                (= page 4) = (inventory model)
+                true = (dialogs model)
+            }
+        })
+        ui.row {
+            gap = 1
+            ui.text-link "intro" "Toggle intro" (lambda delivery { @= model.intro (not (@ model.intro)) })
+            ui.badge (if (@ model.vsync) "vsync on" else "vsync off")
+            ui.caption (interpolate "Count: " (@ model.count))
+        }
+    }
+}
+
+struct GalleryView current &+Gallery
+
+method build-view view GalleryView app Ui -> Widget {
+    model := @ view.current
+    active := @ dialog
+    ui.column {
+        padding = 1
+        event ui.key-event delivery {
+            name := (ui.payload delivery).name
+            cond {
+                (and (not (= active "")) (= name "escape")) = { @= dialog "" }
+                (and (= active "") (= name "+")) = (change-count model 1)
+                (and (= active "") (= name "-")) = (change-count model -1)
+                true = (ui.reemit delivery)
+            }
+        }
+        ui.row {
+            width = (grow)
+            ui.heading "Widget Gallery"
+            ui.widget "help" {
+                text = "Tab · arrows · Ctrl+Q exits"
+                justify-self = end
+            }
+        }
+        cond {
+            (= active "") = (main-page model)
+            (= active "member") = (member-form model (@ draft))
+            true = (popup model active)
+        }
+    }
+}
+
+tui.run-terminal (GalleryView gallery) "ctrl-q" gallery-style

@@ -1,0 +1,38 @@
+include uiScene
+include uiInput
+
+generic build-view Self Ui -> Widget
+class View build-view
+
+method build-view view Callable app Ui -> Widget {
+    to-widget (view)
+}
+
+fun draw driver Any app Ui view Any -> Mounted {
+    render-frame driver app view
+}
+
+fun step driver Any app Ui view Any -> Boolean {
+    draw driver app view
+    input := next-input driver
+    when (= input nothing) { ^ false }
+    dispatch-input app input
+    true
+}
+
+fun run driver Any app Ui view Any (quit-key String = "ctrl-c") {
+    provider View := view
+    draw driver app (build-view provider app)
+    while true {
+        input := next-input driver
+        when (or (= input nothing) (and (= input.kind.name key-event.name) (= input.name quit-key))) {
+            ^ nothing
+        }
+        hover := @ app.hover
+        handled := dispatch-input app input
+        when (or handled (not (= input.kind.name pointer-move.name)) (not (= hover (@ app.hover)))) {
+            draw driver app (build-view provider app)
+        }
+    }
+}
+

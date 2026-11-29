@@ -1,0 +1,133 @@
+include uiControls
+include uiInput
+
+use maindo.LayoutResolve
+use maindo.Layout import [infinity]
+
+struct ChartLine [
+    label String
+    values List
+    visible &+Boolean = (&+ true)
+]
+
+fun chart-value value Any -> Boolean {
+    and (is value Number) (< (- 0 infinity) value) (< value infinity)
+}
+
+fun chart-range series List -> Record {
+    low-value := 0
+    high-value := 0
+    count := 0
+    for line (items series) {
+        when (@ line.visible) {
+            count := LayoutResolve.larger count (length line.values)
+            for value (items line.values) {
+                when (chart-value value) {
+                    low-value := LayoutResolve.smaller low-value value
+                    high-value := LayoutResolve.larger high-value value
+                }
+            }
+        }
+    }
+    record [low = low-value, high = high-value, count = count]
+}
+
+fun chart-sample line ChartLine history Number sample Number {
+    index := - (+ sample (length line.values)) history
+    when (and (>= index 0) (< index (length line.values))) { ^ line.values.[index] }
+    nothing
+}
+
+fun chart-point value Number bounds Record height Number -> Number {
+    span := - bounds.high bounds.low
+    when (= span 0) { ^ (- height 1) }
+    // (+ 0.5 (/ (* (- bounds.high value) (- height 1)) span)) 1
+}
+
+fun chart-interpolate line ChartLine history Number position Number {
+    lo := // position 1
+    left := chart-sample line history lo
+    fraction := - position lo
+    when (= fraction 0) { ^ left }
+    right := chart-sample line history (+ lo 1)
+    when (and (chart-value left) (chart-value right)) { ^ + left (* (- right left) fraction) }
+    nothing
+}
+
+fun chart-text series List bounds Record width Number height Number hover Number -> String {
+    symbols := ["●" "◆" "▲" "■"]
+    result := ""
+    for y (range 0 height) {
+        when (> y 0) { result := join-text result "\n" }
+        for x (range 0 width) {
+            sample := if (= width 1) (- bounds.count 1) else (/ (* x (- bounds.count 1)) (- width 1))
+            glyph := if (= y (chart-point 0 bounds height)) "─" else " "
+            when (= x hover) { glyph := "┆" }
+            index := 0
+            for line (items series) {
+                when (@ line.visible) {
+                    value := chart-interpolate line bounds.count sample
+                    when (and (chart-value value) (= y (chart-point value bounds height))) {
+                        glyph := symbols.[(% index (length symbols))]
+                    }
+                }
+                index += 1
+            }
+            result := join-text result glyph
+        }
+    }
+    result
+}
+
+fun chart-hover app Ui plot Mounted -> Number {
+    pointer := @ app.pointer
+    when (or (= pointer nothing) (not (hovered app plot.key))) { ^ -1 }
+    // (- pointer.x plot.bounds.x) 1
+}
+
+fun chart-legend-text line ChartLine unit String sample Number history Number -> String {
+    index := if (< sample 0) (- (length line.values) 1) else (- (+ sample (length line.values)) history)
+    value := if (and (>= index 0) (< index (length line.values))) line.values.[index] else nothing
+    suffix := if (chart-value value) (interpolate " " value unit) else ""
+    interpolate (if (@ line.visible) "[x] " else "[ ] ") line.label suffix
+}
+
+fun line-chart id String series List (width Number = 32) (height Number = 8) (unit String = "") -> Widget {
+    width := LayoutResolve.larger 1 (// width 1)
+    height := LayoutResolve.larger 1 (// height 1)
+    bounds := chart-range series
+    column {
+        id = id
+        role = panel-role
+        box {
+            id = "plot"
+            wrap = false
+            event pointer-move delivery { nothing }
+            width = width
+            height = height
+            face = (lambda app plot { chart-text series bounds width height (chart-hover app plot) })
+        }
+        row {
+            gap = 1
+            do {
+                legend := []
+                for index (range 0 (length series)) {
+                    line := series.[index]
+                    control := checkbox (tostring index) line.label line.visible
+                    item := widget control {
+                        text = (chart-legend-text line unit -1 bounds.count)
+                        face = (lambda app entry {
+                            path := widget-path (scene app) entry.key
+                            plot := path.[2].children.[0]
+                            column := chart-hover app plot
+                            sample := if (or (< column 0) (= width 1)) column else (// (+ 0.5 (/ (* column (- bounds.count 1)) (- width 1))) 1)
+                            chart-legend-text line unit sample bounds.count
+                        })
+                    }
+                    legend := append (move legend) item
+                }
+                move legend
+            }
+        }
+    }
+}

@@ -1,0 +1,329 @@
+include uiControls
+include uiChoices
+
+use maindo.LayoutResolve
+
+struct EditorState [
+    caret &+Number = (&+ -1)
+    anchor &+Number = (&+ -1)
+    undo &+List = (&+ [])
+    redo &+List = (&+ [])
+    clipboard &+String = (&+ "")
+]
+
+committed := define-event "Committed"
+
+fun text-range text String start Number end Number -> String {
+    result := ""
+    for index (range start end) { result := join-text result (tostring text.[index]) }
+    result
+}
+
+fun text-lines text String -> List {
+    lines := []
+    start := 0
+    for index (range 0 (length text)) {
+        when (= text.[index] #"\n") {
+            lines := append (move lines) (text-range text start index)
+            start := + index 1
+        }
+    }
+    append (move lines) (text-range text start (length text))
+}
+
+fun line-start text String caret Number -> Number {
+    while (and (> caret 0) (not (= text.[(- caret 1)] #"\n"))) { caret -= 1 }
+    caret
+}
+
+fun line-end text String caret Number -> Number {
+    while (and (< caret (length text)) (not (= text.[caret] #"\n"))) { caret += 1 }
+    caret
+}
+
+fun vertical-caret text String caret Number direction Number -> Number {
+    start := line-start text caret
+    column := - caret start
+    if (< direction 0) {
+        when (= start 0) { ^ caret }
+        end := - start 1
+        ^ LayoutResolve.smaller (+ (line-start text end) column) end
+    } else {
+        end := line-end text caret
+        when (= end (length text)) { ^ caret }
+        next := + end 1
+        ^ LayoutResolve.smaller (+ next column) (line-end text next)
+    }
+}
+
+fun editor-caret state EditorState text String -> Number {
+    caret := @ state.caret
+    if (< caret 0) (length text) else (LayoutResolve.smaller caret (length text))
+}
+
+fun select-text state EditorState caret Number anchor Number {
+    @= state.caret caret
+    @= state.anchor anchor
+    nothing
+}
+
+fun snapshot-edit state EditorState text String -> Record {
+    record [text = text, caret = (editor-caret state text), anchor = (@ state.anchor)]
+}
+
+fun restore-edit state EditorState value &+String from &+List into &+List {
+    history := @ from
+    when (= (length history) 0) { ^ nothing }
+    prior := history.[0]
+    @= into (insert-at (@ into) 0 (snapshot-edit state (@ value)))
+    @= from (tail history)
+    @= value prior.text
+    select-text state prior.caret prior.anchor
+}
+
+fun replace-text value &+String state EditorState start Number end Number insert String {
+    text := @ value
+    next := interpolate (text-range text 0 start) insert (text-range text end (length text))
+    when (not (= next text)) {
+        snapshot := snapshot-edit state text
+        @= state.undo (insert-at (@ state.undo) 0 snapshot)
+        @= state.redo []
+        @= value next
+    }
+    caret := + start (length insert)
+    select-text state caret caret
+}
+
+fun printable-input input Input -> Boolean {
+    or (= input.name "space") (and (= input.name input.text) (> (length input.text) 0)
+        (>= (codepoint input.text.[0]) 32) (not (= (codepoint input.text.[0]) 127)))
+}
+
+fun edit-text delivery EventDelivery id String value &+String state EditorState rows Number read-only Boolean {
+    input := payload delivery
+    text := @ value
+    size := length text
+    caret := editor-caret state text
+    anchor := @ state.anchor
+    when (< anchor 0) { anchor := caret }
+    anchor := LayoutResolve.smaller size anchor
+    start := LayoutResolve.smaller caret anchor
+    end := LayoutResolve.larger caret anchor
+    extending := starts-with input.name "shift-"
+    key := if extending (text-range input.name 6 (length input.name)) else input.name
+    next := cond {
+        (= key "left") = (LayoutResolve.larger 0 (- caret 1))
+        (= key "right") = (LayoutResolve.smaller size (+ caret 1))
+        (= key "home") = (line-start text caret)
+        (one-of key ["end" "ctrl-e"]) = (line-end text caret)
+        (and (> rows 1) (= key "up")) = (vertical-caret text caret -1)
+        (and (> rows 1) (= key "down")) = (vertical-caret text caret 1)
+        true = -1
+    }
+    when (>= next 0) { ^ select-text state next (if extending anchor else next) }
+    cond {
+        (= input.name "ctrl-a") = { select-text state size 0 }
+        (one-of input.name ["ctrl-c" "ctrl-x"]) = {
+            @= state.clipboard (text-range text start end)
+            when (and (not read-only) (= input.name "ctrl-x")) { replace-text value state start end "" }
+        }
+        (and (= rows 1) (= input.name "enter")) = {
+            emit-from delivery.app delivery.current committed (record [id = id, value = text])
+        }
+        read-only = { reemit delivery }
+        (= input.name "ctrl-z") = { restore-edit state value state.undo state.redo }
+        (= input.name "ctrl-y") = { restore-edit state value state.redo state.undo }
+        (= input.name "ctrl-v") = { replace-text value state start end (@ state.clipboard) }
+        (= input.name "backspace") = {
+            when (= start end) { start := LayoutResolve.larger 0 (- start 1) }
+            replace-text value state start end ""
+        }
+        (= input.name "delete") = {
+            when (= start end) { end := LayoutResolve.smaller size (+ end 1) }
+            replace-text value state start end ""
+        }
+        (and (> rows 1) (= input.name "enter")) = { replace-text value state start end "\n" }
+        (printable-input input) = { replace-text value state start end input.text }
+        true = { reemit delivery }
+    }
+    when (not (= (@ value) text)) { notify-change delivery id (@ value) }
+    nothing
+}
+
+fun editor-face text String state EditorState width Number rows Number active Boolean placeholder String -> String {
+    when (and (= text "") (not active)) { ^ placeholder }
+    caret := editor-caret state text
+    line := length (text-lines (text-range text 0 caret))
+    start := editor-scroll text caret rows
+    lines := text-lines text
+    result := ""
+    for index (range start (LayoutResolve.smaller (length lines) (+ start rows))) {
+        value := lines.[index]
+        current := and active (= (+ index 1) line)
+        column := if current (- caret (line-start text caret)) else 0
+        offset := if current (editor-offset value column width) else 0
+        when current {
+            value := interpolate (text-range value 0 column) "│" (text-range value column (length value))
+        }
+        when (> index start) { result := join-text result "\n" }
+        result := join-text result (text-range value offset (length value))
+    }
+    result
+}
+
+fun editor-widget name String id String value &+String state EditorState width Number rows Number tab-index Number placeholder String read-only Boolean -> Widget {
+    widget name {
+        id = id
+        width = width
+        height = rows
+        role = field-role
+        text = (@ value)
+        wrap = false
+        focusable = true
+        tab-index = tab-index
+        emits changed
+        emits committed
+        face = (lambda app node {
+            editor-face (@ value) state width rows (focused app node.key) placeholder
+        })
+        event key-event delivery { edit-text delivery id value state rows read-only }
+        event pointer-down delivery {
+            when (= (payload delivery).button 0) {
+                caret := editor-hit delivery (@ value) state width rows
+                select-text state caret caret
+            }
+        }
+        event pointer-move delivery {
+            when (pressed delivery.app delivery.current) {
+                caret := editor-hit delivery (@ value) state width rows
+                select-text state caret (@ state.anchor)
+            }
+        }
+        event lost-focus delivery {
+            when (> rows 1) {
+                emit-from delivery.app delivery.current committed (record [id = id, value = (@ value)])
+            }
+            reemit delivery
+        }
+    }
+}
+
+fun text-field id String value &+String (width Number = 20) (tab-index Number = 0) (placeholder String = "") (state (| EditorState Nothing) = nothing) -> Widget {
+    model := if (= state nothing) (EditorState) else state
+    editor-widget "text-field" id value model width 1 tab-index placeholder false
+}
+
+fun multiline-field id String value &+String state EditorState (width Number = 30) (rows Number = 4) (tab-index Number = 0) (placeholder String = "") -> Widget {
+    editor-widget "multiline-field" id value state width rows tab-index placeholder false
+}
+
+fun code-editor id String value &+String state EditorState (width Number = 40) (rows Number = 8) (read-only Boolean = false) -> Widget {
+    editor-widget "code-editor" id value state width rows 0 "" read-only
+}
+
+; Shared line geometry keeps pointer placement consistent with the editor face.
+fun editor-scroll text String caret Number rows Number -> Number {
+    line := length (text-lines (text-range text 0 caret))
+    LayoutResolve.larger 0 (- line rows)
+}
+
+fun editor-offset line String column Number width Number -> Number {
+    offset := 0
+    while (and (< offset column) (>= (text-column (text-range line offset column) 0) width)) {
+        offset += 1
+    }
+    offset
+}
+
+fun editor-hit delivery EventDelivery text String state EditorState width Number rows Number -> Number {
+    input := payload delivery
+    mounted := find-widget delivery.app delivery.current
+    bounds := mounted.bounds
+    caret := editor-caret state text
+    start := editor-scroll text caret rows
+    lines := text-lines text
+    row := choice-index (+ start (// (- input.y bounds.y) 1)) (length lines)
+    line := lines.[row]
+    caret-line := - (length (text-lines (text-range text 0 caret))) 1
+    column := if (= row caret-line) (- caret (line-start text caret)) else -1
+    offset := if (>= column 0) (editor-offset line column width) else 0
+    x := - input.x bounds.x
+    index := offset
+    while (and (< index (length line))
+        (> x (+ (text-column (text-range line offset index) 0) (if (and (>= column 0) (> index column)) 1 else 0)))) {
+        index += 1
+    }
+    position := index
+    for prior (range 0 row) { position += + 1 (length lines.[prior]) }
+    position
+}
+
+struct Rope chunks &+List
+
+fun rope text String -> Rope {
+    chunks := []
+    count := length text
+    for index (range 0 (// (+ count 511) 512)) {
+        start := * index 512
+        chunks := append (move chunks) (text-range text start (LayoutResolve.smaller count (+ start 512)))
+    }
+    Rope (&+ (move chunks))
+}
+
+fun rope-text source Rope -> String {
+    result := ""
+    for chunk (items (@ source.chunks)) { result := join-text result chunk }
+    result
+}
+
+fun rope-replace source Rope start Number end Number insert String {
+    when (or (< start 0) (< end start) (not (= start (// start 1))) (not (= end (// end 1)))) {
+        fail "Expected an ordered range of character offsets"
+    }
+    position := 0
+    before := []
+    after := []
+    for chunk (items (@ source.chunks)) {
+        size := length chunk
+        finish := + position size
+        when (< position start) {
+            keep := LayoutResolve.smaller size (- start position)
+            before := append (move before) (if (= keep size) chunk else (text-range chunk 0 keep))
+        }
+        when (> finish end) {
+            skip := LayoutResolve.larger 0 (- end position)
+            after := append (move after) (if (= skip 0) chunk else (text-range chunk skip size))
+        }
+        position := finish
+    }
+    added := rope insert
+    for chunk (items (@ added.chunks)) { before := append (move before) chunk }
+    for chunk (items after) { before := append (move before) chunk }
+    @= source.chunks (move before)
+    nothing
+}
+
+fun rope-sync source Rope before String after String {
+    lo := 0
+    old-end := length before
+    new-end := length after
+    while (and (< lo old-end) (< lo new-end) (= before.[lo] after.[lo])) { lo += 1 }
+    while (and (> old-end lo) (> new-end lo) (= before.[(- old-end 1)] after.[(- new-end 1)])) {
+        old-end -= 1
+        new-end -= 1
+    }
+    rope-replace source lo old-end (text-range after lo new-end)
+}
+
+fun rope-editor id String source Rope state EditorState (width Number = 40) (rows Number = 8) (read-only Boolean = false) -> Widget {
+    snapshot := rope-text source
+    value := &+ snapshot
+    widget "rope-editor" {
+        id = id
+        event changed delivery {
+            rope-sync source (rope-text source) (payload delivery).value
+            reemit delivery
+        }
+        editor-widget "rope-text" id value state width rows 0 "" read-only
+    }
+}

@@ -1,0 +1,335 @@
+require std as s
+use s.Term as term
+use s.Term import [TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
+    hide-cursor show-cursor reset-style]
+use maindo.Ui as view-ui
+use maindo.Ui import [ui Ui Mounted Input driver-viewport measure-text present next-input]
+use maindo.Layout
+use maindo.Layout import [Rect Extent Viewport]
+
+export [TerminalDriver terminal-driver draw step run run-terminal decode-input]
+
+struct TerminalDriver [buffer TermBuffer, base-style (| Callable Nothing) = nothing]
+
+fun terminal-driver buffer Any (base-style (| Callable Nothing) = nothing) -> TerminalDriver {
+    TerminalDriver buffer base-style
+}
+
+method driver-viewport driver TerminalDriver -> Viewport {
+    size := term.term-size driver.buffer
+    Viewport size.width size.height 1
+}
+
+fun screen-text text String -> String {
+    result := ""
+    for character (items text) {
+        code := codepoint character
+        cond {
+            (= code 9) = { result := join-text result "    " }
+            (or (= code 10) (and (>= code 32) (< code 127)) (>= code 160)) = {
+                result := join-text result (tostring character)
+            }
+        }
+    }
+    result
+}
+
+struct Line text String width Number
+
+; Words stay intact when they exceed the available width. The renderer clips
+; them to their slot; measured min-content is the width of the longest word.
+fun wrap-lines text String limit Number -> List {
+    result := []
+    line := ""
+    width := 0
+    separator := ""
+    offset := 0
+    text := screen-text text
+    count := length text
+    while (< offset count) {
+        character := text.[offset]
+        if (= character #"\n") {
+            separation := text-column separator 0
+            when (<= (+ width separation) limit) {
+                line := join-text line separator
+                width += separation
+            }
+            result := append (move result) (Line line width)
+            line := ""
+            width := 0
+            separator := ""
+            offset += 1
+        } else {
+            token := ""
+            space := = character #" "
+            while (and (< offset count) (not (= text.[offset] #"\n"))
+                (= (= text.[offset] #" ") space)) {
+                token := join-text token (tostring text.[offset])
+                offset += 1
+            }
+            token-width := text-column token 0
+            if space {
+                separator := token
+            } else {
+                separation := text-column separator 0
+                needed := + separation token-width
+                if (> (+ width needed) limit) {
+                    when (> width 0) {
+                        result := append (move result) (Line line width)
+                        line := ""
+                        width := 0
+                    }
+                } else {
+                    line := join-text line separator
+                    width += separation
+                }
+                line := join-text line token
+                width += token-width
+                separator := ""
+            }
+        }
+    }
+    separation := text-column separator 0
+    when (<= (+ width separation) limit) {
+        line := join-text line separator
+        width += separation
+    }
+    append (move result) (Line line width)
+}
+
+method measure-text driver TerminalDriver text String width Number -> Extent {
+    lines := wrap-lines text width
+    widest := 0
+    for line (items lines) {
+        when (> line.width widest) { widest := line.width }
+    }
+    Extent widest (length lines)
+}
+
+fun maximum a Number b Number -> Number { if (> a b) a else b }
+fun minimum a Number b Number -> Number { if (< a b) a else b }
+; Round boundaries so that the raster and hit testing agree at cell centers.
+fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
+
+struct Clip left Number right Number top Number bottom Number
+struct Surface clip Clip start Number top Number style Record solid Boolean lines List children List
+
+fun visible-clip bounds Rect parent Clip -> Clip {
+    (Clip (maximum parent.left (edge bounds.x))
+        (minimum parent.right (edge (+ bounds.x bounds.width)))
+        (maximum parent.top (edge bounds.y))
+        (minimum parent.bottom (edge (+ bounds.y bounds.height))))
+}
+
+fun face-style app Ui entry Mounted inherited Record -> Record {
+    when (not entry.widget.enabled) { ^ term.dim }
+    when (view-ui.pressed app entry.key) { ^ term.reverse }
+    when (view-ui.focused app entry.key) { ^ term.join-style term.bold term.reverse }
+    when (view-ui.hovered app entry.key) { ^ term.underline }
+    cond {
+        (one-of entry.widget.role [view-ui.button-role view-ui.heading-role]) = (term.join-style inherited term.bold)
+        (= entry.widget.role view-ui.field-role) = term.on-bright-black
+        (= entry.widget.role view-ui.muted-role) = term.dim
+        (= entry.widget.role view-ui.badge-role) = term.reverse
+        (= entry.widget.role view-ui.panel-role) = term.on-bright-black
+        true = inherited
+    }
+}
+
+
+fun unwrapped-lines text String -> List {
+    lines := []
+    current := ""
+    for ch (items (screen-text text)) {
+        if (= ch #"\n") {
+            lines := append (move lines) (Line current (text-column current 0))
+            current := ""
+        } else {
+            current := join-text current (tostring ch)
+        }
+    }
+    append (move lines) (Line current (text-column current 0))
+}
+
+fun build-surface app Ui entry Mounted parent Clip viewport Viewport inherited Record -> Surface {
+    clip := visible-clip entry.bounds parent
+    style := face-style app entry inherited
+    solid := one-of entry.widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role view-ui.panel-role]
+    children := []
+    for child (items entry.children) {
+        children := append (move children) (build-surface app child clip viewport style)
+    }
+    padding := entry.widget.layout.padding
+    left := Layout.to-px padding.left viewport
+    right := Layout.to-px padding.right viewport
+    top := Layout.to-px padding.top viewport
+    width := maximum 0 (- (- entry.bounds.width left) right)
+    text := view-ui.widget-face app entry
+    lines := cond {
+        (= text "") = []
+        entry.widget.wrap = (wrap-lines text width)
+        true = (unwrapped-lines text)
+    }
+    (Surface clip (edge (+ entry.bounds.x left)) (edge (+ entry.bounds.y top))
+        style solid (move lines) (move children))
+}
+
+fun blank style Record -> Record { record [text = " ", style = style] }
+
+fun write-glyph cells List column Number clip Clip text String width Number style Record {
+    when (or (< column clip.left) (> (+ column width) clip.right)) { ^ nothing }
+    @= cells.[column] (record [text = text, style = style])
+    index := 1
+    while (< index width) {
+        @= cells.[(+ column index)] (record [text = "", style = style])
+        index += 1
+    }
+    nothing
+}
+
+fun paint-line cells List clip Clip column Number line String style Record {
+    glyph := ""
+    width := 0
+    for character (items line) {
+        text := tostring character
+        advance := text-column text 0
+        if (> advance 0) {
+            when (> width 0) {
+                write-glyph cells column clip glyph width style
+                column += width
+            }
+            glyph := text
+            width := advance
+        } else {
+            when (> width 0) { glyph := join-text glyph text }
+        }
+    }
+    when (> width 0) { write-glyph cells column clip glyph width style }
+    nothing
+}
+
+fun paint-row cells List row Number entry Surface {
+    clip := entry.clip
+    when (or (< row clip.top) (>= row clip.bottom) (>= clip.left clip.right)) { ^ nothing }
+    when entry.solid {
+        value := blank entry.style
+        for column (range clip.left clip.right) { @= cells.[column] value }
+    }
+    line := - row entry.top
+    when (and (>= line 0) (< line (length entry.lines))) {
+        paint-line cells clip entry.start entry.lines.[line].text entry.style
+    }
+    for child (items entry.children) { paint-row cells row child }
+    nothing
+}
+
+method present driver TerminalDriver app Ui tree Mounted -> Nothing {
+    viewport := Viewport tree.bounds.width tree.bounds.height 1
+    screen := Clip 0 viewport.width 0 viewport.height
+    base := driver.base-style
+    style := if (= base nothing) (term.style []) else (base)
+    display := build-surface app tree screen viewport style
+    background := blank style
+    tooltip := view-ui.hovered-tooltip app
+    grid := []
+    for row (range 0 viewport.height) {
+        cells := []
+        for column (range 0 viewport.width) { cells := append (move cells) (&+ background) }
+        paint-row cells row display
+        when (and (= row (- viewport.height 1)) (not (= tooltip ""))) {
+            tooltip-style := term.reverse
+            for column (range 0 viewport.width) { @= cells.[column] (blank tooltip-style) }
+            text := (unwrapped-lines tooltip).[0].text
+            paint-line cells screen 0 text tooltip-style
+        }
+        line := []
+        for cell (items cells) { line := append (move line) (@ cell) }
+        grid := append (move grid) (move line)
+    }
+    term.term-put-grid driver.buffer (move grid)
+    term.term-flush driver.buffer
+    nothing
+}
+
+fun mouse-input text String {
+    when (not (starts-with text (join-text (byte 27) "[<"))) { ^ nothing }
+    count := length text
+    when (< count 9) { ^ nothing }
+    suffix := text.[(- count 1)]
+    when (not (one-of suffix [#"M" #"m"])) { ^ nothing }
+    fields := []
+    digits := ""
+    for index (range 3 (- count 1)) {
+        character := text.[index]
+        if (= character #";") {
+            fields := append (move fields) (number digits)
+            digits := ""
+        } else {
+            when (not (is-digit character)) { ^ nothing }
+            digits := join-text digits (tostring character)
+        }
+    }
+    fields := append (move fields) (number digits)
+    when (not (= (length fields) 3)) { ^ nothing }
+    flags := fields.[0]
+    column := fields.[1]
+    row := fields.[2]
+    when (not (and (is flags Number) (is column Number) (is row Number)
+        (>= flags 0) (< flags 128) (> column 0) (> row 0))) { ^ nothing }
+    button := % flags 4
+    x := - column 0.5
+    y := - row 0.5
+    when (>= flags 64) {
+        delta := if (= button 0) -1 else 1
+        ^ view-ui.pointer-input view-ui.wheel-event x y button delta
+    }
+    when (>= flags 32) { ^ view-ui.pointer-input view-ui.pointer-move x y button }
+    kind := if (= suffix #"m") view-ui.pointer-up else view-ui.pointer-down
+    view-ui.pointer-input kind x y button
+}
+
+fun decode-input key Record {
+    cond {
+        (= key.name "eof") = nothing
+        (= key.name "mouse") = mouse-input key.text
+        true = view-ui.key-input key.name key.text
+    }
+}
+
+method next-input driver TerminalDriver -> (| Input Nothing) {
+    while true {
+        key := term.term-read-key driver.buffer
+        when (= key.name "eof") { ^ nothing }
+        input := decode-input key
+        when (not (= input nothing)) { ^ input }
+    }
+}
+
+fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable Nothing) = nothing) {
+    buffer := (native-term-buffer)
+    driver := terminal-driver buffer base-style
+    app := (ui)
+    term.with-raw-mode (lambda {
+        failure := nothing
+        try {
+            (enter-alternate-screen)
+            (hide-cursor)
+            term.term-write buffer (term.ansi "?1003h")
+            term.term-write buffer (term.ansi "?1006h")
+            view-ui.run driver app view quit-key
+        } catch error { failure := error }
+        term.term-write buffer (term.ansi "?1006l")
+        term.term-write buffer (term.ansi "?1003l")
+        (reset-style)
+        (show-cursor)
+        (exit-alternate-screen)
+        when (not (= failure nothing)) { raise failure }
+    })
+}
+
+; Compatibility with callers that used the terminal module's driver loop.
+fun draw driver Any app Ui view Any -> Mounted { view-ui.draw driver app view }
+fun step driver Any app Ui view Any -> Boolean { view-ui.step driver app view }
+fun run driver Any app Ui view Any (quit-key String = "ctrl-c") {
+    view-ui.run driver app view quit-key
+}

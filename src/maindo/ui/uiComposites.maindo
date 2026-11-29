@@ -1,0 +1,173 @@
+include uiChoices
+
+use maindo.Layout
+
+fun card-panel title String body Callable (actions (| Callable Nothing) = nothing) -> Widget {
+    column {
+        padding = 1
+        gap = 1
+        role = panel-role
+        row {
+            gap = 1
+            heading title
+            when (not (= actions nothing)) { (actions) }
+        }
+        (body)
+    }
+}
+
+command card title body {
+    content := widget-body "card-body" Layout.layout-y body
+    card-panel (eval title) (lambda { content })
+}
+
+fun stat-card title String value Any (hint String = "") -> Widget {
+    card-panel title (lambda {
+        column {
+            heading (tostring value)
+            when (not (= hint "")) { caption hint }
+        }
+    })
+}
+
+command card-row forms {
+    result := widget-body "card-row" Layout.layout-x forms.[0]
+    widget-property result "gap" 1
+}
+
+command section title body {
+    column {
+        gap = 1
+        heading (eval title) 2
+        widget-body "section-body" Layout.layout-y body
+    }
+}
+
+command prose forms {
+    result := widget-body "prose" Layout.layout-y forms.[0]
+    widget-property result "gap" 1
+}
+
+command labeled title control {
+    column {
+        label (eval title)
+        widget-body "control" Layout.layout-y control
+    }
+}
+
+command list-row id body {
+    result := widget-body "list-row" Layout.layout-x body
+    result.id := eval id
+    widget-property result "padding" 1
+}
+command list-card id body {
+    result := widget-body "list-card" Layout.layout-y body
+    result.id := eval id
+    result.role := panel-role
+    widget-property result "padding" 1
+}
+
+; A block of siblings is collected for composite widget slots.
+command widget-list forms {
+    children := []
+    each-syntax forms.[0] entry {
+        children := add-widget (move children) (eval entry)
+    }
+    move children
+}
+
+fun menu-targets menu Mounted -> List {
+    when (< (length menu.children) 2) { ^ [] }
+    candidates := []
+    for child (items menu.children.[1].children) {
+        entries := focusables child
+        when (> (length entries) 0) { candidates := append (move candidates) entries.[0] }
+    }
+    move candidates
+}
+
+fun menu-key delivery EventDelivery state Disclosure {
+    key := (payload delivery).name
+    menu := find-widget delivery.app delivery.current
+    cond {
+        (= key "escape") = {
+            @= state.open false
+            @= state.cursor -1
+            set-focus delivery.app menu.children.[0].key
+        }
+        (one-of key ["down" "up"]) = {
+            @= state.open true
+            @= state.cursor 0
+            entries := menu-targets menu
+            count := length entries
+            when (> count 0) {
+                current := focused-key delivery.app
+                index := -1
+                for i (range 0 count) {
+                    when (= current entries.[i].key) { index := i }
+                }
+                next := if (= key "down") (% (+ index 1) count) else (if (< index 0) (- count 1) else (% (+ (- index 1) count) count))
+                set-focus delivery.app entries.[next].key
+                @= state.cursor -1
+            }
+        }
+        true = { reemit delivery }
+    }
+}
+
+fun menu-control id String title String state Disclosure items Any -> Widget {
+    widget "menu" {
+        id = id
+        direction = Layout.layout-y
+        role = panel-role
+        event key-event delivery { menu-key delivery state }
+        event lost-focus delivery {
+            when (not (focus-within delivery)) { @= state.open false }
+            reemit delivery
+        }
+        after-layout app entry {
+            when (and (@ state.open) (>= (@ state.cursor) 0)) {
+                targets := menu-targets entry
+                when (> (length targets) 0) { set-focus app targets.[0].key }
+                @= state.cursor -1
+            }
+        }
+        button "toggle" (interpolate title (if (@ state.open) " ▴" else " ▾")) (lambda delivery {
+            @= state.open (not (@ state.open))
+            @= state.cursor -1
+        })
+        items
+    }
+}
+
+command menu id title state body {
+    model := eval state
+    content := when (@ model.open) { widget-body "menu-items" Layout.layout-y body }
+    menu-control (eval id) (eval title) model content
+}
+command sub-menu id title state body {
+    model := eval state
+    content := when (@ model.open) { widget-body "menu-items" Layout.layout-y body }
+    menu-control (eval id) (eval title) model content
+}
+command tool-bar forms {
+    result := widget-body "tool-bar" Layout.layout-x forms.[0]
+    result.role := panel-role
+    widget-property result "gap" 1
+}
+
+fun menu-item id String title String state Disclosure action Callable (shortcut String = "") -> Widget {
+    face := if (= shortcut "") title else (interpolate title "  " shortcut)
+    button id face (lambda delivery {
+        @= state.open false
+        for ancestor (items (widget-path (scene delivery.app) delivery.current)) {
+            when (= ancestor.widget.name "menu") {
+                set-focus delivery.app ancestor.children.[0].key
+                ^ action delivery
+            }
+        }
+        action delivery
+    })
+}
+
+fun menu-separator -> Widget { caption "──────" }

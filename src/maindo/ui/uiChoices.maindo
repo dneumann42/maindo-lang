@@ -1,0 +1,170 @@
+include uiControls
+include uiInput
+
+use maindo.Layout
+use maindo.LayoutResolve
+
+; Choice controls share keyboard navigation and compose their option rows
+; from the same buttons used everywhere else.
+fun choice-index index Number count Number -> Number {
+    if (= count 0) -1 else (LayoutResolve.clamp-size index 0 (- count 1))
+}
+
+fun choice-key input Input index Number count Number -> Number {
+    cond {
+        (one-of input.name ["left" "up"]) = (choice-index (- index 1) count)
+        (one-of input.name ["right" "down"]) = (choice-index (+ index 1) count)
+        (= input.name "home") = (choice-index 0 count)
+        (= input.name "end") = (- count 1)
+        true = -1
+    }
+}
+
+fun change-choice delivery EventDelivery id String value &+Number next Number {
+    when (and (>= next 0) (not (= next (@ value)))) {
+        @= value next
+        notify-change delivery id next
+    }
+    nothing
+}
+
+fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> Widget {
+    widget "tab-strip" {
+        id = id
+        gap = 1
+        focusable = true
+        tab-index = tab-index
+        emits changed
+        event key-event delivery {
+            next := choice-key (payload delivery) (@ selected) (length labels)
+            if (< next 0) { reemit delivery } else { change-choice delivery id selected next }
+        }
+        do {
+            children := []
+            for index (range 0 (length labels)) {
+                title := if (= index (@ selected)) (interpolate "[" labels.[index] "]") else labels.[index]
+                tab := button (tostring index) title (lambda delivery {
+                    change-choice delivery id selected index
+                    set-focus delivery.app (parent-key delivery)
+                }) -1
+                ; The strip owns focus and event delivery. Tabs still accept clicks.
+                item := widget tab { emits changed }
+                children := append (move children) item
+            }
+            move children
+        }
+    }
+}
+
+fun tabbed-view id String labels List selected &+Number body Callable -> Widget {
+    column {
+        id = id
+        tab-strip id labels selected
+        when (and (>= (@ selected) 0) (< (@ selected) (length labels))) { body (@ selected) }
+    }
+}
+
+struct Disclosure [
+    open &+Boolean = (&+ false)
+    cursor &+Number = (&+ 0)
+]
+
+fun disclosure title String id String state Disclosure options List option Callable choose Callable (tab-index Number = 0) -> Widget {
+    widget "disclosure" {
+        id = id
+        direction = Layout.layout-y
+        focusable = true
+        tab-index = tab-index
+        emits changed
+        event activated delivery {
+            if (@ state.open) {
+                when (> (length options) 0) { choose delivery (choice-index (@ state.cursor) (length options)) }
+            } else {
+                @= state.open true
+            }
+        }
+        event lost-focus delivery {
+            ; A pointer click on an option can move focus to a child.
+            when (not (focus-within delivery)) { @= state.open false }
+            reemit delivery
+        }
+        event key-event delivery {
+            input := payload delivery
+            next := choice-key input (@ state.cursor) (length options)
+            cond {
+                (= input.name "escape") = { @= state.open false }
+                (>= next 0) = {
+                    @= state.open true
+                    @= state.cursor next
+                }
+                true = reemit delivery
+            }
+        }
+        event wheel-event delivery {
+            count := length options
+            if (and (@ state.open) (> count 0)) {
+                @= state.cursor (choice-index (+ (@ state.cursor) (payload delivery).delta) count)
+            } else { reemit delivery }
+        }
+        label (interpolate title (if (@ state.open) " ▴" else " ▾"))
+        when (@ state.open) {
+            do {
+                children := []
+                count := length options
+                cursor := choice-index (@ state.cursor) count
+                first := LayoutResolve.larger 0 (- cursor 5)
+                for index (range first (LayoutResolve.smaller count (+ first 6))) {
+                    face := interpolate (if (= index cursor) "> " else "  ") (option index)
+                    item := button (tostring index) face (lambda delivery {
+                        @= state.cursor index
+                        choose delivery index
+                        set-focus delivery.app (parent-key delivery)
+                    }) -1
+                    option-widget := widget item { emits changed }
+                    children := append (move children) option-widget
+                }
+                move children
+            }
+        }
+    }
+}
+
+fun focus-within delivery EventDelivery -> Boolean {
+    entries := widget-path (scene delivery.app) (payload delivery)
+    for entry (items entries) {
+        when (= entry.key delivery.current) { ^ true }
+    }
+    false
+}
+
+fun parent-key delivery EventDelivery -> String {
+    path := widget-path (scene delivery.app) delivery.current
+    when (> (length path) 1) { ^ path.[1].key }
+    ""
+}
+
+fun combo-box id String options List selected &+Number state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
+    index := @ selected
+    face := if (and (>= index 0) (< index (length options))) options.[index] else placeholder
+    disclosure face id state options (lambda i { options.[i] }) (lambda delivery choice {
+        @= state.open false
+        change-choice delivery id selected choice
+    }) tab-index
+}
+
+fun multi-select id String options List selected &+List state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
+    count := length (@ selected)
+    face := if (= count 0) placeholder else (interpolate count " selected")
+    option := lambda index {
+        interpolate (if (one-of index (@ selected)) "[x] " else "[ ] ") options.[index]
+    }
+    disclosure face id state options option (lambda delivery choice {
+        next := []
+        for index (items (@ selected)) {
+            when (not (= index choice)) { next := append (move next) index }
+        }
+        when (= (length next) (length (@ selected))) { next := append (move next) choice }
+        @= selected next
+        notify-change delivery id next
+    }) tab-index
+}
