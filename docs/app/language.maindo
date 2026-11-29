@@ -368,11 +368,11 @@ assert (is true Bool)
             ", "
             code { "Tuple" }
             ", "
-            code { "SharedRef" }
+            code { "(&+)" }
             ", "
-            code { "UniqueRef" }
+            code { "(&^)" }
             ", "
-            code { "WeakRef" }
+            code { "(&!)" }
             ", "
             code { "Callable" }
             ", "
@@ -860,7 +860,7 @@ echo arguments
         }
 
         Handbook.example "fun countdown start {
-    current := shared start
+    current := &+ start
     lambda {
         value := @ current
         when (< value 0) { ^ nothing }
@@ -875,9 +875,9 @@ assert (= (into-list (countdown 3)) [3 2 1 0])
     (Handbook.chapter "shared-and-unique-references" "Borrowed, shared, unique, and weak references" (Html.fragment {
         p {
             "Use "
-            code { "ref binding" }
+            code { "& binding" }
             " to borrow an existing binding. A parameter declared "
-            code { "(Ref T)" }
+            code { "&T" }
             " accepts a borrowed reference to a value of type "
             code { "T" }
             ". Use "
@@ -890,12 +890,12 @@ assert (= (into-list (countdown 3)) [3 2 1 0])
 
         Handbook.example "struct Reader [index Number = 0]
 
-fun next reader (Ref Reader) {
+fun next reader &Reader {
     reader.index := + reader.index 1
 }
 
 reader := Reader 0
-next (ref reader)
+next (& reader)
 assert (= reader.index 1)
 "
 
@@ -907,11 +907,11 @@ assert (= reader.index 1)
 
         p {
             "Annotate owning cells with "
-            code { "(SharedRef T)" }
+            code { "&+T" }
             " or "
-            code { "(UniqueRef T)" }
+            code { "&^T" }
             " and weak observers with "
-            code { "(WeakRef T)" }
+            code { "&!T" }
             ". The element type describes the value in the cell. Locking a weak "
             "observer can return "
             code { "nothing" }
@@ -920,7 +920,7 @@ assert (= reader.index 1)
 
         p {
             "Use "
-            code { "shared value" }
+            code { "&+ value" }
             " to create a mutable cell with copyable owners. "
             code { "@ ref" }
             " or "
@@ -933,7 +933,7 @@ assert (= reader.index 1)
         }
 
         p {
-            code { "weak" }
+            code { "&!" }
             " observes a shared cell without owning it. "
             code { "lock" }
             " returns a strong reference if the cell is alive, or "
@@ -941,9 +941,9 @@ assert (= reader.index 1)
             " after its last strong owner is dropped."
         }
 
-        Handbook.example "counter := shared 40
+        Handbook.example "counter := &+ 40
 alias := counter
-observer := weak counter
+observer := &! counter
 @= alias (+ (@ counter) 2)
 assert (= (read-ref counter) 42)
 counter := nothing
@@ -954,7 +954,7 @@ assert (= (lock observer) nothing)
 
         p {
             "Use "
-            code { "unique value" }
+            code { "&^ value" }
             " when a cell has one owner. Maindo rejects a copy of a live unique "
             "reference at runtime. Use "
             code { "move" }
@@ -970,7 +970,7 @@ assert (= (lock observer) nothing)
     move cell
 }
 
-original := unique 40
+original := &^ 40
 result := update (move original)
 assert (= original nothing)
 assert (= (@ result) 42)

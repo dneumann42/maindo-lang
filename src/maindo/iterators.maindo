@@ -1,7 +1,7 @@
 generic items Any -> Callable
 
 method items values Any -> Callable {
-    index := shared 0
+    index := &+ 0
     end := length values
     lambda {
         current := read-ref index
@@ -17,7 +17,7 @@ method items values Any -> Callable {
 }
 
 fun range start Number end Number -> Callable {
-    cursor := shared start
+    cursor := &+ start
     lambda {
         current := read-ref cursor
         when (not (< current end)) { ^ nothing }

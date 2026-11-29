@@ -1136,7 +1136,7 @@ private:
                 return generic_call(op, args, node);
             return indirect_call(std::move(callee), args, node);
         }
-        if (op == "ref" && args.size() == 1)
+        if ((op == "ref" || op == "&") && args.size() == 1)
         {
             const auto binding = scope.names.find(symbol(p[1]));
             return {"Ref", {binding != scope.names.end() && binding->second.annotation

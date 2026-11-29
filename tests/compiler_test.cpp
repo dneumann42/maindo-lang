@@ -112,14 +112,21 @@ alias := ref value
 TEST_CASE("Reference type applications check the ownership kind and element type")
 {
     CHECK(maindo::eval(Read(R"maindo(
-owner (SharedRef Number) := shared 40
-observer (WeakRef Number) := weak owner
-cell (UniqueRef Number) := unique 2
-assert (is observer (WeakRef Number))
+owner &+Number := &+ 40
+observer &!Number := &! owner
+cell &^Number := &^ 2
+assert (is observer &!Number)
+assert (is owner (&+))
+assert (is (&^ 2) (&^))
+assert (= (to-source &!Number) "&!Number")
+base Number := 40
+borrow &Number := & base
+assert (is borrow &Number)
+@= borrow 40
 + (@ (lock observer)) (@ cell)
 )maindo")) == Object{Number{42}});
-    CHECK_THROWS(maindo::eval(Read("owner (SharedRef Number) := shared \"wrong\"")));
-    CHECK_THROWS(maindo::eval(Read("owner (UniqueRef Number) := shared 42")));
+    CHECK_THROWS(maindo::eval(Read("owner &+Number := &+ \"wrong\"")));
+    CHECK_THROWS(maindo::eval(Read("owner &^Number := &+ 42")));
 }
 
 TEST_CASE("Commands can select syntax using compile-time conditions")

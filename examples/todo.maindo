@@ -33,7 +33,7 @@ fun edit todos action target {
   ^ result
 }
 
-todos := shared []
+todos := &+ []
 while true {
   draw (read-ref todos)
   action := read-line "> "

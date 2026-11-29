@@ -3,7 +3,7 @@
 
 ; Shared ownership
 ;
-; shared value allocates a mutable cell and returns a strong reference to it.
+; &+ value allocates a mutable cell and returns a strong reference to it.
 ; Assigning a shared reference to another binding, or passing it to a function,
 ; copies the handle. Both handles own the same cell. write-ref replaces the
 ; value in that cell, so all owners see the update.
@@ -17,19 +17,19 @@ fun increment counter {
     @= counter (+ (@ counter) 1)
 }
 
-owner := shared 40
+owner := &+ 40
 alias := owner
 increment alias
 assert (= (@ owner) 41)
 
 ; Weak observation
 ;
-; weak takes a shared reference and returns a handle that does not keep the
+; &! takes a shared reference and returns a handle that does not keep the
 ; cell alive. lock attempts to acquire a strong owner from that handle.
 ; Check for nothing before using the result. A successful lock keeps the
 ; cell alive until its returned owner is released.
 
-observer := weak owner
+observer := &! owner
 owner := nothing
 assert (= (read-ref alias) 41)
 
@@ -42,7 +42,7 @@ assert (= (lock observer) nothing)
 
 ; Unique ownership
 ;
-; unique value allocates a cell with one owner. Use read-ref and write-ref
+; &^ value allocates a cell with one owner. Use read-ref and write-ref
 ; directly on its binding. Maindo accesses the cell through the binding
 ; while performing the operation, so these operations work without copying
 ; the owner. read-ref still copies the payload, so it cannot extract an
@@ -58,7 +58,7 @@ fun update-and-return cell {
     ^ move cell
 }
 
-original := unique 40
+original := &^ 40
 assert (= (@ original) 40)
 next := move original
 assert (= original nothing)
@@ -68,12 +68,12 @@ assert (= (@ final) 41)
 final := nothing
 
 ; The runtime enforces uniqueness by rejecting attempts to copy a live
-; unique reference. For example, with u := unique 1, each of the first two
+; unique reference. For example, with u := &^ 1, each of the first two
 ; lines below raises "unique reference must be moved" if uncommented.
 ; Reading the old binding after a move also raises an error because it
 ; contains nothing.
 ;
-; u := unique 1
+; u := &^ 1
 ; copy := u
 ; update-and-return u
 ; transferred := move u
@@ -98,14 +98,14 @@ final := nothing
 ; unique owner also releases the shared reference stored inside its cell.
 
 fun watch-local {
-    cell := shared "local"
+    cell := &+ "local"
     ^ weak cell
 }
 assert (= (lock (watch-local)) nothing)
 
-inner := shared 42
-watch-inner := weak inner
-container := unique (move inner)
+inner := &+ 42
+watch-inner := &! inner
+container := &^ (move inner)
 assert (= inner nothing)
 when true {
     from-container := read-ref container
@@ -120,10 +120,10 @@ assert (= (lock watch-inner) nothing)
 ; already has a strong cycle, clear at least one owning link before letting
 ; go of the handles you can use to reach it.
 
-parent := shared nothing
-child := shared (weak parent)
+parent := &+ nothing
+child := &+ (&! parent)
 @= parent child
-watch-child := weak child
+watch-child := &! child
 child := nothing
 
 when true {

@@ -29,8 +29,35 @@ inline bool is_reference_type(std::string_view name)
     return name == "Ref" || name == "SharedRef" || name == "UniqueRef" || name == "WeakRef";
 }
 
+inline std::string_view reference_type_name(std::string_view op)
+{
+    if (op == "&") return "Ref";
+    if (op == "&!") return "WeakRef";
+    if (op == "&^") return "UniqueRef";
+    if (op == "&+") return "SharedRef";
+    return {};
+}
+
+inline std::string_view reference_type_operator(std::string_view name)
+{
+    if (name == "Ref") return "&";
+    if (name == "WeakRef") return "&!";
+    if (name == "UniqueRef") return "&^";
+    if (name == "SharedRef") return "&+";
+    return {};
+}
+
 inline std::string type_text(const Type &type)
 {
+    if (const auto op = reference_type_operator(type.name); !op.empty())
+    {
+        if (type.subclass.empty()) return "(" + std::string(op) + ")";
+        if (type.subclass.size() == 1)
+        {
+            const auto element = type_text(type.subclass.front());
+            return std::string(op) + (element.starts_with('&') ? "(" + element + ")" : element);
+        }
+    }
     if (type.subclass.empty()) return type.name;
     if (type.name == "Function")
     {

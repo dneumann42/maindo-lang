@@ -298,7 +298,7 @@ std::span<const Primitive> primitives()
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"char", 1}, {"codepoint", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
         {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"syntax-atom-text", 1}, {"field-specification", 1},
-        {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
+        {"=", 2}, {"&+", 1}, {"&^", 1}, {"&!", 1}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
         {"make-struct", 2}, {"make-class", 3}, {"make-field-class", 3}, {"register-method", 3}, {"class-of", 1}, {"class-name", 1}, {"class-capabilities", 1},
@@ -646,9 +646,9 @@ Object builtin(std::string_view name, std::vector<Object> args)
         return String{std::string(1, static_cast<char>(static_cast<unsigned char>(number)))};
     }
     if (name == "=") return Boolean{args[0] == args[1]};
-    if (name == "shared") return SharedRef{std::make_shared<Object>(std::move(args[0]))};
-    if (name == "unique") return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
-    if (name == "weak")
+    if (name == "shared" || name == "&+") return SharedRef{std::make_shared<Object>(std::move(args[0]))};
+    if (name == "unique" || name == "&^") return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
+    if (name == "weak" || name == "&!")
     {
         if (args[0].get_if<Nothing>()) return WeakRef{};
         return WeakRef{as<SharedRef>(args[0]).value};

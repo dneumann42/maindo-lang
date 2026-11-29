@@ -39,6 +39,9 @@ TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
             const Node form{Node::Type::List, {}, {{Node::Type::Symbol, std::string(name), {}}}};
             CHECK_THROWS_WITH(maindo::compile_ir(form), expected.c_str());
         }
+        else if (!reference_type_name(name).empty())
+            CHECK_THROWS_WITH(maindo::compile_source("(" + std::string(name) + " 1 2)", "<arity test>"),
+                              expected.c_str());
         else CHECK_THROWS_WITH(maindo::compile_source(source, "<arity test>"), expected.c_str());
     }
     CHECK_THROWS_WITH(maindo::builtin("unknown", {}), "unknown primitive: unknown");

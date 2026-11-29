@@ -699,7 +699,7 @@ method term-raw-mode self NativeTermBuffer enabled Boolean {
 ; and draw those cells with its own font and palette.
 
 struct VirtualTermBuffer [
-    state (SharedRef Record) = shared (record [
+    state &+Record = &+ (record [
         width = 80,
         height = 24,
         row = 1,
@@ -745,7 +745,7 @@ fun virtual-term-buffer (width Number = 80) (height Number = 24) {
     if (< columns 1) { columns := 1 }
     if (< rows 1) { rows := 1 }
     blank-grid := (virtual-blank-grid columns rows)
-    VirtualTermBuffer (shared (record [
+    VirtualTermBuffer (&+ (record [
         width = columns,
         height = rows,
         row = 1,

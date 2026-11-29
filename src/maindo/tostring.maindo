@@ -15,7 +15,7 @@ method tostring self Tuple { collection-text tostring (move self) }
 
 fun join-with values List separator String -> String {
     result := ""
-    items := ref values
+    items := & values
     count := length values
     index := 0
     while (< index count) {
@@ -71,7 +71,7 @@ fun render-collection-parts part -> String {
         ^ interpolate "(" key " = " value ")"
     }
     rendered := []
-    items := ref parts
+    items := & parts
     count := length parts
     index := 0
     while (< index count) {

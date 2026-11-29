@@ -243,10 +243,21 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
     FoldTypeOperator(terms, "&", "Intersection");
     FoldTypeOperator(terms, "|", "Union");
+    if (parenthesized && !terms.empty() && terms.front().type == Type::Symbol)
+    {
+        const auto reference = reference_type_name(terms.front().lexeme);
+        if (!reference.empty())
+        {
+            if (terms.size() == 1) return TypeNode({std::string(reference), {}}, offset);
+            if (terms.size() == 2)
+                if (auto element = type_from_node(terms[1]))
+                    return TypeNode({std::string(reference), {std::move(*element)}}, offset);
+        }
+    }
     if (parenthesized && terms.size() >= 2)
     {
         const bool arrow = IsNamed(terms[terms.size() - 2], "->");
-        const bool intersection = IsNamed(terms.front(), "&");
+        const bool intersection = terms.size() >= 3 && IsNamed(terms.front(), "&");
         const bool union_type = IsNamed(terms.front(), "|") || IsNamed(terms.front(), "\\|");
         const auto &constructor = terms.front();
         const bool metatype = IsNamed(constructor, "type");
@@ -317,8 +328,8 @@ std::optional<::Type> ReadBlockType(Reader &reader)
     while (true)
     {
         SkipTrivia(reader, false);
-        if (!StartsType(reader) && reader.chr() != '(') return std::nullopt;
-        terms.push_back(StartsType(reader) ? ReadTypeLiteral(reader) : ReadList(reader));
+        if (!StartsType(reader) && reader.chr() != '(' && reader.chr() != '&') return std::nullopt;
+        terms.push_back(ReadTerm(reader));
         if (!is_type_node(terms.back())) return std::nullopt;
         const auto end = reader.index;
         SkipTrivia(reader, false);
@@ -503,6 +514,29 @@ Node ReadString(Reader &reader, bool interpolate = true)
 
 Node ReadPrimary(Reader &reader)
 {
+    if (reader.chr() == '&')
+    {
+        const auto modifier = Peek(reader, 1);
+        const std::size_t width = std::string_view("!^+").contains(modifier) ? 2 : 1;
+        const auto element_start = Peek(reader, width);
+        if ((element_start >= 'A' && element_start <= 'Z') || element_start == '(')
+        {
+            const auto offset = static_cast<std::uint32_t>(reader.index);
+            const auto name = reference_type_name(reader.source.substr(reader.index, width));
+            reader.next(width);
+            const auto element = element_start == '(' ? ReadList(reader) : ReadTypeLiteral(reader);
+            auto type = type_from_node(element);
+            if (!type && element.type == Type::List && element.children.size() == 1)
+                type = type_from_node(element.children.front());
+            if (!type) Fail(reader, "expected a reference element type");
+            return TypeNode({std::string(name), {std::move(*type)}}, offset);
+        }
+        if (modifier == '^')
+        {
+            reader.next(2);
+            return Atom(Type::Symbol, "&^");
+        }
+    }
     if (reader.chr() == '\\' && Peek(reader, 1) == '|')
     {
         reader.next(2);
