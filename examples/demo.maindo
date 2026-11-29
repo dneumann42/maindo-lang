@@ -1,11 +1,20 @@
-generic hello self Self { Nothing }
+enum Justify [Start, Center, End, Between, Around, Evenly]
 
-class X hello
+generic low (type Self) -> Self
+generic high (type Self) -> Self
+generic next Self -> Self
+generic prev Self -> Self
+generic ord Self -> Int
 
-struct Y
+class Enum 
 
-method hello self Y { echo "HERE!" }
+type JustifySymbol Symbol ;
+type Start JustifySymbol ;
+type Center JustifySymbol ;
+type End JustifySymbol ;
+type Between JustifySymbol ;
+type Around JustifySymbol ;
+type Evenly JustifySymbol ;
+type Justify (\| Start Center End Between Around Evenly) ;
 
-fun say-hello h X { hello h }
-
-x := Y, say-hello x
+;; ... methods for the generic are 

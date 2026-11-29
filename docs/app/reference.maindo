@@ -1,0 +1,1374 @@
+export [chapters]
+
+use maindo.Html
+use handbook
+
+chapters := [
+    (Handbook.chapter "compiler-tools-and-repl" "Compiler tools and REPL" (Html.fragment {
+        p {
+            "Run "
+            code { "bin/maindo" }
+            " without arguments to start the REPL. "
+            code { "--repl" }
+            " and "
+            code { "-i" }
+            " also start it. Enter one expression or definition per line. The REPL "
+            "prints each result, keeps bindings between lines, and lets you continue "
+            "after an error. Enter "
+            code { "q" }
+            ", "
+            code { "quit" }
+            ", or end of input to leave."
+        }
+
+        Handbook.snippet "text" ">> total := 40
+nothing
+>> + total 2
+42
+>> quit
+"
+
+        div {
+            class = "table-scroll"
+            table {
+                thead {
+                    tr {
+                        th { "Task" }
+                        th { "Command" }
+                    }
+                }
+                tbody {
+                    tr {
+                        td { "List options" }
+                        td { code { "bin/maindo --help" }, " or ", code { "bin/maindo -h" } }
+                    }
+                    tr {
+                        td { "Run a program" }
+                        td { code { "bin/maindo --run main.maindo -- one \"two words\"" } }
+                    }
+                    tr {
+                        td { "Save a native executable" }
+                        td { code { "bin/maindo --build main.maindo -o app" } }
+                    }
+                    tr {
+                        td { "Build to the default executable name" }
+                        td { code { "bin/maindo -b main.maindo" }, " creates ", code { "a.out" } }
+                    }
+                    tr {
+                        td { "Read source from stdin" }
+                        td { code { "printf 'echo 42\\n' | bin/maindo -r -" } }
+                    }
+                    tr {
+                        td { "Print the parsed syntax" }
+                        td { code { "bin/maindo --ast main.maindo" } }
+                    }
+                    tr {
+                        td { "Write LLVM IR to a file" }
+                        td { code { "bin/maindo --emit-ir main.ll main.maindo" } }
+                    }
+                    tr {
+                        td { "Write LLVM IR to stdout" }
+                        td { code { "bin/maindo --emit-ir - main.maindo" } }
+                    }
+                    tr {
+                        td { "Retain build intermediates" }
+                        td { code { "bin/maindo -r --keep-ir main.maindo" } }
+                    }
+                    tr {
+                        td { "Omit runtime evaluation support" }
+                        td { code { "bin/maindo -b --no-eval main.maindo" } }
+                    }
+                }
+            }
+        }
+
+        p {
+            code { "-r" }
+            " is short for "
+            code { "--run" }
+            ". Use a source file if the program also needs stdin. "
+            code { "-o" }
+            " can save the executable while running it, and "
+            code { "--emit-ir FILE" }
+            " can export IR during the same invocation. Use distinct paths for the "
+            "binary and IR. The compiler normally cleans up temporary build products. "
+            code { "--keep-ir" }
+            " leaves the program IR and any generated evaluation IR in the project's "
+            code { ".maindocache" }
+            ". Set "
+            code { "MAINDO_CLANG" }
+            " to choose the runtime Clang driver."
+        }
+
+        Handbook.subheading "compiler-tools-and-repl-formatting-maindo-source" "Formatting Maindo source"
+
+        p {
+            "Use "
+            code { "bin/maindo --format main.maindo" }
+            " to print formatted source. Omit the path or give "
+            code { "-" }
+            " to read from stdin. The formatter retains comments, targets 79 columns, "
+            "indents by four spaces, and aligns runs of "
+            code { ":=" }
+            " and "
+            code { "=" }
+            " forms. It uses commas for compact forms and backslash continuations when "
+            "breaking long forms. If a literal, token, or comment is too wide to split,"
+            " its line can exceed the target width."
+        }
+
+        p {
+            "The formatter is itself a Maindo module. "
+            code { "format-source-with" }
+            " accepts a record of rules. The "
+            code { "compact" }
+            " callback decides which forms can share a line, and the "
+            code { "align" }
+            " callback returns an operator's column or "
+            code { "nothing" }
+            ". "
+            code { "compact-width" }
+            " and "
+            code { "align-width" }
+            " limit those layouts. The formatter checks that its output parses to the "
+            "same syntax as the input."
+        }
+
+        Handbook.example "use maindo.Format import [format-source format-source-with]
+
+raw := \"fun greet who {\\necho \\\"Hello, \\\" who\\n}\\n\"
+rules := record [
+    width = 26
+    indent = 2
+    compact-width = 0
+    compact = (lambda part { false })
+    align-width = 0
+    align = (lambda part { nothing })
+    remove-parens = false
+]
+custom := format-source-with raw \"<example>\" rules
+assert (= custom \"fun greet who {\\n  echo \\\"Hello, \\\" who\\n}\\n\")
+assert (same-source-syntax raw custom)
+assert (same-source-syntax raw (format-source raw \"<example>\"))
+print custom
+"
+
+        p {
+            "The bundled Emacs mode highlights and indents Maindo source and formats "
+            "buffers on save. Use "
+            code { "M-x maindo-format-buffer" }
+            " to format explicitly, "
+            code { "maindo-executable" }
+            " to select the formatter binary, and "
+            code { "maindo-format-on-save" }
+            " to control formatting on save. Customize "
+            code { "maindo-indent-offset" }
+            " and "
+            code { "maindo-type-face" }
+            " for editor appearance."
+        }
+    }))
+
+    (Handbook.chapter "source-inspection-and-primitives" "Source inspection and primitives" (Html.fragment {
+        p {
+            "Use "
+            code { "read-source-file path" }
+            " to load source as text. Giving it "
+            code { "\"-\"" }
+            " reads all of stdin. "
+            code { "read" }
+            " returns executable syntax, while "
+            code { "source-parts text name" }
+            " preserves layout information such as comments and nested groups for "
+            "tools. A source-part record carries its kind, original text, multiline "
+            "flag, and children. "
+            code { "name" }
+            " labels diagnostics. Use "
+            code { "same-source-syntax left right" }
+            " to check that both strings produce the same parse, and "
+            code { "text-column text start" }
+            " to measure text from an initial display column."
+        }
+
+        Handbook.example "source := read-source-file \"-\"
+tree := source-parts source \"<example>\"
+assert (= tree.kind \"root\")
+assert (= tree.children.[0].kind \"comment\")
+assert (same-source-syntax source \"echo 42\\n\")
+assert (not (same-source-syntax source \"echo 43\\n\"))
+assert (= (text-column \"abc\" 4) 7)
+" "{\"stdin\": \"; an explanation\\necho   42\\n\"}"
+
+        p {
+            "Quoted forms can be inspected without evaluating them. "
+            code { "syntax-symbol-name" }
+            " extracts the spelling of a bare syntax name. "
+            code { "syntax-atom-text" }
+            " also accepts string literal syntax and returns its decoded text. "
+            code { "field-specification" }
+            " splits a field declaration into its symbol and optional type. "
+            code { "pair" }
+            " builds the same two-element tuple used for record entries and raised "
+            "errors."
+        }
+
+        Handbook.example "form := '(+ amount 2)
+assert (= (length form) 3)
+assert (= (syntax-symbol-name form.[1]) \"amount\")
+field := field-specification '(amount Number)
+assert (= field [(symbol \"amount\") Number])
+entry := pair (symbol \"amount\") 42
+assert (= (record [entry]).amount 42)
+"
+
+        Handbook.subheading "source-inspection-and-primitives-operations-behind-the-library" "Operations behind the library"
+
+        p {
+            "The primitive operations below are useful when implementing abstractions "
+            "that normally use the prelude. The source-level forms in the other "
+            "sections show the usual way to call them."
+        }
+
+        div {
+            class = "table-scroll"
+            table {
+                thead {
+                    tr {
+                        th { "Area" }
+                        th { "Operations" }
+                    }
+                }
+                tbody {
+                    tr {
+                        td { "Arithmetic" }
+                        td {
+                            code { "number-add" }
+                            ", "
+                            code { "number-subtract" }
+                            ", "
+                            code { "number-multiply" }
+                            ", "
+                            code { "number-divide" }
+                            ", "
+                            code { "number-remainder" }
+                            ", "
+                            code { "number-floor-divide" }
+                            ", and "
+                            code { "real-power" }
+                        }
+                    }
+                    tr {
+                        td { "Comparison" }
+                        td {
+                            code { "<" }
+                            ", "
+                            code { "=" }
+                            ", and "
+                            code { "number-less-or-equal" }
+                        }
+                    }
+                    tr {
+                        td { "Collection access" }
+                        td {
+                            code { "." }
+                            " and "
+                            code { "[]" }
+                            " implement the member and index suffixes"
+                        }
+                    }
+                    tr {
+                        td { "Text" }
+                        td {
+                            code { "join-text left right" }
+                            " concatenates strings. "
+                            code { "starts-with text prefix" }
+                            " tests a prefix. "
+                            code { "sort-text values" }
+                            " returns the supplied strings in sorted order."
+                        }
+                    }
+                    tr {
+                        td { "Conversions" }
+                        td {
+                            code { "number text" }
+                            " parses a number, returning "
+                            code { "nothing" }
+                            " on invalid input. "
+                            code { "symbol text" }
+                            " makes a symbol. "
+                            code { "char point" }
+                            " and "
+                            code { "codepoint character" }
+                            " convert between Unicode scalar values and characters. "
+                            code { "byte number" }
+                            " builds a one-byte string."
+                        }
+                    }
+                    tr {
+                        td { "Collections" }
+                        td {
+                            code { "list" }
+                            " builds a list from its arguments. "
+                            code { "length" }
+                            " counts elements, and "
+                            code { "append list value" }
+                            " returns a list with the new element at the end. "
+                            code { "record entries" }
+                            " builds a record from key-value pairs."
+                        }
+                    }
+                    tr {
+                        td { "References" }
+                        td {
+                            code { "shared" }
+                            " and "
+                            code { "unique" }
+                            " allocate cells. "
+                            code { "weak" }
+                            " creates a weak reference and "
+                            code { "lock" }
+                            " attempts to acquire a live shared owner."
+                        }
+                    }
+                    tr {
+                        td { "I/O and errors" }
+                        td {
+                            code { "read-input-line" }
+                            " takes a prompt, and "
+                            code { "raise-value" }
+                            " raises the supplied value"
+                        }
+                    }
+                    tr {
+                        td { "Type checks" }
+                        td {
+                            code { "check-type value Type" }
+                            " returns the value if it matches and reports a runtime error otherwise"
+                        }
+                    }
+                    tr {
+                        td { "Generic declarations" }
+                        td {
+                            code { "declare-generic" }
+                            " builds a typed generic from a name, parameter types, and result type"
+                        }
+                    }
+                    tr {
+                        td { "Class declarations" }
+                        td {
+                            code { "declare-class" }
+                            " registers a type with required generics and fields, and "
+                            code { "make-field-class" }
+                            " constructs an explicit class with bases and fields"
+                        }
+                    }
+                    tr {
+                        td { "Method expansion" }
+                        td {
+                            code { "typed-method-syntax" }
+                            ", "
+                            code { "method-types" }
+                            ", and "
+                            code { "typed-method-lambda" }
+                            " inspect method forms. "
+                            code { "register-typed-method" }
+                            " installs an implementation for a generic and a list of argument types"
+                        }
+                    }
+                }
+            }
+        }
+
+        Handbook.example "assert (= (number-add 20 22) 42)
+assert (= (number-subtract 50 8) 42)
+assert (= (number-multiply 6 7) 42)
+assert (= (number-divide 84 2) 42)
+assert (= (check-type 42 Number) 42)
+assert (= (try { raise-value 42 } catch value { value }) 42)
+"
+    }))
+
+    (Handbook.chapter "evaluation" "How evaluation works" (Html.fragment {
+        p {
+            "Maindo uses "
+            code { "eval" }
+            " in two situations. A command can ask the compiler to insert an argument's"
+            " code where it is needed. A running program can also parse or execute code"
+            " that becomes available at runtime."
+        }
+
+        Handbook.subheading "evaluation-evaluating-a-command-argument" "Evaluating a command argument"
+
+        p {
+            "A command receives argument syntax during compilation. With one parameter,"
+            " it receives a list of all arguments. In this example, "
+            code { "arguments.[0]" }
+            " is the syntax for "
+            code { "+ base 2" }
+            ". The compiler inserts that expression at the "
+            code { "eval" }
+            " call and resolves "
+            code { "base" }
+            " at the original call site."
+        }
+
+        Handbook.example "command evaluate-first arguments {
+    eval arguments.[0]
+}
+base := 40
+assert (= (evaluate-first (+ base 2)) 42)
+" "{\"no_eval\": true}"
+
+        p {
+            "The expression still runs at runtime. You can compile this program with "
+            code { "--no-eval" }
+            " because the compiler already has the argument syntax. If a command "
+            "evaluates the same argument twice, its effects can happen twice. Assign "
+            "the result to a local name when you need it more than once. The command's "
+            "own local names do not change how the caller's names resolve."
+        }
+
+        Handbook.subheading "evaluation-evaluating-code-at-runtime" "Evaluating code at runtime"
+
+        p { "Outside command expansion, ", code { "eval" }, " accepts several forms of input." }
+
+        div {
+            class = "table-scroll"
+            table {
+                thead {
+                    tr {
+                        th { "Input" }
+                        th { "What happens" }
+                    }
+                }
+                tbody {
+                    tr {
+                        td { "Source string" }
+                        td { "The reader parses it as a program." }
+                    }
+                    tr {
+                        td { "Syntax from quoting or ", code { "read" } }
+                        td { "The compiler uses the parsed syntax." }
+                    }
+                    tr {
+                        td { "Symbol" }
+                        td { "The compiler treats it as a name." }
+                    }
+                    tr {
+                        td { "List" }
+                        td {
+                            "The compiler converts it to a syntax form. Its elements must be "
+                            "convertible to syntax."
+                        }
+                    }
+                    tr {
+                        td { "Other value" }
+                        td { code { "eval" }, " returns it unchanged." }
+                    }
+                }
+            }
+        }
+
+        p {
+            code { "read" }
+            " accepts a string and returns parsed program syntax without running it. A "
+            "string can contain multiple statements. When "
+            code { "eval" }
+            " runs a program, its result is the last value unless the code returns "
+            "earlier. Output written by the code still goes to standard output."
+        }
+
+        Handbook.example "code := read \"echo \\\"first\\\"\\n+ 20 22\"
+assert (= (eval code) 42)
+" "{\"stdout\": \"first\"}"
+
+        p {
+            "Evaluated code can access local bindings available at the call and "
+            "definitions from the active module. It can also update an existing local "
+            "binding. A new binding defined inside the evaluated program is local to "
+            "that evaluation."
+        }
+
+        Handbook.example "fun update value {
+    eval \"value := + value 2\"
+    value
+}
+
+assert (= (update 40) 42)
+"
+
+        p {
+            "The code runs in the same process, with access to Maindo's usual "
+            "operations, including file access and process execution."
+        }
+
+        Handbook.subheading "evaluation-environments" "Environments"
+
+        p {
+            code { "eval" }
+            " accepts an optional second argument: an environment holding extra name "
+            "bindings. Create one with "
+            code { "make-environment" }
+            ", add entries with "
+            code { "environment-define" }
+            ", and list the names with "
+            code { "environment-names" }
+            ". The environment's bindings are generated at the top of the compiled "
+            "program, so evaluated code can read and assign them like any other name."
+        }
+
+        Handbook.example "environment := (make-environment)
+environment-define environment \"base\" 40
+assert (= (eval \"+ base 2\" environment) 42)
+"
+
+        p {
+            "Definitions and assignments at the top level of evaluated code are written"
+            " back to the environment, so a series of evaluations can build on each "
+            "other. This is how the repl keeps your definitions between lines."
+        }
+
+        Handbook.example "environment := (make-environment)
+eval \"counter := 40\" environment
+assert (= (eval \"+ counter 2\" environment) 42)
+"
+
+        p {
+            "Local names at the call shadow same-named environment entries, and "
+            "environment names shadow module definitions. "
+            code { "environment-define" }
+            " and the write-back of evaluated code store copies, so unique references "
+            "stay out of the environment. "
+            code { "environment-names" }
+            " returns the current keys."
+        }
+
+        Handbook.example "environment := (make-environment)
+environment-define environment \"value\" 40
+value := 22
+assert (= (eval \"value\" environment) 40)
+fun shadow value { eval \"value\" environment }
+assert (= (shadow 22) 22)
+assert (= (environment-names environment) [(symbol \"value\")])
+"
+
+        Handbook.subheading "evaluation-values-and-errors" "Values and errors"
+
+        p {
+            "The result is returned directly to the caller. It can contain a live "
+            "function, reference, class, generic, or struct. Returning a shared "
+            "reference preserves its connection to the same mutable value."
+        }
+
+        Handbook.example "cell := shared 40
+alias := eval \"cell\"
+callback := eval \"lambda value { + value 2 }\"
+write-ref alias (callback (@ cell))
+assert (= (@ cell) 42)
+"
+
+        p {
+            "If source cannot be parsed, dynamic "
+            code { "eval" }
+            " raises a two-element tuple beginning with "
+            code { "'syntax-error" }
+            ". If the parsed program cannot be compiled or a native runtime error "
+            "occurs, it raises a tuple beginning with "
+            code { "'runtime-error" }
+            ". The second item is the message. An explicit "
+            code { "raise" }
+            " or "
+            code { "fail" }
+            " in evaluated code reaches "
+            code { "catch" }
+            " with its original value."
+        }
+
+        Handbook.example "result := try { eval \"missing-name\" } catch error { error }
+assert (= result.[0] 'runtime-error)
+assert (= result.[1] \"unknown name: missing-name\")
+"
+
+        Handbook.subheading "evaluation-compiler-and-troubleshooting" "Compiler and troubleshooting"
+
+        p {
+            "Dynamic evaluation compiles a new LLVM IR module, asks "
+            code { "clang++" }
+            " to build a shared library, and loads that library in the running process."
+            " Set "
+            code { "MAINDO_CLANG" }
+            " to choose the Clang driver. Use a function or a command when the same "
+            "code is known before execution, since repeated dynamic evaluation repeats "
+            "the compilation."
+        }
+
+        p {
+            "Use "
+            code { "bin/maindo --ast file.maindo" }
+            " to inspect the parser's result. Use "
+            code { "--emit-ir path" }
+            " to save the program's LLVM IR and "
+            code { "--keep-ir" }
+            " to retain temporary IR, including dynamically generated IR, under "
+            code { ".maindocache" }
+            ". "
+            code { "error-details" }
+            " returns the source location and trace for a caught value with attached "
+            "diagnostics."
+        }
+
+        Handbook.subheading "evaluation-checking-compiler-compatibility" "Checking compiler compatibility"
+
+        p {
+            "Use the "
+            a { href = "#compatibility-tests", "compiler compatibility suite" }
+            " to compare Maindo CLI behavior with the recorded reference."
+        }
+
+        Handbook.subheading "evaluation-inspecting-caught-diagnostics" "Inspecting caught diagnostics"
+
+        p {
+            code { "catch" }
+            " binds the original value from "
+            code { "raise" }
+            ". The lower-level staged "
+            code { "catch-raised" }
+            " form takes caller syntax for the body, binding, and handler. The prelude "
+            "uses it to implement "
+            code { "try" }
+            ". Re-raising the caught value preserves its original source window. To "
+            "catch a native error such as an invalid index as a value, execute the "
+            "failing code through dynamic "
+            code { "eval" }
+            "."
+        }
+
+        Handbook.example "fun origin { raise 42 }
+caught := try { (origin) } catch value { value }
+report := error-details caught
+later := try { raise caught } catch value { error-details value }
+assert (= caught 42)
+assert (= report later)
+assert (starts-with report \"raised 42\")
+
+bad-index := try { eval \"[].[1]\" } catch value { value }
+assert (= bad-index.[0] 'runtime-error)
+assert (error-details bad-index)
+"
+
+        Handbook.subheading "evaluation-embedding-maindo-in-c" "Embedding Maindo in C++"
+
+        p {
+            "Include "
+            code { "evaluator.hpp" }
+            " to evaluate source, a parsed "
+            code { "Node" }
+            ", or an "
+            code { "Object" }
+            ". Include "
+            code { "reader.hpp" }
+            " for "
+            code { "Read" }
+            ", which accepts source text or a "
+            code { "Reader" }
+            ". A custom "
+            code { "Reader" }
+            " can supply a postfix-command registry and collect source parts. Link the "
+            "objects in "
+            code { ".maindocache/build" }
+            " with "
+            code { "-rdynamic -ldl" }
+            ", excluding "
+            code { "main.o" }
+            " and "
+            code { "program_entry.o" }
+            "."
+        }
+
+        Handbook.snippet "cpp" "#include \"evaluator.hpp\"
+#include \"reader.hpp\"
+
+#include <iostream>
+
+int main()
+{
+    const auto syntax = Read(\"+ 20 22\", \"<embedded>\");
+    const auto result = maindo::eval(syntax);
+    if (const auto *number = result.get_if<Int>())
+        std::cout << number->value << '\\n';
+}
+"
+
+        p {
+            "Use "
+            code { "compile_ir" }
+            " to emit IR from a parsed node, "
+            code { "compile_source" }
+            " to compile a string with a diagnostic filename, or "
+            code { "compile_file" }
+            " to compile a file with module loading. Each accepts an evaluation flag. "
+            code { "finish_build" }
+            " handles IR export, linking, and optional execution."
+        }
+    }))
+
+    (Handbook.chapter "types-and-dispatch" "Types, classes, and generics" (Html.fragment {
+        p {
+            "Type names start with a capital letter. A binding, parameter, or field can"
+            " carry a type after its name. A type on the first line of a block declares"
+            " the block's result."
+        }
+
+        div {
+            class = "table-scroll"
+            table {
+                thead {
+                    tr {
+                        th { "Syntax" }
+                        th { "Meaning" }
+                    }
+                }
+                tbody {
+                    tr {
+                        td { code { "(List Number)" } }
+                        td { "A list of numbers" }
+                    }
+                    tr {
+                        td { code { "(Record Symbol String)" } }
+                        td { "A record with symbol keys and string values" }
+                    }
+                    tr {
+                        td { code { "A & B" }, " or ", code { "(& A B)" } }
+                        td { "Values that satisfy both types" }
+                    }
+                    tr {
+                        td { code { "A | B" }, " or ", code { "(| A B)" } }
+                        td { "Values that satisfy either type" }
+                    }
+                    tr {
+                        td { code { "(Number String -> Boolean)" } }
+                        td { "A function taking a number and a string and returning a boolean" }
+                    }
+                    tr {
+                        td { code { "(-> Number)" } }
+                        td { "A function taking no arguments and returning a number" }
+                    }
+                }
+            }
+        }
+
+        p {
+            "Intersection binds more tightly than union. Group a compound type inside a"
+            " larger expression if its boundaries need to be explicit. In a function "
+            "type, the arrow comes after all the parameters. Use parentheses to nest "
+            "another function type. "
+            code { "Bool" }
+            " is an alias for "
+            code { "Boolean" }
+            "."
+        }
+
+        Handbook.subheading "types-and-dispatch-records-and-structural-classes" "Records and structural classes"
+
+        p {
+            code { "struct Vec3 x Number y Number z Number" }
+            " declares a structural class and a constructor named "
+            code { "Vec3" }
+            ". Constructor arguments can be positional or named. Field types are "
+            "optional. Use a regular "
+            code { "fun" }
+            " with default arguments if you want a custom constructor. A standalone "
+            code { "class Point Self.x Number Self.y Number" }
+            " specifies the shape without generating a constructor. A record or another"
+            " struct satisfies that shape if the required fields are present and their "
+            "values have the declared types."
+        }
+
+        Handbook.example "struct Vec3 x Number y Number z Number
+class Point Self.x Number Self.y Number
+
+method + self Vec3 other Vec3 -> Vec3 {
+    Vec3 (+ self.x other.x) (+ self.y other.y) (+ self.z other.z)
+}
+method - self Vec3 other Vec3 -> Vec3 {
+    Vec3 (- self.x other.x) (- self.y other.y) (- self.z other.z)
+}
+method * self Vec3 other Vec3 -> Vec3 {
+    Vec3 (* self.x other.x) (* self.y other.y) (* self.z other.z)
+}
+method / self Vec3 other Vec3 -> Vec3 {
+    Vec3 (/ self.x other.x) (/ self.y other.y) (/ self.z other.z)
+}
+
+method name self Vec3 { \"Vec3\" }
+method is-character self Vec3 { true }
+
+generic describe self Self { String }
+method describe self Algebraic & Character { name self }
+
+a := Vec3 10 20 (z = 30)
+b := Vec3 30 20 10
+assert (is a Point)
+assert (is (record [x = 1, y = 2]) Point)
+assert (is Vec3 (& Algebraic Character))
+assert (= (describe a) \"Vec3\")
+assert (= (+ a b) (Vec3 40 40 40))
+assert (= (- a b) (Vec3 -20 0 20))
+assert (= (* a b) (Vec3 300 400 300))
+assert (= (/ a a) (Vec3 1 1 1))
+
+labels (Record String String) := record [(\"name\" = \"Vec3\")]
+"
+
+        p {
+            "A capability class lists the operations its members must support. It can "
+            "also include "
+            code { "Self.field Type" }
+            " requirements. "
+            code { "is value Type" }
+            " checks membership, while "
+            code { "is Type OtherType" }
+            " checks subtyping. For a field requirement, the second form uses the "
+            "declared field types. The value form checks actual fields, including on "
+            "plain records."
+        }
+
+        p {
+            "The core library defines "
+            code { "Additive" }
+            ", "
+            code { "Subtractive" }
+            ", "
+            code { "Multiplicative" }
+            ", "
+            code { "Divisible" }
+            ", and "
+            code { "Algebraic" }
+            " using the four arithmetic generics. Their numeric methods call "
+            code { "number-add" }
+            ", "
+            code { "number-subtract" }
+            ", "
+            code { "number-multiply" }
+            ", and "
+            code { "number-divide" }
+            ". User methods register on those same generic values. The arithmetic "
+            "signatures accept heterogeneous overloads. The library also defines "
+            code { "Stringable" }
+            " ("
+            code { "tostring" }
+            "), "
+            code { "Named" }
+            " ("
+            code { "name" }
+            "), "
+            code { "Character" }
+            " ("
+            code { "name" }
+            " and "
+            code { "is-character" }
+            "), "
+            code { "Sized" }
+            " ("
+            code { "size" }
+            "), and "
+            code { "Ordered" }
+            " ("
+            code { "less-than" }
+            "). "
+            code { "Number" }
+            " is the class of "
+            code { "Int" }
+            " and "
+            code { "Real" }
+            ". Both implement "
+            code { "Algebraic" }
+            ", "
+            code { "Ordered" }
+            ", "
+            code { "Equatable" }
+            ", and "
+            code { "Stringable" }
+            ", as well as "
+            code { "Remainder" }
+            " ("
+            code { "%" }
+            "), "
+            code { "FloorDivisible" }
+            " ("
+            code { "//" }
+            "), and "
+            code { "Exponentiable" }
+            " ("
+            code { "**" }
+            "). Native types such as "
+            code { "Int" }
+            ", "
+            code { "Real" }
+            ", "
+            code { "Boolean" }
+            ", "
+            code { "String" }
+            ", "
+            code { "List" }
+            ", and "
+            code { "Record" }
+            " are available directly as type literals."
+        }
+
+        Handbook.subheading "types-and-dispatch-passing-functions" "Passing functions"
+
+        Handbook.example "fun render operation (Number -> String | Nothing) value Number {
+    operation value
+}
+
+fun label value Any -> String {
+    tostring value
+}
+
+assert (is (Any -> String) (Number -> String | Nothing))
+assert (= (render label 42) \"42\")
+"
+
+        Handbook.subheading "types-and-dispatch-how-the-checker-and-dispatcher-work" "How the checker and dispatcher work"
+
+        ol {
+            li {
+                strong { "Read declarations." }
+                " The reader folds compound type terms and expands program-scope "
+                code { "generic" }
+                ", "
+                code { "class" }
+                ", and "
+                code { "struct" }
+                " declarations into bindings. A type stores a name and ordered child types."
+                " In a function type the last child is the result. The compiler records "
+                "procedure annotations on closures for runtime checks. An unannotated "
+                "position in a runtime closure signature is treated as unknown."
+            }
+            li {
+                strong { "Collect and infer." }
+                " The checker collects signatures and field requirements, then walks "
+                "expressions. Unannotated parameters start with fresh type variables. Uses "
+                "constrain those variables and a recursive binding is rejected. Calls "
+                "instantiate independent copies of inferred variables. When branches yield "
+                "different types the checker joins them, forming a union if neither is a "
+                "subtype of the other."
+            }
+            li {
+                strong { "Compare types." }
+                " An actual union must have every member accepted by the target. An "
+                "expected union accepts any matching alternative. An expected intersection "
+                "requires every component. An actual intersection can establish a subtype "
+                "through any component. Lists and records compare corresponding type "
+                "arguments covariantly. Functions compare parameters in reverse order and "
+                "results in the ordinary direction. For example, a function accepting "
+                code { "Any" }
+                " and returning "
+                code { "String" }
+                " can be used at "
+                code { "(Number -> String | Nothing)" }
+                "."
+            }
+            li {
+                strong { "Check generic contracts." }
+                " "
+                code { "generic combine left Self right Self { Self }" }
+                " binds "
+                code { "Self" }
+                " from the first parameter declared directly as "
+                code { "Self" }
+                " and substitutes that type throughout the signature. The checker uses the "
+                "substituted contract when it knows the generic declaration. The runtime "
+                "checks arguments and results when a generic is invoked."
+            }
+            li {
+                strong { "Prove capability membership." }
+                " Check required record fields and look for a method for each required "
+                "operation. Each method must accept the entire required argument tuple for "
+                "the prospective member. In that tuple, "
+                code { "Self" }
+                " and unrestricted "
+                code { "Any" }
+                " positions represent the prospective member. Fixed types remain fixed. An "
+                "in-progress query cannot prove itself, so a method specialized on a "
+                "capability cannot establish that same capability without independent "
+                "evidence."
+            }
+            li {
+                strong { "Dispatch." }
+                " Filter the method table by all argument types. Method A dominates B when "
+                "every A parameter is a subtype of its B counterpart and at least one is "
+                "strictly narrower. Invoke the unique undominated method. Incomparable "
+                "matches report ambiguity. Missing matches report a dispatch error. "
+                "Registering the same signature again replaces its implementation. When the"
+                " checker lacks a concrete argument shape or access to the method table, "
+                "the runtime performs the selection."
+            }
+        }
+
+        p {
+            "Existing explicit class values and receiver methods continue to work. A "
+            "legacy receiver method is considered after typed dispatch finds no "
+            "applicable method. Named structural classes are looked up in the current "
+            "program's class registry."
+        }
+
+        Handbook.subheading "types-and-dispatch-explicit-class-values-and-receiver-methods" "Explicit class values and receiver methods"
+
+        p {
+            "Use the class constructor form "
+            code { "class Name [bases] { fields }" }
+            " when implementations or base classes are held in bindings. "
+            code { "struct class-value field-record" }
+            " creates an instance. "
+            code { "generic \"label\" arity" }
+            " creates a generic value without a typed declaration. A receiver method "
+            "can target the base class or the derived class. "
+            code { "supports" }
+            " checks whether an operation can be used on a value, and "
+            code { "class-of" }
+            ", "
+            code { "class-name" }
+            ", and "
+            code { "class-capabilities" }
+            " inspect its class."
+        }
+
+        Handbook.example "base := class Reading [] { value Number }
+derived := class Adjusted [base] { offset Number }
+measure := generic \"measure\" 1
+method measure base self { self.value }
+sample := struct derived (record [value = 40, offset = 2])
+
+assert (supports sample measure)
+assert (= (class-of sample) derived)
+assert (= (class-name derived) \"Adjusted\")
+assert (= (class-capabilities derived) [base])
+assert (= (measure sample) 40)
+
+method measure derived self { + self.value self.offset }
+echo (measure sample)
+"
+
+        p {
+            "Use "
+            code { "make-class" }
+            " to construct a class from a label, base classes, and method entries. Each"
+            " "
+            code { "method-entry" }
+            " pairs a generic with its callable. "
+            code { "register-method class generic callable" }
+            " adds or replaces a receiver method."
+        }
+
+        Handbook.example "measure := generic \"measure\" 1
+meter := make-class \"Meter\" [] [
+    (method-entry measure (lambda self { self.value }))
+]
+sample := struct meter (record [value = 40])
+assert (= (measure sample) 40)
+register-method meter measure (lambda self { + self.value 2 })
+assert (= (measure sample) 42)
+"
+
+        Handbook.subheading "types-and-dispatch-choosing-among-overloaded-methods" "Choosing among overloaded methods"
+
+        p {
+            "Every argument participates in typed dispatch. You can use a concrete "
+            "type, a compound type such as "
+            code { "(List Number)" }
+            ", or an unconstrained argument in the same method table."
+        }
+
+        Handbook.example "generic summarize left Any right Any { String }
+method summarize left Number right Number { tostring (+ left right) }
+method summarize left (List Number) right Number {
+    tostring (+ left.[0] right)
+}
+method summarize left right String { right }
+assert (= (summarize 40 2) \"42\")
+assert (= (summarize [40] 2) \"42\")
+assert (= (summarize true \"ready\") \"ready\")
+"
+
+        p {
+            "This example fails with an ambiguity because each method is more specific "
+            "in a different argument."
+        }
+
+        Handbook.example "choose := generic \"choose\" 2
+method choose left Number right { left }
+method choose left right Number { right }
+choose 1 2
+" "{\"error\": \"ambiguous methods for choose\"}"
+    }))
+
+    (Handbook.chapter "compatibility-tests" "Maindo compiler compatibility tests" (Html.fragment {
+        p {
+            "Build Maindo and run the suite with Python 3.9 or later on Linux. The "
+            "suite uses Clang to link and run Maindo programs."
+        }
+
+        Handbook.snippet "sh" "make
+python3 tests/compatibility_tests/run.py bin/maindo
+python3 tests/compatibility_tests/run.py /path/to/rebuilt/maindo
+python3 tests/compatibility_tests/run.py bin/maindo --case 'diagnostic-*' --case 'reader-*'
+"
+
+        p {
+            "The runner starts a separate temporary project for each case, supplies its"
+            " own library home, and captures stdout, stderr, and the process exit "
+            "status for every step. The fixture environment uses "
+            code { "C.UTF-8" }
+            " and UTC. Use "
+            code { "--clang" }
+            " or "
+            code { "MAINDO_CLANG" }
+            " to select the linker driver. Use the same compiler and system toolchain "
+            "for reference runs when investigating platform-dependent diagnostics. "
+            "Progress appears on stderr as cases finish. After five seconds without a "
+            "result, the runner lists the cases still running. The original CLI locates"
+            " runtime objects at its build-time path, so keep the reference build and "
+            "its runtime objects together at that location."
+        }
+
+        Handbook.subheading "compatibility-tests-reference-and-comparisons" "Reference and comparisons"
+
+        p {
+            code { "expected.json" }
+            " tracks the expected CLI behavior. It started with observations from "
+            "commit "
+            code { "7329d86cca5c8684956e813e3dbaec7185066b5a" }
+            " and includes intentional changes such as distinct "
+            code { "Int" }
+            " and "
+            code { "Real" }
+            " types. Normal runs compare against it and exit nonzero on a mismatch. "
+            "When behavior changes intentionally or the fixture inventory grows, review"
+            " every snapshot change against the expected result."
+        }
+
+        Handbook.snippet "sh" "python3 tests/compatibility_tests/run.py /path/to/reference/bin/maindo --record
+"
+
+        p {
+            "Comparisons preserve whitespace, final newlines, ANSI escapes, and binary "
+            "bytes. The runner replaces the temporary fixture root with "
+            code { "<CASE>" }
+            " and generated build-directory names under its cache with "
+            code { "<BUILD>" }
+            ". When LLVM encodes the root as hex escapes, the runner substitutes a "
+            "fixed path of the same length. Small non-UTF-8 streams are encoded as "
+            "base64. Ordinary streams and selected file artifacts over 4 KiB are "
+            "compared by byte length and SHA-256 after path substitution."
+        }
+
+        p {
+            "IR export cases feed the IR received on stdout or written to the export "
+            "file back to Clang through Maindo's normal linker invocation. The suite "
+            "checks the resulting executable's output, including named arguments, lazy "
+            "defaults, and runtime evaluation. A different source program supplies the "
+            "link command, so the output also confirms that Clang used the exported IR."
+        }
+
+        Handbook.subheading "compatibility-tests-case-inventory" "Case inventory"
+
+        p {
+            code { "cases.json" }
+            " lists commands, input, and fixture destinations. Inputs from the language"
+            " articles and existing tests are copied into "
+            code { "fixtures/" }
+            " so changes to those files cannot silently change the compatibility "
+            "contract."
+        }
+
+        div {
+            class = "table-scroll"
+            table {
+                thead {
+                    tr {
+                        th { "Case names" }
+                        th { "Behavior exercised" }
+                    }
+                }
+                tbody {
+                    tr {
+                        td { code { "cli-*" }, ", ", code { "repl-*" } }
+                        td {
+                            "CLI modes, aliases, option validation, arguments, stdin, native linking, "
+                            "saved executables, IR, cache lifecycle, and persistent REPL state"
+                        }
+                    }
+                    tr {
+                        td { code { "reader-*" }, ", ", code { "format-*" } }
+                        td {
+                            "AST output, lexical and syntax errors, nesting limits, Unicode and CRLF, "
+                            "formatting, and reformatting"
+                        }
+                    }
+                    tr {
+                        td { code { "docs-*" } }
+                        td {
+                            "Published examples for language syntax, evaluation, types, classes, "
+                            "control flow, functions, commands, iterators, references, I/O, libraries, "
+                            "and CLI generation"
+                        }
+                    }
+                    tr {
+                        td { code { "library-*" } }
+                        td {
+                            "Local and installed libraries, module cycles, exports, aliases, transitive"
+                            " dependencies, and loader errors"
+                        }
+                    }
+                    tr {
+                        td { code { "diagnostic-*" }, ", ", code { "arity-*" } }
+                        td {
+                            "Compile-time and runtime failures, source excerpts, stack traces, command "
+                            "expansion, and primitive arity"
+                        }
+                    }
+                    tr {
+                        td { "Other named fixtures" }
+                        td {
+                            "Runtime values, dispatch, closures, evaluation environments, error "
+                            "propagation, ownership, serialization, streams, subprocesses, and terminal"
+                            " escapes"
+                        }
+                    }
+                }
+            }
+        }
+
+        p {
+            "A passing run confirms the recorded observations. Examples with no output "
+            "generally use Maindo assertions to check their results. The repository's "
+            code { "make test" }
+            " suite also exercises the C++ API and compiler internals."
+        }
+    }))
+
+    (Handbook.chapter "grammar" "Surface grammar" (Html.fragment {
+        p {
+            "Maindo’s EBNF starts at ", code { "program" }
+            ". Special sequences between question marks describe lexical conditions."
+        }
+        Handbook.snippet "ebnf" "(* Maindo surface syntax in EBNF. The start rule is program.
+   Special sequences in ? ... ? describe character classes or lexical conditions.
+   Backslash is literal inside EBNF terminals. *)
+
+program             = sequence, ? end of input ? ;
+sequence            = spacing, [ line_form, [ separator, sequence ] ] ;
+separator           = \",\" | newline ;
+line_form           = [ \"^\", line_spacing ], term, line_spacing,
+                      { term, line_spacing } ;
+
+block               = [ \"->\", line_spacing, type_term, line_spacing ],
+                      \"{\", sequence, \"}\" ;
+list_literal        = \"[\", sequence, \"]\" ;
+parenthesized       = \"(\", spacing, [ delimited_form ], \")\" ;
+delimited_form      = [ \"^\", spacing ], term, spacing, { term, spacing } ;
+
+term                = primary, { suffix } ;
+type_literal        = type_capital ;
+(*
+
+x &Game
+
+*)
+type_application    = \"(\", spacing, ( \"List\" | \"Record\" | \"Ref\" | \"SharedRef\" | \"UniqueRef\" | \"WeakRef\" ), spacing, type_parameters, spacing, \")\" ;
+type_parameters     = type_term, { spacing, type_term } ;
+type_term           = type_intersection, { spacing, \"|\", spacing, type_intersection } ;
+type_intersection   = type_atom, { spacing, \"&\", spacing, type_atom } ;
+type_atom           = type_capital | type_application
+                    | \"(\", spacing, type_term, spacing, \")\"
+                    | \"(\", spacing, { type_term, spacing }, \"->\", spacing, type_term, spacing, \")\"
+                    | \"(\", spacing, ( \"&\" | \"|\" ), spacing, type_parameters, spacing, \")\" ;
+type_capital        = ? capitalized member name ? ;
+primary             = parenthesized | block | list_literal | quote
+                    | string | char_literal | number | symbol | type_literal ;
+quote               = \"'\", line_spacing, term ;
+suffix              = \".\", ( member_name | \"[\", spacing, delimited_form, \"]\" ) ;
+
+string              = '\"', { string_character | escape | interpolation }, '\"' ;
+char_literal        = '#\"', ( string_character | escape ), '\"' ;
+                      (* The decoded value must be one Unicode scalar. *)
+interpolation       = \"\\(\", spacing, delimited_form, \")\" ;
+escape              = \"\\\", ( \"0\" | \"n\" | \"r\" | \"t\" | '\"' | \"\\\" ) ;
+string_character    = ? any source character except double quote and backslash ? ;
+
+number              = [ \"+\" | \"-\" ], digits, [ \".\", digits ],
+                      ? next character is not a symbol character ? ;
+digits              = digit, { digit } ;
+digit               = \"0\" | \"1\" | \"2\" | \"3\" | \"4\"
+                    | \"5\" | \"6\" | \"7\" | \"8\" | \"9\" ;
+symbol              = ? does not begin with a digit or a sign followed by a digit ?,
+                      member_name
+                    | \".\", ? next character is not a digit ?, member_name ;
+member_name         = symbol_character, { symbol_character } ;
+symbol_character    = ? any source character except NUL, whitespace, and the
+                      delimiters ( ) [ ] { } ' , . ; \" ^ and backslash ? ;
+
+spacing             = { line_spacing_item | newline } ;
+line_spacing        = { line_spacing_item } ;
+line_spacing_item   = horizontal_space | continuation | comment ;
+horizontal_space    = \" \" | ? tab ? | ? vertical tab ? | ? form feed ? ;
+newline             = ? CRLF, LF, or CR, matching CRLF as one newline ? ;
+continuation        = \"\\\", newline ;
+comment             = \";\", { ? any source character except CR and LF ? } ;
+
+(* Lexical rules
+   Symbols, member names, digit runs, and comments consume the longest match.
+   A dot immediately followed by a digit after the integer part starts a
+   decimal fraction. Suffixes attach directly to the preceding primary or
+   suffix with no spacing around the dot. Quotation takes a full term.
+   Types are capitalized: a term whose first character is an uppercase
+   letter is a type literal. Parenthesized type constructors apply type parameters. For example,
+   (List Number), (Record Symbol String), and (Ref Reader). Reference
+   constructors take one type parameter.
+   Commands, functions, bindings, and parameters start with a lowercase
+   letter. Capitalized names can also name constructors in call position.
+   Intersection binds tighter than union. Arrow types are parenthesized
+   and list their parameter types before the arrow.
+
+   line_spacing keeps a form on the same logical line. A comment ends at
+   the next newline. A backslash followed by a newline continues the line.
+   spacing also accepts unescaped newlines. It is used between forms and
+   inside parentheses, index expressions, and string interpolations.
+
+   Reader interpretation
+   Programs and blocks produce (do ...). A line with one term produces that
+   term. A line with multiple terms produces a call. Parentheses produce an
+   explicit list, with a single list-valued term serving as grouping.
+   A bracket literal produces (list ...). Its plain terms are separate items.
+   A return or postfix call within a bracket literal contributes one item.
+
+   If the second term is a symbol registered as a postfix command, the reader
+   requires at least one term on the right and rewrites the form to
+   (operator left right). The right-hand terms are combined recursively.
+   The default registry contains := and =. The postfix form of =
+   is recognized inside parentheses and retains its postfix origin.
+   A leading ^ wraps the remaining form as (return ...).
+
+   A type term directly before := or = annotates the binding, as in
+   (:= x (List Number) value). An arrow and type before the opening brace
+   annotate the block's return type, as in fun greet -> String { ^ \"Hello\" }.
+
+   In fun and lambda parameter lists, (name = expression) supplies a
+   default. A call can supply (name = expression) to bind a parameter by
+   name. Positional arguments bind the leading parameters in order.
+   Supplied expressions run in call order. Missing defaults run in parameter
+   order in the procedure scope, with earlier parameters already bound.
+   Prefix (= left right) remains an equality expression.
+   At definition sites, a parameter is a name optionally followed by a
+   type term, as in (fun first values (List Number) body).
+
+   Quotation produces (quote term). Indexing produces ([] receiver index),
+   and member access produces (. receiver name). An interpolated string
+   produces (interpolate ...) with literal segments and embedded expressions
+   in source order. Command names such as command, fun, lambda, and if are
+   ordinary symbols at the reader level. *)
+"
+    }))
+]

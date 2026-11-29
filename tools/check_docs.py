@@ -1,31 +1,51 @@
 """Run each Maindo example in a fresh directory with optional fixture files."""
 
 import json
-import re
 import subprocess
 import sys
 import tempfile
+from html.parser import HTMLParser
 from pathlib import Path
 
-EXAMPLE = re.compile(
-    r"^(?:<!-- example: (?P<options>[^\n]+) -->\n)?"
-    r"```maindo\n(?P<source>.*?)^```$",
-    re.MULTILINE | re.DOTALL,
-)
+
+class HandbookExamples(HTMLParser):
+    """Collect the exact source and test metadata emitted for each example."""
+
+    def __init__(self):
+        super().__init__()
+        self.chapters = {}
+        self.chapter = None
+        self.example = None
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "article":
+            self.chapter = attributes["id"]
+            self.chapters[self.chapter] = []
+        if tag == "code" and "data-example" in attributes:
+            self.example = (json.loads(attributes["data-example"]), [])
+
+    def handle_data(self, data):
+        if self.example is not None:
+            self.example[1].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "code" and self.example is not None:
+            options, source = self.example
+            self.chapters[self.chapter].append((options, "".join(source)))
+            self.example = None
+        if tag == "article":
+            self.chapter = None
 
 
-def check_article(compiler, article):
-    content = article.read_text()
+def check_chapter(compiler, chapter, examples):
     fixtures = {}
     count = 0
-    for match in EXAMPLE.finditer(content):
-        options = json.loads(match["options"] or "{}")
-        source = match["source"]
+    for number, (options, source) in enumerate(examples, start=1):
         if "fixture" in options:
             fixtures[options["fixture"]] = source
             continue
 
-        line = content.count("\n", 0, match.start()) + 1
         with tempfile.TemporaryDirectory(prefix="maindo-docs-") as directory:
             directory = Path(directory)
             entry = directory / "main.maindo"
@@ -51,16 +71,23 @@ def check_article(compiler, article):
             passed &= result.stdout.removesuffix("\n") == expected_output
         if not passed:
             raise SystemExit(
-                f"{article}:{line}: example failed (exit {result.returncode})\n"
+                f"{chapter}: example {number} failed (exit {result.returncode})\n"
                 f"stdout: {result.stdout}\nstderr: {result.stderr}"
             )
         count += 1
 
-    if not count:
-        raise SystemExit(f"{article}: no runnable Maindo examples found")
-    print(f"{article}: {count} examples passed")
+    if count:
+        print(f"{chapter}: {count} examples passed")
+    return count
 
 
 if __name__ == "__main__":
-    for path in sys.argv[2:]:
-        check_article(sys.argv[1], Path(path))
+    parser = HandbookExamples()
+    parser.feed(Path(sys.argv[2]).read_text(encoding="utf-8"))
+    parser.close()
+    count = sum(
+        check_chapter(sys.argv[1], chapter, examples)
+        for chapter, examples in parser.chapters.items()
+    )
+    if not count:
+        raise SystemExit("No runnable Maindo examples found")

@@ -71,7 +71,7 @@ $(BUILD_DIR)/%.o: src/%.cpp Makefile
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
 clean:
-	$(RM) -r -- "$(BUILD_DIR)" "$(TARGET)" $(DOCS_ARTICLES) "$(DOCS_DIR)/maindo.ebnf"
+	$(RM) -r -- "$(BUILD_DIR)" "$(TARGET)" "$(DOCS_DIR)"
 
 run: all
 	./$(TARGET)
@@ -104,32 +104,21 @@ gen_test_suite:
 
 -include $(DEPS) $(TEST_OBJECTS:.o=.d)
 
-PANDOC ?= pandoc
-DOCS_DIR := $(patsubst %/,%,$(dir $(TARGET)))
-DOCS_ARTICLES := $(addprefix $(DOCS_DIR)/,tutorial.html eval.html oops.html)
-DOCS_STYLE := docs/article.html docs/article.css docs/article.lua
-TUTORIAL_SECTIONS := $(sort $(wildcard docs/tutorial/*.md))
-TUTORIAL_SOURCE := $(CACHE_DIR)/docs/tutorial.md
+DOCS_DIR := $(dir $(TARGET))docs
+DOCS_PAGE := $(DOCS_DIR)/index.html
+DOCS_APP := $(sort $(wildcard docs/app/*.maindo docs/app/*.js))
 
 .PHONY: docs docs-check
 
-docs: $(DOCS_ARTICLES) $(DOCS_DIR)/maindo.ebnf
+docs: $(DOCS_PAGE)
 
-docs-check: docs $(TARGET)
-	python3 tools/check_docs.py "$(abspath $(TARGET))" "$(TUTORIAL_SOURCE)" docs/eval.md docs/oops.md
+docs-check: docs
+	python3 tools/check_docs.py "$(abspath $(TARGET))" "$(DOCS_PAGE)"
 
-$(TUTORIAL_SOURCE): $(TUTORIAL_SECTIONS) docs/tutorial
+$(DOCS_PAGE): $(TARGET) $(DOCS_APP) Makefile
 	@mkdir -p "$(@D)"
-	cat $(TUTORIAL_SECTIONS) > "$@"
-
-$(DOCS_DIR)/tutorial.html: $(TUTORIAL_SOURCE)
-$(DOCS_DIR)/eval.html $(DOCS_DIR)/oops.html: $(DOCS_DIR)/%.html: docs/%.md
-$(DOCS_ARTICLES): $(DOCS_STYLE) Makefile
-	@mkdir -p "$(@D)"
-	$(PANDOC) --standalone --to=html5 --toc --toc-depth=2 --section-divs \
-		--template=docs/article.html --css=docs/article.css --embed-resources \
-		--lua-filter=docs/article.lua -o "$@" "$(filter %.md,$^)"
-
-$(DOCS_DIR)/maindo.ebnf: docs/maindo.ebnf
-	@mkdir -p "$(@D)"
-	cp "$<" "$@"
+	@set -eu; tmp=$$(mktemp "$@.XXXXXX"); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	./$(TARGET) --run --no-eval docs/app/main.maindo > "$$tmp"; \
+	chmod 644 "$$tmp"; \
+	mv "$$tmp" "$@"
