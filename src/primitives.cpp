@@ -225,7 +225,7 @@ std::span<const Primitive> primitives()
         {"list", -1}, {"collection-text", 2}, {"opaque-text", 1}, {"to-text", 1}, {"to-source", 1}, {"join-text", 2}, {"starts-with", 2}, {"write", 1}, {"read-input-line", 1},
         {"error-details", 1}, {"number", 1}, {"symbol", 1}, {"char", 1}, {"codepoint", 1}, {"byte", 1}, {"fail", 1}, {"raise-value", 1},
         {"exec", 1}, {"read-source-file", 1}, {"source-parts", 2},
-        {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"field-specification", 1},
+        {"same-source-syntax", 2}, {"text-column", 2}, {"syntax-symbol-name", 1}, {"syntax-atom-text", 1}, {"field-specification", 1},
         {"=", 2}, {"shared", 1}, {"unique", 1}, {"weak", 1},
         {"file-stream-operations", 2}, {"string-stream-operations", 1}, {"program-arguments", 0},
         {"lock", 1}, {"length", 1}, {"append", 2}, {"record", 1}, {"pair", 2}, {".", 2},
@@ -445,15 +445,17 @@ Object builtin(std::string_view name, std::vector<Object> args)
         if (const auto *real = args[0].get_if<Real>()) return String{number_literal(real->value)};
         return String{display(args[0])};
     }
-    if (name == "syntax-symbol-name")
+    if (name == "syntax-symbol-name" || name == "syntax-atom-text")
     {
         const auto &syntax = as<Node>(args[0]);
         // A capitalized class name reads as a type literal.
         if (syntax.type == Node::Type::TypeLiteral && syntax.annotation && !syntax.annotation->name.empty())
             return String{syntax.annotation->name};
-        if (syntax.type != Node::Type::Symbol)
-            throw std::runtime_error("expected a bare symbol");
-        return String{syntax.lexeme};
+        if (syntax.type == Node::Type::Symbol ||
+            (name == "syntax-atom-text" && syntax.type == Node::Type::String))
+            return String{syntax.lexeme};
+        throw std::runtime_error(name == "syntax-atom-text"
+            ? "expected a syntax name or string literal" : "expected a bare symbol");
     }
     if (name == "field-specification")
     {

@@ -402,3 +402,51 @@ eval "state.value -= 2"
 assert (= state.value 40)
 MAINDO
 "$maindo" --run "$postfix_source"
+
+"$maindo" --run --no-eval - <<'MAINDO'
+use maindo.Css
+
+fun stylesheet accent {
+    Css.css {
+        .card { --accent = accent }
+        #hero { margin = 0 }
+        media "print" {
+            ".card > p" { color = "black" }
+        }
+    }
+}
+
+expected := ".card {\n    --accent: teal;\n}\n#hero {\n    margin: 0;\n}\n@media print {\n.card > p {\n    color: black;\n}\n}\n"
+assert (= (stylesheet "teal") expected)
+assert (= (syntax-symbol-name '.card) ".card")
+assert (= (syntax-atom-text '".card > p") ".card > p")
+MAINDO
+
+"$maindo" --run --no-eval - <<'MAINDO'
+use maindo.Html
+
+fun page name {
+    Html.html {
+        lang = "en"
+        head {
+            meta { charset = "utf-8" }
+            title { name }
+            style { "p > a { color: teal; }" }
+        }
+        body {
+            input { disabled = true, required = false, aria-hidden = false }
+            custom-element { data-name = name }
+            p { [name nothing (Html.tag "br" {}) "next"] }
+        }
+    }
+}
+
+make-doctype := Html.doctype
+assert (= (tostring (make-doctype)) "<!doctype html>")
+assert (= (tostring (page "<&")) "<html lang=\"en\"><head><meta charset=\"utf-8\"><title>&lt;&amp;</title><style>p > a { color: teal; }</style></head><body><input disabled aria-hidden=\"false\"><custom-element data-name=\"&lt;&amp;\"></custom-element><p>&lt;&amp;<br>next</p></body></html>")
+assert (= (tostring (Html.fragment { (Html.comment "a note"), hr {} })) "<!--a note--><hr>")
+assert (= (tostring (Html.tag "IMG" { alt = "test" })) "<IMG alt=\"test\">")
+assert (= (tostring (Html.fragment { textarea { "\n<&" } })) "<textarea>\n\n&lt;&amp;</textarea>")
+assert (= (tostring (try { Html.fragment { br { "invalid" } } } catch err { err })) "br cannot have children")
+assert (= (tostring (try { Html.fragment { script { "</ScRiPt>" } } } catch err { err })) "closing tag in script text")
+MAINDO

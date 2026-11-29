@@ -484,6 +484,15 @@ Node ReadString(Reader &reader, bool interpolate = true)
 
 Node ReadPrimary(Reader &reader)
 {
+    if (reader.chr() == '.')
+    {
+        const auto start = reader.index;
+        reader.next();
+        auto name = ReadSymbol(reader);
+        name.lexeme.insert(0, 1, '.');
+        name.offset = static_cast<std::uint32_t>(start);
+        return name;
+    }
     if (reader.chr() == '#' && Peek(reader, 1) == '"')
     {
         reader.next();
@@ -530,8 +539,10 @@ Node ReadPrimary(Reader &reader)
 Node ReadTerm(Reader &reader)
 {
     const Nesting nesting(reader);
+    const auto next = Peek(reader, 1);
+    const bool leadingDot = reader.chr() == '.' && IsSymbolChar(next) && !IsDigit(next);
     if (!IsSymbolChar(reader.chr()) &&
-        !std::string_view("([{\"'").contains(reader.chr()))
+        !std::string_view("([{\"'").contains(reader.chr()) && !leadingDot)
         Fail(reader, "expected an expression");
     const auto start = static_cast<std::uint32_t>(reader.index);
     Capture term(reader, "term");

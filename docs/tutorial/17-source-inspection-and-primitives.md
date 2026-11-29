@@ -22,6 +22,7 @@ assert (= (text-column "abc" 4) 7)
 
 Quoted forms can be inspected without evaluating them.
 `syntax-symbol-name` extracts the spelling of a bare syntax name.
+`syntax-atom-text` also accepts string literal syntax and returns its decoded text.
 `field-specification` splits a field declaration into its symbol and
 optional type. `pair` builds the same two-element tuple used for
 record entries and raised errors.

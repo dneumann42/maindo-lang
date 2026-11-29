@@ -42,7 +42,8 @@ digits              = digit, { digit } ;
 digit               = "0" | "1" | "2" | "3" | "4"
                     | "5" | "6" | "7" | "8" | "9" ;
 symbol              = ? does not begin with a digit or a sign followed by a digit ?,
-                      member_name ;
+                      member_name
+                    | ".", ? next character is not a digit ?, member_name ;
 member_name         = symbol_character, { symbol_character } ;
 symbol_character    = ? any source character except NUL, whitespace, and the
                       delimiters ( ) [ ] { } ' , . ; " ^ and backslash ? ;

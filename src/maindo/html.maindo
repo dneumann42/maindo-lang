@@ -1,4 +1,4 @@
-export [div h1 p tag]
+export [html fragment doctype comment tag div h1 p]
 
 html-class := class HtmlElement [] { markup String }
 
@@ -37,43 +37,186 @@ fun html-name value String {String
     value
 }
 
-fun child-markup value {String
-    when (= (class-of value) html-class) { ^ value.markup }
-    escape-html (tostring value)
+fun markup text String {HtmlElement
+    struct html-class (record [markup = text])
 }
 
-command element name block-expression {
+fun ascii-lower character Char {Char
+    point := codepoint character
+    when (and (<= 65 point) (<= point 90)) { ^ char (+ point 32) }
+    character
+}
+
+fun lower-name value String {String
+    result := ""
+    next := items value
+    character := (next)
+    while (not (= character nothing)) {
+        result := interpolate result (ascii-lower character)
+        character := (next)
+    }
+    result
+}
+
+fun one-of value String options (List String) {Boolean
+    next := items options
+    item := (next)
+    while (not (= item nothing)) {
+        when (= item value) { ^ true }
+        item := (next)
+    }
+    false
+}
+
+fun contains-text text String needle String ignore-case Boolean {Boolean
+    characters := into-list (items text)
+    pattern := into-list (items needle)
+    width := length pattern
+    end := - (length characters) width
+    index := 0
+    while (<= index end) {
+        offset := 0
+        matches := true
+        while (and matches (< offset width)) {
+            character := characters.[(+ index offset)]
+            when ignore-case { character := ascii-lower character }
+            matches := = character pattern.[offset]
+            offset := + offset 1
+        }
+        when matches { ^ true }
+        index := + index 1
+    }
+    false
+}
+
+fun attribute key String value {String
+    when (= value nothing) { ^ "" }
+    name := html-name key
+    when (and (is value Boolean) (one-of (lower-name name) [
+        "allowfullscreen" "alpha" "async" "autofocus" "autoplay" "checked"
+        "controls" "default" "defer" "disabled" "formnovalidate" "inert"
+        "ismap" "itemscope" "loop" "multiple" "muted" "nomodule" "novalidate"
+        "open" "playsinline" "readonly" "required" "reversed" "selected"
+        "shadowrootclonable" "shadowrootdelegatesfocus" "shadowrootserializable"
+    ])) {
+        when value { ^ interpolate " " name }
+        ^ ""
+    }
+    interpolate " " name "=\"" (escape-html (tostring value)) "\""
+}
+
+fun child-markup value text-only Boolean raw-text Boolean {String
+    when (= value nothing) { ^ "" }
+    when (is value List) {
+        result := ""
+        index := 0
+        while (< index (length value)) {
+            result := join-text result (child-markup value.[index] text-only raw-text)
+            index := + index 1
+        }
+        ^ result
+    }
+    when (= (class-of value) html-class) {
+        when text-only { fail "expected text inside this HTML element" }
+        ^ value.markup
+    }
+    text := tostring value
+    when raw-text { ^ text }
+    escape-html text
+}
+
+fun render-element name String attributes String children String {HtmlElement
+    opening := interpolate "<" name attributes ">"
+    kind := lower-name name
+    when (one-of kind ["area" "base" "br" "col" "embed" "hr" "img" "input" "link"
+        "meta" "param" "source" "track" "wbr"]) {
+        when (not (= children "")) { fail (interpolate name " cannot have children") }
+        ^ markup opening
+    }
+    when (and (one-of kind ["pre" "textarea" "listing"]) (starts-with children "\n")) {
+        children := join-text "\n" children
+    }
+    markup (interpolate opening children "</" name ">")
+}
+
+command child-value arguments {
+    form := eval arguments.[0]
+    when (and (= (length form) 2) (not (= (length form.[1]) 0)) (= form.[1].[0] 'do)) {
+        ^ element (syntax-atom-text form.[0]) form.[1] true
+    }
+    eval form
+}
+
+command element name block-expression declarative {
     block := eval block-expression
-    when (not (= block.[0] 'do)) { fail "expected an HTML element block" }
+    when (not (= block.[0] 'do)) { ^ fail "expected an HTML element block" }
     element-name := html-name (eval name)
+    initial := codepoint (ascii-lower element-name.[0])
+    when (or (< initial 97) (< 122 initial)) {
+        fail "an HTML element name must start with an ASCII letter"
+    }
+    kind := lower-name element-name
+    raw-text := one-of kind ["script" "style" "iframe" "xmp" "noembed" "noframes"]
+    text-only := or raw-text (one-of kind ["title" "textarea"])
     attributes := ""
     children := ""
     each-syntax block form {
         if (and (= (length form) 3) (= form.[0] '=)) {
-            key := html-name (syntax-symbol-name form.[1])
-            value := escape-html (tostring (eval form.[2]))
-            attributes := interpolate attributes " " key "=\"" value "\""
+            part := attribute (syntax-atom-text form.[1]) (eval form.[2])
+            attributes := join-text attributes part
         } else {
-            children := join-text children (child-markup (eval form))
+            value := if (eval declarative) (child-value form) else (eval form)
+            children := join-text children (child-markup value text-only raw-text)
         }
     }
-    markup := interpolate "<" element-name attributes ">" children "</" element-name ">"
-    struct html-class (record [markup = markup])
+    when (and raw-text (contains-text children (join-text "</" kind) true)) {
+        fail (interpolate "closing tag in " element-name " text")
+    }
+    render-element element-name attributes children
 }
 
-command tag name block { element (eval name) block }
+fun doctype { markup "<!doctype html>" }
+
+fun comment text String {HtmlElement
+    when (or (starts-with text ">") (starts-with text "->")
+        (contains-text text "<!--" false) (contains-text text "-->" false)
+        (contains-text text "--!>" false)
+        (and (<= 3 (length text)) (= text.[(- (length text) 3)] #"<")
+            (= text.[(- (length text) 2)] #"!") (= text.[(- (length text) 1)] #"-"))) {
+        fail "invalid HTML comment text"
+    }
+    markup (interpolate "<!--" text "-->")
+}
+
+command fragment forms {
+    when (or (not (= (length forms) 1)) (not (= forms.[0].[0] 'do))) {
+        ^ fail "fragment expects one block"
+    }
+    children := ""
+    each-syntax forms.[0] form {
+        children := join-text children (child-markup (child-value form) false false)
+    }
+    markup children
+}
+
+command html forms {
+    when (not (= (length forms) 1)) { ^ fail "html expects one block" }
+    element "html" forms.[0] true
+}
+
+command tag name block { element (eval name) block false }
 
 command div forms {
     when (not (= (length forms) 1)) { fail "div expects one block" }
-    element "div" forms.[0]
+    element "div" forms.[0] false
 }
 
 command h1 forms {
     when (not (= (length forms) 1)) { fail "h1 expects one block" }
-    element "h1" forms.[0]
+    element "h1" forms.[0] false
 }
 
 command p forms {
     when (not (= (length forms) 1)) { fail "p expects one block" }
-    element "p" forms.[0]
+    element "p" forms.[0] false
 }

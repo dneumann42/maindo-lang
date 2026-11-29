@@ -1,0 +1,57 @@
+export [css rule media]
+
+command emit-rule selector block-expression {
+    block := eval block-expression
+    when (not (= block.[0] 'do)) { ^ fail "rule expects a declaration block" }
+    name String := eval selector
+    declarations := ""
+    each-syntax block declaration {
+        when (not (and (= (length declaration) 3) (= declaration.[0] '=))) {
+            ^ fail "CSS declarations must use property = value"
+        }
+        property := syntax-symbol-name declaration.[1]
+        value := eval declaration.[2]
+        declarations := interpolate declarations "    " property ": " value ";\n"
+    }
+    interpolate name " {\n" declarations "}\n"
+}
+
+command rule selector block { emit-rule (eval selector) block }
+
+fun media-text condition String stylesheet String {String
+    interpolate "@media " condition " {\n" stylesheet "}\n"
+}
+
+command render-entry arguments {
+    entry := eval arguments.[0]
+    when (= entry.[0] 'media) {
+        when (not (= (length entry) 3)) { ^ fail "media expects a query and rule block" }
+        ^ media-text (eval entry.[1]) (rule-list entry.[2])
+    }
+    when (= entry.[0] 'rule) {
+        when (not (= (length entry) 3)) { ^ fail "rule expects a selector and declaration block" }
+        ^ emit-rule (eval entry.[1]) entry.[2]
+    }
+    when (not (= (length entry) 2)) { ^ fail "expected a CSS selector and declaration block" }
+    emit-rule (syntax-atom-text entry.[0]) entry.[1]
+}
+
+command rule-list arguments {
+    block := eval arguments.[0]
+    when (not (= block.[0] 'do)) { ^ fail "expected a CSS rule block" }
+    stylesheet := ""
+    each-syntax block entry {
+        fragment := render-entry entry
+        stylesheet := join-text stylesheet fragment
+    }
+    stylesheet
+}
+
+command css forms {
+    when (not (= (length forms) 1)) { ^ fail "css expects one block" }
+    rule-list forms.[0]
+}
+
+command media query block {
+    media-text (eval query) (rule-list block)
+}
