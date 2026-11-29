@@ -1,0 +1,79 @@
+export [div h1 p tag]
+
+html-class := class HtmlElement [] { markup String }
+
+method tostring self HtmlElement { self.markup }
+
+fun escape-html value String {String
+    escaped := ""
+    next := items value
+    character := (next)
+    while (not (= character nothing)) {
+        replacement := cond {
+            (= character #"&") = "&amp;"
+            (= character #"<") = "&lt;"
+            (= character #">") = "&gt;"
+            (= character #"\"") = "&quot;"
+            true = tostring character
+        }
+        escaped := join-text escaped replacement
+        character := (next)
+    }
+    escaped
+}
+
+fun html-name value String {String
+    when (= value "") { fail "expected an HTML name" }
+    next := items value
+    character := (next)
+    while (not (= character nothing)) {
+        when (or (<= (codepoint character) 32) (= character #"\"") (= character #"'")
+            (= character #"<") (= character #">") (= character #"/")
+            (= character #"=") (= character #"`")) {
+            fail (interpolate "invalid HTML name: " value)
+        }
+        character := (next)
+    }
+    value
+}
+
+fun child-markup value {String
+    when (= (class-of value) html-class) { ^ value.markup }
+    escape-html (tostring value)
+}
+
+command element name block-expression {
+    block := eval block-expression
+    when (not (= block.[0] 'do)) { fail "expected an HTML element block" }
+    element-name := html-name (eval name)
+    attributes := ""
+    children := ""
+    each-syntax block form {
+        if (and (= (length form) 3) (= form.[0] '=)) {
+            key := html-name (syntax-symbol-name form.[1])
+            value := escape-html (tostring (eval form.[2]))
+            attributes := interpolate attributes " " key "=\"" value "\""
+        } else {
+            children := join-text children (child-markup (eval form))
+        }
+    }
+    markup := interpolate "<" element-name attributes ">" children "</" element-name ">"
+    struct html-class (record [markup = markup])
+}
+
+command tag name block { element (eval name) block }
+
+command div forms {
+    when (not (= (length forms) 1)) { fail "div expects one block" }
+    element "div" forms.[0]
+}
+
+command h1 forms {
+    when (not (= (length forms) 1)) { fail "h1 expects one block" }
+    element "h1" forms.[0]
+}
+
+command p forms {
+    when (not (= (length forms) 1)) { fail "p expects one block" }
+    element "p" forms.[0]
+}
