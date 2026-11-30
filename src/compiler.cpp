@@ -135,6 +135,14 @@ Value Value::floating(Type type, double value)
   return Value(type, literal.str());
 }
 
+Value Value::pointer_bits(std::uintptr_t bits)
+{
+  Value value(Type::pointer(), "inttoptr (i" + std::to_string(sizeof(bits) * 8) + ' ' +
+                               std::to_string(bits) + " to ptr)");
+  value.pointer_bits_ = bits;
+  return value;
+}
+
 Value Value::null_pointer() { return Value(Type::pointer(), "null"); }
 Type Value::type() const { return type_; }
 

@@ -652,4 +652,4 @@ method build-view view GalleryView app Ui -> Widget {
     }
 }
 
-tui.run-terminal (GalleryView gallery) "ctrl-q" gallery-style
+tui.run-terminal (GalleryView gallery) "ctrl-q" gallery-style (reuse-hover = true)

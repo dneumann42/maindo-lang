@@ -20,7 +20,9 @@ fun step driver Any app Ui view Any -> Boolean {
     true
 }
 
-fun run driver Any app Ui view Any (quit-key String = "ctrl-c") {
+; Reuse the mounted tree on passive hover when the view depends on model
+; changes and handled events, and hover only affects its presentation.
+fun run driver Any app Ui view Any (quit-key String = "ctrl-c") (reuse-hover Boolean = false) {
     provider View := view
     draw driver app (build-view provider app)
     while true {
@@ -35,7 +37,17 @@ fun run driver Any app Ui view Any (quit-key String = "ctrl-c") {
         } else {
             hover := @ app.hover
             handled := dispatch-input app input
-            when (or handled (not (= input.kind.name pointer-move.name)) (not (= hover (@ app.hover)))) {
+            passive := and (not handled) (= input.kind.name pointer-move.name)
+            if passive {
+                when (not (= hover (@ app.hover))) {
+                    if reuse-hover {
+                        @= app.events []
+                        present driver app (scene app)
+                    } else {
+                        draw driver app (build-view provider app)
+                    }
+                }
+            } else {
                 draw driver app (build-view provider app)
             }
         }

@@ -35,82 +35,10 @@ method driver-viewport driver TerminalDriver -> Viewport {
     Viewport size.width size.height 1
 }
 
-fun screen-text text String -> String {
-    result := ""
-    for character (items text) {
-        code := codepoint character
-        cond {
-            (= code 9) = { result := join-text result "    " }
-            (or (= code 10) (and (>= code 32) (< code 127)) (>= code 160)) = {
-                result := join-text result (tostring character)
-            }
-        }
-    }
-    result
-}
+fun screen-text text String -> String { $terminal-text text }
 
-struct Line text String width Number
-
-; Words stay intact when they exceed the available width. The renderer clips
-; them to their slot; measured min-content is the width of the longest word.
-fun wrap-lines text String limit Number -> List {
-    result := []
-    line := ""
-    width := 0
-    separator := ""
-    offset := 0
-    text := screen-text text
-    count := length text
-    while (< offset count) {
-        character := text.[offset]
-        if (= character #"\n") {
-            separation := text-column separator 0
-            when (<= (+ width separation) limit) {
-                line := join-text line separator
-                width += separation
-            }
-            result := append (move result) (Line line width)
-            line := ""
-            width := 0
-            separator := ""
-            offset += 1
-        } else {
-            token := ""
-            space := = character #" "
-            while (and (< offset count) (not (= text.[offset] #"\n"))
-                (= (= text.[offset] #" ") space)) {
-                token := join-text token (tostring text.[offset])
-                offset += 1
-            }
-            token-width := text-column token 0
-            if space {
-                separator := token
-            } else {
-                separation := text-column separator 0
-                needed := + separation token-width
-                if (> (+ width needed) limit) {
-                    when (> width 0) {
-                        result := append (move result) (Line line width)
-                        line := ""
-                        width := 0
-                    }
-                } else {
-                    line := join-text line separator
-                    width += separation
-                }
-                line := join-text line token
-                width += token-width
-                separator := ""
-            }
-        }
-    }
-    separation := text-column separator 0
-    when (<= (+ width separation) limit) {
-        line := join-text line separator
-        width += separation
-    }
-    append (move result) (Line line width)
-}
+; Words wider than the slot stay intact so measurement can use min-content.
+fun wrap-lines text String limit Number -> List { $terminal-lines text limit }
 
 method measure-text driver TerminalDriver text String width Number -> Extent {
     lines := wrap-lines text width
@@ -129,20 +57,24 @@ fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
 struct Clip left Number right Number top Number bottom Number
 struct Surface clip Clip start Number top Number style Record solid Boolean lines List children List
 
-fun visible-clip bounds Rect parent Clip -> Clip {
+fun visible-clip bounds parent -> Clip {
     (Clip (maximum parent.left (edge bounds.x))
         (minimum parent.right (edge (+ bounds.x bounds.width)))
         (maximum parent.top (edge bounds.y))
         (minimum parent.bottom (edge (+ bounds.y bounds.height))))
 }
 
-fun face-style app Ui entry Mounted inherited Record theme (| TerminalTheme Nothing) -> Record {
-    role := entry.widget.role
+fun surface-active key ref -> Boolean { and (not (= key "")) (= key (@ ref)) }
+
+fun face-style app entry inherited theme -> Record {
+    widget := entry.widget
+    key := entry.key
+    role := widget.role
     when (= theme nothing) {
-        when (not entry.widget.enabled) { ^ term.join-style inherited term.dim }
-        when (view-ui.pressed app entry.key) { ^ term.join-style inherited term.reverse }
-        when (view-ui.focused app entry.key) { ^ term.join-style inherited (term.join-style term.bold term.reverse) }
-        when (view-ui.hovered app entry.key) { ^ term.join-style inherited term.underline }
+        when (not widget.enabled) { ^ term.join-style inherited term.dim }
+        when (surface-active key app.pressed) { ^ term.join-style inherited term.reverse }
+        when (surface-active key app.focus) { ^ term.join-style inherited (term.join-style term.bold term.reverse) }
+        when (surface-active key app.hover) { ^ term.join-style inherited term.underline }
         ^ cond {
             (one-of role [view-ui.button-role view-ui.heading-role view-ui.title-role]) = (term.join-style inherited term.bold)
             (one-of role [view-ui.field-role view-ui.panel-role view-ui.bar-role]) = (term.join-style inherited term.on-bright-black)
@@ -162,102 +94,44 @@ fun face-style app Ui entry Mounted inherited Record theme (| TerminalTheme Noth
         (= role view-ui.muted-role) = (term.join-style inherited theme.muted)
         true = inherited
     }
-    when (not entry.widget.enabled) { ^ term.join-style style term.dim }
-    when (view-ui.pressed app entry.key) { ^ theme.press }
-    when (view-ui.focused app entry.key) {
+    when (not widget.enabled) { ^ term.join-style style term.dim }
+    when (surface-active key app.pressed) { ^ theme.press }
+    when (surface-active key app.focus) {
         ^ term.join-style style (term.join-style theme.accent term.underline)
     }
-    when (and (view-ui.hovered app entry.key)
-        (or entry.widget.focusable (one-of role [view-ui.button-role view-ui.tab-role]))) { ^ theme.hover }
+    when (and (surface-active key app.hover)
+        (or widget.focusable (one-of role [view-ui.button-role view-ui.tab-role]))) { ^ theme.hover }
     style
 }
 
-fun unwrapped-lines text String -> List {
-    lines := []
-    current := ""
-    for ch (items (screen-text text)) {
-        if (= ch #"\n") {
-            lines := append (move lines) (Line current (text-column current 0))
-            current := ""
-        } else {
-            current := join-text current (tostring ch)
-        }
-    }
-    append (move lines) (Line current (text-column current 0))
-}
+fun unwrapped-lines text String -> List { $terminal-lines text nothing }
 
-fun build-surface app Ui entry Mounted parent Clip viewport Viewport inherited Record theme (| TerminalTheme Nothing) -> Surface {
+; The driver checks the scene at entry. The recursive walk uses mounted
+; children and the clips and styles constructed here.
+fun build-surface app entry parent viewport inherited theme -> Surface {
+    widget := entry.widget
     clip := visible-clip entry.bounds parent
     style := face-style app entry inherited theme
-    solid := (or (one-of entry.widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role
+    solid := (or (one-of widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role
         view-ui.panel-role view-ui.bar-role view-ui.title-role view-ui.tab-role view-ui.selected-role view-ui.badge-role])
-        (and entry.widget.focusable (view-ui.focused app entry.key)))
+        (and widget.focusable (surface-active entry.key app.focus)))
     children := []
     for child (items entry.children) {
         children := append (move children) (build-surface app child clip viewport style theme)
     }
-    padding := entry.widget.layout.padding
+    padding := widget.layout.padding
     left := Layout.to-px padding.left viewport
     right := Layout.to-px padding.right viewport
     top := Layout.to-px padding.top viewport
     width := maximum 0 (- (- entry.bounds.width left) right)
-    text := view-ui.widget-face app entry
+    text := if (= widget.face nothing) widget.text else (view-ui.widget-face app entry)
     lines := cond {
         (= text "") = []
-        entry.widget.wrap = (wrap-lines text width)
+        widget.wrap = (wrap-lines text width)
         true = (unwrapped-lines text)
     }
     (Surface clip (edge (+ entry.bounds.x left)) (edge (+ entry.bounds.y top))
         style solid (move lines) (move children))
-}
-
-fun blank style Record -> Record { record [text = " ", style = style] }
-
-fun write-glyph cells List column Number clip Clip text String width Number style Record {
-    when (or (< column clip.left) (> (+ column width) clip.right)) { ^ nothing }
-    @= cells.[column] (record [text = text, style = style])
-    index := 1
-    while (< index width) {
-        @= cells.[(+ column index)] (record [text = "", style = style])
-        index += 1
-    }
-    nothing
-}
-
-fun paint-line cells List clip Clip column Number line String style Record {
-    glyph := ""
-    width := 0
-    for character (items line) {
-        text := tostring character
-        advance := text-column text 0
-        if (> advance 0) {
-            when (> width 0) {
-                write-glyph cells column clip glyph width style
-                column += width
-            }
-            glyph := text
-            width := advance
-        } else {
-            when (> width 0) { glyph := join-text glyph text }
-        }
-    }
-    when (> width 0) { write-glyph cells column clip glyph width style }
-    nothing
-}
-
-fun paint-row cells List row Number entry Surface {
-    clip := entry.clip
-    when (or (< row clip.top) (>= row clip.bottom) (>= clip.left clip.right)) { ^ nothing }
-    when entry.solid {
-        value := blank entry.style
-        for column (range clip.left clip.right) { @= cells.[column] value }
-    }
-    line := - row entry.top
-    when (and (>= line 0) (< line (length entry.lines))) {
-        paint-line cells clip entry.start entry.lines.[line].text entry.style
-    }
-    for child (items entry.children) { paint-row cells row child }
-    nothing
 }
 
 method present driver TerminalDriver app Ui tree Mounted -> Nothing {
@@ -268,24 +142,14 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     theme := if (is look TerminalTheme) look else nothing
     style := if (= theme nothing) look else theme.background
     display := build-surface app tree screen viewport style theme
-    background := blank style
     tooltip := view-ui.hovered-tooltip app
-    grid := []
-    for row (range 0 viewport.height) {
-        cells := []
-        for column (range 0 viewport.width) { cells := append (move cells) (&+ background) }
-        paint-row cells row display
-        when (and (= row (- viewport.height 1)) (not (= tooltip ""))) {
-            tooltip-style := if (= theme nothing) (term.join-style style term.reverse) else theme.selection
-            for column (range 0 viewport.width) { @= cells.[column] (blank tooltip-style) }
-            text := (unwrapped-lines tooltip).[0].text
-            paint-line cells screen 0 text tooltip-style
-        }
-        line := []
-        for cell (items cells) { line := append (move line) (@ cell) }
-        grid := append (move grid) (move line)
+    styles := [style]
+    when (and (> viewport.height 0) (not (= tooltip ""))) {
+        tooltip-style := if (= theme nothing) (term.join-style style term.reverse) else theme.selection
+        text := (unwrapped-lines tooltip).[0].text
+        styles := [style tooltip-style text]
     }
-    term.term-put-grid driver.buffer (move grid)
+    term.term-put-grid driver.buffer ($terminal-raster (move display) viewport (move styles))
     term.term-flush driver.buffer
     nothing
 }
@@ -345,7 +209,8 @@ method next-input driver TerminalDriver -> (| Input Nothing) {
     }
 }
 
-fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable Nothing) = nothing) {
+fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable Nothing) = nothing) \
+    (reuse-hover Boolean = false) {
     buffer := native-term-buffer true
     driver := terminal-driver buffer base-style
     app := (ui)
@@ -357,7 +222,7 @@ fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable N
             term.term-write buffer (term.ansi "?1003h")
             term.term-write buffer (term.ansi "?1006h")
             term.term-write buffer (term.ansi "?2004h")
-            view-ui.run driver app view quit-key
+            view-ui.run driver app view quit-key reuse-hover
         } catch error { failure := error }
         term.term-write buffer (term.ansi "?2004l")
         term.term-write buffer (term.ansi "?1006l")

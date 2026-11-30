@@ -52,6 +52,7 @@ const T &as(const Object &value)
     constexpr auto expected = [] {
         if constexpr (std::is_same_v<T, Number>) return "number";
         if constexpr (std::is_same_v<T, String>) return "string";
+        if constexpr (std::is_same_v<T, Boolean>) return "boolean";
         if constexpr (std::is_same_v<T, Char>) return "char";
         if constexpr (std::is_same_v<T, Symbol>) return "symbol";
         if constexpr (std::is_same_v<T, List>) return "list";

@@ -466,10 +466,10 @@ Box **stack_arguments(Box *value)
     return (word & tag_mask) == arguments_tag ? reinterpret_cast<Box **>(word & ~tag_mask) : nullptr;
 }
 
-Box *integer(std::int64_t value)
+Box *integer_value(std::int64_t value)
 {
-    if (value < -integer_limit || value >= integer_limit) return box(Int{value});
-    return reinterpret_cast<Box *>((static_cast<std::uintptr_t>(value) << tag_bits) | integer_tag);
+    if (const auto word = maindo::value_abi::integer(value)) return reinterpret_cast<Box *>(word);
+    return box(Int{value});
 }
 
 Box *small_value(unsigned payload) { return reinterpret_cast<Box *>(small(payload)); }
@@ -479,6 +479,18 @@ Object unpack(Box *value)
     const auto word = bits(value);
     if ((word & tag_mask) == integer_tag) return Int{static_cast<std::intptr_t>(word) >> tag_bits};
     const auto payload = word >> tag_bits;
+    if (payload >= text_base)
+    {
+        const auto packed = payload - text_base;
+        const auto length = (packed >> text_size_shift) & 7;
+        char bytes[6];
+        for (std::size_t i = 0; i < length; ++i)
+            bytes[i] = static_cast<char>(packed >> (i * 8));
+        std::string text(bytes, length);
+        if (packed >> text_symbol_shift) return Symbol{std::move(text)};
+        return String{std::move(text)};
+    }
+    if (payload >= real_zero) return Real{unbox_real(payload)};
     if (!payload) return Nothing{};
     if (payload < 3) return Boolean{payload == 2};
     return Char{static_cast<char32_t>(payload - 3)};
@@ -489,8 +501,11 @@ Box *tagged_scalar(const Object &value)
     if (value.diagnostics) return nullptr;
     if (const auto *b = value.get_if<Boolean>()) return small_value(1 + b->truthy);
     if (const auto *n = value.get_if<Int>(); n && n->value >= -integer_limit && n->value < integer_limit)
-        return integer(n->value);
-    if (const auto *c = value.get_if<Char>()) return small_value(3 + c->value);
+        return integer_value(n->value);
+    if (const auto *r = value.get_if<Real>()) return reinterpret_cast<Box *>(real(r->value));
+    if (const auto *s = value.get_if<String>()) return reinterpret_cast<Box *>(text(s->text, false));
+    if (const auto *s = value.get_if<Symbol>()) return reinterpret_cast<Box *>(text(s->name, true));
+    if (const auto *c = value.get_if<Char>(); c && c->value <= 0x10ffff) return small_value(3 + c->value);
     return value.get_if<Nothing>() ? small_value(0) : nullptr;
 }
 
@@ -721,16 +736,16 @@ extern "C" Box *md_slot(Box *value) { return immediate(value) ? box(unpack(value
 extern "C" Box *md_empty_slot() { return box(Nothing{}); }
 extern "C" Box *md_nothing() { return small_value(0); }
 extern "C" Box *md_boolean(bool value) { return small_value(1 + value); }
-extern "C" Box *md_integer(std::int64_t value) { return integer(value); }
-extern "C" Box *md_real(double value) { return box(Real{value}); }
-extern "C" Box *md_char(std::uint32_t value) { return small_value(3 + value); }
+extern "C" Box *md_integer(std::int64_t value) { return integer_value(value); }
+extern "C" Box *md_real(double value) { return temporary(Real{value}); }
+extern "C" Box *md_char(std::uint32_t value) { return temporary(Char{static_cast<char32_t>(value)}); }
 extern "C" Box *md_string(const char *data, std::uint64_t length)
 {
-    return box(String{std::string(data, length)});
+    return temporary(String{std::string(data, length)});
 }
 extern "C" Box *md_symbol(const char *data, std::uint64_t length)
 {
-    return box(Symbol{std::string(data, length)});
+    return temporary(Symbol{std::string(data, length)});
 }
 
 extern "C" Box *md_quote(Box *syntax, const char *file, const char *text, std::uint64_t length)
@@ -768,7 +783,8 @@ extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
 extern "C" Box *md_copy(Box *value)
 {
     if (value->moved) throw std::runtime_error("use of a moved typed binding");
-    return temporary(value->value);
+    if (auto *tagged = tagged_scalar(value->value)) return tagged;
+    return box(value->value);
 }
 extern "C" Box *md_borrow(Box *slot)
 {
@@ -978,7 +994,7 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
         }
     } operands{{first, second, third}};
 
-    std::array<Object, 3> scratch;
+    std::array<std::optional<Object>, 3> scratch;
     std::array<Object *, 3> arguments;
     std::size_t count = 0;
     for (auto *operand : operands.boxes)
@@ -986,8 +1002,7 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
         {
             if (immediate(operand))
             {
-                scratch[count] = unpack(operand);
-                arguments[count] = &scratch[count];
+                arguments[count] = &scratch[count].emplace(unpack(operand));
             }
             else
             {
@@ -1002,6 +1017,36 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
     first->value = std::move(result);
     operands.boxes.front() = nullptr;
     return first;
+}
+extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
+{
+    Symbol field{std::string(key, length)};
+    if (!immediate(receiver))
+    {
+        const auto *instance = receiver->value.get_if<Struct>();
+        const auto *record = instance ? &instance->fields : receiver->value.get_if<Record>();
+        if (record)
+        {
+            const auto found = record->values.find(std::move(field));
+            if (found == record->values.end())
+            {
+                md_drop(receiver);
+                throw std::out_of_range("record key not found");
+            }
+            clear_box_metadata(*receiver);
+            if (auto *tagged = tagged_scalar(found->second))
+            {
+                md_drop(receiver);
+                return tagged;
+            }
+            // Copy the selected value before dropping its owning record.
+            try { receiver->value = found->second; }
+            catch (...) { md_drop(receiver); throw; }
+            return receiver;
+        }
+    }
+    static const auto opcode = maindo::find_primitive(".")->opcode;
+    return md_primitive(opcode, receiver, temporary(std::move(field)), nullptr);
 }
 extern "C" Box *md_read_ref(Box *ref)
 {

@@ -686,15 +686,15 @@ fun grid-row-sequence cells List row Number -> String {
         ; A wide glyph advances over its own continuation cells.
         when (not (= cell.text "")) {
             when (not (= cursor column)) {
-                output := join-text output (ansi (interpolate row ";" column "H"))
+                output := join-text (move output) (ansi (interpolate row ";" column "H"))
                 cursor := column
             }
             when (not (= cell.style.parameters parameters)) {
                 parameters := cell.style.parameters
-                output := join-text output (sgr [])
-                when (> (length parameters) 0) { output := join-text output (style-sequence cell.style) }
+                output := join-text (move output) (sgr [])
+                when (> (length parameters) 0) { output := join-text (move output) (style-sequence cell.style) }
             }
-            output := join-text output cell.text
+            output := join-text (move output) cell.text
             cursor += if (= cell.text " ") 1 else (text-column cell.text 0)
         }
         column += 1
@@ -710,7 +710,7 @@ method term-put-grid self NativeTermBuffer rows (List (List Record)) {
     row := 0
     for cells (items rows) {
         when (or full (not (= cells previous.[row]))) {
-            output := join-text output (grid-row-sequence cells (+ row 1))
+            output := join-text (move output) (grid-row-sequence cells (+ row 1))
         }
         row += 1
     }

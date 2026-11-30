@@ -492,6 +492,17 @@ assert (= (number-subtract -2305843009213693952 1) -2305843009213693953)
 assert (= (number-multiply 1073741824 4294967296) 4611686018427387904)
 assert (= (number-add 2 0.5) 2.5)
 assert (< -2305843009213693952 -1)
+fun carry-real value Number -> Number { value }
+assert (= (to-source (carry-real 0.0)) "0.0")
+assert (= (to-source (carry-real -0.0)) "-0.0")
+assert (= (to-source (number-divide 0.0 -1.0)) "-0.0")
+assert (= (carry-real 0.1) 0.1)
+assert (= (number-add 0.5 0.25) 0.75)
+assert (= (number-multiply (real-power 2.0 -300) (real-power 2.0 300)) 1.0)
+assert (= (length "") 0)
+assert (= (length "界界") 2)
+assert (= (join-text "a\0" "b") "a\0b")
+assert (= (record [short = "value"]).short "value")
 
 values := [1 2]
 extended := append values 3

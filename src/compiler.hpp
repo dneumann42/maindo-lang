@@ -51,6 +51,8 @@ public:
   static Value boolean(bool value);
   static Value floating(Type type, double value);
   static Value null_pointer();
+  static Value pointer_bits(std::uintptr_t bits);
+  std::uintptr_t constant_pointer_bits() const { return pointer_bits_; }
 
   Type type() const;
   bool operator==(const Value &) const = default;
@@ -62,6 +64,7 @@ private:
   std::string operand_;
   const Function *owner_;
   const Module *global_owner_;
+  std::uintptr_t pointer_bits_ = 0;
   friend class Block;
   friend class Function;
   friend class Module;

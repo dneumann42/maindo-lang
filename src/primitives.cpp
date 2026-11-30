@@ -376,7 +376,10 @@ namespace
     X(NumberLessOrEqual, "number-less-or-equal", 2) \
     X(TerminalSize, "terminal-size", 0) \
     X(TerminalWait, "terminal-wait", 2) \
-    X(TerminalPaste, "terminal-paste", 0)
+    X(TerminalPaste, "terminal-paste", 0) \
+    X(TerminalRaster, "$terminal-raster", 3) \
+    X(TerminalText, "$terminal-text", 1) \
+    X(TerminalLines, "$terminal-lines", 2)
 
 enum class Opcode : std::uint32_t
 {
@@ -534,6 +537,220 @@ double text_column(std::string_view text, double column)
     }
     if (previous) uselocale(previous);
     return column;
+}
+
+std::string terminal_text(std::string_view text)
+{
+    std::string result;
+    result.reserve(text.size());
+    while (!text.empty())
+    {
+        const auto rune = utf8::decode(text);
+        if (rune.value == 9) result += "    ";
+        else if (rune.value == 10 || (rune.value >= 32 && rune.value < 127) || rune.value >= 160)
+        {
+            if (rune.valid) result.append(text.substr(0, rune.size));
+            else result += utf8::encode(rune.value);
+        }
+        text.remove_prefix(rune.size);
+    }
+    return result;
+}
+
+Object terminal_lines(std::string_view input, const Object &limit)
+{
+    const auto clean = terminal_text(input);
+    std::string_view text(clean);
+    List lines;
+    std::string line;
+    double width = 0;
+    const auto emit = [&] {
+        Record entry;
+        entry.values.emplace(Symbol{"text"}, String{std::exchange(line, {})});
+        entry.values.emplace(Symbol{"width"}, Real{std::exchange(width, 0)});
+        lines.items.emplace_back(std::move(entry));
+    };
+    if (limit.get_if<Nothing>())
+    {
+        for (;;)
+        {
+            const auto newline = text.find('\n');
+            const auto part = text.substr(0, newline);
+            line.assign(part);
+            width = text_column(part, 0);
+            emit();
+            if (newline == text.npos) break;
+            text.remove_prefix(newline + 1);
+        }
+        return lines;
+    }
+    const auto available = as_real(limit);
+    std::string_view separator;
+    const auto trailing = [&] {
+        if (width + separator.size() <= available)
+        {
+            line.append(separator);
+            width += separator.size();
+        }
+        emit();
+        separator = {};
+    };
+    while (!text.empty())
+    {
+        if (text.front() == '\n')
+        {
+            trailing();
+            text.remove_prefix(1);
+            continue;
+        }
+        const bool spaces = text.front() == ' ';
+        const auto count = spaces ? text.find_first_not_of(' ') : text.find_first_of(" \n");
+        const auto token = text.substr(0, count);
+        text.remove_prefix(token.size());
+        if (spaces)
+        {
+            separator = token;
+            continue;
+        }
+        const auto token_width = text_column(token, 0);
+        if (width + (separator.size() + token_width) > available)
+        {
+            if (width > 0) emit();
+        }
+        else
+        {
+            line.append(separator);
+            width += separator.size();
+        }
+        line.append(token);
+        width += token_width;
+        separator = {};
+    }
+    trailing();
+    return lines;
+}
+
+// Paint a surface once in stacking order into contiguous rows. Cell styles
+// and blank cells share immutable backing storage with the final grid.
+const Object &surface_field(const Object &object, std::string_view name)
+{
+    const auto *instance = object.get_if<Struct>();
+    const auto &record = instance ? instance->fields : as<Record>(object);
+    return record.values.at(Symbol{std::string(name)});
+}
+
+std::int64_t cell_coordinate(const Object &value, bool round_up = false)
+{
+    if (const auto *n = value.get_if<Int>()) return n->value;
+    const auto coordinate = as_real(value);
+    if (const auto n = exact_integer(round_up ? std::ceil(coordinate) : std::floor(coordinate))) return *n;
+    throw std::runtime_error("terminal coordinate is out of range");
+}
+
+Object terminal_cell(std::string text, const Object &style)
+{
+    Record cell;
+    cell.values.emplace(Symbol{"text"}, String{std::move(text)});
+    cell.values.emplace(Symbol{"style"}, style);
+    return cell;
+}
+
+void raster_line(std::vector<Object> &row, std::int64_t x, std::int64_t left,
+                 std::int64_t right, std::string_view text, const Object &style)
+{
+    std::string glyph;
+    std::int64_t width = 0;
+    const auto paint = [&] {
+        if (x < left || x >= right || width > right - x) return;
+        row[x] = terminal_cell(std::move(glyph), style);
+        if (width > 1)
+        {
+            const auto continuation = terminal_cell("", style);
+            std::fill_n(row.begin() + x + 1, width - 1, continuation);
+        }
+    };
+    while (!text.empty())
+    {
+        const auto rune = utf8::decode(text);
+        const auto bytes = text.substr(0, rune.size);
+        const auto advance = rune.value >= 32 && rune.value < 127 ? 1
+            : static_cast<std::int64_t>(text_column(bytes, 0));
+        if (advance > 0)
+        {
+            if (width)
+            {
+                paint();
+                if (x > std::numeric_limits<std::int64_t>::max() - width) return;
+                x += width;
+            }
+            glyph.assign(bytes);
+            width = advance;
+        }
+        else if (width)
+            glyph.append(bytes);
+        text.remove_prefix(rune.size);
+    }
+    if (width) paint();
+}
+
+void raster_surface(std::vector<List> &rows, std::int64_t columns, const Object &surface)
+{
+    const auto &clip = surface_field(surface, "clip");
+    const auto coordinate = [&](const Object &value, std::string_view name) {
+        return cell_coordinate(surface_field(value, name));
+    };
+    const auto left = std::max<std::int64_t>(0, coordinate(clip, "left"));
+    const auto &right_edge = surface_field(clip, "right");
+    const auto right = std::min(columns, cell_coordinate(right_edge, true));
+    const auto glyph_right = std::min(columns, cell_coordinate(right_edge));
+    const auto top = std::max<std::int64_t>(0, coordinate(clip, "top"));
+    const auto bottom = std::min<std::int64_t>(rows.size(),
+                                                cell_coordinate(surface_field(clip, "bottom"), true));
+    if (left >= right || top >= bottom) return;
+
+    const auto &style = surface_field(surface, "style");
+    if (as<Boolean>(surface_field(surface, "solid")).truthy)
+    {
+        const auto blank = terminal_cell(" ", style);
+        for (auto y = top; y < bottom; ++y)
+            std::fill(rows[y].items.begin() + left, rows[y].items.begin() + right, blank);
+    }
+    const auto &lines = as<List>(surface_field(surface, "lines")).items;
+    const auto line_top = coordinate(surface, "top");
+    const auto start = coordinate(surface, "start");
+    for (auto y = std::max(top, line_top); y < bottom; ++y)
+    {
+        const auto line = static_cast<std::uint64_t>(y) - static_cast<std::uint64_t>(line_top);
+        if (line >= lines.size()) break;
+        raster_line(rows[y].items, start, left, glyph_right,
+                    as<String>(surface_field(lines[line], "text")).text, style);
+    }
+    for (const auto &child : as<List>(surface_field(surface, "children")).items)
+        raster_surface(rows, columns, child);
+}
+
+Object terminal_raster(const Object &surface, const Object &viewport, const List &styles)
+{
+    const auto &width = surface_field(viewport, "width");
+    const auto &height_value = surface_field(viewport, "height");
+    const auto columns = std::max<std::int64_t>(0, cell_coordinate(width, true));
+    const auto height = std::max<std::int64_t>(0, cell_coordinate(height_value, true));
+    const auto &background = styles.items.at(0);
+    std::vector<List> rows(height);
+    const auto blank = terminal_cell(" ", background);
+    for (auto &row : rows) row.items.assign(columns, blank);
+    raster_surface(rows, columns, surface);
+    if (!rows.empty() && styles.items.size() == 3 && height == cell_coordinate(height_value))
+    {
+        const auto &style = styles.items[1];
+        auto &last = rows.back().items;
+        std::ranges::fill(last, terminal_cell(" ", style));
+        raster_line(last, 0, 0, cell_coordinate(width), as<String>(styles.items[2]).text, style);
+    }
+    List grid;
+    grid.items.reserve(rows.size());
+    for (auto &row : rows) grid.items.emplace_back(std::move(row));
+    return grid;
 }
 
 }
@@ -1163,6 +1380,12 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::TerminalPaste:
         return read_terminal_paste();
+    case Opcode::TerminalRaster:
+        return terminal_raster(args[0], args[1], as<List>(args[2]));
+    case Opcode::TerminalText:
+        return String{terminal_text(as<String>(args[0]).text)};
+    case Opcode::TerminalLines:
+        return terminal_lines(as<String>(args[0]).text, args[1]);
     case Opcode::List:
         break;
     }

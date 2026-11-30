@@ -140,13 +140,14 @@ fun dispatch-input app Ui input Input -> Boolean {
     target := hit root input.x input.y
     key := if (= target nothing) "" else target.key
     @= app.hover key
-    candidate := input-focus (widget-path root key)
-    when (and (= input.kind.name pointer-down.name) (= input.button 0)) {
+    primary-down := and (= input.kind.name pointer-down.name) (= input.button 0)
+    releasing := and (= input.kind.name pointer-up.name) (= input.button 0)
+    candidate := if (or primary-down releasing) (input-focus (widget-path root key)) else ""
+    when primary-down {
         @= app.pressed candidate
         set-focus app candidate
     }
     captured := @ app.pressed
-    releasing := and (= input.kind.name pointer-up.name) (= input.button 0)
     when releasing { @= app.pressed "" }
     recipient := if (and (not (= captured "")) (one-of input.kind.name [pointer-up.name pointer-move.name])) captured else key
     handled := false

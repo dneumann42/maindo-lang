@@ -879,7 +879,7 @@ private:
     {
         std::vector<IRType> types;
         for (const auto &arg : args) types.push_back(arg.type());
-        if (name == "md_primitive" || name == "md_check_annotation" ||
+        if (name == "md_primitive" || name == "md_member" || name == "md_check_annotation" ||
             name == "md_declare_annotation" || name == "md_invoke" || name == "md_eval" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
             name == "md_copy" || name == "md_assign" ||
@@ -932,11 +932,14 @@ private:
 
     void effect(Code &code, std::string_view name, std::vector<Value> args)
     {
+        if (name == "md_drop" && args.front().constant_pointer_bits()) return;
         call(code, name, IRType::void_type(), std::move(args));
     }
 
     Value boolean(Code &code, Value value)
     {
+        if (const auto bits = value.constant_pointer_bits())
+            return Value::boolean(bits != value_abi::small(0) && bits != value_abi::small(1));
         return *call(code, "md_truth", IRType::integer(1), {value});
     }
 
@@ -965,21 +968,36 @@ private:
     {
         if (!value.diagnostics)
         {
-            if (value.get_if<Nothing>()) return runtime(code, "md_nothing");
+            if (value.get_if<Nothing>()) return Value::pointer_bits(value_abi::small(0));
             if (const auto *boolean = value.get_if<Boolean>())
-                return runtime(code, "md_boolean", {Value::boolean(boolean->truthy)});
+                return Value::pointer_bits(value_abi::small(1 + boolean->truthy));
             if (const auto *integer = value.get_if<Int>())
-                return code.prove(runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)}),
-                                  Numeric::Int);
+            {
+                const auto bits = value_abi::integer(integer->value);
+                auto literal = bits ? Value::pointer_bits(bits)
+                                    : runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)});
+                return code.prove(literal, Numeric::Int);
+            }
             if (const auto *real = value.get_if<Real>())
-                return code.prove(runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)}),
-                                  Numeric::Real);
+            {
+                const auto bits = value_abi::real(real->value);
+                auto literal = bits ? Value::pointer_bits(bits)
+                                    : runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)});
+                return code.prove(literal, Numeric::Real);
+            }
             if (const auto *character = value.get_if<Char>())
-                return runtime(code, "md_char", {Value::unsigned_int(IRType::integer(32), character->value)});
+                if (character->value <= 0x10ffff)
+                    return Value::pointer_bits(value_abi::small(3 + character->value));
             if (const auto *string = value.get_if<String>())
+            {
+                if (const auto bits = value_abi::text(string->text, false)) return Value::pointer_bits(bits);
                 return runtime(code, "md_string", {literal_bytes(string->text), size(string->text.size())});
+            }
             if (const auto *symbol = value.get_if<Symbol>())
+            {
+                if (const auto bits = value_abi::text(symbol->name, true)) return Value::pointer_bits(bits);
                 return runtime(code, "md_symbol", {literal_bytes(symbol->name), size(symbol->name.size())});
+            }
         }
         std::ostringstream out;
         encode(out, value);
@@ -2421,13 +2439,18 @@ private:
                 numeric_aliases_possible |= p[1].type != Node::Type::TypeLiteral ||
                     name == "Int" || name == "Real" || name == "Number";
             }
+            if (op == ".")
+            {
+                auto receiver = expression(code, scope, p[1]);
+                return runtime(code, "md_member", {receiver, literal_bytes(p[2].lexeme),
+                                                   size(p[2].lexeme.size())});
+            }
             // Infix '=' constructs a pair; call-position '=' stays equality.
             const bool pair = op == "=" && !node.lexeme.empty();
             std::vector<Value> operands;
             for (std::size_t i = 1; i < p.size(); ++i)
             {
-                auto arg = ((op == "." && i == 2) ||
-                            (pair && i == 1 && !symbol(p[i]).empty()))
+                auto arg = pair && i == 1 && !symbol(p[i]).empty()
                     ? constant(code, Symbol{p[i].lexeme}) : expression(code, scope, p[i]);
                 operands.push_back(arg);
             }
