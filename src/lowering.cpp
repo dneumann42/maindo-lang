@@ -87,6 +87,15 @@ struct Scope
     // slots were imported from it.
     std::optional<Value> environment;
     std::set<std::string, std::less<>> environment_names;
+    // Set on the snapshot of the scope a command was called from. Code spliced
+    // into that snapshot at the call level binds new names in `live`, so they
+    // stay visible after the expansion. live_top marks a file-scope statement.
+    Scope *live = nullptr;
+    const Function *live_function = nullptr;
+    unsigned live_branch = 0;
+    bool live_top = false;
+    // In a command body: the scope the command was called from, for in-caller.
+    std::shared_ptr<const Scope> caller_context;
 };
 
 struct Parameter
@@ -172,6 +181,11 @@ struct Code
     std::uint32_t offset = no_offset;
     std::string_view function_name{};
     std::optional<std::pair<Value, Numeric>> numeric_result{};
+    // Runtime branches entered so far: when bodies, loops, and catch blocks.
+    unsigned branch = 0;
+    // Slots bound in a command's caller, waiting for that expansion to finish
+    // so the caller's block owns them.
+    std::vector<std::pair<const Scope *, Value>> escaped{};
 
     Value prove(Value value, Numeric kind)
     {
@@ -199,21 +213,7 @@ public:
         if (overlay) expanded_overlay = *overlay;
         eval_overlay = overlay ? &expanded_overlay : nullptr;
         eval_document = overlay_source;
-        static const auto builtins = []
-        {
-            std::vector<SourceModule> modules;
-            auto add_builtin = [&](const char *library, const char *filename, std::initializer_list<unsigned char> bytes)
-            {
-                const std::filesystem::path path(filename);
-                std::string text(bytes.begin(), bytes.end());
-                const auto document = std::string("<builtin>/") + library + "/" + path.filename().string();
-                modules.push_back({library, capital_name(path.stem().string()),
-                                   Read(text, document), {document, std::move(text)}});
-            };
-#include "builtin_base.inc"
-#include "builtin_modules.inc"
-            return modules;
-        }();
+        const auto &builtins = builtin_modules();
         spaces.reserve(library.modules.size() + builtins.size());
         for (const auto &definition : library.modules)
             spaces.emplace_back().source = &definition;
@@ -366,6 +366,7 @@ private:
         auto value = expression(code, scope, program, head(program) == "do");
         effect(code, "md_assign", {result, value});
         cleanup(code, 0);
+        if (!code.escaped.empty()) throw std::logic_error("binding outlived its command expansion");
         code.block->jump(end);
         trace_leave(end);
         end.ret(result);
@@ -458,7 +459,7 @@ private:
             ".", "do", "exec", "syntax-call", "syntax-with-head", "quote", "read",
             "$eval-with-binding", "eval", ":=", "return", "when", "while", "catch-raised",
             "each-syntax", "lambda", "read-ref", "@", "write-ref", "@=", "ref", "&",
-            "move", "emit-declarations", "fun"
+            "move", "emit-declarations", "fun", "$bind", "in-caller", "gensym"
         };
         return !directive(name) && !is_command_declaration(name) &&
                std::ranges::find(forms, name) == std::end(forms);
@@ -620,6 +621,13 @@ private:
     }
 
     const Entry *resolve(const Scope &scope, std::string_view name) const
+    {
+        const auto *entry = find_entry(scope, name);
+        // Base declares = only for its postfix spelling; the compiler implements it.
+        return entry && base && entry == own(*base, "=") ? nullptr : entry;
+    }
+
+    const Entry *find_entry(const Scope &scope, std::string_view name) const
     {
         if (name.empty() || scope.slots.contains(name) || scope.syntax.contains(name)) return nullptr;
         if (scope.space)
@@ -1126,7 +1134,7 @@ private:
         if (!scope.command) return false;
         const auto op = head(node);
         const auto &parts = node.children;
-        if (op == ":=" && parts.size() == 3)
+        if ((op == ":=" || op == "$bind") && parts.size() == 3)
         {
             auto name = symbol(parts[1]);
             if (name.empty() || parts[1].annotation || parts[2].annotation || scope.slots.contains(name)) return false;
@@ -1141,6 +1149,8 @@ private:
 
     Value sequence(Code &code, Scope scope, const std::vector<Node> &parts, bool top)
     {
+        // Names bound inside a block stay in the block, even in spliced code.
+        scope.live = nullptr;
         auto depth = code.locals.size();
         auto result = constant(code, Nothing{});
         for (std::size_t i = 1; i < parts.size() && !code.returned; ++i)
@@ -1267,9 +1277,24 @@ private:
             if (value && value->caller)
             {
                 if (auto *syntax = value->value.get_if<Node>())
-                    return stage(*value->caller, *syntax, fuel);
+                    return stage(splice_scope(*value->caller), *syntax, fuel);
             }
             return {};
+        }
+        if (op == "in-caller" && parts.size() == 2)
+        {
+            if (!scope.caller_context) return {};
+            auto value = stage(scope, parts[1], fuel);
+            if (!value || (!value->value.get_if<Node>() && !value->value.get_if<List>())) return {};
+            return Static{std::move(value->value), scope.caller_context};
+        }
+        if (op == "gensym" && parts.size() == 2)
+        {
+            auto prefix = stage(scope, parts[1], fuel);
+            const auto *name = prefix ? prefix->value.get_if<Node>() : nullptr;
+            if (!name || name->type != Node::Type::Symbol) return {};
+            // The reader splits names at '.', so no source text can spell this one.
+            return Static{Node{Node::Type::Symbol, name->lexeme + "." + std::to_string(next_symbol++), {}}, {}};
         }
         if (parts.empty()) return {};
         auto *entry = op.empty() ? member(scope, parts.front()) : resolve(scope, op);
@@ -1329,10 +1354,20 @@ private:
     }
 
     static bool bind_syntax_arguments(Scope &scope, const Scope &caller,
-                                      const Definition &definition, const std::vector<Node> &parts)
+                                      const Definition &definition, const std::vector<Node> &parts,
+                                      Scope *live = nullptr, const Code *code = nullptr, bool top = false)
     {
-        auto context = std::make_shared<const Scope>(caller);
+        auto snapshot = std::make_shared<Scope>(caller);
+        if (live)
+        {
+            snapshot->live = live;
+            snapshot->live_function = &code->function;
+            snapshot->live_branch = code->branch;
+            snapshot->live_top = top;
+        }
+        std::shared_ptr<const Scope> context = std::move(snapshot);
         scope.command = true;
+        scope.caller_context = context;
         if (definition.parameters.size() == 1)
         {
             List args;
@@ -1505,7 +1540,9 @@ private:
         code.block->branch(truthy, yes, end);
         code.block = &yes;
         const auto after_test = code.locals.size();
+        ++code.branch;
         auto value = expression(code, scope, body);
+        --code.branch;
         effect(code, "md_assign", {result, value});
         cleanup(code, after_test);
         code.block->jump(end);
@@ -1538,7 +1575,9 @@ private:
         const bool entered_returned = code.returned;
         const auto depth = code.locals.size();
         auto body_scope = *body->caller;
+        ++code.branch;
         auto value = expression(code, body_scope, *body_node);
+        --code.branch;
         code.unwind = outer;
         effect(code, "md_assign", {result, value});
         cleanup(code, depth);
@@ -1554,7 +1593,9 @@ private:
         const std::string name(symbol(*binding_node));
         handler_scope.syntax.erase(name);
         handler_scope.slots.insert_or_assign(name, error);
+        ++code.branch;
         auto recovery = expression(code, handler_scope, *handler_node);
+        --code.branch;
         effect(code, "md_assign", {result, recovery});
         cleanup(code, depth);
         code.locals.resize(depth, null());
@@ -1564,12 +1605,12 @@ private:
         return result;
     }
 
-    Value expand(Code &code, const Scope &caller, const Definition &definition,
-                 const std::vector<Node> &parts)
+    Value expand(Code &code, Scope &caller, const Definition &definition,
+                 const std::vector<Node> &parts, bool top, bool frame)
     {
         check(command_frames.size() < 128, "command expansion nesting limit exceeded");
         command_frames.push_back({code.document, code.offset, head(parts.front()).empty()
-            ? symbol(parts.front()) : head(parts.front())});
+            ? symbol(parts.front()) : head(parts.front()), frame});
         struct PopFrame
         {
             std::vector<CommandFrame> &frames;
@@ -1579,20 +1620,66 @@ private:
         Scope scope;
         scope.space = definition.space;
         scope.document = definition.document;
-        check(bind_syntax_arguments(scope, caller, definition, parts), "wrong command argument count");
-        auto result = runtime(code, "md_empty_slot");
-        auto &end = code.function.add_block();
+        check(bind_syntax_arguments(scope, caller, definition, parts, &caller, &code, top),
+              "wrong command argument count");
         auto depth = code.locals.size();
-        Target target{end, result, depth};
-        scope.target = &target;
-        auto value = expression(code, scope, *definition.body);
-        effect(code, "md_assign", {result, value});
-        cleanup(code, depth);
-        code.locals.resize(depth, null());
-        code.block->jump(end);
-        code.block = &end;
+        Value value = null();
+        bool returns = false;
+        if (!mentions(*definition.body, "return"))
+        {
+            // Nothing can jump to the end of this expansion, so the body's value
+            // is the result and no result slot or end block is needed.
+            value = expression(code, scope, *definition.body);
+            cleanup(code, depth);
+            code.locals.resize(depth, null());
+        }
+        else
+        {
+            auto result = runtime(code, "md_empty_slot");
+            auto &end = code.function.add_block();
+            Target target{end, result, depth};
+            scope.target = &target;
+            value = expression(code, scope, *definition.body);
+            effect(code, "md_assign", {result, value});
+            cleanup(code, depth);
+            code.locals.resize(depth, null());
+            code.block->jump(end);
+            code.block = &end;
+            value = result;
+            returns = target.explicit_return;
+        }
         code.returned = entered_unreachable;
-        return result;
+        // Names this expansion bound in its caller now belong to the caller's block.
+        const auto adopted = std::erase_if(code.escaped, [&](const auto &binding) {
+            if (binding.first != &caller) return false;
+            code.locals.push_back(binding.second);
+            return true;
+        });
+        check(!adopted || !returns, "a command that binds names where it is called cannot return early");
+        return value;
+    }
+
+    // A splice into a command's caller starts from the caller as it is now, so
+    // it sees names an earlier splice in the same expansion bound there.
+    static Scope splice_scope(const Scope &snapshot)
+    {
+        if (!snapshot.live) return snapshot;
+        Scope scope = *snapshot.live;
+        scope.live = snapshot.live;
+        scope.live_function = snapshot.live_function;
+        scope.live_branch = snapshot.live_branch;
+        scope.live_top = snapshot.live_top;
+        return scope;
+    }
+
+    // The scope that owns a binding made in `scope`: the caller a command was
+    // expanded from, when the binding is at that call's level (same function,
+    // outside any runtime branch the command's body added).
+    static Scope *binding_owner(const Code &code, const Scope &scope)
+    {
+        if (!scope.live || scope.live_function != &code.function || scope.live_branch != code.branch)
+            return nullptr;
+        return scope.live;
     }
 
     void procedure(Function &function, const Definition &definition, const std::vector<std::string> &captures,
@@ -1678,6 +1765,7 @@ private:
         const auto proof = target.explicit_return ? Numeric::Unknown : code.proof(value);
         effect(code, "md_assign", {result, value});
         cleanup(code, 0);
+        if (!code.escaped.empty()) throw std::logic_error("binding outlived its command expansion");
         code.block->jump(end);
         code.block = &end;
         if (definition.body->annotation)
@@ -2084,7 +2172,7 @@ private:
             auto details = source_trace(*code.document, code.offset, code.function_name);
             for (auto it = command_frames.rbegin(); it != command_frames.rend(); ++it)
             {
-                if (!it->document || it->document->name.empty() || it->offset == no_offset) continue;
+                if (!it->shown || !it->document || it->document->name.empty() || it->offset == no_offset) continue;
                 details += "  expanding " + std::string(it->name) + " (" + it->document->name + ':' +
                     source_position(it->document->text, it->offset) + ")\n";
             }
@@ -2158,6 +2246,14 @@ private:
             check(known.has_value(), "syntax-call expects a quoted name and staged operands from one scope");
             return constant(code, known->value);
         }
+        if (op == "in-caller" || op == "gensym")
+        {
+            arity(1);
+            auto known = stage(scope, node);
+            check(known.has_value(), op == "gensym" ? "gensym expects a quoted name"
+                                                    : "in-caller expects syntax inside a command");
+            return constant(code, known->value);
+        }
         if (op == "syntax-with-head")
         {
             arity(3);
@@ -2209,8 +2305,12 @@ private:
                 {
                     if (known->caller && (known->value.get_if<Node>() || known->value.get_if<List>()))
                     {
-                        auto caller = *known->caller;
+                        auto caller = splice_scope(*known->caller);
                         auto syntax = syntax_node(known->value);
+                        // A statement spliced where a command was called keeps that
+                        // statement's file-scope position. A block opens its own scope.
+                        const bool at_call = binding_owner(code, caller) == caller.live && caller.live;
+                        const bool spliced_top = at_call && caller.live_top && head(syntax) != "do";
                         // The typed method command stages its lambda in the
                         // declaration's scope, where the generic resolves.
                         if (head(p[1]) == "typed-method-lambda" && p[1].children.size() == 2)
@@ -2223,7 +2323,7 @@ private:
                                         if (auto method = generic_binding(caller, *callee, entry))
                                             return closure(code, caller, syntax, method);
                                     }
-                        return expression(code, caller, syntax);
+                        return expression(code, caller, syntax, spliced_top);
                     }
                 }
             check(eval_enabled, "dynamic eval is disabled");
@@ -2238,7 +2338,7 @@ private:
             const auto &[data, length] = eval_source();
             return runtime(code, "md_eval_source", {value, context, data, length, size(active), environment});
         }
-        if (op == ":=")
+        if (op == "$bind")
         {
             arity(2);
             if (head(p[1]) == ".")
@@ -2274,12 +2374,19 @@ private:
             }
             auto name = symbol(p[1]);
             check(!name.empty(), "assignment requires a name");
-            if (stage_statement(scope, node)) return constant(code, Nothing{});
+            if (stage_statement(scope, node))
+            {
+                for (auto *owner = binding_owner(code, scope); owner; owner = binding_owner(code, *owner))
+                    owner->syntax.insert_or_assign(std::string(name), scope.syntax.find(name)->second);
+                return constant(code, Nothing{});
+            }
             auto value = expression(code, scope, p[2]);
             if (p[1].annotation)
             {
                 value = runtime(code, "md_slot", {value});
                 scope.annotations.try_emplace(std::string(name), *p[1].annotation);
+                for (auto *owner = binding_owner(code, scope); owner; owner = binding_owner(code, *owner))
+                    owner->annotations.try_emplace(std::string(name), *p[1].annotation);
                 value = annotation(code, "md_declare_annotation", value, *p[1].annotation);
             }
             auto slot = scope.slots.find(name);
@@ -2302,7 +2409,17 @@ private:
             {
                 value = runtime(code, "md_slot", {value});
                 scope.slots.emplace(name, value);
-                code.locals.push_back(value);
+                // Spliced at a command's call level, the name belongs to the scope
+                // the command was called from, and that block frees the slot.
+                const Scope *owner = nullptr;
+                for (auto *next = binding_owner(code, scope); next; next = binding_owner(code, *next))
+                {
+                    next->slots.insert_or_assign(std::string(name), value);
+                    next->syntax.erase(name);
+                    owner = next;
+                }
+                if (owner) code.escaped.emplace_back(owner, value);
+                else code.locals.push_back(value);
                 if (scope.environment)
                     effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
             }
@@ -2311,6 +2428,7 @@ private:
         if (op == "return")
         {
             arity(1);
+            check(scope.target, "return has no enclosing function or command");
             scope.target->explicit_return = true;
             auto value = expression(code, scope, p[1]);
             effect(code, "md_assign", {scope.target->result, value});
@@ -2427,8 +2545,11 @@ private:
         if (target && target->is_command())
         {
             if (owner && owner != target->space) ensure(code, scope, *owner);
-            ensure(code, scope, *target->space);
-            return expand(code, scope, *target->definition, p);
+            // Base is initialized before any program code runs.
+            if (target->space != base) ensure(code, scope, *target->space);
+            // Binding is a command too; its expansion is not worth a trace line.
+            const bool binding = target == own(*base, ":=");
+            return expand(code, scope, *target->definition, p, top, !binding);
         }
 
         if (!scope.syntax.empty())
@@ -2536,9 +2657,11 @@ private:
         const SourceText *document;
         std::uint32_t offset;
         std::string_view name;
+        bool shown = true;
     };
     std::vector<CommandFrame> command_frames;
     std::size_t next_lambda = 0;
+    std::size_t next_symbol = 0;
 };
 }
 

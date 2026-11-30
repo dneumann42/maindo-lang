@@ -41,7 +41,13 @@ int compile_request(const Record &request)
         const auto name = from_file ? input.string() : "<stdin>";
         if (ast)
         {
-            std::cout << maindo::syntax_text(Read(source, name)) << '\n';
+            // A file reads as part of its library, so postfix commands it
+            // imports from sibling modules print the way the compiler sees them.
+            const auto program = from_file
+                ? [&] { auto library = maindo::load_library(input, maindo::library_home());
+                        return library.modules.at(library.entry).program; }()
+                : Read(source, name);
+            std::cout << maindo::syntax_text(program) << '\n';
             return 0;
         }
         ir = maindo::compile_source(source, name, eval_enabled);

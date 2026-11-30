@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 
@@ -31,6 +32,150 @@ fs::path library_home()
 
 namespace
 {
+std::string_view symbol_of(const Node &node)
+{
+    return node.type == Node::Type::Symbol ? std::string_view(node.lexeme) : std::string_view{};
+}
+
+std::string_view head_of(const Node &node)
+{
+    return node.type == Node::Type::List && !node.children.empty() ? symbol_of(node.children.front())
+                                                                   : std::string_view{};
+}
+
+// Module names are capitalized, so they read as type literals.
+std::string_view name_of(const Node &node)
+{
+    if (node.type == Node::Type::String || node.type == Node::Type::Symbol) return node.lexeme;
+    if (node.type == Node::Type::TypeLiteral && node.annotation) return node.annotation->name;
+    return {};
+}
+
+std::set<std::string> declared_postfix(const SourceModule &module)
+{
+    std::vector<std::string_view> names;
+    CollectPostfixCommands(module.program, names);
+    return {names.begin(), names.end()};
+}
+
+// Follows the directives lowering links with: include re-exports, export
+// narrows, import brings every export, and use … import brings the listed ones.
+// Missing modules and include cycles are left for lowering to report.
+class PostfixNames
+{
+public:
+    PostfixNames(const SourceLibrary &library, bool search_builtins)
+        : library(library), search_builtins(search_builtins) {}
+
+    std::set<std::string> visible(const SourceModule &module)
+    {
+        auto names = declared_postfix(module);
+        std::map<std::string, std::string, std::less<>> foreign{{"maindo", "maindo"}};
+        for (const auto &form : module.program.children)
+        {
+            const auto &p = form.children;
+            if (head_of(form) != "require" || (p.size() != 2 && p.size() != 4)) continue;
+            const auto library_name = name_of(p[1]);
+            const auto alias = p.size() == 4 ? symbol_of(p[3]) : library_name;
+            if (!library_name.empty() && !alias.empty()) foreign.emplace(alias, library_name);
+        }
+        for (const auto &form : module.program.children)
+        {
+            const auto kind = head_of(form);
+            const auto &p = form.children;
+            if (kind == "include" && p.size() == 2)
+                merge(names, exported(find(module.library, name_of(p[1]))));
+            if ((kind != "import" && kind != "use") || (p.size() != 2 && p.size() != 4)) continue;
+            const SourceModule *target = nullptr;
+            if (head_of(p[1]) == "." && p[1].children.size() == 3)
+            {
+                const auto alias = foreign.find(symbol_of(p[1].children[1]));
+                if (alias != foreign.end()) target = find(alias->second, name_of(p[1].children[2]));
+            }
+            else target = find(module.library, name_of(p[1]));
+            if (!target) continue;
+            const auto option = p.size() == 4 ? symbol_of(p[2]) : std::string_view{};
+            if (kind == "import" && option.empty()) merge(names, exported(target));
+            if (kind == "use" && option == "import" && head_of(p[3]) == "list")
+            {
+                const auto available = exported(target);
+                for (std::size_t i = 1; i < p[3].children.size(); ++i)
+                    if (const auto name = std::string(name_of(p[3].children[i])); available.contains(name))
+                        names.insert(name);
+            }
+        }
+        return names;
+    }
+
+private:
+    static void merge(std::set<std::string> &names, const std::set<std::string> &more)
+    {
+        names.insert(more.begin(), more.end());
+    }
+
+    const SourceModule *find(std::string_view library_name, std::string_view name) const
+    {
+        const auto canonical = capital_name(name);
+        for (const auto &module : library.modules)
+            if (module.library == library_name && module.name == canonical) return &module;
+        if (search_builtins)
+            for (const auto &module : builtin_modules())
+                if (module.library == library_name && module.name == canonical) return &module;
+        return nullptr;
+    }
+
+    std::set<std::string> exported(const SourceModule *module)
+    {
+        if (!module) return {};
+        if (const auto known = cache.find(module); known != cache.end()) return known->second;
+        if (!active.insert(module).second) return {};
+        auto names = declared_postfix(*module);
+        std::optional<std::set<std::string>> listed;
+        for (const auto &form : module->program.children)
+        {
+            const auto &p = form.children;
+            if (head_of(form) == "include" && p.size() == 2)
+                merge(names, exported(find(module->library, name_of(p[1]))));
+            if (head_of(form) == "export" && p.size() == 2 && head_of(p[1]) == "list")
+            {
+                if (!listed) listed.emplace();
+                for (std::size_t i = 1; i < p[1].children.size(); ++i)
+                    listed->emplace(name_of(p[1].children[i]));
+            }
+        }
+        if (listed) std::erase_if(names, [&](const std::string &name) { return !listed->contains(name); });
+        active.erase(module);
+        return cache.emplace(module, std::move(names)).first->second;
+    }
+
+    const SourceLibrary &library;
+    bool search_builtins;
+    std::map<const SourceModule *, std::set<std::string>> cache;
+    std::set<const SourceModule *> active;
+};
+
+// Postfix spelling follows imports, but imports are only known once every
+// module has been read. Read each module again if it can name another
+// module's postfix commands.
+void read_imported_postfix(SourceLibrary &library, bool search_builtins)
+{
+    std::vector<std::vector<std::string>> extra(library.modules.size());
+    {
+        PostfixNames names(library, search_builtins);
+        const auto builtin = BuiltinPostfixCommands();
+        for (std::size_t i = 0; i < library.modules.size(); ++i)
+        {
+            const auto own = declared_postfix(library.modules[i]);
+            for (const auto &name : names.visible(library.modules[i]))
+                if (!own.contains(name) && std::ranges::find(builtin, name) == builtin.end())
+                    extra[i].push_back(name);
+        }
+    }
+    for (std::size_t i = 0; i < library.modules.size(); ++i)
+        if (!extra[i].empty())
+            library.modules[i].program = read_module(library.modules[i].source, extra[i]);
+}
+
 class Loader
 {
 public:
@@ -46,6 +191,7 @@ public:
         libraries.insert(name);
         result.entry = add(path, name);
         directory(root, name);
+        read_imported_postfix(result, true);
         return std::move(result);
     }
 
@@ -139,6 +285,41 @@ private:
 SourceLibrary load_library(const fs::path &entry, const fs::path &installed)
 {
     return Loader(installed).load(entry);
+}
+
+const std::vector<SourceModule> &builtin_modules()
+{
+    static const auto modules = [] {
+        SourceLibrary library;
+        auto add_builtin = [&](const char *name, const char *filename, std::initializer_list<unsigned char> bytes)
+        {
+            const fs::path path(filename);
+            std::string text(bytes.begin(), bytes.end());
+            const auto document = std::string("<builtin>/") + name + "/" + path.filename().string();
+            library.modules.push_back({name, capital_name(path.stem().string()),
+                                       Read(text, document), {document, std::move(text)}});
+        };
+#include "builtin_base.inc"
+#include "builtin_modules.inc"
+        read_imported_postfix(library, false);
+        return std::move(library.modules);
+    }();
+    return modules;
+}
+
+std::vector<std::string> imported_postfix_commands(const SourceLibrary &library, std::size_t index)
+{
+    const auto names = PostfixNames(library, true).visible(library.modules.at(index));
+    return {names.begin(), names.end()};
+}
+
+Node read_module(const SourceText &source, const std::vector<std::string> &postfix)
+{
+    const auto builtin = BuiltinPostfixCommands();
+    std::vector<std::string_view> names(builtin.begin(), builtin.end());
+    names.insert(names.end(), postfix.begin(), postfix.end());
+    Reader reader{.source = source.text, .postfixCommands = names, .filename = source.name};
+    return Read(reader);
 }
 
 Object pack_library(const SourceLibrary &library)

@@ -114,7 +114,9 @@ struct Analysis
         if (node.annotation) return false;
         if (op == ":=")
         {
-            if (parts.size() != 3 || symbol(parts[1]).empty() ||
+            // := is a Base command; a redefinition is not plain binding.
+            if (parts.size() != 3 || symbol(parts[1]).empty() || names.contains(op) ||
+                !available(op, IntegerBinding::Postfix) ||
                 !integer_annotation(parts[1].annotation) || !value(parts[2], names))
                 return false;
             const auto binding = symbol(parts[1]);

@@ -783,7 +783,16 @@ assert (= (add-instead (- value 2)) 42)
             " and "
             code { "(+ 1 1)" }
             " to the command. The postfix spelling is available throughout the "
-            "declaring file."
+            "declaring file, including lines before the declaration. It also works in "
+            "any file that can name the command without a prefix: one that "
+            code { "include" }
+            "s or "
+            code { "import" }
+            "s the declaring module, or lists the name in "
+            code { "use Module import [name]" }
+            ". An "
+            code { "export" }
+            " list that leaves the name out hides the spelling too."
         }
 
         Handbook.example "postfix-command plus-by left right { + (eval left) (eval right) }
@@ -803,8 +812,67 @@ assert (= total 42)
             code { "/=" }
             ", and "
             code { "-=" }
-            " for updating bindings and record fields."
+            " for updating bindings and record fields. Binding itself is a postfix "
+            "command in the base module: "
+            code { ":=" }
+            " splices the built-in "
+            code { "$bind" }
+            " form where it is called. The base module also declares "
+            code { "=" }
+            " so the reader knows its postfix spelling, but the compiler implements it: "
+            code { "(key = value)" }
+            " builds a pair and "
+            code { "(= a b)" }
+            " compares."
         }
+
+        Handbook.subheading "commands-and-syntax-binding-in-the-caller" "Binding names where a command is called"
+
+        p {
+            "A binding that a command splices into its caller's syntax stays in the "
+            "caller's scope after the expansion, so later forms can use it. This "
+            "applies when the splice happens at the command's own level. Names bound "
+            "inside a block argument stay in that block, and so do names bound under a "
+            "runtime "
+            code { "when" }
+            ", loop, or "
+            code { "try" }
+            " in the command's body. A command that binds names in its caller cannot "
+            "also return early with "
+            code { "^" }
+            "."
+        }
+
+        p {
+            code { "in-caller 'form" }
+            " marks syntax written in the command's body to run in the caller's scope. "
+            code { "gensym 'prefix" }
+            " makes a fresh name that no source text can spell, so a temporary never "
+            "collides with the caller's own names."
+        }
+
+        Handbook.example "command let name value {
+    eval (syntax-call ':= name value)
+}
+let answer 42
+assert (= answer 42)
+
+command reset-counter {
+    eval (in-caller '(count := 0))
+}
+(reset-counter)
+count += 1
+assert (= count 1)
+
+command double forms {
+    temporary := in-caller (gensym 'temporary)
+    eval (syntax-call ':= temporary forms.[0])
+    eval (syntax-call '+ temporary temporary)
+}
+temporary := \"unchanged\"
+assert (= (double (+ 20 1)) 42)
+assert (= temporary \"unchanged\")
+" "{\"no_eval\": true}"
     }))
 
     (Handbook.chapter "iterators-and-command-line-arguments" "Iterators and command-line arguments" (Html.fragment {

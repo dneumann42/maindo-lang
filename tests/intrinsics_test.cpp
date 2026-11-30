@@ -100,7 +100,7 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
 
 TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
 {
-    for (const std::string_view name : {"quote", "read", "eval", ":=", "return", "when", "while",
+    for (const std::string_view name : {"quote", "read", "eval", "$bind", "return", "when", "while",
                                        "catch-raised", "each-syntax", "move", "read-ref", "@",
                                        "write-ref", "@="})
     {
@@ -118,6 +118,9 @@ TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
         }
     }
     CHECK_THROWS_WITH(maindo::compile_source("(lambda)", "<intrinsic test>"), "missing procedure body");
+    // := is a Base command that splices $bind, so it reports a command arity error.
+    const Node binding{Node::Type::List, {}, {{Node::Type::Symbol, ":=", {}}}};
+    CHECK_THROWS_WITH(maindo::compile_ir(binding), "wrong command argument count");
 }
 
 TEST_CASE("Structs dispatch generics through their class and capabilities")

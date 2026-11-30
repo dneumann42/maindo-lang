@@ -42,8 +42,8 @@ $(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
 
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
-$(BUILD_DIR)/lowering.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
-$(BUILD_DIR)/lowering.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
+$(BUILD_DIR)/libraries.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
+$(BUILD_DIR)/libraries.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
 $(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
 $(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc
 

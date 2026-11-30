@@ -179,8 +179,6 @@ bool IsNamed(const Node &node, std::string_view name)
     return node.type == Type::Symbol && node.lexeme == name;
 }
 
-constexpr std::string_view DefaultPostfixCommands[]{":=", "="};
-
 bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
 {
     return terms.size() >= 2 && terms[1].type == Type::Symbol &&
@@ -675,16 +673,16 @@ std::span<const std::string_view> BuiltinPostfixCommands()
         const auto add_builtin = [&](const char *, const char *filename,
                                      std::initializer_list<unsigned char> bytes) {
             const std::string source(bytes.begin(), bytes.end());
-            Reader reader{.source = source, .postfixCommands = DefaultPostfixCommands,
-                          .filename = filename};
+            // Base declares every postfix name, including := and =. Reading only
+            // has to find the top-level declarations, so no names are needed yet.
+            Reader reader{.source = source, .postfixCommands = {}, .filename = filename};
             program = ReadSequence(reader, '\0', false);
         };
 #include "builtin_base.inc"
         return program;
     }();
     static const auto commands = [] {
-        std::vector<std::string_view> names(std::begin(DefaultPostfixCommands),
-                                            std::end(DefaultPostfixCommands));
+        std::vector<std::string_view> names;
         CollectPostfixCommands(base, names);
         return names;
     }();
@@ -752,7 +750,6 @@ Node Read(Reader &reader)
     if (parser.source.substr(parser.index).find("postfix-command") != std::string_view::npos)
     {
         auto discovery = parser;
-        discovery.postfixCommands = DefaultPostfixCommands;
         discovery.parts = nullptr;
         declarations = ReadSequence(discovery, '\0', false);
         commands.assign(parser.postfixCommands.begin(), parser.postfixCommands.end());
