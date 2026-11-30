@@ -128,8 +128,7 @@ fun dispatch-route app Ui route List source String kind EventKind value -> Boole
         }
         index += 1
     }
-    log := @ app.events
-    @= app.events (append (move log) (EventRecord kind source (move path) (move handled) consumed))
+    $append-list-ref app.events (EventRecord kind source (move path) (move handled) consumed)
     consumed
 }
 

@@ -879,8 +879,9 @@ private:
     {
         std::vector<IRType> types;
         for (const auto &arg : args) types.push_back(arg.type());
-        if (name == "md_primitive" || name == "md_member" || name == "md_check_annotation" ||
-            name == "md_declare_annotation" || name == "md_invoke" || name == "md_eval" ||
+        if (name == "md_primitive" || name == "md_member" || name == "md_member_slot" ||
+            name == "md_check_annotation" ||
+            name == "md_declare_annotation" || name == "md_pop_typed_argument" || name == "md_invoke" || name == "md_eval" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
             name == "md_copy" || name == "md_assign" ||
             name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" ||
@@ -1006,12 +1007,19 @@ private:
                        {literal_bytes(text), size(text.size())});
     }
 
-    Value annotation(Code &code, std::string_view operation, Value value, const Type &type)
+    Value annotation(Code &code, std::string_view operation, std::vector<Value> operands, const Type &type)
     {
         std::ostringstream encoded;
         encode(encoded, type);
         const auto text = encoded.str();
-        return runtime(code, operation, {value, literal_bytes(text), size(text.size())});
+        operands.push_back(literal_bytes(text));
+        operands.push_back(size(text.size()));
+        return runtime(code, operation, std::move(operands));
+    }
+
+    Value annotation(Code &code, std::string_view operation, Value value, const Type &type)
+    {
+        return annotation(code, operation, std::vector<Value>{value}, type);
     }
 
     Function *integer_primitive(const Primitive &primitive)
@@ -1624,10 +1632,14 @@ private:
                 }
             code.locals.push_back(slot);
         }
+        const bool required = std::ranges::none_of(definition.parameters, &Parameter::fallback);
         for (std::size_t i = 0; i < definition.parameters.size(); ++i)
         {
             const auto &parameter = definition.parameters[i];
-            auto slot = runtime(code, "md_pop_argument", {args, size(i)});
+            const bool checked = required && parameter.annotation;
+            auto slot = checked
+                ? annotation(code, "md_pop_typed_argument", {args, size(i)}, *parameter.annotation)
+                : runtime(code, "md_pop_argument", {args, size(i)});
             if (parameter.fallback)
             {
                 auto storage = code.block->stack_slot(ptr());
@@ -1649,7 +1661,7 @@ private:
             }
             if (parameter.annotation)
             {
-                slot = annotation(code, "md_declare_annotation", slot, *parameter.annotation);
+                if (!checked) slot = annotation(code, "md_declare_annotation", slot, *parameter.annotation);
                 scope.annotations.insert_or_assign(parameter.name, *parameter.annotation);
             }
             scope.slots.insert_or_assign(parameter.name, slot);
@@ -2441,6 +2453,11 @@ private:
             }
             if (op == ".")
             {
+                if (!p[1].annotation)
+                    if (auto slot = scope.slots.find(symbol(p[1])); slot != scope.slots.end())
+                        return runtime(code, "md_member_slot", {slot->second, literal_bytes(p[2].lexeme),
+                            size(p[2].lexeme.size()), Value::unsigned_int(IRType::integer(32),
+                                scope.document == code.document ? p[1].offset : no_offset)});
                 auto receiver = expression(code, scope, p[1]);
                 return runtime(code, "md_member", {receiver, literal_bytes(p[2].lexeme),
                                                    size(p[2].lexeme.size())});

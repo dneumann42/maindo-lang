@@ -677,44 +677,10 @@ method term-put-cells self NativeTermBuffer cells (List Record) {
     nothing
 }
 
-fun grid-row-sequence cells List row Number -> String {
-    output := ansi (interpolate row ";1H")
-    parameters := nothing
-    column := 1
-    cursor := 1
-    for cell (items cells) {
-        ; A wide glyph advances over its own continuation cells.
-        when (not (= cell.text "")) {
-            when (not (= cursor column)) {
-                output := join-text (move output) (ansi (interpolate row ";" column "H"))
-                cursor := column
-            }
-            when (not (= cell.style.parameters parameters)) {
-                parameters := cell.style.parameters
-                output := join-text (move output) (sgr [])
-                when (> (length parameters) 0) { output := join-text (move output) (style-sequence cell.style) }
-            }
-            output := join-text (move output) cell.text
-            cursor += if (= cell.text " ") 1 else (text-column cell.text 0)
-        }
-        column += 1
-    }
-    output
-}
-
 method term-put-grid self NativeTermBuffer rows (List (List Record)) {
-    previous := @ self.frame
-    full := (or (not self.incremental) (not (= (length previous) (length rows)))
-        (and (> (length rows) 0) (not (= (length previous.[0]) (length rows.[0])))))
-    output := ""
-    row := 0
-    for cells (items rows) {
-        when (or full (not (= cells previous.[row]))) {
-            output := join-text (move output) (grid-row-sequence cells (+ row 1))
-        }
-        row += 1
-    }
-    when (not (= output "")) { print (join-text output (sgr [])) }
+    previous := if self.incremental (@ self.frame) else []
+    output := $terminal-grid-diff rows (move previous) tostring
+    when (not (= output "")) { print output }
     when self.incremental { @= self.frame (move rows) }
     nothing
 }

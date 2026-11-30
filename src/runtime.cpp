@@ -378,6 +378,7 @@ struct Box
     Box *next = nullptr;
     std::unique_ptr<maindo::Bindings> bindings;
     std::optional<Type> annotation{};
+    const Type *checked_signature = nullptr;
     bool moved = false;
     std::shared_ptr<BorrowedBinding> borrow{};
 };
@@ -429,11 +430,18 @@ struct ConstantHash
         return std::hash<const char *>{}(key.data) ^ key.size;
     }
 };
+struct NameHash
+{
+    using is_transparent = void;
+    std::size_t operator()(std::string_view name) const { return std::hash<std::string_view>{}(name); }
+};
+
 struct ModuleState
 {
     List arguments;
-    std::map<std::string, Type, std::less<>> types;
-    std::map<std::string, ClassRef, std::less<>> classes;
+    unsigned builtin_shadows = 0;
+    std::unordered_map<std::string, Type, NameHash, std::equal_to<>> types;
+    std::unordered_map<std::string, ClassRef, NameHash, std::equal_to<>> classes;
     std::map<const char *, std::map<const char *, std::shared_ptr<const maindo::SourceText>>> sources;
     using Code = std::vector<std::shared_ptr<void>>;
     std::shared_ptr<Code> code;
@@ -524,6 +532,7 @@ const Object &inspect(Box *value, Object &scratch)
 void clear_box_metadata(Box &entry)
 {
     entry.annotation.reset();
+    entry.checked_signature = nullptr;
     entry.borrow.reset();
     entry.bindings.reset();
     entry.moved = false;
@@ -594,6 +603,11 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
 
 }
 
+bool maindo::builtin_check_unshadowed(BuiltinCheck check) noexcept
+{
+    return !modules || !(modules->builtin_shadows & (1u << static_cast<unsigned>(check)));
+}
+
 const Type *maindo::named_type(std::string_view name)
 {
     if (!modules) return nullptr;
@@ -617,7 +631,11 @@ void maindo::declare_named_type(const Type &name, const Type &definition)
     if (depends_on_name(depends_on_name, definition))
         throw std::runtime_error("cyclic type declaration: " + name.name);
     const auto [entry, inserted] = modules->types.try_emplace(name.name, definition);
-    if (inserted) invalidate_dispatch_cache();
+    if (inserted)
+    {
+        modules->builtin_shadows |= 1u << static_cast<unsigned>(builtin_check(name.name));
+        invalidate_dispatch_cache();
+    }
     if (!inserted && entry->second != definition)
         throw std::runtime_error("conflicting type declaration: " + name.name);
 }
@@ -633,6 +651,7 @@ void maindo::declare_class(const ClassRef &klass)
 {
     if (!modules) throw std::runtime_error("class declaration requires an active program");
     modules->classes.insert_or_assign(klass->name, klass);
+    modules->builtin_shadows |= 1u << static_cast<unsigned>(builtin_check(klass->name));
     invalidate_dispatch_cache();
 }
 
@@ -943,6 +962,7 @@ extern "C" Box *md_bind_procedure(Box *args, std::uint64_t arity,
             }))
             return args;
     }
+    args->checked_signature = nullptr;
     bind_procedure_arguments(args, maindo::as<List>(compiled_constant(signature, length)));
     return args;
 }
@@ -968,6 +988,30 @@ extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
     return missing && missing->ident == "=" && missing->arguments.empty()
         ? nullptr : box(std::move(item));
 }
+namespace
+{
+bool contains_self(const Type &type)
+{
+    return type.name == "Self" || std::ranges::any_of(type.subclass, contains_self);
+}
+}
+
+extern "C" Box *md_pop_typed_argument(Box *args, std::uint64_t index,
+                                     const char *data, std::uint64_t size)
+{
+    auto *slot = md_pop_argument(args, index);
+    const auto &type = maindo::as<Type>(compiled_constant(data, size));
+    const auto *signature = stack_arguments(args) ? nullptr : args->checked_signature;
+    // The caller has no defaults, and the positional binder kept the
+    // original values and order. The generic already checked this contract.
+    if (signature && index + 1 < signature->subclass.size() &&
+        signature->subclass[index] == type && !contains_self(type))
+        slot->annotation = type;
+    else
+        set_annotation(*slot, type);
+    return slot;
+}
+
 Object maindo::program_arguments()
 {
     if (!modules) throw std::runtime_error("program arguments require an active program");
@@ -1020,14 +1064,14 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
 }
 extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
 {
-    Symbol field{std::string(key, length)};
+    const std::string_view field(key, length);
     if (!immediate(receiver))
     {
         const auto *instance = receiver->value.get_if<Struct>();
         const auto *record = instance ? &instance->fields : receiver->value.get_if<Record>();
         if (record)
         {
-            const auto found = record->values.find(std::move(field));
+            const auto found = record->values.find(field);
             if (found == record->values.end())
             {
                 md_drop(receiver);
@@ -1046,7 +1090,31 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
         }
     }
     static const auto opcode = maindo::find_primitive(".")->opcode;
-    return md_primitive(opcode, receiver, temporary(std::move(field)), nullptr);
+    return md_primitive(opcode, receiver, temporary(Symbol{std::string(field)}), nullptr);
+}
+extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length,
+                               std::uint32_t receiver_offset)
+{
+    if (slot->moved)
+    {
+        maindo::trace_offset(receiver_offset);
+        throw std::runtime_error("use of a moved typed binding");
+    }
+    const auto *instance = slot->value.get_if<Struct>();
+    const auto *record = instance ? &instance->fields : slot->value.get_if<Record>();
+    if (!record)
+    {
+        auto *copy = [&] {
+            try { return md_copy(slot); }
+            catch (...) { maindo::trace_offset(receiver_offset); throw; }
+        }();
+        return md_member(copy, key, length);
+    }
+
+    const auto found = record->values.find(std::string_view(key, length));
+    if (found == record->values.end()) throw std::out_of_range("record key not found");
+    if (auto *tagged = tagged_scalar(found->second)) return tagged;
+    return box(found->second);
 }
 extern "C" Box *md_read_ref(Box *ref)
 {
@@ -1111,6 +1179,7 @@ Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic, Native
         try { return maindo::prepare_dispatch(generic, args->value.get_if<List>()->items, candidate); }
         catch (...) { md_drop(args); md_drop(callable); throw; }
     }();
+    args->checked_signature = generic->signature ? &*generic->signature : nullptr;
     if (target.direct)
     {
         callable->annotation = std::move(target.self);

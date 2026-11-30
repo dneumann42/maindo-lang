@@ -274,6 +274,15 @@ struct Object
         storage.unique_values |= unique;
     }
 
+    void append_copyable(Object item)
+    {
+        // Preserve snapshot semantics and the restriction on copying a list
+        // that owns unique references. Shared lists detach only on mutation.
+        if (may_contain_unique()) (void)Object(*this);
+        push_list(std::move(item));
+        diagnostics.reset();
+    }
+
     // Callers may reorder or remove existing elements. Adding elements must
     // go through push_list so copies retain the unique-reference restriction.
     std::vector<Object> &edit_list() { return writable_list().list.items; }
@@ -352,9 +361,28 @@ template <> struct std::hash<Object>
     }
 };
 
+struct RecordKeyHash
+{
+    using is_transparent = void;
+    std::size_t operator()(const Object &value) const { return value.hash(); }
+    std::size_t operator()(std::string_view key) const { return std::hash<std::string_view>{}(key); }
+};
+
+struct RecordKeyEqual
+{
+    using is_transparent = void;
+    bool operator()(const Object &left, const Object &right) const { return left == right; }
+    bool operator()(std::string_view key, const Object &value) const
+    {
+        const auto *symbol = value.get_if<Symbol>();
+        return symbol && symbol->name == key;
+    }
+    bool operator()(const Object &value, std::string_view key) const { return (*this)(key, value); }
+};
+
 struct Record
 {
-    std::unordered_map<Object, Object> values;
+    std::unordered_map<Object, Object, RecordKeyHash, RecordKeyEqual> values;
     bool namespace_record = false;
 
     bool operator==(const Record &) const = default;
@@ -478,6 +506,7 @@ inline std::size_t hash_record(const Record &record)
 inline std::size_t Object::hash() const
 {
     using namespace object_detail;
+    if (const auto *symbol = get_if<Symbol>()) return RecordKeyHash{}(std::string_view(symbol->name));
     // Int and exactly equivalent Real keys must hash together.
     if (const auto *integer = get_if<Int>())
         return std::hash<std::int64_t>{}(integer->value);

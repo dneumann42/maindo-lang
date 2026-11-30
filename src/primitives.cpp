@@ -379,7 +379,9 @@ namespace
     X(TerminalPaste, "terminal-paste", 0) \
     X(TerminalRaster, "$terminal-raster", 3) \
     X(TerminalText, "$terminal-text", 1) \
-    X(TerminalLines, "$terminal-lines", 2)
+    X(TerminalLines, "$terminal-lines", 2) \
+    X(TerminalDiff, "$terminal-grid-diff", 3) \
+    X(AppendRef, "$append-list-ref", 2)
 
 enum class Opcode : std::uint32_t
 {
@@ -636,7 +638,9 @@ const Object &surface_field(const Object &object, std::string_view name)
 {
     const auto *instance = object.get_if<Struct>();
     const auto &record = instance ? instance->fields : as<Record>(object);
-    return record.values.at(Symbol{std::string(name)});
+    const auto field = record.values.find(name);
+    if (field == record.values.end()) throw std::out_of_range("record key not found");
+    return field->second;
 }
 
 std::int64_t cell_coordinate(const Object &value, bool round_up = false)
@@ -751,6 +755,73 @@ Object terminal_raster(const Object &surface, const Object &viewport, const List
     grid.items.reserve(rows.size());
     for (auto &row : rows) grid.items.emplace_back(std::move(row));
     return grid;
+}
+
+std::string terminal_grid_diff(const List &grid, const List &previous, const Object &format)
+{
+    const auto &rows = grid.items;
+    const auto &old_rows = previous.items;
+    const bool full = rows.size() != old_rows.size() ||
+        (!rows.empty() && as<List>(rows.front()).items.size() != as<List>(old_rows.front()).items.size());
+
+    std::string output;
+    const auto append_number = [&](const Object &number) {
+        output += as<String>(invoke(format, {number})).text;
+    };
+    for (std::size_t y = 0; y < rows.size(); ++y)
+    {
+        if (!full && rows[y] == old_rows[y]) continue;
+        const auto &cells = as<List>(rows[y]).items;
+        const auto position = [&](std::size_t column) {
+            output += "\x1b[";
+            append_number(Int{static_cast<std::int64_t>(y + 1)});
+            output += ';';
+            if (column == 1) output += '1';
+            else append_number(Int{static_cast<std::int64_t>(column)});
+            output += 'H';
+        };
+        position(1);
+        std::size_t cursor = 1;
+        const Object *previous_style = nullptr;
+        for (std::size_t x = 0; x < cells.size(); ++x)
+        {
+            const auto &cell = cells[x];
+            const auto &text = as<String>(surface_field(cell, "text")).text;
+            if (text.empty()) continue;
+            if (cursor != x + 1)
+            {
+                cursor = x + 1;
+                position(cursor);
+            }
+            const auto &style = surface_field(surface_field(cell, "style"), "parameters");
+            if (previous_style != &style &&
+                (previous_style ? *previous_style != style : !style.get_if<Nothing>()))
+            {
+                output += "\x1b[0m";
+                const auto &parameters = as<List>(style).items;
+                if (!parameters.empty())
+                {
+                    static const Type numeric_parameters{"List", {{"Number", {}}}};
+                    if (!has_type(style, numeric_parameters))
+                        throw std::runtime_error("expected (List Number) for terminal style");
+                    output += "\x1b[";
+                    for (std::size_t i = 0; i < parameters.size(); ++i)
+                    {
+                        if (i) output += ';';
+                        append_number(parameters[i]);
+                    }
+                    output += 'm';
+                }
+            }
+            previous_style = &style;
+            output += text;
+            // Screen glyphs contain no cursor controls. For callers supplying
+            // standalone cells, use the same width routine as text-column.
+            cursor += text == " " ? 1 : static_cast<std::size_t>(text_column(text, 0));
+        }
+    }
+    if (!output.empty()) output += "\x1b[0m";
+    return output;
 }
 
 }
@@ -1386,6 +1457,15 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return String{terminal_text(as<String>(args[0]).text)};
     case Opcode::TerminalLines:
         return terminal_lines(as<String>(args[0]).text, args[1]);
+    case Opcode::TerminalDiff:
+        return String{terminal_grid_diff(as<List>(args[0]), as<List>(args[1]), args[2])};
+    case Opcode::AppendRef:
+    {
+        auto &list = referent(args[0]);
+        as<List>(list);
+        list.append_copyable(std::move(args[1]));
+        return Nothing{};
+    }
     case Opcode::List:
         break;
     }

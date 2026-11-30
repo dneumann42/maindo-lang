@@ -123,6 +123,11 @@ std::string stack_trace()
 
 std::size_t trace_depth() noexcept { return frames.size(); }
 
+void trace_offset(std::uint32_t offset) noexcept
+{
+    if (offset != no_offset && !frames.empty()) frames.back().offset = offset;
+}
+
 void restore_trace(std::size_t depth) noexcept
 {
     if (frames.size() > depth) frames.resize(depth);

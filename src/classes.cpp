@@ -312,12 +312,31 @@ bool has_type(const Object &value, const Type &type)
         return actual && *actual == type.subclass.front();
     }
     if (type.subclass.empty())
+    {
+        const auto check = builtin_check(type.name);
+        if (check != BuiltinCheck::None && builtin_check_unshadowed(check))
+            switch (check)
+            {
+            case BuiltinCheck::Int: return value.get_if<Int>();
+            case BuiltinCheck::Real: return value.get_if<Real>();
+            case BuiltinCheck::Number: return is_number(value);
+            case BuiltinCheck::String: return value.get_if<String>();
+            case BuiltinCheck::Char: return value.get_if<Char>();
+            case BuiltinCheck::Boolean: return value.get_if<Boolean>();
+            case BuiltinCheck::Nothing: return value.get_if<Nothing>();
+            case BuiltinCheck::List: return value.get_if<List>();
+            case BuiltinCheck::Record: return value.get_if<Record>() || value.get_if<Struct>();
+            case BuiltinCheck::Symbol: return value.get_if<Symbol>();
+            case BuiltinCheck::Callable: return value.get_if<Callable>() || value.get_if<GenericRef>();
+            case BuiltinCheck::None: break;
+            }
         if (const auto *definition = named_type(type.name))
         {
             if (!is_symbol_type(type)) return has_type(value, *definition);
             const auto *symbol = value.get_if<Symbol>();
             return symbol && is_subtype({symbol->name, {}}, type);
         }
+    }
     if (type.name == "Union" || type.name == "Intersection")
     {
         const auto matches = [&](const auto &member) { return has_type(value, member); };
@@ -434,7 +453,7 @@ bool has_type(const Object &value, const Type &type)
         if (record)
             for (const auto &field : *klass->fields)
             {
-                const auto found = record->values.find(Object{field.name});
+                const auto found = record->values.find(std::string_view(field.name.name));
                 if (found == record->values.end() ||
                     (field.annotation && !has_type(found->second, *field.annotation))) return false;
             }

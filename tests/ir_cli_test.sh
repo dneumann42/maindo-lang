@@ -509,6 +509,11 @@ extended := append values 3
 assert (= values [1 2])
 assert (= extended [1 2 3])
 assert (= [1 2] [1.0 2.0])
+shared-list := &+ [1 2]
+snapshot := @ shared-list
+$append-list-ref shared-list 3
+assert (= snapshot [1 2])
+assert (= (@ shared-list) [1 2 3])
 
 struct Holder item &+Int
 fun replace ref value { @= ref value }

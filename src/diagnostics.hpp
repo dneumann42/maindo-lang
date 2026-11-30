@@ -26,6 +26,7 @@ std::string source_position(std::string_view text, std::uint32_t offset);
 std::string source_trace(const SourceText &source, std::uint32_t offset, std::string_view stage);
 std::string stack_trace();
 std::size_t trace_depth() noexcept;
+void trace_offset(std::uint32_t offset) noexcept;
 void restore_trace(std::size_t depth) noexcept;
 
 class Diagnostic final : public std::runtime_error
