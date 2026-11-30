@@ -2,32 +2,66 @@ fun method-entry operation Generic implementation Callable -> List {
     [operation implementation]
 }
 
-command struct forms {
-    emit-declarations (struct-declarations forms)
-    make-struct (eval forms.[0]) (eval forms.[1])
-}
-
-command class forms {
-    emit-declarations (class-declarations forms)
-    label String := syntax-symbol-name forms.[0]
-    bases (List Class) := eval forms.[1]
-    fields (List List) := []
-    each-syntax forms.[2] entry {
-        field  := field-specification entry
-        fields := append (move fields) field
+; The statements of a { } block: everything after its do head.
+fun block-forms block -> List {
+    forms := []
+    index := 1
+    while (< index (length block)) {
+        forms := append (move forms) block.[index]
+        index := number-add index 1
     }
-    make-field-class label bases (move fields)
+    move forms
 }
 
-command method forms {
-    operation Generic := eval forms.[0]
+; generic declares an operation that methods extend, at file scope:
+; generic name Types -> Result. generic "label" arity builds an anonymous
+; one while the program runs.
+command generic forms... {
+    count := length forms
+    declared := and (< 3 count) (== (length forms.[number-subtract count 2]) 0) \
+        (== (syntax-atom-text forms.[number-subtract count 2]) "->")
+    unless declared { ^ `(make-generic ~@forms) }
+    operation := forms.[0]
+    types := []
+    index := 1
+    while (< index (number-subtract count 2)) {
+        types := append (move types) forms.[index]
+        index := number-add index 1
+    }
+    `(~operation := declare-generic ~(syntax-symbol-name operation) (list ~@types) ~(forms.[number-subtract count 1]))
+}
+
+; struct and class declare a named type at file scope, or build a value
+; from a class and record when the program runs.
+command struct forms... {
+    declarations := struct-declarations forms
+    when (== declarations nothing) { ^ `(make-struct ~(forms.[0]) ~(forms.[1])) }
+    `{ ~@declarations }
+}
+
+command class forms... {
+    declarations := class-declarations forms
+    when (not (== declarations nothing)) { ^ `{ ~@declarations } }
+    fields := []
+    index := 1
+    while (< index (length forms.[2])) {
+        fields := append (move fields) `(field-specification '~(forms.[2].[index]))
+        index := number-add index 1
+    }
+    `(make-field-class ~(syntax-symbol-name forms.[0]) ~(forms.[1]) [~@fields])
+}
+
+command method forms... {
     when (typed-method-syntax forms) {
-        register-typed-method operation (method-types forms) \
-            (eval (typed-method-lambda forms))
-        ^ nothing
+        ^ `(register-typed-method ~(forms.[0]) [~@(method-types forms)] ~(typed-method-lambda forms))
     }
-    target Class := eval forms.[1]
-    register-method target operation (eval (syntax-with-head 'lambda forms 2))
+    parameters := []
+    index := 2
+    while (< index (length forms)) {
+        parameters := append (move parameters) forms.[index]
+        index := number-add index 1
+    }
+    `(register-method ~(forms.[1]) ~(forms.[0]) (lambda ~@parameters))
 }
 
 fun not value -> Boolean {
@@ -59,7 +93,7 @@ method >= left Number right Number -> Boolean {
 }
 
 method != left Any right Any -> Boolean {
-    not (= (move left) (move right))
+    not (== (move left) (move right))
 }
 
 method % left Number right Number -> Number {
@@ -124,7 +158,7 @@ fun is-digit character Char -> Boolean {
 fun one-of value Any options List -> Boolean {
     index := 0
     while (< index (length options)) {
-        when (= value options.[index]) { ^ true }
+        when (== value options.[index]) { ^ true }
         index := + index 1
     }
     false
@@ -136,7 +170,7 @@ fun number-power left Number right Number -> Number {
         base := left
         exponent := right
         while (> exponent 0) {
-            when (not (= (number-remainder exponent 2) 0)) {
+            when (not (== (number-remainder exponent 2) 0)) {
                 result := number-multiply result base
             }
             exponent := number-floor-divide exponent 2
@@ -147,13 +181,9 @@ fun number-power left Number right Number -> Number {
     real-power left right
 }
 
-command type forms {
-    emit-declarations (type-declarations forms)
-}
+command type forms... { `{ ~@(type-declarations forms) } }
 
-command enum forms {
-    emit-declarations (enum-declarations forms)
-}
+command enum forms... { `{ ~@(enum-declarations forms) } }
 
 generic low (type Self) -> Self
 generic high (type Self) -> Self

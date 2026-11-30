@@ -1,4 +1,4 @@
-export [command-line flag option operand parse-args usage]
+export [command-line flag option operand parse-args usage make-parser]
 
 generic parse-args Any Any -> Any
 generic usage Any Any -> Any
@@ -31,20 +31,21 @@ fun make-option key String names (List String) label description String -> CliOp
     )
 }
 
-command flag key names description {
-    make-option (eval key) (eval names) nothing (eval description)
+; flag, option and operand evaluate every argument, so they are functions.
+fun flag key String names (List String) description String -> CliOption {
+    make-option key names nothing description
 }
 
-command option key names label description {
-    make-option (eval key) (eval names) (eval label) (eval description)
+fun option key String names (List String) label String description String -> CliOption {
+    make-option key names label description
 }
 
-command operand key label description {
+fun operand key String label String description String {
     struct operand-class (
         record [
-            key         = symbol (eval key)
-            label       = eval label
-            description = eval description
+            key         = symbol key
+            label       = label
+            description = description
         ]
     )
 }
@@ -53,7 +54,7 @@ fun find-option options (List CliOption) argument String {
     next := items options
     while true {
         spec := (next)
-        when (= spec nothing) { ^ nothing }
+        when (== spec nothing) { ^ nothing }
         when (matches-option spec argument) { ^ spec }
     }
 }
@@ -78,7 +79,7 @@ fun parse switches (List CliOption) operands (List CliOperand) \
     position := 0
     while true {
         argument := (next)
-        when (or (= argument nothing) (= argument "--")) {
+        when (or (== argument nothing) (== argument "--")) {
             ^ record [
                 values = record values
                 rest   = into-list next
@@ -90,14 +91,14 @@ fun parse switches (List CliOption) operands (List CliOperand) \
             when spec.label {
                 value := (next)
                 when (
-                    or (= value nothing) (= value "--")
+                    or (== value nothing) (== value "--")
                         (find-option switches value)
                 ) { fail (interpolate argument " expects " spec.label) }
             }
             values := append (move values) (spec.key = (move value))
         }
         when (not spec) {
-            when (and (not (= argument "-")) (starts-with argument "-")) {
+            when (and (not (== argument "-")) (starts-with argument "-")) {
                 fail (interpolate "unknown option " argument)
             }
             when (not (< position (length operands))) {
@@ -116,11 +117,11 @@ fun describe switches (List CliOption) operands (List CliOperand) \
     next := items switches
     while true {
         spec := (next)
-        when (= spec nothing) {
+        when (== spec nothing) {
             inputs := items operands
             while true {
                 input := (inputs)
-                when (= input nothing) { ^ move text }
+                when (== input nothing) { ^ move text }
                 text := interpolate text "  " input.label "\t" \
                     input.description "\n"
             }
@@ -155,7 +156,7 @@ fun make-parser specs List -> CliParser {
     next     := items specs
     while true {
         spec := (next)
-        when (= spec nothing) {
+        when (== spec nothing) {
             ^ struct parser-class (
                 record [
                     switches = switches
@@ -163,10 +164,10 @@ fun make-parser specs List -> CliParser {
                 ]
             )
         }
-        when (= spec.key (symbol "help")) {
+        when (== spec.key (symbol "help")) {
             fail "help is reserved by command-line"
         }
-        if (= (class-of spec) operand-class) {
+        if (== (class-of spec) operand-class) {
             operands := append (move operands) (move spec)
         } else {
             when (or (matches-option spec "--help") (matches-option spec "-h")) {
@@ -177,9 +178,7 @@ fun make-parser specs List -> CliParser {
     }
 }
 
-command command-line forms {
-    when (not (= (length forms) 1)) { ^ fail "command-line expects a block" }
-    specs := []
-    each-syntax forms.[0] form { specs := append (move specs) (eval form) }
-    make-parser (move specs)
+command command-line block {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { ^ fail "command-line expects a block" }
+    `(std.Cligen.make-parser [~@(block-forms block)])
 }

@@ -5,7 +5,7 @@ method choose left Number right String { right }
 method choose left (List Number) right Number { + left.[0] right }
 method choose left Any right { nothing }
 
-assert (= (choose 40 2) 42)
-assert (= (choose 40 "text") "text")
-assert (= (choose [40] 2) 42)
-assert (= (choose true 2) nothing)
+assert (== (choose 40 2) 42)
+assert (== (choose 40 "text") "text")
+assert (== (choose [40] 2) 42)
+assert (== (choose true 2) nothing)

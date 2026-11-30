@@ -14,70 +14,79 @@ fun card-panel title String body Callable (actions (| Callable Nothing) = nothin
             role = bar-role
             gap = 1
             heading title
-            when (not (= actions nothing)) { (actions) }
+            when (not (== actions nothing)) { (actions) }
         }
         (body)
     }
 }
 
 command card title body {
-    content := widget-body "card-body" Layout.layout-y body
-    card-panel (eval title) (lambda { content })
+    content := fresh-name 'content
+    `{
+        ~content := ~(maindo.UiWidgetDsl.widget-code "card-body" 'maindo.LayoutModel.layout-y body)
+        maindo.UiComposites.card-panel ~title (lambda { ~content })
+    }
 }
 
 fun stat-card title String value Any (hint String = "") -> Widget {
     card-panel title (lambda {
         column {
             heading (tostring value)
-            when (not (= hint "")) { caption hint }
+            when (not (== hint "")) { caption hint }
         }
     })
 }
 
-command card-row forms {
-    result := widget-body "card-row" Layout.layout-x forms.[0]
-    widget-property result "gap" 1
+command card-row block {
+    `(maindo.UiWidgetDsl.widget-property ~(maindo.UiWidgetDsl.widget-code "card-row" 'maindo.LayoutModel.layout-x block) "gap" 1)
 }
 
 command section title body {
-    column {
+    `(maindo.UiWidgetDsl.column {
         gap = 1
-        heading (eval title) 2
-        widget-body "section-body" Layout.layout-y body
-    }
+        maindo.UiControls.heading ~title 2
+        ~(maindo.UiWidgetDsl.widget-code "section-body" 'maindo.LayoutModel.layout-y body)
+    })
 }
 
-command prose forms {
-    result := widget-body "prose" Layout.layout-y forms.[0]
-    widget-property result "gap" 1
+command prose block {
+    `(maindo.UiWidgetDsl.widget-property ~(maindo.UiWidgetDsl.widget-code "prose" 'maindo.LayoutModel.layout-y block) "gap" 1)
 }
 
 command labeled title control {
-    column {
-        label (eval title)
-        widget-body "control" Layout.layout-y control
-    }
+    `(maindo.UiWidgetDsl.column {
+        maindo.UiControls.label ~title
+        ~(maindo.UiWidgetDsl.widget-code "control" 'maindo.LayoutModel.layout-y control)
+    })
 }
 
 command list-row id body {
-    result := widget-body "list-row" Layout.layout-x body
-    result.id := eval id
-    widget-property result "padding" 1
+    result := fresh-name 'row
+    `{
+        ~result := ~(maindo.UiWidgetDsl.widget-code "list-row" 'maindo.LayoutModel.layout-x body)
+        ~result.id := ~id
+        maindo.UiWidgetDsl.widget-property ~result "padding" 1
+    }
 }
 command list-card id body {
-    result := widget-body "list-card" Layout.layout-y body
-    result.id := eval id
-    result.role := panel-role
-    widget-property result "padding" 1
+    result := fresh-name 'card
+    `{
+        ~result := ~(maindo.UiWidgetDsl.widget-code "list-card" 'maindo.LayoutModel.layout-y body)
+        ~result.id := ~id
+        ~result.role := maindo.UiModel.panel-role
+        maindo.UiWidgetDsl.widget-property ~result "padding" 1
+    }
 }
 
 ; A block of siblings is collected for composite widget slots.
-command widget-list forms {
+fun widgets-of values List -> List {
     children := []
-    each-syntax forms.[0] entry {
-        children := add-widget (move children) (eval entry)
-    }
+    for value (items values) { children := add-widget (move children) value }
     move children
+}
+
+command widget-list block {
+    `(maindo.UiComposites.widgets-of [~@(block-forms block)])
 }
 
 fun menu-targets app Ui menu Mounted -> List {
@@ -94,7 +103,7 @@ fun menu-key delivery EventDelivery state Disclosure {
     key := (payload delivery).name
     menu := find-widget delivery.app delivery.current
     cond {
-        (= key "escape") = {
+        (== key "escape") = {
             @= state.open false
             @= state.cursor -1
             set-focus delivery.app menu.children.[0].key
@@ -108,9 +117,9 @@ fun menu-key delivery EventDelivery state Disclosure {
                 current := focused-key delivery.app
                 index := -1
                 for i (range 0 count) {
-                    when (= current entries.[i].key) { index := i }
+                    when (== current entries.[i].key) { index := i }
                 }
-                next := if (= key "down") (% (+ index 1) count) else (if (< index 0) (- count 1) else (% (+ (- index 1) count) count))
+                next := if (== key "down") (% (+ index 1) count) else (if (< index 0) (- count 1) else (% (+ (- index 1) count) count))
                 set-focus delivery.app entries.[next].key
                 @= state.cursor -1
             }
@@ -142,7 +151,7 @@ fun menu-control id String title String state Disclosure content Any -> Widget {
             @= state.cursor -1
         })
     }
-    when (or (= content nothing) (= (length content.children) 0)) { ^ anchor }
+    when (or (== content nothing) (== (length content.children) 0)) { ^ anchor }
     width := + 4 (text-column title 0)
     for item (items content.children) { width := larger width (+ 2 (text-column item.text 0)) }
     popover anchor "items" width (length content.children) (lambda {
@@ -153,29 +162,35 @@ fun menu-control id String title String state Disclosure content Any -> Widget {
     })
 }
 
-command menu id title state body {
-    model := eval state
-    content := when (@ model.open) { widget-body "menu-items" Layout.layout-y body }
-    menu-control (eval id) (eval title) model content
+fun menu-code id title state body {
+    model := fresh-name 'model
+    content := fresh-name 'content
+    `{
+        ~model := ~state
+        ~content := when (@ ~model.open) { ~(maindo.UiWidgetDsl.widget-code "menu-items" 'maindo.LayoutModel.layout-y body) }
+        maindo.UiComposites.menu-control ~id ~title ~model ~content
+    }
 }
-command sub-menu id title state body {
-    model := eval state
-    content := when (@ model.open) { widget-body "menu-items" Layout.layout-y body }
-    menu-control (eval id) (eval title) model content
-}
-command tool-bar forms {
-    result := widget-body "tool-bar" Layout.layout-x forms.[0]
-    result.role := bar-role
-    result := widget-property result "width" (grow)
-    widget-property result "gap" 1
+
+command menu id title state body { menu-code id title state body }
+command sub-menu id title state body { menu-code id title state body }
+
+command tool-bar block {
+    result := fresh-name 'bar
+    `{
+        ~result := ~(maindo.UiWidgetDsl.widget-code "tool-bar" 'maindo.LayoutModel.layout-x block)
+        ~result.role := maindo.UiModel.bar-role
+        ~result := maindo.UiWidgetDsl.widget-property ~result "width" (maindo.Layout.grow)
+        maindo.UiWidgetDsl.widget-property ~result "gap" 1
+    }
 }
 
 fun menu-item id String title String state Disclosure action Callable (shortcut String = "") -> Widget {
-    face := if (= shortcut "") title else (interpolate title "  " shortcut)
+    face := if (== shortcut "") title else (interpolate title "  " shortcut)
     button id face (lambda delivery {
         @= state.open false
         for ancestor (items (widget-path (scene delivery.app) delivery.current)) {
-            when (= ancestor.widget.name "menu") {
+            when (== ancestor.widget.name "menu") {
                 set-focus delivery.app ancestor.children.[0].key
                 ^ action delivery
             }

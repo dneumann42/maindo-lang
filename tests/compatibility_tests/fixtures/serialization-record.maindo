@@ -7,4 +7,4 @@ value := record [
 ]
 text := to-source value
 echo text
-echo (= (eval text) value)
+echo (== (eval text) value)

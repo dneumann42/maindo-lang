@@ -1,7 +1,7 @@
 environment := (make-environment)
 environment-define environment "value" 40
 value := 22
-assert (= (eval "value" environment) 40)
+assert (== (eval "value" environment) 40)
 fun shadow value { eval "value" environment }
-assert (= (shadow 22) 22)
-assert (= (environment-names environment) [(symbol "value")])
+assert (== (shadow 22) 22)
+assert (== (environment-names environment) [(symbol "value")])

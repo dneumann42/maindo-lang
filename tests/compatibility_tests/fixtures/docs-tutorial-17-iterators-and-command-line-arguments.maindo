@@ -1,6 +1,6 @@
 for item (items ["first" "second"]) { echo item }
 next := range 0 4
-assert (= (next) 0)
-assert (= (into-list next) [1 2 3])
-assert (= (into-list next) [])
-assert (= (into-list (items [false 0 "" nothing 99])) [false 0 ""])
+assert (== (next) 0)
+assert (== (into-list next) [1 2 3])
+assert (== (into-list next) [])
+assert (== (into-list (items [false 0 "" nothing 99])) [false 0 ""])

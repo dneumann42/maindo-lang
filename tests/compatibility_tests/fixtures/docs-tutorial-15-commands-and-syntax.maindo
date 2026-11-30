@@ -1,14 +1,12 @@
-command unless condition action {
-    when (not (eval condition)) { eval action }
+command when-not condition action {
+    `(when (not ~condition) ~action)
 }
 
-command sum forms {
+command sum forms... {
     result := 0
-    each-syntax forms form {
-        result := + result (eval form)
-    }
+    for form (items forms) { result := `(+ ~result ~form) }
     result
 }
 
 value := 40
-unless false { echo (sum value 1 1) }  ; 42
+when-not false { echo (sum value 1 1) }  ; 42

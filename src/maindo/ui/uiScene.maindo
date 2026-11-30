@@ -5,7 +5,7 @@ use maindo.Layout import [Node Placement Viewport Rect]
 use maindo.LayoutResolve import [larger smaller clamp-size]
 
 fun child-key parent String widget Widget index Number -> String {
-    part := if (= widget.id "") (interpolate "#" index) else (interpolate ":" (length widget.id) ":" widget.id)
+    part := if (== widget.id "") (interpolate "#" index) else (interpolate ":" (length widget.id) ":" widget.id)
     interpolate parent "/" (length widget.name) ":" widget.name part
 }
 
@@ -19,7 +19,7 @@ fun widget-node widget Widget metrics Callable -> Node {
         children := append (move children) (widget-node child metrics)
     }
     node.children := move children
-    when (and (= node.content nothing) (= (length node.children) 0) (not (= widget.text ""))) {
+    when (and (== node.content nothing) (== (length node.children) 0) (not (== widget.text ""))) {
         text := widget.text
         node.content := lambda width { metrics text width }
     }
@@ -31,7 +31,7 @@ fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounte
     bounds.y += shift
     child-shift := shift
     offset := widget.scroll-offset
-    when (not (= offset nothing)) {
+    when (not (== offset nothing)) {
         bottom := + placed.bounds.y placed.bounds.height
         for child (items placed.children) {
             edge := + child.bounds.y child.bounds.height
@@ -60,7 +60,7 @@ fun run-layout-hooks app Ui node Mounted parents List {
     route := [node]
     for parent (items parents) { route := append (move route) parent }
     callback := node.widget.after-layout
-    when (not (= callback nothing)) {
+    when (not (== callback nothing)) {
         with-route app route false (lambda { callback app node })
     }
     for child (items node.children) { run-layout-hooks app child route }
@@ -72,7 +72,7 @@ frame-mounted-class := class-of (Mounted "" (Widget "") (Layout.Rect 0 0 0 0) []
 
 fun clear-stale-key tree state {
     key := @ state
-    when (and (not (= key "")) (not ($mounted-has-key tree key))) { @= state "" }
+    when (and (not (== key "")) (not ($mounted-has-key tree key))) { @= state "" }
     nothing
 }
 
@@ -135,14 +135,14 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics Calla
     index := 0
     for child (items node.children) {
         updated := mount-overlays app child anchor viewport metrics previous
-        when (not (= updated nothing)) {
+        when (not (== updated nothing)) {
             children := replace-at (move children) index updated
             attached := true
         }
         index += 1
     }
     spec := node.widget.overlay
-    when (not (= spec nothing)) {
+    when (not (== spec nothing)) {
         bounds := overlay-bounds spec anchor viewport
         when (and (> bounds.width 0) (> bounds.height 0)) {
             local := Viewport bounds.width bounds.height viewport.text-size
@@ -163,11 +163,11 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics Calla
             popup := translate-overlay (mount surface placed key) bounds.x bounds.y
             saved := @ app.focus
             for old (items previous) {
-                when (= old.key key) { saved := old.return-focus }
+                when (== old.key key) { saved := old.return-focus }
             }
             $append-list-ref app.overlays (OverlayEntry key node.key spec saved)
             nested := mount-overlays app popup popup.bounds viewport metrics previous
-            children := append (move children) (if (= nested nothing) popup else nested)
+            children := append (move children) (if (== nested nothing) popup else nested)
             attached := true
         }
     }
@@ -177,12 +177,12 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics Calla
 ; Keep the active modal and its own popovers above other surfaces.
 fun order-overlays app Ui {
     modal := active-modal app
-    when (= modal nothing) { ^ nothing }
+    when (== modal nothing) { ^ nothing }
     root := find-widget app modal.key
     background := []
     foreground := []
     for entry (items (overlays app)) {
-        if (= (length (widget-path root entry.key)) 0) {
+        if (== (length (widget-path root entry.key)) 0) {
             background := append (move background) entry
         } else { foreground := append (move foreground) entry }
     }
@@ -192,7 +192,7 @@ fun order-overlays app Ui {
 }
 
 fun overlay-key entries List -> String {
-    if (= (length entries) 0) "" else entries.[(- (length entries) 1)].key
+    if (== (length entries) 0) "" else entries.[(- (length entries) 1)].key
 }
 
 fun update-overlay-focus app Ui previous List {
@@ -201,15 +201,15 @@ fun update-overlay-focus app Ui previous List {
         index -= 1
         old := previous.[index]
         when (and old.spec.modal (not (is-overlay app old.key))) {
-            set-focus app (if (= (find-widget app old.return-focus) nothing) "" else old.return-focus)
+            set-focus app (if (== (find-widget app old.return-focus) nothing) "" else old.return-focus)
         }
     }
     modal := active-modal app
-    when (not (= modal nothing)) {
+    when (not (== modal nothing)) {
         root := find-widget app modal.key
-        when (= (length (widget-path root (@ app.focus))) 0) {
+        when (== (length (widget-path root (@ app.focus))) 0) {
             ordered := tab-order (focusables app root)
-            set-focus app (if (= (length ordered) 0) root.key else ordered.[0].key)
+            set-focus app (if (== (length ordered) 0) root.key else ordered.[0].key)
         }
     }
     nothing
@@ -219,7 +219,7 @@ fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
     native := $native-layout root viewport [Layout.measure frame-rect-class frame-mounted-class metrics]
     tree := nothing
     hooks := true
-    if (= native nothing) {
+    if (== native nothing) {
         placed := Layout.layout (widget-node root metrics) viewport
         tree := mount root placed (child-key "" root 0)
     } else {
@@ -229,11 +229,11 @@ fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
     previous := overlays app
     @= app.overlays []
     layered := mount-overlays app tree tree.bounds viewport metrics previous
-    when (not (= layered nothing)) { tree := layered }
+    when (not (== layered nothing)) { tree := layered }
     @= app.mounted tree
     @= app.events []
     order-overlays app
-    when (not (= (overlay-key previous) (overlay-key (overlays app)))) {
+    when (not (== (overlay-key previous) (overlay-key (overlays app)))) {
         @= app.hover ""
         @= app.pressed ""
     }
@@ -259,12 +259,12 @@ fun render-frame driver Any app Ui view Any -> Mounted {
 
 fun widget-face app Ui entry Mounted -> String {
     face := entry.widget.face
-    if (= face nothing) entry.widget.text else (face app entry)
+    if (== face nothing) entry.widget.text else (face app entry)
 }
 
 fun hovered-tooltip app Ui -> String {
     for entry (items (widget-path (scene app) (@ app.hover))) {
-        when (not (= entry.widget.tooltip "")) { ^ entry.widget.tooltip }
+        when (not (== entry.widget.tooltip "")) { ^ entry.widget.tooltip }
     }
     ""
 }

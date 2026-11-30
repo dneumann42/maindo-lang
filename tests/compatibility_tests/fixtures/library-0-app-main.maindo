@@ -5,12 +5,12 @@ import a as b
 use a import [twice]
 fun double-private n { 0 }
 seen := a
-assert (= a.version "test")
-assert (= (seen.factorial 5) 120)
-assert (= (b.factorial 4) 24)
-assert (= (factorial 3) 6)
-assert (= (a.twice 9) 18)
-assert (= (twice 10) 20)
-assert (= (HelloWorld.even 4) true)
-assert (= (Other.odd 3) true)
+assert (== a.version "test")
+assert (== (seen.factorial 5) 120)
+assert (== (b.factorial 4) 24)
+assert (== (factorial 3) 6)
+assert (== (a.twice 9) 18)
+assert (== (twice 10) 20)
+assert (== (HelloWorld.even 4) true)
+assert (== (Other.odd 3) true)
 echo a.count

@@ -1,6 +1,6 @@
-command choose xs {
+command choose form {
     temporary := true
-    when temporary { ^ eval xs.[0] }
+    when temporary { ^ form }
 }
 fun choose-value temporary {
     choose (+ temporary 2)

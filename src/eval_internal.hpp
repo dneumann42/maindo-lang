@@ -3,6 +3,9 @@
 #include "evaluator.hpp"
 #include "libraries.hpp"
 
+#include <functional>
+#include <memory>
+
 namespace maindo
 {
 struct Raised final : std::runtime_error
@@ -21,6 +24,25 @@ std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bin
                        const Node *overlay = nullptr, const SourceText *overlay_source = nullptr,
                        const Bindings *environment = nullptr);
 Object eval_library(const SourceLibrary &library);
+
+// Keeps a program state active while the compiler runs compiled commands.
+// Nested scopes, and scopes inside a running program, reuse the active state.
+class ProgramScope
+{
+public:
+    ProgramScope();
+    ~ProgramScope();
+    ProgramScope(const ProgramScope &) = delete;
+    ProgramScope &operator=(const ProgramScope &) = delete;
+
+private:
+    struct State;
+    std::unique_ptr<State> state;
+};
+
+// Loads the compiled commands for `key`, compiling `ir()` with Clang only
+// when no cached library exists. Returns the value the library's entry builds.
+Object load_commands(const std::string &key, const std::function<std::string()> &ir);
 Object run_program(void *(*entry)(void *), int argc, char **argv);
 }
 

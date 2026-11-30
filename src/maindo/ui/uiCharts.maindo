@@ -40,7 +40,7 @@ fun chart-sample line ChartLine history Number sample Number {
 
 fun chart-point value Number bounds Record height Number -> Number {
     span := - bounds.high bounds.low
-    when (= span 0) { ^ (- height 1) }
+    when (== span 0) { ^ (- height 1) }
     // (+ 0.5 (/ (* (- bounds.high value) (- height 1)) span)) 1
 }
 
@@ -48,7 +48,7 @@ fun chart-interpolate line ChartLine history Number position Number {
     lo := // position 1
     left := chart-sample line history lo
     fraction := - position lo
-    when (= fraction 0) { ^ left }
+    when (== fraction 0) { ^ left }
     right := chart-sample line history (+ lo 1)
     when (and (chart-value left) (chart-value right)) { ^ + left (* (- right left) fraction) }
     nothing
@@ -60,14 +60,14 @@ fun chart-text series List bounds Record width Number height Number hover Number
     for y (range 0 height) {
         when (> y 0) { result := join-text result "\n" }
         for x (range 0 width) {
-            sample := if (= width 1) (- bounds.count 1) else (/ (* x (- bounds.count 1)) (- width 1))
-            glyph := if (= y (chart-point 0 bounds height)) "─" else " "
-            when (= x hover) { glyph := "┆" }
+            sample := if (== width 1) (- bounds.count 1) else (/ (* x (- bounds.count 1)) (- width 1))
+            glyph := if (== y (chart-point 0 bounds height)) "─" else " "
+            when (== x hover) { glyph := "┆" }
             index := 0
             for line (items series) {
                 when (@ line.visible) {
                     value := chart-interpolate line bounds.count sample
-                    when (and (chart-value value) (= y (chart-point value bounds height))) {
+                    when (and (chart-value value) (== y (chart-point value bounds height))) {
                         glyph := symbols.[(% index (length symbols))]
                     }
                 }
@@ -81,7 +81,7 @@ fun chart-text series List bounds Record width Number height Number hover Number
 
 fun chart-hover app Ui plot Mounted -> Number {
     pointer := @ app.pointer
-    when (or (= pointer nothing) (not (hovered app plot.key))) { ^ -1 }
+    when (or (== pointer nothing) (not (hovered app plot.key))) { ^ -1 }
     // (- pointer.x plot.bounds.x) 1
 }
 
@@ -120,7 +120,7 @@ fun line-chart id String series List (width Number = 32) (height Number = 8) (un
                             path := widget-path (scene app) entry.key
                             plot := path.[2].children.[0]
                             column := chart-hover app plot
-                            sample := if (or (< column 0) (= width 1)) column else (// (+ 0.5 (/ (* column (- bounds.count 1)) (- width 1))) 1)
+                            sample := if (or (< column 0) (== width 1)) column else (// (+ 0.5 (/ (* column (- bounds.count 1)) (- width 1))) 1)
                             chart-legend-text line unit sample bounds.count
                         })
                     }

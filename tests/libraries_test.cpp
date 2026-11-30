@@ -79,19 +79,19 @@ import a as b
 use a import [twice]
 fun double-private n { 0 }
 seen := a
-assert (= a.version "test")
-assert (= (seen.factorial 5) 120)
-assert (= (b.factorial 4) 24)
-assert (= (factorial 3) 6)
-assert (= (a.twice 9) 18)
-assert (= (twice 10) 20)
-assert (= (HelloWorld.even 4) true)
-assert (= (Other.odd 3) true)
+assert (== a.version "test")
+assert (== (seen.factorial 5) 120)
+assert (== (b.factorial 4) 24)
+assert (== (factorial 3) 6)
+assert (== (a.twice 9) 18)
+assert (== (twice 10) 20)
+assert (== (HelloWorld.even 4) true)
+assert (== (Other.odd 3) true)
 a.count
 )maindo");
     fixture.write("app/a.maindo", R"maindo(
 use a
-export [factorial, twice, version, count]
+export [factorial, twice, double-private, version, count]
 count := 0
 count := + count 1
 version := "test"
@@ -99,20 +99,17 @@ fun factorial n {
     if (< n 2) { ^ 1 }
     * n (a.factorial (- n 1))
 }
-command twice xs {
-    temp := eval xs.[0]
-    double-private temp
-}
+command twice form { `(A.double-private ~form) }
 fun double-private n { + n n }
 hidden := 0
 )maindo");
     fixture.write("app/helloWorld.maindo", R"maindo(
 use Other
-fun even n { if (= n 0) true else (Other.odd (- n 1)) }
+fun even n { if (== n 0) true else (Other.odd (- n 1)) }
 )maindo");
     fixture.write("app/other.maindo", R"maindo(
 use HelloWorld
-fun odd n { if (= n 0) false else (HelloWorld.even (- n 1)) }
+fun odd n { if (== n 0) false else (HelloWorld.even (- n 1)) }
 )maindo");
 
     CHECK(maindo::eval_library(fixture.load()) == Object{Number{1}});
@@ -128,9 +125,9 @@ TEST_CASE("Required libraries resolve transitive modules and share globals with 
 require tools as kit
 use kit.Numbers import [times]
 use kit.Numbers as n
-assert (= (times 5) 10)
-assert (= (eval '(n.increment 1)) 1)
-assert (= n.count 1)
+assert (== (times 5) 10)
+assert (== (eval '(n.increment 1)) 1)
+assert (== n.count 1)
 data := kit
 numbers := data.Numbers
 numbers.times 21
@@ -166,7 +163,7 @@ use kinds import [Caption Token]
 fun caption value Caption -> Text { value }
 value Caption := "label"
 token Symbol := Token
-assert (= (caption value) value)
+assert (== (caption value) value)
 assert (is Token Symbol)
 assert (is (shared 1) OwningReference)
 assert (is (shared 1) Reference)

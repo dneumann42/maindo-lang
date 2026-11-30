@@ -147,7 +147,7 @@ rules := record [
     remove-parens = false
 ]
 custom := format-source-with raw \"<example>\" rules
-assert (= custom \"fun greet who {\\n  echo \\\"Hello, \\\" who\\n}\\n\")
+assert (== custom \"fun greet who {\\n  echo \\\"Hello, \\\" who\\n}\\n\")
 assert (same-source-syntax raw custom)
 assert (same-source-syntax raw (format-source raw \"<example>\"))
 print custom
@@ -192,11 +192,11 @@ print custom
 
         Handbook.example "source := read-source-file \"-\"
 tree := source-parts source \"<example>\"
-assert (= tree.kind \"root\")
-assert (= tree.children.[0].kind \"comment\")
+assert (== tree.kind \"root\")
+assert (== tree.children.[0].kind \"comment\")
 assert (same-source-syntax source \"echo 42\\n\")
 assert (not (same-source-syntax source \"echo 43\\n\"))
-assert (= (text-column \"abc\" 4) 7)
+assert (== (text-column \"abc\" 4) 7)
 " "{\"stdin\": \"; an explanation\\necho   42\\n\"}"
 
         p {
@@ -213,12 +213,12 @@ assert (= (text-column \"abc\" 4) 7)
         }
 
         Handbook.example "form := '(+ amount 2)
-assert (= (length form) 3)
-assert (= (syntax-symbol-name form.[1]) \"amount\")
+assert (== (length form) 3)
+assert (== (syntax-symbol-name form.[1]) \"amount\")
 field := field-specification '(amount Number)
-assert (= field [(symbol \"amount\") Number])
+assert (== field [(symbol \"amount\") Number])
 entry := pair (symbol \"amount\") 42
-assert (= (record [entry]).amount 42)
+assert (== (record [entry]).amount 42)
 "
 
         Handbook.subheading "source-inspection-and-primitives-operations-behind-the-library" "Operations behind the library"
@@ -379,58 +379,56 @@ assert (= (record [entry]).amount 42)
             }
         }
 
-        Handbook.example "assert (= (number-add 20 22) 42)
-assert (= (number-subtract 50 8) 42)
-assert (= (number-multiply 6 7) 42)
-assert (= (number-divide 84 2) 42)
-assert (= (check-type 42 Number) 42)
-assert (= (try { raise-value 42 } catch value { value }) 42)
+        Handbook.example "assert (== (number-add 20 22) 42)
+assert (== (number-subtract 50 8) 42)
+assert (== (number-multiply 6 7) 42)
+assert (== (number-divide 84 2) 42)
+assert (== (check-type 42 Number) 42)
+assert (== (try { raise-value 42 } catch value { value }) 42)
 "
     }))
 
     (Handbook.chapter "evaluation" "How evaluation works" (Html.fragment {
         p {
-            "Maindo uses "
+            "A command returns the code it builds as syntax, so it never needs "
             code { "eval" }
-            " in two situations. A command can ask the compiler to insert an argument's"
-            " code where it is needed. A running program can also parse or execute code"
-            " that becomes available at runtime."
+            ". A running program uses "
+            code { "eval" }
+            " to parse or execute code that becomes available at runtime."
         }
 
         Handbook.subheading "evaluation-evaluating-a-command-argument" "Evaluating a command argument"
 
         p {
-            "A command receives argument syntax during compilation. With one parameter,"
-            " it receives a list of all arguments. In this example, "
+            "A command receives argument syntax during compilation and returns syntax."
+            " In this example, "
             code { "arguments.[0]" }
             " is the syntax for "
             code { "+ base 2" }
-            ". The compiler inserts that expression at the "
-            code { "eval" }
-            " call and resolves "
+            ". The command returns it unchanged, so the expression is compiled at the "
+            "call and "
             code { "base" }
-            " at the original call site."
+            " resolves there."
         }
 
-        Handbook.example "command evaluate-first arguments {
-    eval arguments.[0]
-}
+        Handbook.example "command evaluate-first arguments... { arguments.[0] }
 base := 40
-assert (= (evaluate-first (+ base 2)) 42)
+assert (== (evaluate-first (+ base 2)) 42)
 " "{\"no_eval\": true}"
 
         p {
             "The expression still runs at runtime. You can compile this program with "
             code { "--no-eval" }
-            " because the compiler already has the argument syntax. If a command "
-            "evaluates the same argument twice, its effects can happen twice. Assign "
-            "the result to a local name when you need it more than once. The command's "
+            " because commands run while the program compiles. If a command splices the"
+            " same argument twice, its effects happen twice. Bind it to a "
+            code { "fresh-name" }
+            " when the generated code needs its value more than once. The command's "
             "own local names do not change how the caller's names resolve."
         }
 
         Handbook.subheading "evaluation-evaluating-code-at-runtime" "Evaluating code at runtime"
 
-        p { "Outside command expansion, ", code { "eval" }, " accepts several forms of input." }
+        p { code { "eval" }, " accepts several forms of input." }
 
         div {
             class = "table-scroll"
@@ -479,7 +477,7 @@ assert (= (evaluate-first (+ base 2)) 42)
         }
 
         Handbook.example "code := read \"echo \\\"first\\\"\\n+ 20 22\"
-assert (= (eval code) 42)
+assert (== (eval code) 42)
 " "{\"stdout\": \"first\"}"
 
         p {
@@ -494,7 +492,7 @@ assert (= (eval code) 42)
     value
 }
 
-assert (= (update 40) 42)
+assert (== (update 40) 42)
 "
 
         p {
@@ -519,7 +517,7 @@ assert (= (update 40) 42)
 
         Handbook.example "environment := (make-environment)
 environment-define environment \"base\" 40
-assert (= (eval \"+ base 2\" environment) 42)
+assert (== (eval \"+ base 2\" environment) 42)
 "
 
         p {
@@ -530,7 +528,7 @@ assert (= (eval \"+ base 2\" environment) 42)
 
         Handbook.example "environment := (make-environment)
 eval \"counter := 40\" environment
-assert (= (eval \"+ counter 2\" environment) 42)
+assert (== (eval \"+ counter 2\" environment) 42)
 "
 
         p {
@@ -546,10 +544,10 @@ assert (= (eval \"+ counter 2\" environment) 42)
         Handbook.example "environment := (make-environment)
 environment-define environment \"value\" 40
 value := 22
-assert (= (eval \"value\" environment) 40)
+assert (== (eval \"value\" environment) 40)
 fun shadow value { eval \"value\" environment }
-assert (= (shadow 22) 22)
-assert (= (environment-names environment) [(symbol \"value\")])
+assert (== (shadow 22) 22)
+assert (== (environment-names environment) [(symbol \"value\")])
 "
 
         Handbook.subheading "evaluation-values-and-errors" "Values and errors"
@@ -564,7 +562,7 @@ assert (= (environment-names environment) [(symbol \"value\")])
 alias := eval \"cell\"
 callback := eval \"lambda value { + value 2 }\"
 write-ref alias (callback (@ cell))
-assert (= (@ cell) 42)
+assert (== (@ cell) 42)
 "
 
         p {
@@ -585,8 +583,8 @@ assert (= (@ cell) 42)
         }
 
         Handbook.example "result := try { eval \"missing-name\" } catch error { error }
-assert (= result.[0] 'runtime-error)
-assert (= result.[1] \"unknown name: missing-name\")
+assert (== result.[0] 'runtime-error)
+assert (== result.[1] \"unknown name: missing-name\")
 "
 
         Handbook.subheading "evaluation-compiler-and-troubleshooting" "Compiler and troubleshooting"
@@ -647,12 +645,12 @@ assert (= result.[1] \"unknown name: missing-name\")
 caught := try { (origin) } catch value { value }
 report := error-details caught
 later := try { raise caught } catch value { error-details value }
-assert (= caught 42)
-assert (= report later)
+assert (== caught 42)
+assert (== report later)
 assert (starts-with report \"raised 42\")
 
 bad-index := try { eval \"[].[1]\" } catch value { value }
-assert (= bad-index.[0] 'runtime-error)
+assert (== bad-index.[0] 'runtime-error)
 assert (error-details bad-index)
 "
 
@@ -785,7 +783,7 @@ int main()
         Handbook.example "type Caption (| String Char)
 fun caption value Caption -> Text { value }
 
-assert (= (caption \"heading\") \"heading\")
+assert (== (caption \"heading\") \"heading\")
 assert (is 42 Scalar)
 assert (is (&+ 1) OwningReference)
 " "{\"no_eval\": true}"
@@ -833,11 +831,11 @@ b := Vec3 30 20 10
 assert (is a Point)
 assert (is (record [x = 1, y = 2]) Point)
 assert (is Vec3 (& Algebraic Character))
-assert (= (describe a) \"Vec3\")
-assert (= (+ a b) (Vec3 40 40 40))
-assert (= (- a b) (Vec3 -20 0 20))
-assert (= (* a b) (Vec3 300 400 300))
-assert (= (/ a a) (Vec3 1 1 1))
+assert (== (describe a) \"Vec3\")
+assert (== (+ a b) (Vec3 40 40 40))
+assert (== (- a b) (Vec3 -20 0 20))
+assert (== (* a b) (Vec3 300 400 300))
+assert (== (/ a a) (Vec3 1 1 1))
 
 labels (Record String String) := record [(\"name\" = \"Vec3\")]
 "
@@ -949,7 +947,7 @@ fun label value Any -> String {
 }
 
 assert (is (Any -> String) (Number -> String | Nothing))
-assert (= (render label 42) \"42\")
+assert (== (render label 42) \"42\")
 "
 
         Handbook.subheading "types-and-dispatch-how-the-checker-and-dispatcher-work" "How the checker and dispatcher work"
@@ -1066,10 +1064,10 @@ method measure base self { self.value }
 sample := struct derived (record [value = 40, offset = 2])
 
 assert (supports sample measure)
-assert (= (class-of sample) derived)
-assert (= (class-name derived) \"Adjusted\")
-assert (= (class-capabilities derived) [base])
-assert (= (measure sample) 40)
+assert (== (class-of sample) derived)
+assert (== (class-name derived) \"Adjusted\")
+assert (== (class-capabilities derived) [base])
+assert (== (measure sample) 40)
 
 method measure derived self { + self.value self.offset }
 echo (measure sample)
@@ -1091,9 +1089,9 @@ meter := make-class \"Meter\" [] [
     (method-entry measure (lambda self { self.value }))
 ]
 sample := struct meter (record [value = 40])
-assert (= (measure sample) 40)
+assert (== (measure sample) 40)
 register-method meter measure (lambda self { + self.value 2 })
-assert (= (measure sample) 42)
+assert (== (measure sample) 42)
 "
 
         Handbook.subheading "types-and-dispatch-choosing-among-overloaded-methods" "Choosing among overloaded methods"
@@ -1111,9 +1109,9 @@ method summarize left (List Number) right Number {
     tostring (+ left.[0] right)
 }
 method summarize left right String { right }
-assert (= (summarize 40 2) \"42\")
-assert (= (summarize [40] 2) \"42\")
-assert (= (summarize true \"ready\") \"ready\")
+assert (== (summarize 40 2) \"42\")
+assert (== (summarize [40] 2) \"42\")
+assert (== (summarize true \"ready\") \"ready\")
 "
 
         p {
@@ -1383,7 +1381,7 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    name. Positional arguments bind the leading parameters in order.
    Supplied expressions run in call order. Missing defaults run in parameter
    order in the procedure scope, with earlier parameters already bound.
-   Prefix (= left right) remains an equality expression.
+   = only builds pairs; compare values with (== left right).
    At definition sites, a parameter is a name optionally followed by a
    type term, as in (fun first values (List Number) body).
 

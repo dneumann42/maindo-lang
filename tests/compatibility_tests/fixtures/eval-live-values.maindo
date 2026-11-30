@@ -1,18 +1,18 @@
 generic operation Any -> Any
 value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount = 42])"
 assert (supports value operation)
-assert (= (operation value) 42)
-assert (= (eval "operation") operation)
+assert (== (operation value) 42)
+assert (== (eval "operation") operation)
 
 callbacks := eval "[(lambda { lambda { 42 } })]"
 make-callback := callbacks.[0]
 callback := (make-callback)
-assert (= (callback) 42)
+assert (== (callback) 42)
 
 owner := shared 0
 alias := eval "owner"
 write-ref alias 42
-assert (= (read-ref owner) 42)
+assert (== (read-ref owner) 42)
 unique-owner := eval "unique 42"
-assert (= (read-ref unique-owner) 42)
+assert (== (read-ref unique-owner) 42)
 echo value.amount

@@ -2,4 +2,4 @@ cell := shared 40
 alias := eval "cell"
 callback := eval "lambda value { + value 2 }"
 write-ref alias (callback (@ cell))
-assert (= (@ cell) 42)
+assert (== (@ cell) 42)

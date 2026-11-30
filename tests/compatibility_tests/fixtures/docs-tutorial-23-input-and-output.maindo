@@ -1,4 +1,4 @@
 first := (read-line)
 second := stream-read stdin
 stream-write stdout "\(first) / \(second)\n"   ; first / second
-assert (= (read-line) nothing)
+assert (== (read-line) nothing)

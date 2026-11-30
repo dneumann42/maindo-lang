@@ -203,14 +203,14 @@ section "4. Raw mode and key reading"
                     old-row := row
                     old-col := col
                     cond {
-                        (= key.name "up")     = { row := - row 1 }
-                        (= key.name "down")   = { row := + row 1 }
-                        (= key.name "left")   = { col := - col 1 }
-                        (= key.name "right")  = { col := + col 1 }
-                        (= key.name "q")      = { done := true }
-                        (= key.name "eof")    = { done := true }
-                        (= key.name "ctrl-c") = { done := true }
-                        (= key.name "ctrl-d") = { done := true }
+                        (== key.name "up")     = { row := - row 1 }
+                        (== key.name "down")   = { row := + row 1 }
+                        (== key.name "left")   = { col := - col 1 }
+                        (== key.name "right")  = { col := + col 1 }
+                        (== key.name "q")      = { done := true }
+                        (== key.name "eof")    = { done := true }
+                        (== key.name "ctrl-c") = { done := true }
+                        (== key.name "ctrl-d") = { done := true }
                         true                  = nothing
                     }
                     when (< row 3) { row := 3 }

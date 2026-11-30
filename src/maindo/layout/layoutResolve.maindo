@@ -50,7 +50,7 @@ fun resolve-length length Length viewport Viewport -> Number {
 
 fun resolve-axis size Size before Length after Length viewport Viewport -> ResolvedAxis {
     minimum := resolve-length size.minimum viewport
-    maximum := if (= size.maximum nothing) infinity else (resolve-length size.maximum viewport)
+    maximum := if (== size.maximum nothing) infinity else (resolve-length size.maximum viewport)
     (ResolvedAxis size.kind (resolve-length size.basis viewport)
         (checked-number size.weight "Grow weight") minimum (larger minimum maximum)
         (resolve-length before viewport) (resolve-length after viewport)
@@ -58,7 +58,7 @@ fun resolve-axis size Size before Length after Length viewport Viewport -> Resol
 }
 
 fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
-    when (and (not (= node.content nothing)) (> (length node.children) 0)) {
+    when (and (not (== node.content nothing)) (> (length node.children) 0)) {
         fail "Only a layout leaf can have measurable content"
     }
     children := []
@@ -79,7 +79,7 @@ fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
 }
 
 fun axis-work node Work axis Axis -> ResolvedAxis {
-    if (= axis layout-x) node.x else node.y
+    if (== axis layout-x) node.x else node.y
 }
 
 fun padding-sum axis ResolvedAxis -> Number { + axis.before axis.after }

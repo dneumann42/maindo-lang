@@ -48,7 +48,7 @@ fun drop-last-character text String -> String {
 }
 
 fun trim-line-ending text String -> String {
-    while (and (> (length text) 0) (= text.[(- (length text) 1)] #"\n")) {
+    while (and (> (length text) 0) (== text.[(- (length text) 1)] #"\n")) {
         text := (drop-last-character text)
     }
     text
@@ -56,7 +56,7 @@ fun trim-line-ending text String -> String {
 
 fun number-or text String fallback Number -> Number {
     value := (number text)
-    if (= value nothing) { ^ fallback }
+    if (== value nothing) { ^ fallback }
     value
 }
 
@@ -65,7 +65,7 @@ fun render-collection-parts part -> String {
     kind := part.[0]
     label := part.[1]
     parts := part.[2]
-    when (= kind "pair") {
+    when (== kind "pair") {
         key := render-collection-parts parts.[0]
         value := render-collection-parts parts.[1]
         ^ interpolate "(" key " = " value ")"
@@ -78,13 +78,13 @@ fun render-collection-parts part -> String {
         rendered := append (move rendered) (render-collection-parts items.[index])
         index += 1
     }
-    when (or (= kind "record") (= kind "struct")) {
+    when (or (== kind "record") (== kind "struct")) {
         rendered := sort-text (move rendered)
     }
     text := join-with rendered " "
-    when (= kind "list") { ^ interpolate "[" text "]" }
-    when (= kind "record") { ^ interpolate "(record [" text "])" }
-    when (= count 0) { ^ interpolate "(" label ")" }
+    when (== kind "list") { ^ interpolate "[" text "]" }
+    when (== kind "record") { ^ interpolate "(record [" text "])" }
+    when (== count 0) { ^ interpolate "(" label ")" }
     interpolate "(" label " " text ")"
 }
 

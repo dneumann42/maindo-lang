@@ -373,6 +373,15 @@ bind_arguments(const std::vector<std::string_view> &parameters,
     return bound;
 }
 
+// The name of a parameter in an encoded signature: a Symbol is required, a
+// String has a default, and a one-item List collects the remaining arguments.
+inline std::string_view parameter_name(const Object &parameter)
+{
+    if (const auto *required = parameter.get_if<Symbol>()) return required->name;
+    if (const auto *rest = parameter.get_if<List>()) return rest->items.at(0).get_if<Symbol>()->name;
+    return parameter.get_if<String>()->text;
+}
+
 inline Object invoke(const Object &callable, std::vector<Object> args)
 {
     if (const auto *generic = callable.get_if<GenericRef>())

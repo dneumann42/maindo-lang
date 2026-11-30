@@ -1,6 +1,6 @@
 
 use a
-export [factorial, twice, version, count]
+export [factorial, twice, double-private, version, count]
 count := 0
 count := + count 1
 version := "test"
@@ -8,9 +8,6 @@ fun factorial n {
     if (< n 2) { ^ 1 }
     * n (a.factorial (- n 1))
 }
-command twice xs {
-    temp := eval xs.[0]
-    double-private temp
-}
+command twice form { `(A.double-private ~form) }
 fun double-private n { + n n }
 hidden := 0

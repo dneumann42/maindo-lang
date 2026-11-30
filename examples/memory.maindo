@@ -20,7 +20,7 @@ fun increment counter {
 owner := &+ 40
 alias := owner
 increment alias
-assert (= (@ owner) 41)
+assert (== (@ owner) 41)
 
 ; Weak observation
 ;
@@ -31,14 +31,14 @@ assert (= (@ owner) 41)
 
 observer := &! owner
 owner := nothing
-assert (= (read-ref alias) 41)
+assert (== (read-ref alias) 41)
 
 locked := lock observer
-assert (not (= locked nothing))
+assert (not (== locked nothing))
 alias := nothing
-assert (= (read-ref locked) 41)
+assert (== (read-ref locked) 41)
 locked := nothing
-assert (= (lock observer) nothing)
+assert (== (lock observer) nothing)
 
 ; Unique ownership
 ;
@@ -59,12 +59,12 @@ fun update-and-return cell {
 }
 
 original := &^ 40
-assert (= (@ original) 40)
+assert (== (@ original) 40)
 next := move original
-assert (= original nothing)
+assert (== original nothing)
 final := update-and-return (move next)
-assert (= next nothing)
-assert (= (@ final) 41)
+assert (== next nothing)
+assert (== (@ final) 41)
 final := nothing
 
 ; The runtime enforces uniqueness by rejecting attempts to copy a live
@@ -101,18 +101,18 @@ fun watch-local {
     cell := &+ "local"
     ^ weak cell
 }
-assert (= (lock (watch-local)) nothing)
+assert (== (lock (watch-local)) nothing)
 
 inner := &+ 42
 watch-inner := &! inner
 container := &^ (move inner)
-assert (= inner nothing)
+assert (== inner nothing)
 when true {
     from-container := read-ref container
-    assert (= (@ from-container) 42)
+    assert (== (@ from-container) 42)
 }
 container := nothing
-assert (= (lock watch-inner) nothing)
+assert (== (lock watch-inner) nothing)
 
 ; Reference counting cannot reclaim a cycle of strong references. For
 ; a parent and child, a common ownership rule is to let the parent own
@@ -129,9 +129,9 @@ child := nothing
 when true {
     current-child := @ parent
     back-link := lock (@ current-child)
-    assert (= back-link parent)
+    assert (== back-link parent)
 }
 parent := nothing
-assert (= (lock watch-child) nothing)
+assert (== (lock watch-child) nothing)
 
 echo "Memory examples passed"

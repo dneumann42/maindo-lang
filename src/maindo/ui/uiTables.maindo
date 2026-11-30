@@ -34,13 +34,13 @@ fun table-merge left List right List sort TableSort compare Callable -> List {
 
 fun table-sort-range first Number stop Number sort TableSort compare Callable -> List {
     when (>= first stop) { ^ [] }
-    when (= (+ first 1) stop) { ^ [first] }
+    when (== (+ first 1) stop) { ^ [first] }
     mid := // (+ first stop) 2
     table-merge (table-sort-range first mid sort compare) (table-sort-range mid stop sort compare) sort compare
 }
 
 fun table-order count Number sort TableSort compare (| Callable Nothing) -> List {
-    if (= compare nothing) (into-list (range 0 count)) else (table-sort-range 0 count sort compare)
+    if (== compare nothing) (into-list (range 0 count)) else (table-sort-range 0 count sort compare)
 }
 
 fun fit-table-text text String width Number -> String {
@@ -61,7 +61,7 @@ fun table-text text Any width Number -> Widget {
     shown := fit-table-text full width
     widget (label shown) {
         wrap = false
-        tooltip = (if (= shown full) "" else full)
+        tooltip = (if (== shown full) "" else full)
     }
 }
 
@@ -80,7 +80,7 @@ fun table-cell spec TableColumn child Any -> Widget {
 
 fun table-header-cell id String spec TableColumn (action (| Callable Nothing) = nothing) (indicator String = "") -> Widget {
     title := join-text spec.title indicator
-    control := if (= action nothing) (label title) else (text-link id title action)
+    control := if (== action nothing) (label title) else (text-link id title action)
     table-cell spec control
 }
 
@@ -97,17 +97,17 @@ fun table-container id String header Widget body Widget -> Widget {
 }
 
 fun table-body id String count Number offset &+Number row-view Callable rows Number -> Widget {
-    if (= count 0) (caption "No rows") else (scroll-panel id count offset row-view rows)
+    if (== count 0) (caption "No rows") else (scroll-panel id count offset row-view rows)
 }
 
 fun table-row id String content Callable (select (| Callable Nothing) = nothing) (selected Boolean = false) -> Widget {
     widget "table-row" {
         id = id
         gap = 1
-        focusable = (not (= select nothing))
+        focusable = (not (== select nothing))
         role = (if selected selected-role else plain-role)
         emits changed
-        when (not (= select nothing)) { on activated select }
+        when (not (== select nothing)) { on activated select }
         (content)
     }
 }
@@ -120,8 +120,8 @@ fun data-table id String columns List count Number cell Callable sort &+TableSor
         headers := []
         for index (range 0 (length columns)) {
             spec := columns.[index]
-            active := = index criteria.column
-            action := when (and spec.sortable (not (= compare nothing))) {
+            active := == index criteria.column
+            action := when (and spec.sortable (not (== compare nothing))) {
                 lambda delivery {
                     @= sort (TableSort index (and active (not criteria.descending)))
                     @= offset 0
@@ -134,10 +134,10 @@ fun data-table id String columns List count Number cell Callable sort &+TableSor
     })
     body := table-body "rows" count offset (lambda position {
         index := order.[position]
-        key := if (= row-key nothing) (tostring index) else (row-key index)
-        select := when (not (= selected nothing)) {
+        key := if (== row-key nothing) (tostring index) else (row-key index)
+        select := when (not (== selected nothing)) {
             lambda delivery {
-                when (not (= (@ selected) index)) {
+                when (not (== (@ selected) index)) {
                     @= selected index
                     notify-change delivery id index
                 }
@@ -150,7 +150,7 @@ fun data-table id String columns List count Number cell Callable sort &+TableSor
             }
             move cells
         }
-        table-row key content select (and (not (= selected nothing)) (= (@ selected) index))
+        table-row key content select (and (not (== selected nothing)) (== (@ selected) index))
     }) rows
     table-container id header body
 }

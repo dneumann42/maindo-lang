@@ -2,5 +2,5 @@ fun identity value { value }
 fun apply-one operation value { operation value }
 fun decrement value { - value 1 }
 
-assert (= (apply-one identity "Maindo") "Maindo")
-assert (= (decrement (apply-one identity 43)) 42)
+assert (== (apply-one identity "Maindo") "Maindo")
+assert (== (decrement (apply-one identity 43)) 42)

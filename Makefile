@@ -21,9 +21,20 @@ TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(CORE_OBJECTS)
 
 export NAME
 
+# Built-in commands are compiled once, here, so programs never wait for Clang
+# to compile them. Their cache key includes the compiler's own sources.
+COMMANDS_DIR := $(BUILD_DIR)/commands
+SOURCE_HASH := $(shell cat $(sort $(wildcard src/*.cpp src/*.hpp)) | sha256sum | cut -c1-16)
+
 .PHONY: all clean run test format gen_test gen_test_suite
 
-all: $(TARGET)
+all: $(TARGET) $(COMMANDS_DIR)/.ready
+
+$(COMMANDS_DIR)/.ready: $(TARGET)
+	@mkdir -p "$(@D)"
+	printf 'nothing\n' | MAINDO_PREPARE_COMMANDS=1 MAINDO_COMMAND_CACHE="$(abspath $(COMMANDS_DIR))" ./$(TARGET) --emit-ir "$(@D)/warm.ll" -
+	rm -f "$(@D)/warm.ll"
+	touch "$@"
 
 $(TARGET): $(OBJECTS) $(CLI_DIR)/entry.o $(BUILD_DIR)/program_entry.o Makefile
 	@mkdir -p "$(@D)"
@@ -34,7 +45,7 @@ $(CLI_DIR)/compile: tools/compile_cli.cpp $(CORE_OBJECTS) Makefile
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(LDLIBS)
 
 $(CLI_DIR)/entry.ll: src/maindo/cli.maindo $(CLI_DIR)/compile
-	$(CLI_DIR)/compile "$<" > "$@.tmp"
+	MAINDO_COMMAND_CACHE="$(abspath $(COMMANDS_DIR))" $(CLI_DIR)/compile "$<" > "$@.tmp"
 	mv "$@.tmp" "$@"
 
 $(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
@@ -42,6 +53,8 @@ $(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
 
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
+$(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
+$(BUILD_DIR)/lowering.o: $(sort $(wildcard src/*.cpp src/*.hpp))
 $(BUILD_DIR)/libraries.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
 $(BUILD_DIR)/libraries.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
 $(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
@@ -92,7 +105,7 @@ format: $(TARGET)
 	    trap - EXIT; \
 	  done' sh {} +
 
-test: $(TEST_TARGET) $(TARGET)
+test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	./$(TEST_TARGET)
 	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
 	./$(TARGET) -r tests/layout.maindo

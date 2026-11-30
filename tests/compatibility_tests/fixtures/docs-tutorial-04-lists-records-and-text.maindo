@@ -1,11 +1,11 @@
 numbers := list 20 21
-assert (= numbers [20 21])
+assert (== numbers [20 21])
 more := append numbers 22
-assert (= (length more) 3)
-assert (= more.[0] 20)
-assert (= more.[2] 22)
+assert (== (length more) 3)
+assert (== more.[0] 20)
+assert (== more.[2] 22)
 
 person := record [name = "Ada", age = 42]
 key := symbol "age"
-assert (= person.name "Ada")
-assert (= person.[key] 42)
+assert (== person.name "Ada")
+assert (== person.[key] 42)

@@ -6,8 +6,8 @@ export [place-tree]
 fun offset alignment Place room Number -> Number {
     available := larger room 0
     cond {
-        (= alignment center) = / available 2
-        (= alignment end) = available
+        (== alignment center) = / available 2
+        (== alignment end) = available
         true = 0
     }
 }
@@ -29,9 +29,9 @@ fun place-justified node Work start Number {
     extra := 0.0
     cond {
         (is node.justify Place) = { lead := offset node.justify free }
-        (= node.justify between) = { when (> count 1) { extra := / free (- count 1) } }
-        (= node.justify around) = { extra := / free count, lead := / extra 2 }
-        (= node.justify evenly) = { extra := / free (+ count 1), lead := extra }
+        (== node.justify between) = { when (> count 1) { extra := / free (- count 1) } }
+        (== node.justify around) = { extra := / free count, lead := / extra 2 }
+        (== node.justify evenly) = { extra := / free (+ count 1), lead := extra }
     }
     pack node.children node.direction (+ start lead) (+ node.gap extra)
 }
@@ -48,11 +48,11 @@ fun place-bins node Work origin Number {
     middle := []
     trailing := []
     for child (items node.children) {
-        wanted := if (= child.justify-self nothing) fallback else child.justify-self
+        wanted := if (== child.justify-self nothing) fallback else child.justify-self
         when (< (ord bin) (ord wanted)) { bin := wanted }
         cond {
-            (= bin start) = { leading := append (move leading) child }
-            (= bin center) = { middle := append (move middle) child }
+            (== bin start) = { leading := append (move leading) child }
+            (== bin center) = { middle := append (move middle) child }
             true = { trailing := append (move trailing) child }
         }
     }
@@ -80,10 +80,10 @@ fun place-tree node Work -> Placement {
     overridden := false
     for child (items node.children) {
         data := axis-work child cross-axis
-        align := if (= child.align-self nothing) node.align else child.align-self
+        align := if (== child.align-self nothing) node.align else child.align-self
         shift := offset align (- (inner transverse) (@ data.dimension))
         @= data.position (+ (+ (@ transverse.position) transverse.before) shift)
-        when (not (= child.justify-self nothing)) { overridden := true }
+        when (not (== child.justify-self nothing)) { overridden := true }
     }
     when (> (length node.children) 0) {
         start := + (@ main.position) main.before

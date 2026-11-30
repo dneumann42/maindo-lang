@@ -27,6 +27,7 @@ struct Reader
     unsigned nesting = 0;
     std::vector<SourcePart> *parts = nullptr;
     bool allowBlockTypes = true;
+    unsigned templates = 0;
 
     bool atEof() noexcept;
     void next(std::size_t count = 1) noexcept;
@@ -34,7 +35,7 @@ struct Reader
     void skipWhitespace() noexcept;
 };
 
-constexpr std::string_view SpecialChars{"()[]{}',.;\"^\\"};
+constexpr std::string_view SpecialChars{"()[]{}',.;\"^\\`~"};
 
 bool IsWhitespace(char chr) noexcept;
 

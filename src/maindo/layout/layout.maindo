@@ -27,5 +27,5 @@ layout-placement-class := class-of (Placement "" (Rect 0 0 0 0) [])
 
 fun layout root Node viewport Viewport -> Placement {
     result := $native-layout root viewport [measure layout-rect-class layout-placement-class]
-    if (= result nothing) (layout-boxed root viewport) else result
+    if (== result nothing) (layout-boxed root viewport) else result
 }

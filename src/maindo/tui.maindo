@@ -64,13 +64,13 @@ fun visible-clip bounds parent -> Clip {
         (minimum parent.bottom (edge (+ bounds.y bounds.height))))
 }
 
-fun surface-active key ref -> Boolean { and (not (= key "")) (= key (@ ref)) }
+fun surface-active key ref -> Boolean { and (not (== key "")) (== key (@ ref)) }
 
 fun face-style app entry inherited theme -> Record {
     widget := entry.widget
     key := entry.key
     role := widget.role
-    when (= theme nothing) {
+    when (== theme nothing) {
         when (not widget.enabled) { ^ term.join-style inherited term.dim }
         when (surface-active key app.pressed) { ^ term.join-style inherited term.reverse }
         when (surface-active key app.focus) { ^ term.join-style inherited (term.join-style term.bold term.reverse) }
@@ -78,20 +78,20 @@ fun face-style app entry inherited theme -> Record {
         ^ cond {
             (one-of role [view-ui.button-role view-ui.heading-role view-ui.title-role]) = (term.join-style inherited term.bold)
             (one-of role [view-ui.field-role view-ui.panel-role view-ui.bar-role]) = (term.join-style inherited term.on-bright-black)
-            (= role view-ui.muted-role) = (term.join-style inherited term.dim)
+            (== role view-ui.muted-role) = (term.join-style inherited term.dim)
             (one-of role [view-ui.badge-role view-ui.selected-role]) = (term.join-style inherited term.reverse)
             true = inherited
         }
     }
     style := cond {
-        (= role view-ui.title-role) = theme.title
-        (= role view-ui.bar-role) = theme.bar
-        (= role view-ui.panel-role) = theme.panel
-        (= role view-ui.field-role) = theme.field
+        (== role view-ui.title-role) = theme.title
+        (== role view-ui.bar-role) = theme.bar
+        (== role view-ui.panel-role) = theme.panel
+        (== role view-ui.field-role) = theme.field
         (one-of role [view-ui.button-role view-ui.tab-role]) = theme.control
         (one-of role [view-ui.selected-role view-ui.badge-role]) = theme.selection
-        (= role view-ui.heading-role) = (term.join-style inherited term.bold)
-        (= role view-ui.muted-role) = (term.join-style inherited theme.muted)
+        (== role view-ui.heading-role) = (term.join-style inherited term.bold)
+        (== role view-ui.muted-role) = (term.join-style inherited theme.muted)
         true = inherited
     }
     when (not widget.enabled) { ^ term.join-style style term.dim }
@@ -129,9 +129,9 @@ fun build-surface app entry parent viewport inherited theme origin-x Number orig
     right := Layout.to-px padding.right viewport
     top := Layout.to-px padding.top viewport
     width := maximum 0 (- (- bounds.width left) right)
-    text := if (= widget.face nothing) widget.text else (view-ui.widget-face app entry)
+    text := if (== widget.face nothing) widget.text else (view-ui.widget-face app entry)
     lines := cond {
-        (= text "") = []
+        (== text "") = []
         widget.wrap = (wrap-lines text width)
         true = (unwrapped-lines text)
     }
@@ -155,14 +155,14 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     viewport := Viewport tree.bounds.width tree.bounds.height 1
     screen := Clip 0 viewport.width 0 viewport.height
     base := driver.base-style
-    look := if (= base nothing) (term.style []) else (base)
+    look := if (== base nothing) (term.style []) else (base)
     theme := if (is look TerminalTheme) look else nothing
-    style := if (= theme nothing) look else theme.background
+    style := if (== theme nothing) look else theme.background
     display := build-surface app tree screen viewport style theme 0 0
     tooltip := view-ui.hovered-tooltip app
     styles := [style]
-    when (and (= (length (view-ui.overlays app)) 0) (> viewport.height 0) (not (= tooltip ""))) {
-        tooltip-style := if (= theme nothing) (term.join-style style term.reverse) else theme.selection
+    when (and (== (length (view-ui.overlays app)) 0) (> viewport.height 0) (not (== tooltip ""))) {
+        tooltip-style := if (== theme nothing) (term.join-style style term.reverse) else theme.selection
         text := (unwrapped-lines tooltip).[0].text
         styles := [style tooltip-style text]
     }
@@ -205,7 +205,7 @@ fun mouse-input text String {
     digits := ""
     for index (range 3 (- count 1)) {
         character := text.[index]
-        if (= character #";") {
+        if (== character #";") {
             fields := append (move fields) (number digits)
             digits := ""
         } else {
@@ -214,7 +214,7 @@ fun mouse-input text String {
         }
     }
     fields := append (move fields) (number digits)
-    when (not (= (length fields) 3)) { ^ nothing }
+    when (not (== (length fields) 3)) { ^ nothing }
     flags := fields.[0]
     column := fields.[1]
     row := fields.[2]
@@ -224,19 +224,19 @@ fun mouse-input text String {
     x := - column 0.5
     y := - row 0.5
     when (>= flags 64) {
-        delta := if (= button 0) -1 else 1
+        delta := if (== button 0) -1 else 1
         ^ view-ui.pointer-input view-ui.wheel-event x y button delta
     }
     when (>= flags 32) { ^ view-ui.pointer-input view-ui.pointer-move x y button }
-    kind := if (= suffix #"m") view-ui.pointer-up else view-ui.pointer-down
+    kind := if (== suffix #"m") view-ui.pointer-up else view-ui.pointer-down
     view-ui.pointer-input kind x y button
 }
 
 fun decode-input key Record {
     cond {
         (one-of key.name ["eof" "unknown"]) = nothing
-        (= key.name "mouse") = mouse-input key.text
-        (= key.name "paste") = view-ui.key-input "paste" (screen-text key.text)
+        (== key.name "mouse") = mouse-input key.text
+        (== key.name "paste") = view-ui.key-input "paste" (screen-text key.text)
         true = view-ui.key-input key.name key.text
     }
 }
@@ -244,9 +244,9 @@ fun decode-input key Record {
 method next-input driver TerminalDriver -> (| Input Nothing) {
     while true {
         key := term.term-read-key driver.buffer
-        when (= key.name "eof") { ^ nothing }
+        when (== key.name "eof") { ^ nothing }
         input := decode-input key
-        when (not (= input nothing)) { ^ input }
+        when (not (== input nothing)) { ^ input }
     }
 }
 
@@ -271,7 +271,7 @@ fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable N
         (reset-style)
         (show-cursor)
         (exit-alternate-screen)
-        when (not (= failure nothing)) { raise failure }
+        when (not (== failure nothing)) { raise failure }
     })
 }
 

@@ -9,7 +9,7 @@
 namespace maindo
 {
 enum class IntegerOperator { Add, Subtract, Multiply, Remainder, FloorDivide, Count };
-enum class IntegerBinding { Primitive, Generic, Postfix };
+enum class IntegerBinding { Primitive, Generic };
 std::optional<IntegerOperator> integer_operator(std::string_view name);
 std::string_view integer_generic(IntegerOperator op);
 std::string_view integer_primitive(IntegerOperator op);

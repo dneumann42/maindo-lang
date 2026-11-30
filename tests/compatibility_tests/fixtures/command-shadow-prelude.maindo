@@ -1,2 +1,2 @@
-command if xs { 42 }
+command if forms... { 42 }
 echo (if)

@@ -3,4 +3,4 @@ fun update value {
     value
 }
 
-assert (= (update 40) 42)
+assert (== (update 40) 42)

@@ -309,7 +309,11 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         terms.emplace_back(std::move(left));
         terms.emplace_back(std::move(right));
     }
-    if (terms.size() == 1 &&
+    // (~f) calls the inserted value, just as (f) calls f.
+    const bool inserted = terms.size() == 1 && terms.front().type == Type::List &&
+        terms.front().children.size() == 2 && terms.front().lexeme.empty() &&
+        (IsNamed(terms.front().children[0], "$insert") || IsNamed(terms.front().children[0], "$splice"));
+    if (terms.size() == 1 && !(parenthesized && inserted) &&
         (!parenthesized || terms.front().type == Type::List ||
          (terms.front().annotation && terms.front().type == Type::TypeLiteral &&
           !terms.front().annotation->subclass.empty())))
@@ -318,6 +322,57 @@ Node Combine(Reader &reader, std::vector<Node> terms,
 }
 
 Node ReadTerm(Reader &reader);
+
+// A ` template reads as ordinary calls that build syntax when they run:
+// literal parts are quoted, ~x inserts a value, ~@xs splices a list.
+Node Template(const Reader &reader, const Node &node)
+{
+    const auto marked = [](const Node &part, std::string_view name) {
+        return part.type == Type::List && part.lexeme.empty() && part.children.size() == 2 &&
+               IsNamed(part.children[0], name);
+    };
+    Node result;
+    if (marked(node, "$insert"))
+        result = node.children[1];
+    else if (marked(node, "$splice"))
+        Fail(reader, "~@ splices into a list template");
+    else if (node.type != Type::List)
+    {
+        auto literal = node;
+        result = Form("quote", {std::move(literal)});
+        result.offset = node.offset;
+        return result;
+    }
+    else
+    {
+        std::vector<Node> parts, run;
+        const auto flush = [&] {
+            if (!run.empty()) parts.push_back(Form("list", std::move(run)));
+            run.clear();
+        };
+        for (const auto &child : node.children)
+        {
+            if (marked(child, "$splice"))
+            {
+                flush();
+                parts.push_back(child.children[1]);
+            }
+            else
+                run.push_back(Template(reader, child));
+        }
+        flush();
+        result = Form(node.lexeme == "=" ? "syntax-pair" : "syntax-form", {Form("list", std::move(parts))});
+    }
+    result.offset = node.offset;
+    if (node.annotation)
+    {
+        Node type{Type::TypeLiteral, {}, {}, node.offset};
+        type.annotation = node.annotation;
+        result = Form("syntax-annotate", {std::move(result), Form("quote", {std::move(type)})});
+        result.offset = node.offset;
+    }
+    return result;
+}
 
 std::optional<::Type> ReadBlockType(Reader &reader)
 {
@@ -341,39 +396,6 @@ std::optional<::Type> ReadBlockType(Reader &reader)
             return std::nullopt;
         terms.push_back(ReadSymbol(reader));
     }
-}
-
-void ExpandDeclaration(Reader &reader, Node form, std::vector<Node> &items)
-{
-    auto &parts = form.children;
-    if (parts.size() < 2 || parts[0].type != Type::Symbol)
-    {
-        items.push_back(std::move(form));
-        return;
-    }
-    const auto named_type = type_from_node(parts[1]);
-    const auto keyword = parts.front().lexeme;
-    const auto emit = [&](Node node) {
-        node.offset = form.offset;
-        items.push_back(std::move(node));
-    };
-    if (keyword == "generic" && parts.size() >= 4 && parts[1].type == Type::Symbol &&
-        IsNamed(parts[parts.size() - 2], "->"))
-    {
-        if (!is_type_node(parts.back())) Fail(reader, "generic requires a result type");
-        std::vector<Node> parameters(parts.begin() + 2, parts.end() - 2);
-        if (!std::ranges::all_of(parameters, is_type_node))
-            Fail(reader, "generic parameters require types");
-        emit(Form(":=", {parts[1], Form("declare-generic", {
-            Atom(Type::String, parts[1].lexeme), Form("list", std::move(parameters)), parts.back()})}));
-        return;
-    }
-    if (keyword == "generic" && parts[1].type == Type::Symbol &&
-        !parts.back().children.empty() && IsNamed(parts.back().children[0], "do"))
-        Fail(reader, "generic declarations use 'generic name Types -> Result'");
-    if (keyword == "fun" && named_type && named_type->subclass.empty())
-        parts[1] = Atom(Type::Symbol, named_type->name);
-    items.push_back(std::move(form));
 }
 
 std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
@@ -439,11 +461,7 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
                 items.emplace_back(std::move(term));
         }
         else
-            {
-            auto form = Combine(reader, std::move(terms));
-            if (!closing) ExpandDeclaration(reader, std::move(form), items);
-            else items.push_back(std::move(form));
-        }
+            items.push_back(Combine(reader, std::move(terms)));
         if (reader.chr() == ',')
             reader.next();
     }
@@ -606,6 +624,28 @@ Node ReadPrimary(Reader &reader)
         reader.next();
         SkipTrivia(reader, false);
         return Form("quote", {ReadTerm(reader)});
+    case '`':
+    {
+        if (reader.templates) Fail(reader, "templates cannot be nested");
+        reader.next();
+        SkipTrivia(reader, false);
+        ++reader.templates;
+        auto body = ReadTerm(reader);
+        --reader.templates;
+        return Template(reader, body);
+    }
+    case '~':
+    {
+        if (!reader.templates) Fail(reader, "~ belongs inside a ` template");
+        // ~ inserts one name or parenthesized expression; a .field or .[i]
+        // after it belongs to the template.
+        const bool splice = Peek(reader, 1) == '@';
+        reader.next(splice ? 2 : 1);
+        --reader.templates;
+        auto value = ReadPrimary(reader);
+        ++reader.templates;
+        return Form(splice ? "$splice" : "$insert", {std::move(value)});
+    }
     default:
         if (IsDigit(reader.chr()) ||
             ((reader.chr() == '-' || reader.chr() == '+') &&
@@ -621,13 +661,20 @@ Node ReadTerm(Reader &reader)
     const auto next = Peek(reader, 1);
     const bool leadingDot = reader.chr() == '.' && IsSymbolChar(next) && !IsDigit(next);
     if (!IsSymbolChar(reader.chr()) &&
-        !std::string_view("([{\"'").contains(reader.chr()) && !leadingDot &&
+        !std::string_view("([{\"'`~").contains(reader.chr()) && !leadingDot &&
         !(reader.chr() == '\\' && next == '|'))
         Fail(reader, "expected an expression");
     const auto start = static_cast<std::uint32_t>(reader.index);
     Capture term(reader, "term");
     auto expression = ReadPrimary(reader);
     expression.offset = start;
+    // A trailing ... marks a command parameter that collects the remaining forms.
+    if (expression.type == Type::Symbol && reader.chr() == '.' && Peek(reader, 1) == '.' &&
+        Peek(reader, 2) == '.' && !IsSymbolChar(Peek(reader, 3)))
+    {
+        reader.next(3);
+        expression.lexeme += "...";
+    }
     while (reader.chr() == '.')
     {
         nesting.descend();

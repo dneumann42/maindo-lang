@@ -15,8 +15,8 @@ fun draw driver Any app Ui view Any -> Mounted {
 fun step driver Any app Ui view Any -> Boolean {
     draw driver app view
     input := next-input driver
-    when (= input nothing) { ^ false }
-    if (= input.name "resize") { draw driver app view } else { dispatch-input app input }
+    when (== input nothing) { ^ false }
+    if (== input.name "resize") { draw driver app view } else { dispatch-input app input }
     true
 }
 
@@ -27,19 +27,19 @@ fun run driver Any app Ui view Any (quit-key String = "ctrl-c") (reuse-hover Boo
     draw driver app (build-view provider app)
     while true {
         input := next-input driver
-        when (or (= input nothing) (and (= input.kind.name key-event.name) (= input.name quit-key))) {
+        when (or (== input nothing) (and (== input.kind.name key-event.name) (== input.name quit-key))) {
             ^ nothing
         }
-        if (= input.name "resize") {
+        if (== input.name "resize") {
             @= app.hover ""
             @= app.pressed ""
             draw driver app (build-view provider app)
         } else {
             hover := @ app.hover
             handled := dispatch-input app input
-            passive := and (not handled) (= input.kind.name pointer-move.name)
+            passive := and (not handled) (== input.kind.name pointer-move.name)
             if passive {
-                when (not (= hover (@ app.hover))) {
+                when (not (== hover (@ app.hover))) {
                     if reuse-hover {
                         @= app.events []
                         present driver app (scene app)

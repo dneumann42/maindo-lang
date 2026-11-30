@@ -1,5 +1,5 @@
 export [
-    ansi sgr style-sequence style join-style styled print-styled echo-styled paint
+    ansi sgr style-sequence style join-style styled print-styled echo-styled paint paint-parameters
     fg bg color on-color rgb on-rgb
     black red green yellow blue magenta cyan white
     bright-black bright-red bright-green bright-yellow bright-blue bright-magenta
@@ -55,7 +55,7 @@ fun number-parameters parameters (List Number) -> String {
 }
 
 fun sgr parameters (List Number) -> String {
-    when (= (length parameters) 0) { ^ reset-sequence }
+    when (== (length parameters) 0) { ^ reset-sequence }
     ansi (join-text (number-parameters parameters) "m")
 }
 
@@ -101,19 +101,23 @@ fun echo-styled spec Record text String {
     echo (styled spec text)
 }
 
-command paint forms {
-    when (< (length forms) 1) { ^ fail "paint expects at least one argument" }
+fun paint-parameters specs List -> List {
     parameters := []
+    for spec (items specs) { parameters := concat-numbers parameters spec.parameters }
+    parameters
+}
+
+; paint takes style specs followed by the text to style.
+command paint forms... {
+    when (== (length forms) 0) { ^ fail "paint expects at least one argument" }
+    last := number-subtract (length forms) 1
+    specs := []
     index := 0
-    while (< index (length forms)) {
-        when (= index (- (length forms) 1)) {
-            ^ styled (style parameters) (tostring (eval forms.[index]))
-        }
-        spec := eval forms.[index]
-        parameters := concat-numbers parameters spec.parameters
-        index := + index 1
+    while (< index last) {
+        specs := append (move specs) forms.[index]
+        index := number-add index 1
     }
-    fail "paint expects a text as its last argument"
+    `(std.Term.styled (std.Term.style (std.Term.paint-parameters [~@specs])) (tostring ~(forms.[last])))
 }
 
 ; ---------------------------------------------------------------------------
@@ -353,7 +357,7 @@ raw-active     := false
 
 fun exit-raw-mode {
     when (not raw-active) { ^ nothing }
-    when (not (= saved-terminal nothing)) {
+    when (not (== saved-terminal nothing)) {
         try {
             exec { stty (tostring saved-terminal) }
         } catch error {
@@ -375,7 +379,7 @@ fun enter-raw-mode {
     } catch error {
         nothing
     }
-    when (= settings nothing) { ^ nothing }
+    when (== settings nothing) { ^ nothing }
     exec { stty raw -echo min 1 time 0 }
     saved-terminal := settings
     raw-active     := true
@@ -388,7 +392,7 @@ fun raw-mode-active -> Boolean {
 
 fun with-raw-mode action Callable {
     session := (enter-raw-mode)
-    when (= session nothing) { ^ (action) }
+    when (== session nothing) { ^ (action) }
     result  := nothing
     failure := nothing
     try {
@@ -398,7 +402,7 @@ fun with-raw-mode action Callable {
     }
     restore := session.restore
     (restore)
-    when (not (= failure nothing)) { ^ (raise failure) }
+    when (not (== failure nothing)) { ^ (raise failure) }
     result
 }
 
@@ -419,7 +423,7 @@ fun read-tail-until count Number stop Callable -> String {
         index := 0
         while (and (not done) (< index count)) {
             next := (read-byte)
-            if (= next "") {
+            if (== next "") {
                 done := true
             } else {
                 text  := join-text text next
@@ -431,7 +435,7 @@ fun read-tail-until count Number stop Callable -> String {
         failure := error
     }
     exec { stty min 1 time 0 }
-    when (not (= failure nothing)) { (raise failure) }
+    when (not (== failure nothing)) { (raise failure) }
     text
 }
 
@@ -440,66 +444,66 @@ fun read-tail count Number -> String {
 }
 
 fun key-name text String -> String {
-    when (= text "") { ^ "eof" }
+    when (== text "") { ^ "eof" }
     cond {
-        (= text "\t")             = "tab"
-        (= text " ")              = "space"
-        (= text (byte 13))        = "enter"
-        (= text (byte 10))        = "enter"
-        (= text (byte 8))         = "backspace"
-        (= text (byte 127))       = "backspace"
-        (= text (byte 27))        = "escape"
-        (= text (byte 0))         = "eof"
-        (= text (byte 3))         = "ctrl-c"
-        (= text (byte 4))         = "ctrl-d"
-        (= text (byte 1))         = "ctrl-a"
-        (= text (byte 5))         = "ctrl-e"
-        (= text (byte 17))         = "ctrl-q"
-        (= text (byte 22))         = "ctrl-v"
-        (= text (byte 24))         = "ctrl-x"
-        (= text (byte 25))         = "ctrl-y"
-        (= text (byte 26))         = "ctrl-z"
+        (== text "\t")             = "tab"
+        (== text " ")              = "space"
+        (== text (byte 13))        = "enter"
+        (== text (byte 10))        = "enter"
+        (== text (byte 8))         = "backspace"
+        (== text (byte 127))       = "backspace"
+        (== text (byte 27))        = "escape"
+        (== text (byte 0))         = "eof"
+        (== text (byte 3))         = "ctrl-c"
+        (== text (byte 4))         = "ctrl-d"
+        (== text (byte 1))         = "ctrl-a"
+        (== text (byte 5))         = "ctrl-e"
+        (== text (byte 17))         = "ctrl-q"
+        (== text (byte 22))         = "ctrl-v"
+        (== text (byte 24))         = "ctrl-x"
+        (== text (byte 25))         = "ctrl-y"
+        (== text (byte 26))         = "ctrl-z"
         true                      = text
     }
 }
 
 fun key-sequence-name tail String -> String {
     cond {
-        (= tail "[A")   = "up"
-        (= tail "[B")   = "down"
-        (= tail "[C")   = "right"
-        (= tail "[D")   = "left"
-        (= tail "[H")   = "home"
-        (= tail "[F")   = "end"
-        (= tail "[Z")   = "shift-tab"
-        (= tail "[1~")  = "home"
-        (= tail "[2~")  = "insert"
-        (= tail "[3~")  = "delete"
-        (= tail "[4~")  = "end"
-        (= tail "[5~")  = "page-up"
-        (= tail "[6~")  = "page-down"
-        (= tail "[11~") = "f1"
-        (= tail "[12~") = "f2"
-        (= tail "[13~") = "f3"
-        (= tail "[14~") = "f4"
-        (= tail "[15~") = "f5"
-        (= tail "[17~") = "f6"
-        (= tail "[18~") = "f7"
-        (= tail "[19~") = "f8"
-        (= tail "[20~") = "f9"
-        (= tail "[21~") = "f10"
-        (= tail "[23~") = "f11"
-        (= tail "[24~") = "f12"
-        (= tail "OP")   = "f1"
-        (= tail "OQ")   = "f2"
-        (= tail "OR")   = "f3"
-        (= tail "OS")   = "f4"
-        (= tail "[1;2A") = "shift-up"
-        (= tail "[1;2B") = "shift-down"
-        (= tail "[1;2C") = "shift-right"
-        (= tail "[1;2D") = "shift-left"
-        (= tail "[1;2H") = "shift-home"
-        (= tail "[1;2F") = "shift-end"
+        (== tail "[A")   = "up"
+        (== tail "[B")   = "down"
+        (== tail "[C")   = "right"
+        (== tail "[D")   = "left"
+        (== tail "[H")   = "home"
+        (== tail "[F")   = "end"
+        (== tail "[Z")   = "shift-tab"
+        (== tail "[1~")  = "home"
+        (== tail "[2~")  = "insert"
+        (== tail "[3~")  = "delete"
+        (== tail "[4~")  = "end"
+        (== tail "[5~")  = "page-up"
+        (== tail "[6~")  = "page-down"
+        (== tail "[11~") = "f1"
+        (== tail "[12~") = "f2"
+        (== tail "[13~") = "f3"
+        (== tail "[14~") = "f4"
+        (== tail "[15~") = "f5"
+        (== tail "[17~") = "f6"
+        (== tail "[18~") = "f7"
+        (== tail "[19~") = "f8"
+        (== tail "[20~") = "f9"
+        (== tail "[21~") = "f10"
+        (== tail "[23~") = "f11"
+        (== tail "[24~") = "f12"
+        (== tail "OP")   = "f1"
+        (== tail "OQ")   = "f2"
+        (== tail "OR")   = "f3"
+        (== tail "OS")   = "f4"
+        (== tail "[1;2A") = "shift-up"
+        (== tail "[1;2B") = "shift-down"
+        (== tail "[1;2C") = "shift-right"
+        (== tail "[1;2D") = "shift-left"
+        (== tail "[1;2H") = "shift-home"
+        (== tail "[1;2F") = "shift-end"
         true            = "unknown"
     }
 }
@@ -508,7 +512,7 @@ fun input-character first String -> String {
     ; The reader returns one raw byte. Match a UTF-8 leading byte without
     ; trying to decode an incomplete scalar as a Maindo Char.
     for lead (range 194 245) {
-        when (= first (byte lead)) {
+        when (== first (byte lead)) {
             count := if (< lead 224) 1 else (if (< lead 240) 2 else 3)
             ^ join-text first (read-tail count)
         }
@@ -518,40 +522,40 @@ fun input-character first String -> String {
 
 fun read-mouse-tail -> String {
     terminator := lambda next {
-        and (not (= next ";")) (not (is-digit next.[0]))
+        and (not (== next ";")) (not (is-digit next.[0]))
     }
     join-text "[<" (read-tail-until 24 terminator)
 }
 
 fun read-key -> Record {
     first := (read-byte)
-    when (= first "") {
+    when (== first "") {
         ^ record [text = "", name = "eof"]
     }
-    when (not (= first (byte 27))) {
+    when (not (== first (byte 27))) {
         text := input-character first
         ^ record [text = text, name = (key-name text)]
     }
     introducer := (read-tail 1)
-    when (= introducer "") {
+    when (== introducer "") {
         ^ record [text = first, name = "escape"]
     }
     tail := introducer
-    when (= introducer "O") { tail := join-text introducer (read-tail 1) }
-    when (= introducer "[") {
+    when (== introducer "O") { tail := join-text introducer (read-tail 1) }
+    when (== introducer "[") {
         final := (read-tail 1)
-        when (= final "<") {
+        when (== final "<") {
             ^ record [text = (join-text first (read-mouse-tail)), name = "mouse"]
         }
         tail := join-text introducer final
-        when (and (not (= final "")) (is-digit final.[0])) {
+        when (and (not (== final "")) (is-digit final.[0])) {
             tail := join-text tail (read-tail-until 12 (lambda next {
                 code := codepoint next.[0]
                 and (>= code 64) (<= code 126)
             }))
         }
     }
-    when (= tail "[200~") { ^ record [text = (terminal-paste), name = "paste"] }
+    when (== tail "[200~") { ^ record [text = (terminal-paste), name = "paste"] }
     record [
         text = (join-text first tail)
         name = (key-sequence-name tail)
@@ -627,7 +631,7 @@ requested-width := nothing
 requested-height := nothing
 
 fun native-term-height -> Number {
-    when (not (= requested-height nothing)) { ^ requested-height }
+    when (not (== requested-height nothing)) { ^ requested-height }
     text := try {
         trim-line-ending (exec { tput lines })
     } catch error {
@@ -637,7 +641,7 @@ fun native-term-height -> Number {
 }
 
 fun native-term-width -> Number {
-    when (not (= requested-width nothing)) { ^ requested-width }
+    when (not (== requested-width nothing)) { ^ requested-width }
     text := try {
         trim-line-ending (exec { tput cols })
     } catch error {
@@ -653,7 +657,7 @@ fun native-term-buffer (incremental Boolean = false) -> NativeTermBuffer {
 fun term-cell-sequence row Number column Number cell Record -> String {
     position := (ansi (interpolate row ";" column "H"))
     parameters := cell.style.parameters
-    if (= (length parameters) 0) {
+    if (== (length parameters) 0) {
         ^ join-text position (join-text (sgr []) cell.text)
     }
     join-text position (styled (style parameters) cell.text)
@@ -680,7 +684,7 @@ method term-put-cells self NativeTermBuffer cells (List Record) {
 method term-put-grid self NativeTermBuffer rows (List (List Record)) {
     previous := if self.incremental (@ self.frame) else []
     output := $terminal-grid-diff rows (move previous) tostring
-    when (not (= output "")) {
+    when (not (== output "")) {
         ; Terminals supporting synchronized output display the diff atomically.
         print (if self.incremental (interpolate (ansi "?2026h") output (ansi "?2026l")) else output)
     }
@@ -694,7 +698,7 @@ method term-cursor self NativeTermBuffer row Number column Number {
 
 method term-read-key self NativeTermBuffer {
     size := @ self.size
-    when (and (not (= size nothing)) (not (terminal-wait size.width size.height))) {
+    when (and (not (== size nothing)) (not (terminal-wait size.width size.height))) {
         @= self.frame []
         @= self.size (terminal-size)
         ^ record [text = "", name = "resize"]
@@ -715,7 +719,7 @@ method term-erase-line self NativeTermBuffer {
 method term-size self NativeTermBuffer -> Record {
     size := (terminal-size)
     @= self.size size
-    when (and (not (= size nothing)) (= requested-width nothing)) { ^ size }
+    when (and (not (== size nothing)) (== requested-width nothing)) { ^ size }
     record [width = (native-term-width), height = (native-term-height)]
 }
 
@@ -868,7 +872,7 @@ fun virtual-parse-sgr text String start Number -> Record {
             value := + (* value 10) (- code 48)
             have := true
         } else {
-            if (= code 59) {
+            if (== code 59) {
                 parameters := append parameters value
                 value := 0
                 have := false
@@ -893,8 +897,8 @@ fun virtual-drop-kind parameters (List Number) kind String -> (List Number) {
         foreground := or foreground (and (>= code 90) (<= code 97))
         background := and (>= code 40) (<= code 47)
         background := or background (and (>= code 100) (<= code 107))
-        control := if (= kind "fg") { foreground } else { background }
-        extended := if (= kind "fg") { (= code 38) } else { (= code 48) }
+        control := if (== kind "fg") { foreground } else { background }
+        extended := if (== kind "fg") { (== code 38) } else { (== code 48) }
         if control {
             index := + index 1
         } else {
@@ -903,10 +907,10 @@ fun virtual-drop-kind parameters (List Number) kind String -> (List Number) {
                 if (< index (length parameters)) {
                     mode := parameters.[index]
                     index := + index 1
-                    if (= mode 5) {
+                    if (== mode 5) {
                         index := + index 1
                     } else {
-                        if (= mode 2) { index := + index 3 }
+                        if (== mode 2) { index := + index 3 }
                     }
                 }
             } else {
@@ -924,13 +928,13 @@ fun virtual-apply-sgr current (List Number) parameters (List Number) {
     index := 0
     while (< index (length parameters)) {
         code := parameters.[index]
-        if (= code 0) {
+        if (== code 0) {
             result := []
         } else {
-            if (= code 39) {
+            if (== code 39) {
                 result := (virtual-drop-kind result "fg")
             } else {
-                if (= code 49) {
+                if (== code 49) {
                     result := (virtual-drop-kind result "bg")
                 } else {
                     result := append result code
@@ -949,15 +953,15 @@ fun virtual-write-text buffer VirtualTermBuffer text String {
     while (< index (length text)) {
         character := text.[index]
         code := (codepoint character)
-        if (= code 27) {
+        if (== code 27) {
             if (and (< (+ index 1) (length text))
-                    (= text.[(+ index 1)] (char 91))) {
+                    (== text.[(+ index 1)] (char 91))) {
                 parsed := (virtual-parse-sgr text (+ index 2))
                 final := (tostring parsed.final)
-                if (= final "m") {
+                if (== final "m") {
                     current := (virtual-apply-sgr current parsed.parameters)
                 } else {
-                    if (= final "H") {
+                    if (== final "H") {
                         target-row := 1
                         target-column := 1
                         if (> (length parsed.parameters) 0) {
@@ -984,7 +988,7 @@ fun virtual-write-text buffer VirtualTermBuffer text String {
                 index := + index 1
             }
         } else {
-            if (= code 10) {
+            if (== code 10) {
                 buffer-state.row := + buffer-state.row 1
                 if (> buffer-state.row buffer-state.height) {
                     (term-scroll buffer 1)
@@ -994,7 +998,7 @@ fun virtual-write-text buffer VirtualTermBuffer text String {
                 buffer-state.column := 1
                 @= buffer.state buffer-state
             } else {
-                if (= code 13) {
+                if (== code 13) {
                     buffer-state.column := 1
                     @= buffer.state buffer-state
                 } else {
@@ -1051,7 +1055,7 @@ method term-cursor self VirtualTermBuffer row Number column Number {
 
 method term-read-key self VirtualTermBuffer {
     buffer-state := @ self.state
-    if (= (length buffer-state.input) 0) {
+    if (== (length buffer-state.input) 0) {
         ^ record [text = "", name = "eof"]
     }
     key := buffer-state.input.[0]
@@ -1193,7 +1197,7 @@ fun virtual-build-grid placed (List Record) width Number height Number {
         index := 0
         while (< index (length placed)) {
             cell := placed.[index]
-            if (= cell.row target-row) { candidates := append candidates cell }
+            if (== cell.row target-row) { candidates := append candidates cell }
             index := + index 1
         }
         row := []
@@ -1203,7 +1207,7 @@ fun virtual-build-grid placed (List Record) width Number height Number {
             candidate-index := 0
             while (< candidate-index (length candidates)) {
                 candidate := candidates.[candidate-index]
-                if (= candidate.column column) {
+                if (== candidate.column column) {
                     cell := record [text = candidate.text, style = candidate.style]
                 }
                 candidate-index := + candidate-index 1

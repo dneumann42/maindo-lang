@@ -6,25 +6,25 @@ use maindo.LayoutDsl import [apply-property]
 
 fun widget-property widget Widget property String value Any -> Widget {
     cond {
-        (= property "id") = { widget.id := value }
-        (= property "layout") = { widget.layout := value }
-        (= property "direction") = { widget.layout.direction := value }
-        (= property "text") = { widget.text := value }
-        (= property "tooltip") = { widget.tooltip := value }
-        (= property "scroll-offset") = { widget.scroll-offset := value }
-        (= property "wrap") = { widget.wrap := value }
-        (= property "face") = { widget.face := value }
-        (= property "role") = { widget.role := value }
-        (= property "focusable") = { widget.focusable := value }
-        (= property "tab-index") = { widget.tab-index := value }
-        (= property "enabled") = { widget.enabled := value }
+        (== property "id") = { widget.id := value }
+        (== property "layout") = { widget.layout := value }
+        (== property "direction") = { widget.layout.direction := value }
+        (== property "text") = { widget.text := value }
+        (== property "tooltip") = { widget.tooltip := value }
+        (== property "scroll-offset") = { widget.scroll-offset := value }
+        (== property "wrap") = { widget.wrap := value }
+        (== property "face") = { widget.face := value }
+        (== property "role") = { widget.role := value }
+        (== property "focusable") = { widget.focusable := value }
+        (== property "tab-index") = { widget.tab-index := value }
+        (== property "enabled") = { widget.enabled := value }
         true = { widget.layout := apply-property widget.layout property value }
     }
     widget
 }
 
 fun add-widget children List value -> List {
-    when (= value nothing) { ^ move children }
+    when (== value nothing) { ^ move children }
     when (is value WidgetLike) { ^ append (move children) (to-widget value) }
     when (is value List) {
         index := 0
@@ -42,64 +42,74 @@ fun widget-base value Any direction Axis -> Widget {
     Widget value (layout = (Node (direction = direction)))
 }
 
-command widget-body name direction expression {
-    base := eval name
-    block := eval expression
-    when (or (= (length block) 0) (not (= block.[0] 'do))) {
-        ^ fail "Expected a widget block"
-    }
-    result := widget-base base (eval direction)
-    children := result.children
-    handlers := result.handlers
-    declared := result.emits
-    each-syntax block form {
-        cond {
-            (and (= (length form) 3) (= form.[0] '=)) = {
-                result := widget-property result (syntax-symbol-name form.[1]) (eval form.[2])
+fun event-handler? value -> Boolean { is value EventHandler }
+
+; The widget commands run while the program compiles. In a widget block,
+; name = value sets a property, event KIND PARAM BODY adds a handler, emits KIND
+; declares an event, after-layout PARAM PARAM BODY sets a hook, and any other
+; form is a child widget or handler.
+fun widget-code name direction block {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { ^ fail "Expected a widget block" }
+    result := fresh-name 'widget
+    children := fresh-name 'children
+    handlers := fresh-name 'handlers
+    declared := fresh-name 'emits
+    statements := []
+    index := 1
+    while (< index (length block)) {
+        form := block.[index]
+        size := length form
+        statement := cond {
+            (and (== size 3) (== form.[0] '=)) = {
+                `(~result := maindo.UiWidgetDsl.widget-property ~result ~(syntax-symbol-name form.[1]) ~(form.[2]))
             }
-            (and (= (length form) 4) (= form.[0] 'event)) = {
-                kind := eval form.[1]
-                action := eval (syntax-with-head 'lambda form 2)
-                handlers := append (move handlers) (on kind action)
+            (and (== size 4) (== form.[0] 'event)) = {
+                `(~handlers := append (move ~handlers) (maindo.UiEvents.on ~(form.[1]) (lambda ~(form.[2]) ~(form.[3]))))
             }
-            (and (= (length form) 2) (= form.[0] 'emits)) = {
-                kind EventKind := eval form.[1]
-                declared := append (move declared) kind
+            (and (== size 2) (== form.[0] 'emits)) = {
+                `(~declared := append (move ~declared) ~(form.[1]))
             }
-            (and (= (length form) 4) (= form.[0] 'after-layout)) = {
-                result.after-layout := eval (syntax-with-head 'lambda form 1)
+            (and (== size 4) (== form.[0] 'after-layout)) = {
+                `(~result.after-layout := lambda ~(form.[1]) ~(form.[2]) ~(form.[3]))
             }
             true = {
-                value := eval form
-                if (is value EventHandler) {
-                    handlers := append (move handlers) value
-                } else {
-                    children := add-widget (move children) value
+                value := fresh-name 'value
+                `{
+                    ~value := ~form
+                    $if (maindo.UiWidgetDsl.event-handler? ~value) {
+                        ~handlers := append (move ~handlers) ~value
+                    } {
+                        ~children := maindo.UiWidgetDsl.add-widget (move ~children) ~value
+                    }
                 }
             }
         }
+        statements := append (move statements) statement
+        index := number-add index 1
     }
-    result.children := move children
-    result.handlers := move handlers
-    result.emits := move declared
-    result
+    `{
+        ~result := maindo.UiWidgetDsl.widget-base ~name ~direction
+        ~children := ~result.children
+        ~handlers := ~result.handlers
+        ~declared := ~result.emits
+        ~@statements
+        ~result.children := move ~children
+        ~result.handlers := move ~handlers
+        ~result.emits := move ~declared
+        ~result
+    }
 }
 
-; Named declarations use ordinary Maindo parameters and return types.
-command widget forms {
-    emit-declarations (if (= (length forms) 2) nothing else (syntax-call 'do (syntax-with-head 'fun forms 0)))
-    when (not (= (length forms) 2)) { ^ fail "Expected a widget block or a module-scope widget declaration" }
-    widget-body (eval forms.[0]) Layout.layout-x forms.[1]
+; widget NAME { ... } builds a widget; widget NAME PARAMETERS... { ... } at file
+; scope declares a function that builds one.
+command widget forms... {
+    when (== (length forms) 2) { ^ widget-code forms.[0] 'maindo.LayoutModel.layout-x forms.[1] }
+    `(fun ~@forms)
 }
-command row forms { widget-body "row" Layout.layout-x forms.[0] }
-command column forms { widget-body "column" Layout.layout-y forms.[0] }
-command box forms { widget-body "box" Layout.layout-x forms.[0] }
+command row block { widget-code "row" 'maindo.LayoutModel.layout-x block }
+command column block { widget-code "column" 'maindo.LayoutModel.layout-y block }
+command box block { widget-code "box" 'maindo.LayoutModel.layout-x block }
+command handle-events block { widget-code "handle-events" 'maindo.LayoutModel.layout-y block }
 
-command handle-events forms {
-    when (not (= (length forms) 1)) { ^ fail "handle-events expects one block" }
-    widget-body "handle-events" Layout.layout-y forms.[0]
-}
-
-command slot forms {
-    eval (syntax-with-head 'lambda forms.[0] 1)
-}
+; slot (with { ... }) becomes a function of no arguments.
+command slot form { `(lambda ~@(block-forms form)) }

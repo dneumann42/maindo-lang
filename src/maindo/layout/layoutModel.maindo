@@ -26,7 +26,7 @@ around Distribution := next between
 evenly Distribution := next around
 
 fun cross axis Axis -> Axis {
-    if (= axis layout-x) layout-y else layout-x
+    if (== axis layout-x) layout-y else layout-x
 }
 
 struct Length [
@@ -99,9 +99,9 @@ fun inset length Length -> Edges { Edges length length length length }
 
 fun to-px length Length viewport Viewport -> Number {
     cond {
-        (= length.unit pixels) = length.value
-        (= length.unit view-width) = * length.value (/ viewport.width 100)
-        (= length.unit view-height) = * length.value (/ viewport.height 100)
+        (== length.unit pixels) = length.value
+        (== length.unit view-width) = * length.value (/ viewport.width 100)
+        (== length.unit view-height) = * length.value (/ viewport.height 100)
         true = * length.value viewport.text-size
     }
 }

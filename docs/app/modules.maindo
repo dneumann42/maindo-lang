@@ -120,7 +120,7 @@ sheet := Css.css {
 }
 
 assert (starts-with sheet \".layout > main\")
-assert (= (Css.rule \"p\" { margin = 0 }) \"p {\\n    margin: 0;\\n}\\n\")
+assert (== (Css.rule \"p\" { margin = 0 }) \"p {\\n    margin: 0;\\n}\\n\")
 "
     }))
 
@@ -234,7 +234,7 @@ use std.Term as term
 buffer := term.virtual-term-buffer 5 2
 term.term-write buffer \"Hello\"
 lines := term.virtual-lines buffer
-assert (= lines.[0] \"Hello\")
+assert (== lines.[0] \"Hello\")
 "
     }))
 

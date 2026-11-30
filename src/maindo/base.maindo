@@ -7,27 +7,20 @@ include io
 include iterators
 
 ; Binding is a command like any other. $bind creates a local the first time a
-; name is bound in a scope, then assigns to it. Spliced at a command's call
-; site, it binds in the scope the command was called from.
-postfix-command := target value { eval (syntax-call '$bind target value) }
+; name is bound in a scope, then assigns to it. $set-field replaces a field
+; of a record held in a binding: x.a.b := value.
+postfix-command := target value {
+    $if ($if (== (length target) 3) (== (syntax-symbol-name target.[0]) ".") false) \
+        `($set-field ~target ~value) \
+        `($bind ~target ~value)
+}
 
-; The compiler implements = itself: written infix, (key = value) builds a pair,
-; and written first, (= a b) compares. This declaration gives it postfix
+; The compiler implements = itself: (key = value) builds a pair, using the
+; name itself when the key is a symbol. This declaration gives it postfix
 ; spelling, and name resolution skips it, so this body never runs.
-postfix-command = left right { pair (eval left) (eval right) }
+postfix-command = left right { fail "= is built into the compiler" }
 
-postfix-command += target value {
-    eval (syntax-call ':= target (syntax-call '+ target value))
-}
-
-postfix-command *= target value {
-    eval (syntax-call ':= target (syntax-call '* target value))
-}
-
-postfix-command /= target value {
-    eval (syntax-call ':= target (syntax-call '/ target value))
-}
-
-postfix-command -= target value {
-    eval (syntax-call ':= target (syntax-call '- target value))
-}
+postfix-command += target value { `(~target := (+ ~target ~value)) }
+postfix-command *= target value { `(~target := (* ~target ~value)) }
+postfix-command /= target value { `(~target := (/ ~target ~value)) }
+postfix-command -= target value { `(~target := (- ~target ~value)) }

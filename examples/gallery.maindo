@@ -116,12 +116,12 @@ ui.widget gallery-section title String content Callable -> Widget {
 
 fun gallery-width -> Number {
     size := (terminal-size)
-    if (= size nothing) 80 else size.width
+    if (== size nothing) 80 else size.width
 }
 
 fun gallery-height -> Number {
     size := (terminal-size)
-    if (= size nothing) 24 else size.height
+    if (== size nothing) 24 else size.height
 }
 
 fun gallery-field-width preferred Number -> Number {
@@ -161,16 +161,16 @@ fun gallery-style -> TerminalTheme {
     ; Background, panel, button, field, selected, hover, pressed, title,
     ; text, muted text, accent, title text.
     palette := cond {
-        (= (@ model.theme) 1) = [[244 245 248] [255 255 255] [226 230 238] [255 255 255]
+        (== (@ model.theme) 1) = [[244 245 248] [255 255 255] [226 230 238] [255 255 255]
             [206 221 248] [203 210 224] [178 187 206] [46 92 190]
             [24 27 34] [72 78 94] [37 79 168] [255 255 255]]
-        (= (@ model.theme) 2) = [[0 0 0] [8 8 8] [24 24 24] [0 0 0]
+        (== (@ model.theme) 2) = [[0 0 0] [8 8 8] [24 24 24] [0 0 0]
             [0 0 128] [64 64 64] [80 80 80] [0 0 128]
             [255 255 255] [208 208 208] [255 214 0] [255 255 255]]
-        (= (@ model.theme) 3) = [[28 24 20] [42 36 30] [72 60 46] [34 29 24]
+        (== (@ model.theme) 3) = [[28 24 20] [42 36 30] [72 60 46] [34 29 24]
             [92 74 52] [98 82 62] [46 38 29] [72 60 46]
             [240 230 214] [200 184 158] [255 199 120] [240 230 214]]
-        (= (@ model.theme) 4) = [[12 12 16] [28 30 38] [52 56 72] [20 22 28]
+        (== (@ model.theme) 4) = [[12 12 16] [28 30 38] [52 56 72] [20 22 28]
             [64 70 92] [84 90 116] [38 41 53] [40 50 79]
             [230 232 238] [180 184 196] [155 193 249] [242 243 247]]
         true = [[32 35 42] [47 51 61] [58 63 75] [27 30 38]
@@ -249,12 +249,12 @@ ui.widget gallery-cards model Gallery -> Widget {
     gallery-section "Tabs & cards" (lambda {
         ui.tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats (lambda index {
             cond {
-                (= index 0) = (ui.card-row {
+                (== index 0) = (ui.card-row {
                     ui.stat-card "Count" (@ model.count) "Menu or buttons"
                     ui.stat-card "Quantity" (@ model.quantity)
                     ui.stat-card "Modules" (length (@ model.modules)) "of 5"
                 })
-                (= index 1) = (ui.card "Session" { ui.switch "wifi" "Wifi" model.wifi })
+                (== index 1) = (ui.card "Session" { ui.switch "wifi" "Wifi" model.wifi })
                 true = (ui.card-panel "Actions" (lambda { ui.caption "Restore the gallery defaults." })
                     (lambda { ui.button "reset" "Reset gallery" (lambda delivery { (reset-gallery) }) }))
             }
@@ -280,8 +280,8 @@ ui.widget scrolling model Gallery -> Widget {
                 event ui.key-event delivery {
                     key := (ui.payload delivery).name
                     cond {
-                        (= key "left") = (scroll-horizontal model -1)
-                        (= key "right") = (scroll-horizontal model 1)
+                        (== key "left") = (scroll-horizontal model -1)
+                        (== key "right") = (scroll-horizontal model 1)
                         true = (ui.reemit delivery)
                     }
                 }
@@ -306,7 +306,7 @@ fun compare-text left String right String -> Number {
     cursor := 0
     while (and (< cursor (length left)) (< cursor (length right))) {
         order := - (codepoint left.[cursor]) (codepoint right.[cursor])
-        when (not (= order 0)) { ^ order }
+        when (not (== order 0)) { ^ order }
         cursor += 1
     }
     - (length left) (length right)
@@ -314,8 +314,8 @@ fun compare-text left String right String -> Number {
 
 fun item-value index Number column Number {
     cond {
-        (= column 0) = (interpolate inventory-items.[(% index (length inventory-items))] " " (+ index 1))
-        (= column 1) = categories.[(% index (length categories))]
+        (== column 0) = (interpolate inventory-items.[(% index (length inventory-items))] " " (+ index 1))
+        (== column 1) = categories.[(% index (length categories))]
         true = (% (+ (* index 17) 9) 101)
     }
 }
@@ -333,7 +333,7 @@ ui.widget inventory model Gallery -> Widget {
             ui.data-table "inventory" columns 120 (lambda index col {
                 ui.table-text (item-value index col) columns.[col].width
             }) model.inventory-sort model.inventory-offset (selected = model.selected) (rows = rows) (compare = (lambda left right col {
-                if (= col 2) (- (item-value left col) (item-value right col)) else (compare-text (item-value left col) (item-value right col))
+                if (== col 2) (- (item-value left col) (item-value right col)) else (compare-text (item-value left col) (item-value right col))
             }))
             when (>= (@ model.selected) 0) {
                 ui.caption (interpolate "Selected item: " (item-value (@ model.selected) 0))
@@ -344,11 +344,11 @@ ui.widget inventory model Gallery -> Widget {
 
 fun member-value member Member column Number {
     cond {
-        (= column 0) = member.name
-        (= column 1) = member.email
-        (= column 2) = roles.[member.role]
-        (= column 3) = teams.[member.team]
-        (= column 4) = member.hours
+        (== column 0) = member.name
+        (== column 1) = member.email
+        (== column 2) = roles.[member.role]
+        (== column 3) = teams.[member.team]
+        (== column 4) = member.hours
         true = (interpolate (if member.admin "Admin " else "") (if member.remote "Remote" else ""))
     }
 }
@@ -364,7 +364,7 @@ ui.widget members-table model Gallery -> Widget {
     ui.data-table "members" columns (length members) (lambda index col {
         ui.table-text (member-value members.[index] col) widths.[col]
     }) model.member-sort model.member-offset (rows = 5) (compare = (lambda left right col {
-        if (= col 4) (- members.[left].hours members.[right].hours) else (compare-text (member-value members.[left] col) (member-value members.[right] col))
+        if (== col 4) (- members.[left].hours members.[right].hours) else (compare-text (member-value members.[left] col) (member-value members.[right] col))
     }))
 }
 
@@ -389,7 +389,7 @@ ui.widget dialogs model Gallery -> Widget {
                 })
                 ui.button "toast" "Toast" (lambda delivery { @= model.answer "Copied to clipboard (toast example)" })
             }
-            when (not (= (@ model.answer) "")) { ui.caption (interpolate "Last answer: " (@ model.answer)) }
+            when (not (== (@ model.answer) "")) { ui.caption (interpolate "Last answer: " (@ model.answer)) }
             members-table model
         }
     })
@@ -408,11 +408,11 @@ fun valid-email text String -> Boolean {
     for index (range 0 (length text)) {
         ch := text.[index]
         when (one-of ch [#" " #"\t" #"\r" #"\n"]) { ^ false }
-        when (= ch #"@") {
+        when (== ch #"@") {
             when (>= at 0) { ^ false }
             at := index
         }
-        when (and (>= at 0) (= ch #".")) { dot := index }
+        when (and (>= at 0) (== ch #".")) { dot := index }
     }
     (and (> at 0) (> dot (+ at 1)) (< dot (- (length text) 1)))
 }
@@ -422,8 +422,8 @@ fun member-error form MemberDraft -> String {
         (blank-text (@ form.name)) = "A name is required."
         (not (valid-email (@ form.email))) = "Enter a valid email address."
         (< (@ form.team) 0) = "Pick a team."
-        (= (length (@ form.access)) 0) = "Grant at least one access area."
-        (and (= (@ form.role) 4) (> (@ form.hours) 30)) = "Contractors are capped at 30 hours a week."
+        (== (length (@ form.access)) 0) = "Grant at least one access area."
+        (and (== (@ form.role) 4) (> (@ form.hours) 30)) = "Contractors are capped at 30 hours a week."
         (not (@ form.agreed)) = "Confirm that you checked the details."
         true = ""
     }
@@ -431,7 +431,7 @@ fun member-error form MemberDraft -> String {
 
 fun add-member model Gallery form MemberDraft {
     @= form.tried true
-    when (not (= (member-error form) "")) { ^ nothing }
+    when (not (== (member-error form) "")) { ^ nothing }
     member := (Member (@ form.name) (@ form.email) (@ form.bio) (@ form.role) (@ form.team)
         (@ form.access) (@ form.hours) (@ form.rate) (@ form.admin) (@ form.remote) (@ form.welcome))
     @= model.members (append (@ model.members) member)
@@ -493,8 +493,8 @@ ui.widget member-form model Gallery form MemberDraft columns Number -> Widget {
             ui.caption "Changes remain in the draft until you add the member."
             ui.tabbed-view "member-draft" ["Identity" "Access & schedule" "About"] form.page (lambda tab {
                 cond {
-                    (= tab 0) = (identity-fields form columns)
-                    (= tab 1) = (access-fields form columns)
+                    (== tab 0) = (identity-fields form columns)
+                    (== tab 1) = (access-fields form columns)
                     true = (about-fields form columns)
                 }
             })
@@ -515,21 +515,21 @@ ui.widget answer-button model Gallery id String label String answer String -> Wi
 
 ui.widget popup model Gallery kind String columns Number -> Widget {
     title := cond {
-        (= kind "alert") = "Build"
-        (= kind "confirm") = "Delete"
-        (= kind "ask") = "Unsaved changes"
+        (== kind "alert") = "Build"
+        (== kind "confirm") = "Delete"
+        (== kind "ask") = "Unsaved changes"
         true = "New folder"
     }
     gallery-section title (lambda {
         ui.column {
             event ui.committed delivery { finish model (interpolate "prompt: " (@ prompt)) }
             cond {
-                (= kind "alert") = (ui.column {
+                (== kind "alert") = (ui.column {
                     ui.label "The build finished without warnings."
                     ui.caption "412 files, 3.1 s"
                     answer-button model "ok" "OK" "alert closed"
                 })
-                (= kind "confirm") = (ui.column {
+                (== kind "confirm") = (ui.column {
                     ui.label "Delete the 3 selected files?"
                     ui.row {
                         gap = 1
@@ -537,7 +537,7 @@ ui.widget popup model Gallery kind String columns Number -> Widget {
                         answer-button model "keep" "Keep" "confirm: kept"
                     }
                 })
-                (= kind "ask") = (ui.column {
+                (== kind "ask") = (ui.column {
                     ui.label "Save changes to notes.txt before closing?"
                     ui.row {
                         gap = 1
@@ -570,7 +570,7 @@ ui.widget main-page model Gallery -> Widget {
         gap = 1
         event ui.changed delivery {
             change := ui.payload delivery
-            if (and (is change Record) (= change.id "gallery")) { @= model.page-scroll 0 } else { ui.reemit delivery }
+            if (and (is change Record) (== change.id "gallery")) { @= model.page-scroll 0 } else { ui.reemit delivery }
         }
         ui.tool-bar {
             ui.menu "file" "File" model.file {
@@ -594,11 +594,11 @@ ui.widget main-page model Gallery -> Widget {
         ui.scroll-area "gallery-page" body-height model.page-scroll (lambda {
             page := @ model.page
             cond {
-                (= page 0) = (controls model)
-                (= page 1) = (entry-controls model)
-                (= page 2) = (gallery-cards model)
-                (= page 3) = (scrolling model)
-                (= page 4) = (inventory model)
+                (== page 0) = (controls model)
+                (== page 1) = (entry-controls model)
+                (== page 2) = (gallery-cards model)
+                (== page 3) = (scrolling model)
+                (== page 4) = (inventory model)
                 true = (dialogs model)
             }
         })
@@ -618,7 +618,7 @@ struct GalleryView current &+Gallery
 method build-view view GalleryView app Ui -> Widget {
     model := @ view.current
     active := @ dialog
-    when (= active "") { @= model.dialog-scroll 0 }
+    when (== active "") { @= model.dialog-scroll 0 }
     page := ui.column {
         width = (grow)
         height = (grow)
@@ -627,8 +627,8 @@ method build-view view GalleryView app Ui -> Widget {
         event ui.key-event delivery {
             name := (ui.payload delivery).name
             cond {
-                (and (= active "") (= name "+")) = (change-count model 1)
-                (and (= active "") (= name "-")) = (change-count model -1)
+                (and (== active "") (== name "+")) = (change-count model 1)
+                (and (== active "") (== name "-")) = (change-count model -1)
                 true = (ui.reemit delivery)
             }
         }
@@ -647,12 +647,12 @@ method build-view view GalleryView app Ui -> Widget {
         }
         main-page model
     }
-    when (= active "") { ^ page }
-    width := if (= active "member") 68 else 48
-    height := if (= active "member") 21 else (if (= active "prompt") 12 else 10)
+    when (== active "") { ^ page }
+    width := if (== active "member") 68 else 48
+    height := if (== active "member") 21 else (if (== active "prompt") 12 else 10)
     ui.dialog page active width height (lambda { @= dialog "" }) (lambda columns rows {
         ui.scroll-area active rows model.dialog-scroll (lambda {
-            if (= active "member") (member-form model (@ draft) columns) else (popup model active columns)
+            if (== active "member") (member-form model (@ draft) columns) else (popup model active columns)
         })
     })
 }

@@ -5,6 +5,6 @@ echo "Built from " \
     (+ 20 22)                 ; Built from 42
 
 value := { first := 40, + first 2 }
-assert (= value 42)
-assert (= (do 1 2 42) 42)     ; do explicitly sequences expressions.
-assert (= nothing nothing)
+assert (== value 42)
+assert (== (do 1 2 42) 42)     ; do explicitly sequences expressions.
+assert (== nothing nothing)

@@ -19,7 +19,7 @@ fun payload delivery EventDelivery { (@ delivery.state).payload }
 fun set-payload delivery EventDelivery value {
     state := @ delivery.state
     validator := delivery.kind.validate
-    when (and (not (= validator nothing)) (not (validator value))) {
+    when (and (not (== validator nothing)) (not (validator value))) {
         fail (interpolate "Invalid payload for " delivery.kind.name)
     }
     state.payload := value
@@ -41,13 +41,13 @@ fun ui -> Ui {
 fun scene app Ui { @ app.mounted }
 fun event-log app Ui -> List { @ app.events }
 fun focused-key app Ui -> String { @ app.focus }
-fun focused app Ui key String -> Boolean { and (not (= key "")) (= key (@ app.focus)) }
-fun hovered app Ui key String -> Boolean { and (not (= key "")) (= key (@ app.hover)) }
-fun pressed app Ui key String -> Boolean { and (not (= key "")) (= key (@ app.pressed)) }
+fun focused app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.focus)) }
+fun hovered app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.hover)) }
+fun pressed app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.pressed)) }
 
 fun widget-path root key String -> List {
-    when (= root nothing) { ^ [] }
-    when (= root.key key) { ^ [root] }
+    when (== root nothing) { ^ [] }
+    when (== root.key key) { ^ [root] }
     for child (items root.children) {
         descendants := widget-path child key
         when (> (length descendants) 0) { ^ append (move descendants) root }
@@ -65,7 +65,7 @@ fun overlays app Ui -> List { @ app.overlays }
 
 fun is-overlay app Ui key String -> Boolean {
     for entry (items (overlays app)) {
-        when (= entry.key key) { ^ true }
+        when (== entry.key key) { ^ true }
     }
     false
 }
@@ -82,7 +82,7 @@ fun active-modal app Ui {
 
 fun top-overlay app Ui {
     entries := overlays app
-    if (= (length entries) 0) nothing else entries.[(- (length entries) 1)]
+    if (== (length entries) 0) nothing else entries.[(- (length entries) 1)]
 }
 
 fun current-widget-key app Ui -> String {
@@ -124,7 +124,7 @@ fun matching-handler handlers List kind EventKind {
     index := 0
     while (< index (length handlers)) {
         handler := handlers.[index]
-        when (= handler.kind.name kind.name) { ^ handler }
+        when (== handler.kind.name kind.name) { ^ handler }
         index += 1
     }
     nothing
@@ -142,7 +142,7 @@ fun dispatch-route app Ui route List source String kind EventKind value (boundar
         entry := route.[index]
         path := append (move path) entry.key
         handler := matching-handler entry.widget.handlers kind
-        when (not (= handler nothing)) {
+        when (not (== handler nothing)) {
             handled := append (move handled) entry.key
             current := @ state
             current.bubble := false
@@ -150,7 +150,7 @@ fun dispatch-route app Ui route List source String kind EventKind value (boundar
             invoke-handler app route index handler (EventDelivery kind source entry.key state app)
             consumed := not (@ state).bubble
         }
-        index := if (= entry.key boundary) (length route) else (+ index 1)
+        index := if (== entry.key boundary) (length route) else (+ index 1)
     }
     $append-list-ref app.events (EventRecord kind source (move path) (move handled) consumed)
     consumed
@@ -169,9 +169,9 @@ fun emit app Ui key String kind EventKind value -> Boolean {
 
 fun emit-from app Ui key String kind EventKind value -> Boolean {
     entry := find-widget app key
-    when (= entry nothing) { ^ fail "Cannot emit from an unmounted widget" }
+    when (== entry nothing) { ^ fail "Cannot emit from an unmounted widget" }
     for declared (items entry.widget.emits) {
-        when (= declared.name kind.name) { ^ emit app key kind value }
+        when (== declared.name kind.name) { ^ emit app key kind value }
     }
     fail (interpolate entry.widget.name " does not emit " kind.name)
 }

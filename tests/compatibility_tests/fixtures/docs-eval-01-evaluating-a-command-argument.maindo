@@ -1,5 +1,3 @@
-command evaluate-first arguments {
-    eval arguments.[0]
-}
+command evaluate-first arguments... { arguments.[0] }
 base := 40
-assert (= (evaluate-first (+ base 2)) 42)
+assert (== (evaluate-first (+ base 2)) 42)

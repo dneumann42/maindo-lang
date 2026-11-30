@@ -1,4 +1,4 @@
-export [html fragment doctype comment tag div h1 p]
+export [html fragment doctype comment tag div h1 p attribute element-markup fragment-markup]
 
 html-class := class HtmlElement [] { markup String }
 
@@ -8,12 +8,12 @@ fun escape-html value String -> String {
     escaped := ""
     next := items value
     character := (next)
-    while (not (= character nothing)) {
+    while (not (== character nothing)) {
         replacement := cond {
-            (= character #"&") = "&amp;"
-            (= character #"<") = "&lt;"
-            (= character #">") = "&gt;"
-            (= character #"\"") = "&quot;"
+            (== character #"&") = "&amp;"
+            (== character #"<") = "&lt;"
+            (== character #">") = "&gt;"
+            (== character #"\"") = "&quot;"
             true = tostring character
         }
         escaped := join-text escaped replacement
@@ -23,13 +23,13 @@ fun escape-html value String -> String {
 }
 
 fun html-name value String -> String {
-    when (= value "") { fail "expected an HTML name" }
+    when (== value "") { fail "expected an HTML name" }
     next := items value
     character := (next)
-    while (not (= character nothing)) {
-        when (or (<= (codepoint character) 32) (= character #"\"") (= character #"'")
-            (= character #"<") (= character #">") (= character #"/")
-            (= character #"=") (= character #"`")) {
+    while (not (== character nothing)) {
+        when (or (<= (codepoint character) 32) (== character #"\"") (== character #"'")
+            (== character #"<") (== character #">") (== character #"/")
+            (== character #"=") (== character #"`")) {
             fail (interpolate "invalid HTML name: " value)
         }
         character := (next)
@@ -51,7 +51,7 @@ fun lower-name value String -> String {
     result := ""
     next := items value
     character := (next)
-    while (not (= character nothing)) {
+    while (not (== character nothing)) {
         result := interpolate result (ascii-lower character)
         character := (next)
     }
@@ -70,7 +70,7 @@ fun contains-text text String needle String ignore-case Boolean -> Boolean {
         while (and matches (< offset width)) {
             character := characters.[(+ index offset)]
             when ignore-case { character := ascii-lower character }
-            matches := = character pattern.[offset]
+            matches := == character pattern.[offset]
             offset := + offset 1
         }
         when matches { ^ true }
@@ -80,7 +80,7 @@ fun contains-text text String needle String ignore-case Boolean -> Boolean {
 }
 
 fun attribute key String value -> String {
-    when (= value nothing) { ^ "" }
+    when (== value nothing) { ^ "" }
     name := html-name key
     when (and (is value Boolean) (one-of (lower-name name) [
         "allowfullscreen" "alpha" "async" "autofocus" "autoplay" "checked"
@@ -96,7 +96,7 @@ fun attribute key String value -> String {
 }
 
 fun child-markup value text-only Boolean raw-text Boolean -> String {
-    when (= value nothing) { ^ "" }
+    when (== value nothing) { ^ "" }
     when (is value List) {
         result := ""
         index := 0
@@ -106,7 +106,7 @@ fun child-markup value text-only Boolean raw-text Boolean -> String {
         }
         ^ result
     }
-    when (= (class-of value) html-class) {
+    when (== (class-of value) html-class) {
         when text-only { fail "expected text inside this HTML element" }
         ^ value.markup
     }
@@ -120,7 +120,7 @@ fun render-element name String attributes String children String -> HtmlElement 
     kind := lower-name name
     when (one-of kind ["area" "base" "br" "col" "embed" "hr" "img" "input" "link"
         "meta" "param" "source" "track" "wbr"]) {
-        when (not (= children "")) { fail (interpolate name " cannot have children") }
+        when (not (== children "")) { fail (interpolate name " cannot have children") }
         ^ markup opening
     }
     when (and (one-of kind ["pre" "textarea" "listing"]) (starts-with children "\n")) {
@@ -129,18 +129,8 @@ fun render-element name String attributes String children String -> HtmlElement 
     markup (interpolate opening children "</" name ">")
 }
 
-command child-value arguments {
-    form := eval arguments.[0]
-    when (and (= (length form) 2) (not (= (length form.[1]) 0)) (= form.[1].[0] 'do)) {
-        ^ element (syntax-atom-text form.[0]) form.[1] true
-    }
-    eval form
-}
-
-command element name block-expression declarative {
-    block := eval block-expression
-    when (not (= block.[0] 'do)) { ^ fail "expected an HTML element block" }
-    element-name := html-name (eval name)
+fun element-markup name String attributes (List String) children List -> HtmlElement {
+    element-name := html-name name
     initial := codepoint (ascii-lower element-name.[0])
     when (or (< initial 97) (< 122 initial)) {
         fail "an HTML element name must start with an ASCII letter"
@@ -148,21 +138,51 @@ command element name block-expression declarative {
     kind := lower-name element-name
     raw-text := one-of kind ["script" "style" "iframe" "xmp" "noembed" "noframes"]
     text-only := or raw-text (one-of kind ["title" "textarea"])
-    attributes := ""
-    children := ""
-    each-syntax block form {
-        if (and (= (length form) 3) (= form.[0] '=)) {
-            part := attribute (syntax-atom-text form.[1]) (eval form.[2])
-            attributes := join-text attributes part
-        } else {
-            value := if (eval declarative) (child-value form) else (eval form)
-            children := join-text children (child-markup value text-only raw-text)
-        }
+    attribute-text := ""
+    for part (items attributes) { attribute-text := join-text attribute-text part }
+    child-text := ""
+    for child (items children) {
+        child-text := join-text child-text (child-markup child text-only raw-text)
     }
-    when (and raw-text (contains-text children (join-text "</" kind) true)) {
+    when (and raw-text (contains-text child-text (join-text "</" kind) true)) {
         fail (interpolate "closing tag in " element-name " text")
     }
-    render-element element-name attributes children
+    render-element element-name attribute-text child-text
+}
+
+fun fragment-markup children List -> HtmlElement {
+    text := ""
+    for child (items children) { text := join-text text (child-markup child false false) }
+    markup text
+}
+
+; The element commands run while the program compiles. A block's name = value
+; forms become attributes and its other forms become children. Inside html
+; and fragment, a form like p { ... } is itself an element.
+
+fun element-code name block declarative {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { fail "expected an HTML element block" }
+    attributes := []
+    children := []
+    index := 1
+    while (< index (length block)) {
+        form := block.[index]
+        if (and (== (length form) 3) (== form.[0] '=)) {
+            attribute := `(maindo.Html.attribute ~(syntax-atom-text form.[1]) ~(form.[2]))
+            attributes := append (move attributes) attribute
+        } else {
+            children := append (move children) (if declarative (child-code form) else form)
+        }
+        index := number-add index 1
+    }
+    `(maindo.Html.element-markup ~name [~@attributes] [~@children])
+}
+
+fun child-code form {
+    when (and (== (length form) 2) (not (== (length form.[1]) 0)) (== form.[1].[0] 'do)) {
+        ^ element-code (syntax-atom-text form.[0]) form.[1] true
+    }
+    form
 }
 
 fun doctype { markup "<!doctype html>" }
@@ -171,42 +191,26 @@ fun comment text String -> HtmlElement {
     when (or (starts-with text ">") (starts-with text "->")
         (contains-text text "<!--" false) (contains-text text "-->" false)
         (contains-text text "--!>" false)
-        (and (<= 3 (length text)) (= text.[(- (length text) 3)] #"<")
-            (= text.[(- (length text) 2)] #"!") (= text.[(- (length text) 1)] #"-"))) {
+        (and (<= 3 (length text)) (== text.[(- (length text) 3)] #"<")
+            (== text.[(- (length text) 2)] #"!") (== text.[(- (length text) 1)] #"-"))) {
         fail "invalid HTML comment text"
     }
     markup (interpolate "<!--" text "-->")
 }
 
-command fragment forms {
-    when (or (not (= (length forms) 1)) (not (= forms.[0].[0] 'do))) {
-        ^ fail "fragment expects one block"
+command fragment block {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { ^ fail "fragment expects one block" }
+    children := []
+    index := 1
+    while (< index (length block)) {
+        children := append (move children) (child-code block.[index])
+        index := number-add index 1
     }
-    children := ""
-    each-syntax forms.[0] form {
-        children := join-text children (child-markup (child-value form) false false)
-    }
-    markup children
+    `(maindo.Html.fragment-markup [~@children])
 }
 
-command html forms {
-    when (not (= (length forms) 1)) { ^ fail "html expects one block" }
-    element "html" forms.[0] true
-}
-
-command tag name block { element (eval name) block false }
-
-command div forms {
-    when (not (= (length forms) 1)) { fail "div expects one block" }
-    element "div" forms.[0] false
-}
-
-command h1 forms {
-    when (not (= (length forms) 1)) { fail "h1 expects one block" }
-    element "h1" forms.[0] false
-}
-
-command p forms {
-    when (not (= (length forms) 1)) { fail "p expects one block" }
-    element "p" forms.[0] false
-}
+command html block { element-code "html" block true }
+command tag name block { element-code name block false }
+command div block { element-code "div" block false }
+command h1 block { element-code "h1" block false }
+command p block { element-code "p" block false }

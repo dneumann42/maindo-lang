@@ -8,9 +8,9 @@
 TEST_CASE("Commands splice caller syntax without capturing command bindings")
 {
     const auto source = R"maindo(
-command choose xs {
+command choose form {
     temporary := true
-    when temporary { ^ eval xs.[0] }
+    when temporary { ^ form }
 }
 fun choose-value temporary {
     choose (+ temporary 2)
@@ -31,7 +31,7 @@ TEST_CASE("Compiled eval reuses lexical bindings and builds syntax from data")
 fun twice n { + n n }
 x := 20
 form := list 'twice x
-assert (= (eval form) 40)
+assert (== (eval form) 40)
 eval (read "(+ x (twice 11))")
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -42,17 +42,17 @@ TEST_CASE("Dynamic eval raises catchable diagnostics and preserves raised values
 {
     const auto source = R"maindo(
 syntax := try { eval ")" } catch error { error }
-assert (= syntax.[0] 'syntax-error)
-assert (= syntax.[1] "1:1: expected an expression")
-assert (= (try { eval (read ")") } catch error { error }) syntax)
+assert (== syntax.[0] 'syntax-error)
+assert (== syntax.[1] "1:1: expected an expression")
+assert (== (try { eval (read ")") } catch error { error }) syntax)
 unbound := try { eval "missing-name" } catch error { error }
-assert (= unbound.[0] 'runtime-error)
-assert (= unbound.[1] "unknown name: missing-name")
+assert (== unbound.[0] 'runtime-error)
+assert (== unbound.[1] "unknown name: missing-name")
 runtime := try { eval "[].[1]" } catch error { error }
-assert (= runtime.[0] 'runtime-error)
+assert (== runtime.[0] 'runtime-error)
 assert (< 0 (length runtime.[1]))
-assert (= (try { eval "raise nothing" } catch error { error }) nothing)
-assert (= (try { eval "fail \"explicit\"" } catch error { error }) "explicit")
+assert (== (try { eval "raise nothing" } catch error { error }) nothing)
+assert (== (try { eval "fail \"explicit\"" } catch error { error }) "explicit")
 eval "(+ 20 22)"
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -66,14 +66,14 @@ owner := shared 1
 observer := weak owner
 alias := owner
 write-ref alias 7
-assert (= (read-ref owner) 7)
+assert (== (read-ref owner) 7)
 owner := nothing
-assert (not (= (lock observer) nothing))
+assert (not (== (lock observer) nothing))
 alias := nothing
-assert (= (lock observer) nothing)
+assert (== (lock observer) nothing)
 first := unique 40
 second := move first
-assert (= first nothing)
+assert (== first nothing)
 write-ref second (+ (read-ref second) 2)
 read-ref second
 )maindo";
@@ -91,7 +91,7 @@ copy := reader
 alias (Ref Reader) := ref reader
 next alias
 next (ref reader)
-assert (= copy.index 40)
+assert (== copy.index 40)
 reader.index
 )maindo")) == Object{Number{42}});
 
@@ -119,7 +119,7 @@ cell &^Number := &^ 2
 assert (is observer &!Number)
 assert (is owner (&+))
 assert (is (&^ 2) (&^))
-assert (= (to-source &!Number) "&!Number")
+assert (== (to-source &!Number) "&!Number")
 base Number := 40
 borrow &Number := & base
 assert (is borrow &Number)
@@ -133,9 +133,9 @@ assert (is borrow &Number)
 TEST_CASE("Commands can select syntax using compile-time conditions")
 {
     const auto source = R"maindo(
-command maybe xs {
-    when (= (length xs) 0) { ^ 41 }
-    eval xs.[0]
+command maybe forms... {
+    when (== (length forms) 0) { ^ 41 }
+    forms.[0]
 }
 + (maybe) (maybe 1)
 )maindo";
@@ -150,12 +150,12 @@ fun counted calls value {
     write-ref calls (+ (read-ref calls) 1)
     value
 }
-assert (= (if true 42 else (fail "else evaluated")) 42)
-assert (= (if false (fail "then evaluated")) nothing)
-assert (= (and (counted calls 9) false (fail "and did not short circuit")) false)
-assert (= (or false (counted calls 7) (fail "or did not short circuit")) 7)
-assert (= (and) true)
-assert (= (or) false)
+assert (== (if true 42 else (fail "else evaluated")) 42)
+assert (== (if false (fail "then evaluated")) nothing)
+assert (== (and (counted calls 9) false (fail "and did not short circuit")) false)
+assert (== (or false (counted calls 7) (fail "or did not short circuit")) 7)
+assert (== (and) true)
+assert (== (or) false)
 assert (> 2 1)
 read-ref calls
 )maindo";
@@ -168,7 +168,7 @@ read-ref calls
 
 TEST_CASE("Program definitions can override prelude commands")
 {
-    CHECK(maindo::eval(Read("command if xs { 42 }\n(if)")) == Object{Number{42}});
+    CHECK(maindo::eval(Read("command if xs... { 42 }\n(if)")) == Object{Number{42}});
 }
 
 TEST_CASE("The Maindo cond command splices only the selected clause at runtime")
@@ -176,18 +176,18 @@ TEST_CASE("The Maindo cond command splices only the selected clause at runtime")
     const auto source = R"maindo(
 fun choose value {
     picked := cond {
-        (= value 1) = { ^ 21 }
-        (= value 2) = nothing
-        (= value 3) = { fail "unexpected branch" }
+        (== value 1) = { ^ 21 }
+        (== value 2) = nothing
+        (== value 3) = { fail "unexpected branch" }
         true = 42
     }
-    assert (not (= value 1))
+    assert (not (== value 1))
     picked
 }
-assert (= (choose 1) 21)
-assert (= (choose 2) nothing)
-assert (= (choose 4) 42)
-assert (= (cond {}) nothing)
+assert (== (choose 1) 21)
+assert (== (choose 2) nothing)
+assert (== (choose 4) 42)
+assert (== (cond {}) nothing)
 cond {
     false = (fail "unexpected branch")
     true = (+ 20 22)
@@ -203,14 +203,14 @@ TEST_CASE("Maindo raises preserve values and unwind to the nearest catch")
 {
     const auto source = R"maindo(
 fun descend count payload {
-    when (= count 0) { raise payload }
+    when (== count 0) { raise payload }
     descend (- count 1) payload
 }
 fun early-return {
     try { ^ 41 } catch error { fail "unexpected catch" }
     fail "try swallowed return"
 }
-assert (= (early-return) 41)
+assert (== (early-return) 41)
 state := 0
 payload := shared 42
 try {
@@ -219,18 +219,18 @@ try {
         descend 40 payload
         fail "continued after raise"
     } catch error {
-        assert (= state 1)
+        assert (== state 1)
         raise error
     }
 } catch error {
-    assert (= error payload)
-    assert (= (read-ref error) 42)
+    assert (== error payload)
+    assert (== (read-ref error) 42)
 }
 error := "outer"
-assert (= (try { raise nothing } catch error { error }) nothing)
-assert (= error "outer")
-assert (= (try { fail "message" } catch error { error }) "message")
-assert (= (try { 42 } catch error { fail "unexpected catch" }) 42)
+assert (== (try { raise nothing } catch error { error }) nothing)
+assert (== error "outer")
+assert (== (try { fail "message" } catch error { error }) "message")
+assert (== (try { 42 } catch error { fail "unexpected catch" }) 42)
 fun recover {
     try { raise 42 } catch error { ^ error }
     fail "catch swallowed return"
@@ -250,26 +250,26 @@ TEST_CASE("Prelude iterators are independent and stay exhausted")
     const auto source = R"maindo(
 first := items [false 0 42]
 second := items [9]
-assert (= (first) false)
-assert (= (second) 9)
-assert (= (first) 0)
-assert (= (second) nothing)
-assert (= (first) 42)
-assert (= (first) nothing)
-assert (= (first) nothing)
+assert (== (first) false)
+assert (== (second) 9)
+assert (== (first) 0)
+assert (== (second) nothing)
+assert (== (first) 42)
+assert (== (first) nothing)
+assert (== (first) nothing)
 empty := items []
-assert (= (empty) nothing)
+assert (== (empty) nothing)
 sentinel := items [nothing 8]
-assert (= (sentinel) nothing)
-assert (= (sentinel) nothing)
+assert (== (sentinel) nothing)
+assert (== (sentinel) nothing)
 next := range -2 1
-assert (= (next) -2)
-assert (= (next) -1)
-assert (= (next) 0)
-assert (= (next) nothing)
-assert (= (next) nothing)
+assert (== (next) -2)
+assert (== (next) -1)
+assert (== (next) 0)
+assert (== (next) nothing)
+assert (== (next) nothing)
 empty-range := range 1 0
-assert (= (empty-range) nothing)
+assert (== (empty-range) nothing)
 true
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Boolean{true}});
@@ -286,24 +286,24 @@ for value (items []) { fail "called for empty iterator" }
 calls := shared 0
 custom := lambda {
     write-ref calls (+ (read-ref calls) 1)
-    if (= (read-ref calls) 1) "last" else nothing
+    if (== (read-ref calls) 1) "last" else nothing
 }
-assert (= (for value custom { save value }) nothing)
-assert (= (read-ref calls) 2)
+assert (== (for value custom { save value }) nothing)
+assert (== (read-ref calls) 2)
 
 value := 99
 total := 0
 for value (range 1 4) { total += value }
-assert (= total 6)
-assert (= value 99)
+assert (== total 6)
+assert (== value 99)
 
 fun first-match {
     for value (range 0 5) {
-        when (= value 2) { ^ value }
+        when (== value 2) { ^ value }
     }
     nothing
 }
-assert (= (first-match) 2)
+assert (== (first-match) 2)
 read-ref seen
 )maindo";
     const Object expected = List{{Boolean{false}, Number{0}, Number{2}, Number{3}, Number{4}, String{"last"}}};
@@ -337,16 +337,16 @@ record [
 TEST_CASE("Prelude stream records share their cursor across aliases")
 {
     const auto program = Read(R"maindo(
-assert (= stdout stdout)
-assert (= stdin stdin)
+assert (== stdout stdout)
+assert (== stdin stdin)
 input := open-string-stream "first\n\nlast"
 alias := input
-assert (= (stream-read input) "first")
-assert (= (stream-read alias) "")
-assert (= (stream-read input) "last")
-assert (= (stream-read alias) nothing)
+assert (== (stream-read input) "first")
+assert (== (stream-read alias) "")
+assert (== (stream-read input) "last")
+assert (== (stream-read alias) nothing)
 alias.write "more\n"
-assert (= (stream-read input) "more")
+assert (== (stream-read input) "more")
 stream-write input "again"
 stream-read alias
 )maindo");
@@ -360,21 +360,21 @@ fun vec3 x (y = 69) (z = 20) {
     record [x = x, y = y, z = z]
 }
 point := vec3 10 (z = 20) (y = 3)
-assert (= point.x 10)
-assert (= point.y 3)
-assert (= point.z 20)
+assert (== point.x 10)
+assert (== point.y 3)
+assert (== point.z 20)
 default-point := vec3 (x = 10)
-assert (= default-point.y 69)
-assert (= default-point.z 20)
-assert (= (vec3 10 3 20) point)
-assert (= (eval '(vec3 10 (z = 20) (y = 3))) point)
+assert (== default-point.y 69)
+assert (== default-point.z 20)
+assert (== (vec3 10 3 20) point)
+assert (== (eval '(vec3 10 (z = 20) (y = 3))) point)
 alias := vec3
-assert (= (alias (z = 20) (y = 3) (x = 10)) point)
+assert (== (alias (z = 20) (y = 3) (x = 10)) point)
 
 fun flags first (second = first) { list first second }
-assert (= (flags (= 2 2)) [true true])
-assert (= (flags true (second = nothing)) [true nothing])
-assert (= (to-source '(flags true (second = false))) "'(flags true (second = false))")
+assert (== (flags (== 2 2)) [true true])
+assert (== (flags true (second = nothing)) [true nothing])
+assert (== (to-source '(flags true (second = false))) "'(flags true (second = false))")
 42
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -393,11 +393,11 @@ struct InlineReader \
     (index Number = 0)
 
 reader := Reader "source" (parts = ["part"])
-assert (= reader.source "source")
-assert (= reader.index 0)
-assert (= reader.parts ["part"])
-assert (= (Reader "source" 3 ["part"]).index 3)
-assert (= (InlineReader "source").index 0)
+assert (== reader.source "source")
+assert (== reader.index 0)
+assert (== reader.parts ["part"])
+assert (== (Reader "source" 3 ["part"]).index 3)
+assert (== (InlineReader "source").index 0)
 (InlineReader "source" (index = 42)).index
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -406,8 +406,8 @@ assert (= (InlineReader "source").index 0)
 TEST_CASE("Class and struct names resolve like ordinary command names")
 {
     const auto source = R"maindo(
-command struct forms { 20 }
-command class forms { 22 }
+command struct forms... { 20 }
+command class forms... { 22 }
 result := struct TestStruct [field Number]
 + result (class TestClass)
 )maindo";
@@ -424,10 +424,10 @@ method numeric-kind self Real { "real" }
 integral Int := + 9007199254740992 1
 decimal Real := + 2 0.5
 either Number := integral
-assert (= (numeric-kind either) "int")
-assert (= (numeric-kind decimal) "real")
-assert (= (class-name (class-of either)) "Int")
-assert (= (class-name (class-of decimal)) "Real")
+assert (== (numeric-kind either) "int")
+assert (== (numeric-kind decimal) "real")
+assert (== (class-name (class-of either)) "Int")
+assert (== (class-name (class-of decimal)) "Real")
 assert (is Int Number)
 assert (is Real Number)
 assert (is Number (Int | Real))
@@ -443,20 +443,20 @@ assert (is (+ 3 4) Int)
 assert (is (/ 4 2) Real)
 assert (is (** 3 2) Int)
 assert (is (** 3 -2) Real)
-assert (= (number-power -2 63) -9223372036854775808)
-assert (= (number-power -1 9223372036854775807) -1)
+assert (== (number-power -2 63) -9223372036854775808)
+assert (== (number-power -1 9223372036854775807) -1)
 assert (is (number-power 3 0.0) Real)
 assert (is (// -7 2) Int)
 assert (is (% 7.0 2) Real)
-assert (= (number "9007199254740993") integral)
+assert (== (number "9007199254740993") integral)
 assert (is (number "2.0") Real)
 assert (is integral Int)
 assert (< 9007199254740992.0 integral)
 assert (> integral 9007199254740992.0)
 assert (!= 9007199254740992.0 integral)
-assert (= 2 2.0)
+assert (== 2 2.0)
 items := record [(pair 2 "two")]
-assert (= items.[2.0] "two")
+assert (== items.[2.0] "two")
 assert (is (eval (to-source 2.0)) Real)
 integral
 )maindo";
@@ -481,9 +481,9 @@ assert (not (<= (/ 0 0) 0))
 assert (not (>= 0 (/ 0 0)))
 assert (!= [1 2] [1 3])
 assert (not (!= [1 2] [1 2]))
-assert (= (% -7.5 2) -1.5)
-assert (= (// -7 2) -4)
-assert (= (** 9 0.5) 3)
+assert (== (% -7.5 2) -1.5)
+assert (== (// -7 2) -4)
+assert (== (** 9 0.5) 3)
 
 struct OperatorValue amount Number
 method <= left OperatorValue right Number { <= left.amount right }
@@ -491,7 +491,7 @@ method != left OperatorValue right Number { != left.amount right }
 method ** left OperatorValue right Number { OperatorValue (** left.amount right) }
 assert (<= (OperatorValue 2) 3)
 assert (not (!= (OperatorValue 2) 2))
-assert (= (** (OperatorValue 2) 3).amount 8)
+assert (== (** (OperatorValue 2) 3).amount 8)
 42
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -506,8 +506,8 @@ settings := record [nested = (record [amount = 1])]
 original := settings
 settings.nested.amount := 100
 settings.enabled := true
-assert (= original.nested.amount 1)
-assert (= settings.nested.amount 100)
+assert (== original.nested.amount 1)
+assert (== settings.nested.amount 100)
 assert settings.enabled
 
 typed (Record Symbol Number) := record [count = 1]
@@ -530,22 +530,22 @@ TEST_CASE("Tostring dispatches through nested collections and struct defaults")
     const auto source = R"maindo(
 struct Sample value
 struct Empty []
-assert (= (tostring (Empty)) "(Empty)")
-assert (= (tostring (Sample 42)) "(Sample (value = 42))")
+assert (== (tostring (Empty)) "(Empty)")
+assert (== (tostring (Sample 42)) "(Sample (value = 42))")
 assert (is (Sample 42) ToString)
 assert (is [nothing 42 "text"] (List ToString))
 assert (is (List Number) ToString)
 assert (is (Record Symbol Number) ToString)
-assert (= (tostring [nothing 42 "text"]) "[nothing 42 \"text\"]")
-assert (= (tostring (record [value = [nothing 42]])) "(record [(value = [nothing 42])])")
-assert (= (tostring (record [z = #"a", a = "text"])) "(record [(a = \"text\") (z = #\"a\")])")
-assert (= (tostring (shared 42)) "<shared reference>")
-assert (= (tostring (unique 42)) "<unique reference>")
-assert (= (tostring [[(unique 42)]]) "[[<unique reference>]]")
+assert (== (tostring [nothing 42 "text"]) "[nothing 42 \"text\"]")
+assert (== (tostring (record [value = [nothing 42]])) "(record [(value = [nothing 42])])")
+assert (== (tostring (record [z = #"a", a = "text"])) "(record [(a = \"text\") (z = #\"a\")])")
+assert (== (tostring (shared 42)) "<shared reference>")
+assert (== (tostring (unique 42)) "<unique reference>")
+assert (== (tostring [[(unique 42)]]) "[[<unique reference>]]")
 
 method tostring self Sample { "custom" }
-assert (= (tostring [(Sample 42)]) "[custom]")
-assert (= "value: \((record [sample = (Sample 42)]))" "value: (record [(sample = custom)])")
+assert (== (tostring [(Sample 42)]) "[custom]")
+assert (== "value: \((record [sample = (Sample 42)]))" "value: (record [(sample = custom)])")
 42
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -565,9 +565,9 @@ fun make log offset {
 }
 log := shared []
 call := make log 10
-assert (= (call (mark log 1) (third = mark log 3)) [1 11 3])
-assert (= (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])
-assert (= (read-ref log) [1 3 11 4 5])
+assert (== (call (mark log 1) (third = mark log 3)) [1 11 3])
+assert (== (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])
+assert (== (read-ref log) [1 3 11 4 5])
 42
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -644,9 +644,9 @@ TEST_CASE("Compiled constants retain exact bytes and validate cached types on ea
     CHECK(maindo::eval(Read(R"maindo(
 fun bytes { "a\0b" }
 fun accepts value Any -> Boolean { is value (List Int) }
-assert (= (bytes) (join-text "a" (join-text (byte 0) "b")))
-assert (= (length (bytes)) 3)
-assert (= (bytes).[2] #"b")
+assert (== (bytes) (join-text "a" (join-text (byte 0) "b")))
+assert (== (length (bytes)) 3)
+assert (== (bytes).[2] #"b")
 assert (accepts [9223372036854775807])
 assert (not (accepts ["text"]))
 assert (accepts [1])
@@ -660,7 +660,7 @@ TEST_CASE("Symbolic reference operations preserve ownership semantics")
 owner := shared 1
 alias := owner
 @= alias 20
-assert (= (@ owner) 20)
+assert (== (@ owner) 20)
 cell := unique 21
 @= cell (+ (@ cell) 1)
 + (read-ref owner) (@ cell)
@@ -675,17 +675,17 @@ fun counted calls {
     items [false 0 "" nothing 99]
 }
 calls := shared 0
-assert (= (into-list (counted calls)) [false 0 ""])
-assert (= (@ calls) 1)
+assert (== (into-list (counted calls)) [false 0 ""])
+assert (== (@ calls) 1)
 next := range 0 3
-assert (= (next) 0)
-assert (= (into-list next) [1 2])
-assert (= (into-list next) [])
+assert (== (next) 0)
+assert (== (into-list next) [1 2])
+assert (== (into-list next) [])
 into-list (args)
 )maindo";
     CHECK(maindo::eval(Read(source)) == Object{List{}});
-    CHECK_THROWS_WITH(maindo::eval(Read("(into-list)")), "into-list expects one iterator");
-    CHECK_THROWS_WITH(maindo::eval(Read("into-list (args) (args)")), "into-list expects one iterator");
+    CHECK_THROWS_WITH(maindo::eval(Read("(into-list)")), "wrong argument count for command into-list");
+    CHECK_THROWS_WITH(maindo::eval(Read("into-list (args) (args)")), "wrong argument count for command into-list");
 }
 
 TEST_CASE("Eval returns live values and keeps their compiled functions available")
@@ -694,20 +694,20 @@ TEST_CASE("Eval returns live values and keeps their compiled functions available
 generic operation Any -> Any
 value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount = 42])"
 assert (supports value operation)
-assert (= (operation value) 42)
-assert (= (eval "operation") operation)
+assert (== (operation value) 42)
+assert (== (eval "operation") operation)
 
 callbacks := eval "[(lambda { lambda { 42 } })]"
 make-callback := callbacks.[0]
 callback := (make-callback)
-assert (= (callback) 42)
+assert (== (callback) 42)
 
 owner := shared 0
 alias := eval "owner"
 write-ref alias 42
-assert (= (read-ref owner) 42)
+assert (== (read-ref owner) 42)
 unique-owner := eval "unique 42"
-assert (= (read-ref unique-owner) 42)
+assert (== (read-ref unique-owner) 42)
 value
 )maindo";
     const auto result = maindo::eval(std::string_view(source));
@@ -721,9 +721,9 @@ TEST_CASE("Conditional bindings release their owners when the conditional ends")
 {
     CHECK(maindo::eval(R"(
         observer := nothing
-        when (= (owner := shared 42) nothing) {
+        when (== (owner := shared 42) nothing) {
             observer := weak owner
-            assert (= (@ (lock observer)) 42)
+            assert (== (@ (lock observer)) 42)
         }
         lock observer
     )") == Object{Nothing{}});
@@ -740,27 +740,27 @@ kind (type Justify) := Justify
 assert (is kind Enum)
 assert (is kind (type Justify))
 assert (not (is kind (type Only)))
-assert (= (low kind) Start)
-assert (= (high Justify) End)
-assert (= (low Only) Single)
-assert (= (next Single) Single)
-assert (= (advance Start) Center)
-assert (= (next End) Start)
-assert (= (prev Start) End)
-assert (= (ord End) 2)
+assert (== (low kind) Start)
+assert (== (high Justify) End)
+assert (== (low Only) Single)
+assert (== (next Single) Single)
+assert (== (advance Start) Center)
+assert (== (next End) Start)
+assert (== (prev Start) End)
+assert (== (ord End) 2)
 cursor := items Justify
 fresh := items Justify
-assert (= (cursor) Start)
-assert (= (into-list cursor) [Center End])
-assert (= (cursor) nothing)
-assert (= (cursor) nothing)
-assert (= (into-list fresh) [Start Center End])
-assert (= (into-list (items Only)) [Single])
+assert (== (cursor) Start)
+assert (== (into-list cursor) [Center End])
+assert (== (cursor) nothing)
+assert (== (cursor) nothing)
+assert (== (into-list fresh) [Start Center End])
+assert (== (into-list (items Only)) [Single])
 assert (is Start Justify)
 assert (is Start Enum)
 assert (is Center JustifySymbol)
 assert (not (is Single Justify))
-assert (= Start (symbol "Start"))
+assert (== Start (symbol "Start"))
 prev End
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Center"}});
@@ -788,8 +788,8 @@ method first kind (type Shade) -> Shade { Light }
 method successor shade Shade -> Shade { Dark }
 
 shade Shade := first Shade
-assert (= shade Light)
-assert (= (eval "Light") Light)
+assert (== shade Light)
+assert (== (eval "Light") Light)
 assert (is Light ShadeSymbol)
 assert (not (is (symbol "other") Shade))
 successor shade
@@ -804,7 +804,7 @@ TEST_CASE("Enum declarations use the core generics when an operation name is sha
     const auto source = R"maindo(
 fun next n Int -> Int { + n 1 }
 enum Shade [Light, Dark]
-assert (= (next 1) 2)
+assert (== (next 1) 2)
 maindo.Core.next Light
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Dark"}});
@@ -818,9 +818,9 @@ fun evaluate x {
 }
 first := evaluate 10
 second := evaluate 32
-assert (not (= first second))
-assert (= (first) 10)
-assert (= (second) 32)
+assert (not (== first second))
+assert (== (first) 10)
+assert (== (second) 32)
 
 fun in-env scope {
     eval "total := + total 1" scope

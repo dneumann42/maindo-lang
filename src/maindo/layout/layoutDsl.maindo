@@ -1,6 +1,6 @@
 include layoutModel
 
-export [row column box apply-property]
+export [row column box apply-property add-children]
 
 fun as-length value {
     when (is value Number) { ^ px value }
@@ -19,23 +19,23 @@ fun as-padding value {
 
 fun apply-property node Node property String value -> Node {
     cond {
-        (= property "id") = { node.id := value }
-        (= property "width") = { node.width := as-size value }
-        (= property "height") = { node.height := as-size value }
-        (= property "padding") = { node.padding := as-padding value }
-        (= property "gap") = { node.gap := as-length value }
-        (= property "align") = { node.align := value }
-        (= property "justify") = { node.justify := value }
-        (= property "align-self") = { node.align-self := value }
-        (= property "justify-self") = { node.justify-self := value }
-        (= property "content") = { node.content := value }
+        (== property "id") = { node.id := value }
+        (== property "width") = { node.width := as-size value }
+        (== property "height") = { node.height := as-size value }
+        (== property "padding") = { node.padding := as-padding value }
+        (== property "gap") = { node.gap := as-length value }
+        (== property "align") = { node.align := value }
+        (== property "justify") = { node.justify := value }
+        (== property "align-self") = { node.align-self := value }
+        (== property "justify-self") = { node.justify-self := value }
+        (== property "content") = { node.content := value }
         true = fail (interpolate "Unknown layout property: " property)
     }
     node
 }
 
 fun add-children children List value -> List {
-    when (= value nothing) { ^ move children }
+    when (== value nothing) { ^ move children }
     when (is value Node) { ^ append (move children) value }
     when (is value List) {
         index := 0
@@ -48,33 +48,33 @@ fun add-children children List value -> List {
     fail "Layout children must be nodes, lists of nodes, or nothing"
 }
 
-command node-block direction block-expression {
-    axis := eval direction
-    block := eval block-expression
-    when (or (= (length block) 0) (not (= block.[0] 'do))) {
-        ^ fail "Expected a layout block"
-    }
-    node := Node (direction = axis)
-    children := []
-    each-syntax block form {
-        if (and (= (length form) 3) (= form.[0] '=)) {
-            property := syntax-symbol-name form.[1]
-            node := apply-property node property (eval form.[2])
+; row, column and box run while the program compiles. A block's name = value
+; forms set layout properties; its other forms are children.
+fun node-code direction block {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { ^ fail "Expected a layout block" }
+    node := fresh-name 'node
+    children := fresh-name 'children
+    statements := []
+    index := 1
+    while (< index (length block)) {
+        form := block.[index]
+        statement := if (and (== (length form) 3) (== form.[0] '=)) {
+            `(~node := maindo.LayoutDsl.apply-property ~node ~(syntax-symbol-name form.[1]) ~(form.[2]))
         } else {
-            value := eval form
-            children := add-children (move children) value
+            `(~children := maindo.LayoutDsl.add-children (move ~children) ~form)
         }
+        statements := append (move statements) statement
+        index := number-add index 1
     }
-    node.children := move children
-    node
+    `{
+        ~node := maindo.LayoutModel.Node (direction = ~direction)
+        ~children := []
+        ~@statements
+        ~node.children := move ~children
+        ~node
+    }
 }
 
-command build-node direction arguments {
-    forms := eval arguments
-    when (not (= (length forms) 1)) { ^ fail "Expected exactly one layout block" }
-    node-block (eval direction) forms.[0]
-}
-
-command row forms { build-node layout-x forms }
-command column forms { build-node layout-y forms }
-command box forms { build-node layout-x forms }
+command row block { node-code 'maindo.LayoutModel.layout-x block }
+command column block { node-code 'maindo.LayoutModel.layout-y block }
+command box block { node-code 'maindo.LayoutModel.layout-x block }

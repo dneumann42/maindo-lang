@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <list>
+#include <map>
 #include <sstream>
 #include <system_error>
 #include <unordered_set>
@@ -430,6 +431,42 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
     catch (const std::exception &error) { raise_eval_error("runtime-error", error); }
 }
 
+// Compiled commands live for the whole process: their closures run inside
+// the compiler on every expansion. They are never unloaded.
+std::map<std::string, Object, std::less<>> &loaded_commands()
+{
+    static auto *loaded = new std::map<std::string, Object, std::less<>>;
+    return *loaded;
+}
+
+std::filesystem::path command_library(const std::string &key, const std::function<std::string()> &ir)
+{
+    namespace fs = std::filesystem;
+    const auto name = key + ".so";
+    const auto *run_cache = std::getenv("MAINDO_RUN_CACHE");
+    const auto project = (run_cache && *run_cache ? fs::path(run_cache) : project_cache({})) / "commands";
+#ifdef MAINDO_BUILD_DIR
+    // `make` compiles the built-in commands once, next to the compiler's objects.
+    if (const auto shipped = fs::path(MAINDO_BUILD_DIR) / "commands" / name; fs::exists(shipped)) return shipped;
+#endif
+    if (fs::exists(project / name)) return project / name;
+
+    const auto *target = std::getenv("MAINDO_COMMAND_CACHE");
+    const auto directory = target && *target ? fs::path(target) : project;
+    fs::create_directories(directory);
+    BuildDirectory scratch(directory);
+    const auto source = scratch.path / "commands.ll";
+    const auto library = scratch.path / "commands.so";
+    write_ir(source, ir());
+    if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC", "-Wl,-Bsymbolic",
+                 source.string(), "-o", library.string()},
+                {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
+        throw std::runtime_error("Clang failed to compile commands");
+    // Renaming within one directory is atomic, so parallel compilers can share the cache.
+    fs::rename(library, directory / name);
+    return directory / name;
+}
+
 Object run_source_ir(const std::string &ir)
 {
     Bindings bindings;
@@ -438,6 +475,21 @@ Object run_source_ir(const std::string &ir)
 }
 
 Object eval(const Node &expression) { return run_source_ir(compile_ir(expression)); }
+
+Object load_commands(const std::string &key, const std::function<std::string()> &ir)
+{
+    auto &loaded = loaded_commands();
+    if (const auto found = loaded.find(key); found != loaded.end()) return found->second;
+    const auto path = command_library(key, ir);
+    void *handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!handle) throw std::runtime_error(dlerror());
+    std::shared_ptr<void> code(handle, [](void *) {});
+    auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(handle, "maindo_entry"));
+    if (!entry) throw std::runtime_error("command library has no entry point");
+    Bindings bindings;
+    auto value = md_run_eval(entry, bindings, std::move(code));
+    return loaded.emplace(key, std::move(value)).first->second;
+}
 
 Object eval_library(const SourceLibrary &library)
 {

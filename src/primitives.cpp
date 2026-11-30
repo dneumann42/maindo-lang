@@ -3,6 +3,7 @@
 #include "envs.hpp"
 #include "primitives.hpp"
 
+#include <atomic>
 #include <cwchar>
 #include <fstream>
 #include <iterator>
@@ -313,7 +314,7 @@ namespace
     X(Byte, "byte", 1) \
     X(Fail, "fail", 1) \
     X(RaiseValue, "raise-value", 1) \
-    X(Exec, "exec", 1) \
+    X(Exec, "exec-words", 1) \
     X(ReadSourceFile, "read-source-file", 1) \
     X(SourceParts, "source-parts", 2) \
     X(SameSourceSyntax, "same-source-syntax", 2) \
@@ -321,7 +322,7 @@ namespace
     X(SyntaxSymbolName, "syntax-symbol-name", 1) \
     X(SyntaxAtomText, "syntax-atom-text", 1) \
     X(FieldSpecification, "field-specification", 1) \
-    X(Equal, "=", 2) \
+    X(Equal, "==", 2) \
     X(SharedReference, "&+", 1) \
     X(UniqueReference, "&^", 1) \
     X(WeakReference, "&!", 1) \
@@ -344,7 +345,7 @@ namespace
     X(ClassOf, "class-of", 1) \
     X(ClassName, "class-name", 1) \
     X(ClassCapabilities, "class-capabilities", 1) \
-    X(Generic, "generic", 2) \
+    X(Generic, "make-generic", 2) \
     X(DeclareGeneric, "declare-generic", 3) \
     X(EnumDeclarations, "enum-declarations", 1) \
     X(TypeDeclarations, "type-declarations", 1) \
@@ -384,7 +385,11 @@ namespace
     X(AppendRef, "$append-list-ref", 2) \
     X(NativeLayout, "$native-layout", 3) \
     X(MountedHasKey, "$mounted-has-key", 2) \
-    X(TerminalComposite, "$terminal-composite", 2)
+    X(TerminalComposite, "$terminal-composite", 2) \
+    X(SyntaxForm, "syntax-form", 1) \
+    X(SyntaxPair, "syntax-pair", 1) \
+    X(SyntaxAnnotate, "syntax-annotate", 2) \
+    X(FreshName, "fresh-name", 1)
 
 enum class Opcode : std::uint32_t
 {
@@ -981,10 +986,10 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (syntax.type == Node::Type::TypeLiteral && syntax.annotation && !syntax.annotation->name.empty())
             return String{syntax.annotation->name};
         if (syntax.type == Node::Type::Symbol ||
-            (op == Opcode::SyntaxAtomText && syntax.type == Node::Type::String))
+            (op == Opcode::SyntaxAtomText && syntax.type != Node::Type::List))
             return String{syntax.lexeme};
         throw std::runtime_error(op == Opcode::SyntaxAtomText
-            ? "expected a syntax name or string literal" : "expected a bare symbol");
+            ? "expected a syntax atom" : "expected a bare symbol");
     }
     case Opcode::FieldSpecification:
     {
@@ -1522,6 +1527,41 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         as<List>(list);
         list.append_copyable(std::move(args[1]));
         return Nothing{};
+    }
+    case Opcode::SyntaxForm:
+    case Opcode::SyntaxPair:
+    {
+        // Each part is a list of items, or a syntax list spliced with ~@.
+        Node form{Node::Type::List, op == Opcode::SyntaxPair ? "=" : "", {}};
+        for (const auto &part : as<List>(args[0]).items)
+        {
+            if (const auto *items = part.get_if<List>())
+                for (const auto &item : items->items) form.children.push_back(syntax_node(item));
+            else if (const auto *node = part.get_if<Node>(); node && node->type == Node::Type::List)
+                form.children.insert(form.children.end(), node->children.begin(), node->children.end());
+            else
+                throw std::runtime_error("~@ expects a list of syntax");
+        }
+        return form;
+    }
+    case Opcode::SyntaxAnnotate:
+    {
+        auto node = syntax_node(args[0]);
+        const auto *literal = args[1].get_if<Node>();
+        if (const auto *type = args[1].get_if<Type>()) node.annotation = std::make_shared<const Type>(*type);
+        else if (literal && is_type_node(*literal)) node.annotation = literal->annotation;
+        else throw std::runtime_error("syntax-annotate expects a type");
+        return node;
+    }
+    case Opcode::FreshName:
+    {
+        // The reader splits names at '.', so no source text can spell these.
+        static std::atomic<std::uint64_t> next{0};
+        std::string prefix;
+        if (const auto *node = args[0].get_if<Node>(); node && node->type == Node::Type::Symbol) prefix = node->lexeme;
+        else if (const auto *symbol = args[0].get_if<Symbol>()) prefix = symbol->name;
+        else prefix = as<String>(args[0]).text;
+        return Node{Node::Type::Symbol, prefix + "." + std::to_string(next++), {}};
     }
     case Opcode::List:
         break;

@@ -5,4 +5,4 @@ echo (to-source "escaped\nline\twith quote: \"")
 echo [(starts-with "café" "caf") (starts-with "café" "tea")]
 echo (length "界")
 echo [(list) (list 1 2) (append [1] 2)]
-echo [(= [1 2] [1 2]) (= [1 2] [2 1]) (= 1 "1")]
+echo [(== [1 2] [1 2]) (== [1 2] [2 1]) (== 1 "1")]

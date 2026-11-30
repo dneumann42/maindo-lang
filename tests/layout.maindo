@@ -16,7 +16,7 @@ fun bounds actual Rect x Number y Number width Number height Number {
 
 struct Paragraph natural Number minimum Number
 method measure text Paragraph width Number -> Extent {
-    when (= width 0) { ^ Extent text.minimum 10 }
+    when (== width 0) { ^ Extent text.minimum 10 }
     when (< width text.natural) { ^ Extent width 20 }
     Extent text.natural 10
 }
@@ -52,7 +52,7 @@ bounds placed.bounds 0 0 100 80
 bounds placed.children.[0].bounds 10 32.5 10 10
 bounds placed.children.[1].bounds 40 32.5 20 10
 bounds placed.children.[2].bounds 80 60 10 10
-assert (= placed.children.[1].id "title")
+assert (== placed.children.[1].id "title")
 resized := Layout.layout toolbar (Layout.Viewport 200 100 20)
 bounds resized.children.[0].bounds 20 43.75 10 10
 bounds placed.children.[0].bounds 10 32.5 10 10
@@ -89,7 +89,7 @@ bounds placed.children.[0].bounds 0 0 100 30
 bounds placed.children.[1].bounds 0 35 100 45
 
 measure-leaf := lambda available {
-    if (= available 0) (Extent 10 10) else (Extent 80 10)
+    if (== available 0) (Extent 10 10) else (Extent 80 10)
 }
 shrink := row {
     box { content = (Paragraph 80 60) }
@@ -131,13 +131,13 @@ bounds placed.children.[0].bounds 0 0 40 0
 bounds placed.children.[1].bounds 50 0 40 0
 
 empty := Layout.layout (row { justify = around }) viewport
-assert (= (length empty.children) 0)
+assert (== (length empty.children) 0)
 
 ; Compare native placement and measurement order with the boxed fallback.
 calls := &+ []
 measured := lambda width {
     @= calls (append (@ calls) width)
-    Layout.Extent (if (= width 0) 12 else 25) 5
+    Layout.Extent (if (== width 0) 12 else 25) 5
 }
 sample := row {
     gap = 3
@@ -149,11 +149,12 @@ native-bindings := [Layout.measure
     (class-of (Layout.Rect 0 0 0 0))
     (class-of (Layout.Placement "" (Layout.Rect 0 0 0 0) []))]
 native := $native-layout sample viewport native-bindings
-assert (not (= native nothing))
+assert (not (== native nothing))
 native-calls := @ calls
 @= calls []
-register-typed-method + [Number Number] (lambda left Number right Number -> Number { number-add left right })
-assert (= ($native-layout sample viewport native-bindings) nothing)
+; A replacement the compiler cannot prove equal to the built-in + turns native layout math off.
+register-typed-method + [Number Number] (lambda left Number right Number -> Number { number-add right left })
+assert (== ($native-layout sample viewport native-bindings) nothing)
 boxed := Layout.layout sample viewport
-assert (= native boxed)
-assert (= native-calls (@ calls))
+assert (== native boxed)
+assert (== native-calls (@ calls))

@@ -43,7 +43,7 @@ fun dispatch parsed Record {
             fail "--format does not accept build options"
         }
         path := or options.source "-"
-        name := if (= path "-") "<stdin>" else path
+        name := if (== path "-") "<stdin>" else path
         write (format-source (read-source-file path) name)
         ^ nothing
     }
@@ -57,10 +57,10 @@ fun dispatch parsed Record {
     when (and options.run (not options.source)) { fail "--run expects PATH" }
     output := options.output
     when (and options.build (not output)) { output := "a.out" }
-    when (and (= options.ir "-") (or options.run output)) {
+    when (and (== options.ir "-") (or options.run output)) {
         fail "linking requires an IR file"
     }
-    when (and options.ir (= options.ir output)) {
+    when (and options.ir (== options.ir output)) {
         fail "IR and binary need separate output paths"
     }
     record [
@@ -76,7 +76,7 @@ fun dispatch parsed Record {
 }
 
 arguments := (program-arguments)
-if (= (length arguments) 0) {
+if (== (length arguments) 0) {
     (launch-repl)
 } else {
     dispatch (parse-args parser arguments)

@@ -7,7 +7,7 @@ method items values Any -> Callable {
         current := read-ref index
         when (not (< current end)) { ^ nothing }
         value := values.[current]
-        when (= value nothing) {
+        when (== value nothing) {
             write-ref index end
             ^ nothing
         }
@@ -27,12 +27,18 @@ fun range start Number end Number -> Callable {
     }
 }
 
+; Each pass binds the loop name anew, so it shadows any outer binding.
 command for binding iterator body {
-    cursor Callable := eval iterator
-    while true {
-        value := (cursor)
-        when (= value nothing) { ^ nothing }
-        $eval-with-binding body binding value
+    cursor := fresh-name 'cursor
+    item := fresh-name 'item
+    `{
+        ~cursor Callable := ~iterator
+        ~item := (~cursor)
+        while (not (== ~item nothing)) {
+            $local ~binding ~item
+            ~body
+            ~item := (~cursor)
+        }
     }
 }
 
@@ -40,14 +46,19 @@ fun args -> Callable {
     items (program-arguments)
 }
 
-command into-list forms {
-    when (not (= (length forms) 1)) { ^ fail "into-list expects one iterator" }
-    next := eval forms.[0]
-    values := []
-    while true {
-        value := (next)
-        when (= value nothing) { ^ move values }
-        values := append (move values) (move value)
+command into-list iterator {
+    next := fresh-name 'next
+    values := fresh-name 'values
+    value := fresh-name 'value
+    `{
+        ~next := ~iterator
+        ~values := []
+        ~value := (~next)
+        while (not (== ~value nothing)) {
+            ~values := append (move ~values) (move ~value)
+            ~value := (~next)
+        }
+        move ~values
     }
 }
 
@@ -76,7 +87,7 @@ fun replace-at values List index Number value {
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (= cursor index) {
+        if (== cursor index) {
             result := append (move result) value
         } else {
             result := append (move result) values.[cursor]
@@ -90,7 +101,7 @@ fun insert-at values List index Number value {
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (= cursor index) { result := append (move result) value }
+        if (== cursor index) { result := append (move result) value }
         result := append (move result) values.[cursor]
         cursor := + cursor 1
     }

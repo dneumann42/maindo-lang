@@ -959,6 +959,58 @@ void bind_procedure_arguments(Box *args, const List &signature)
 }
 }
 
+// A function whose last parameter ends in ... receives its remaining
+// positional arguments as a list. Named arguments still bind by name.
+extern "C" Box *md_bind_rest(Box *args, std::uint64_t arity, const char *signature, std::uint64_t length)
+{
+    if (auto **stack = stack_arguments(args))
+    {
+        List values;
+        values.items.reserve(arity);
+        for (std::size_t i = 0; i < arity; ++i) values.items.push_back(take(stack[i]));
+        args = box(std::move(values));
+    }
+    args->checked_signature = nullptr;
+    const auto &parameters = maindo::as<List>(compiled_constant(signature, length)).items;
+    auto &items = args->value.edit_list();
+    const auto fixed = parameters.size() - 1;
+    std::vector<std::optional<Object>> bound(fixed);
+    List rest;
+    std::size_t next = 0;
+    std::vector<Object> positional;
+    for (auto &item : items)
+    {
+        const auto label = argument_label(item);
+        if (label.empty())
+        {
+            positional.push_back(std::move(item));
+            continue;
+        }
+        std::size_t index = 0;
+        while (index < fixed && maindo::parameter_name(parameters[index]) != label) ++index;
+        if (index == fixed) throw std::runtime_error("unknown named argument: " + std::string(label));
+        if (bound[index]) throw std::runtime_error("duplicate argument: " + std::string(label));
+        bound[index] = std::move(item.get_if<Apply>()->arguments[1]);
+    }
+    for (std::size_t i = 0; i < positional.size(); ++i)
+    {
+        while (next < fixed && bound[next]) ++next;
+        if (next < fixed) bound[next++] = std::move(positional[i]);
+        else rest.items.push_back(std::move(positional[i]));
+    }
+    List ordered;
+    for (std::size_t i = 0; i < fixed; ++i)
+    {
+        if (bound[i]) ordered.items.push_back(std::move(*bound[i]));
+        else if (parameters[i].get_if<Symbol>())
+            throw std::runtime_error("missing required argument: " + std::string(maindo::parameter_name(parameters[i])));
+        else ordered.items.emplace_back(Apply{"=", {}});
+    }
+    ordered.items.emplace_back(std::move(rest));
+    args->value = std::move(ordered);
+    return args;
+}
+
 extern "C" void md_bind_arguments(Box *args, Box *signature)
 {
     const auto spec = take(signature);
@@ -1346,6 +1398,36 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
         throw maindo::Diagnostic(error.what(), maindo::stack_trace(), std::current_exception(), true);
     }
 }
+}
+
+struct maindo::ProgramScope::State
+{
+    ModuleState modules;
+    Boxes values;
+    ModuleState *previous_modules = nullptr;
+    Boxes *previous_arena = nullptr;
+};
+
+maindo::ProgramScope::ProgramScope()
+{
+    if (modules && arena) return;
+    state = std::make_unique<State>();
+    state->previous_modules = modules;
+    state->previous_arena = arena;
+    if (!modules)
+    {
+        modules = &state->modules;
+        maindo::invalidate_dispatch_cache();
+    }
+    if (!arena) arena = &state->values;
+}
+
+maindo::ProgramScope::~ProgramScope()
+{
+    if (!state) return;
+    arena = state->previous_arena;
+    if (modules != state->previous_modules) maindo::invalidate_dispatch_cache();
+    modules = state->previous_modules;
 }
 
 std::shared_ptr<maindo::EvalCache> &maindo::execution_eval_cache()

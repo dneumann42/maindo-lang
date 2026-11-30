@@ -31,19 +31,11 @@ std::string_view head(const Node &node)
                                                                  : std::string_view{};
 }
 
-std::optional<IntegerOperator> postfix(std::string_view name)
-{
-    if (name == "+=") return IntegerOperator::Add;
-    if (name == "-=") return IntegerOperator::Subtract;
-    if (name == "*=") return IntegerOperator::Multiply;
-    return {};
-}
-
 std::optional<IntPredicate> comparison(std::string_view name)
 {
     if (name == "<") return IntPredicate::Slt;
     if (name == "number-less-or-equal") return IntPredicate::Sle;
-    if (name == "=") return IntPredicate::Eq;
+    if (name == "==") return IntPredicate::Eq;
     return {};
 }
 
@@ -112,11 +104,9 @@ struct Analysis
             return !node.annotation && parts.size() == 2 && value(parts[1], names);
         if (result) return value(node, names);
         if (node.annotation) return false;
-        if (op == ":=")
+        if (op == "$bind")
         {
-            // := is a Base command; a redefinition is not plain binding.
-            if (parts.size() != 3 || symbol(parts[1]).empty() || names.contains(op) ||
-                !available(op, IntegerBinding::Postfix) ||
+            if (parts.size() != 3 || symbol(parts[1]).empty() ||
                 !integer_annotation(parts[1].annotation) || !value(parts[2], names))
                 return false;
             const auto binding = symbol(parts[1]);
@@ -125,16 +115,7 @@ struct Analysis
             names.insert(binding);
             return true;
         }
-        if (auto arithmetic = postfix(op))
-        {
-            const auto generic = integer_generic(*arithmetic);
-            if (parts.size() != 3 || parts[1].annotation || !names.contains(symbol(parts[1])) ||
-                names.contains(op) || names.contains(generic) || !available(op, IntegerBinding::Postfix) ||
-                !available(generic, IntegerBinding::Generic) || !value(parts[2], names)) return false;
-            plan.operators |= 1u << static_cast<unsigned>(*arithmetic);
-            return true;
-        }
-        if (op == "when" || op == "while")
+        if (op == "$if" || op == "$while")
         {
             auto local = names;
             return parts.size() == 3 && condition(parts[1], names) && statement(parts[2], local, false);
@@ -149,7 +130,7 @@ using Address = llvm_ir::Address;
 bool assigns(const Node &node, std::string_view name)
 {
     const auto op = head(node);
-    if ((op == ":=" || postfix(op)) && symbol(node.children[1]) == name) return true;
+    if (op == "$bind" && symbol(node.children[1]) == name) return true;
     return std::ranges::any_of(node.children, [&](const Node &child) { return assigns(child, name); });
 }
 
@@ -247,15 +228,9 @@ struct Emit
             block->ret(returned);
             block = nullptr;
         }
-        else if (op == ":=")
+        else if (op == "$bind")
             locals.insert_or_assign(symbol(parts[1]), value(parts[2], locals));
-        else if (auto operation = postfix(op))
-        {
-            auto &lhs = locals.at(symbol(parts[1]));
-            auto rhs = value(parts[2], locals);
-            lhs = arithmetic(*operation, lhs, rhs);
-        }
-        else if (op == "when")
+        else if (op == "$if" && parts.size() == 3)
         {
             auto test = condition(parts[1], locals);
             auto &before = *block;
@@ -277,7 +252,7 @@ struct Emit
             }
             block = &end;
         }
-        else if (op == "while")
+        else if (op == "$while")
         {
             auto &before = *block;
             auto &test = function.add_block();

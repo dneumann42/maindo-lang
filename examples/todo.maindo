@@ -21,11 +21,11 @@ fun edit todos action target {
   i := 0
   while (< i (length todos)) {
     item := todos.[i]
-    selected := (= (+ i 1) target)
-    when (and selected (= action "t")) {
+    selected := (== (+ i 1) target)
+    when (and selected (== action "t")) {
       item := record [text = item.text, done = (not item.done)]
     }
-    when (not (and selected (= action "d"))) {
+    when (not (and selected (== action "d"))) {
       result := append result item
     }
     i := + i 1
@@ -37,16 +37,16 @@ todos := &+ []
 while true {
   draw (read-ref todos)
   action := read-line "> "
-  when (or (= action "q") (= action nothing)) { ^ nothing }
-  when (= action "a") {
+  when (or (== action "q") (== action nothing)) { ^ nothing }
+  when (== action "a") {
     text := read-line "Task: "
-    when (not (= text nothing)) {
+    when (not (== text nothing)) {
       write-ref todos (append (read-ref todos) (record [text = text, done = false]))
     }
   }
-  when (or (= action "t") (= action "d")) {
+  when (or (== action "t") (== action "d")) {
     target := read-line "Task number: "
-    when (not (= target nothing)) {
+    when (not (== target nothing)) {
       write-ref todos (edit (read-ref todos) action (number target))
     }
   }

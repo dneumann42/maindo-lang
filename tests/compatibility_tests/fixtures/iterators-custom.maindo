@@ -6,8 +6,8 @@ for value (items []) { fail "called for empty iterator" }
 calls := shared 0
 custom := lambda {
     write-ref calls (+ (read-ref calls) 1)
-    if (= (read-ref calls) 1) "last" else nothing
+    if (== (read-ref calls) 1) "last" else nothing
 }
-assert (= (for value custom { save value }) nothing)
-assert (= (read-ref calls) 2)
+assert (== (for value custom { save value }) nothing)
+assert (== (read-ref calls) 2)
 echo (read-ref seen)

@@ -89,9 +89,9 @@ view := lambda {
         }
         ui.tabbed-view "pages" ["Controls" "Records" "Editor" "Calendar"] page (lambda index {
             cond {
-                (= index 0) = (settings-card "Settings" controls)
-                (= index 1) = (settings-card "Stock and sales" records)
-                (= index 2) = (ui.card "Notes" { ui.code-editor "notes" notes notes-editor 48 5 })
+                (== index 0) = (settings-card "Settings" controls)
+                (== index 1) = (settings-card "Stock and sales" records)
+                (== index 2) = (ui.card "Notes" { ui.code-editor "notes" notes notes-editor 48 5 })
                 true = (ui.card "Scheduling" {
                     ui.calendar-picker "schedule" schedule
                     ui.labeled "Duration" { ui.duration-picker "duration" duration }

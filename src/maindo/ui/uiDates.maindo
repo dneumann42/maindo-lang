@@ -57,7 +57,7 @@ fun duration-picker id String value DurationValue (tab-index Number = 0) -> Widg
         emits changed
         event changed delivery {
             data := payload delivery
-            when (= data.id "preset") { @= value.amount presets.[data.value] }
+            when (== data.id "preset") { @= value.amount presets.[data.value] }
             notify-change delivery id (record [amount = (@ value.amount), unit = (@ value.unit)])
         }
         int-number-field "amount" value.amount 1 1 99999 7 tab-index value.number
@@ -83,8 +83,8 @@ fun time-picker id String value TimeOfDay (tab-index Number = 0) -> Widget {
 
 fun days-in-month year Number month Number -> Number {
     when (one-of month [4 6 9 11]) { ^ 30 }
-    when (not (= month 2)) { ^ 31 }
-    leap := and (= (% year 4) 0) (or (not (= (% year 100) 0)) (= (% year 400) 0))
+    when (not (== month 2)) { ^ 31 }
+    leap := and (== (% year 4) 0) (or (not (== (% year 100) 0)) (== (% year 400) 0))
     if leap 29 else 28
 }
 
@@ -110,9 +110,9 @@ fun calendar-week value CalendarDate first Number days Number week Number tab-in
                 day := + 1 (- (+ (* week 7) col) first)
                 cell := spacer 4 1
                 when (and (>= day 1) (<= day days)) {
-                    title := if (= day (@ value.day)) (interpolate "[" day "]") else (tostring day)
+                    title := if (== day (@ value.day)) (interpolate "[" day "]") else (tostring day)
                     control := text-link (tostring day) title (lambda delivery {
-                        when (not (= day (@ value.day))) {
+                        when (not (== day (@ value.day))) {
                             @= value.day day
                             notify-change delivery "day" day
                         }
@@ -170,10 +170,10 @@ fun calendar-picker id String value CalendarSchedule (tab-index Number = 0) -> W
         emits changed
         event changed delivery { notify-change delivery id value }
         combo-box "pattern" ["Every day" "Monday to Friday" "Once a week" "On a specific date"] value.pattern value.patterns (tab-index = tab-index)
-        when (= (@ value.pattern) 2) {
+        when (== (@ value.pattern) 2) {
             combo-box "weekday" weekdays value.weekday value.weekdays (tab-index = tab-index)
         }
-        when (= (@ value.pattern) 3) { date-picker "date" value.date tab-index }
+        when (== (@ value.pattern) 3) { date-picker "date" value.date tab-index }
         time-picker "time" value.time tab-index
     }
 }

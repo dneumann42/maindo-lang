@@ -1,57 +1,55 @@
-export [css rule media]
+export [css rule media media-text]
 
-command emit-rule selector block-expression {
-    block := eval block-expression
-    when (not (= block.[0] 'do)) { ^ fail "rule expects a declaration block" }
-    name String := eval selector
-    declarations := ""
-    each-syntax block declaration {
-        when (not (and (= (length declaration) 3) (= declaration.[0] '=))) {
-            ^ fail "CSS declarations must use property = value"
+; The commands below run while the program compiles. They read the
+; stylesheet's syntax and return code that builds its text, so property
+; values are still computed when the program runs.
+
+fun rule-code selector block {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { fail "rule expects a declaration block" }
+    parts := [selector " {\n"]
+    index := 1
+    while (< index (length block)) {
+        declaration := block.[index]
+        when (not (and (== (length declaration) 3) (== declaration.[0] '=))) {
+            fail "CSS declarations must use property = value"
         }
-        property := syntax-symbol-name declaration.[1]
-        value := eval declaration.[2]
-        declarations := interpolate declarations "    " property ": " value ";\n"
+        parts := append (move parts) (join-text (join-text "    " (syntax-symbol-name declaration.[1])) ": ")
+        parts := append (move parts) declaration.[2]
+        parts := append (move parts) ";\n"
+        index := number-add index 1
     }
-    interpolate name " {\n" declarations "}\n"
+    parts := append (move parts) "}\n"
+    `(interpolate ~@parts)
 }
-
-command rule selector block { emit-rule (eval selector) block }
 
 fun media-text condition String stylesheet String -> String {
     interpolate "@media " condition " {\n" stylesheet "}\n"
 }
 
-command render-entry arguments {
-    entry := eval arguments.[0]
-    when (= entry.[0] 'media) {
-        when (not (= (length entry) 3)) { ^ fail "media expects a query and rule block" }
-        ^ media-text (eval entry.[1]) (rule-list entry.[2])
+fun entry-code entry {
+    when (== entry.[0] 'media) {
+        when (not (== (length entry) 3)) { ^ fail "media expects a query and rule block" }
+        ^ `(maindo.Css.media-text ~(entry.[1]) ~(rules-code entry.[2]))
     }
-    when (= entry.[0] 'rule) {
-        when (not (= (length entry) 3)) { ^ fail "rule expects a selector and declaration block" }
-        ^ emit-rule (eval entry.[1]) entry.[2]
+    when (== entry.[0] 'rule) {
+        when (not (== (length entry) 3)) { ^ fail "rule expects a selector and declaration block" }
+        ^ rule-code entry.[1] entry.[2]
     }
-    when (not (= (length entry) 2)) { ^ fail "expected a CSS selector and declaration block" }
-    emit-rule (syntax-atom-text entry.[0]) entry.[1]
+    when (not (== (length entry) 2)) { ^ fail "expected a CSS selector and declaration block" }
+    rule-code (syntax-atom-text entry.[0]) entry.[1]
 }
 
-command rule-list arguments {
-    block := eval arguments.[0]
-    when (not (= block.[0] 'do)) { ^ fail "expected a CSS rule block" }
-    stylesheet := ""
-    each-syntax block entry {
-        fragment := render-entry entry
-        stylesheet := join-text stylesheet fragment
+fun rules-code block {
+    when (or (== (length block) 0) (not (== block.[0] 'do))) { fail "expected a CSS rule block" }
+    parts := []
+    index := 1
+    while (< index (length block)) {
+        parts := append (move parts) (entry-code block.[index])
+        index := number-add index 1
     }
-    stylesheet
+    `(interpolate ~@parts)
 }
 
-command css forms {
-    when (not (= (length forms) 1)) { ^ fail "css expects one block" }
-    rule-list forms.[0]
-}
-
-command media query block {
-    media-text (eval query) (rule-list block)
-}
+command css block { rules-code block }
+command rule selector block { rule-code selector block }
+command media query block { `(maindo.Css.media-text ~query ~(rules-code block)) }

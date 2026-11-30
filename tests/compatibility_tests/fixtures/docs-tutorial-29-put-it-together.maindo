@@ -1,7 +1,7 @@
 total := 0
 for text (args) {
     value := number text
-    when (= value nothing) { fail "expected a number, got \(text)" }
+    when (== value nothing) { fail "expected a number, got \(text)" }
     total += value
 }
 echo "Sum: \(total)"

@@ -1,9 +1,29 @@
-command interpolate xs {
-    text String := ""
-    each-syntax xs form {
-        text := join-text text (tostring (eval form))
+command interpolate forms... {
+    result := '""
+    index := 0
+    while (< index (length forms)) {
+        result := `(join-text ~result (tostring ~(forms.[index])))
+        index := number-add index 1
     }
-    text
+    result
+}
+
+; exec runs one command line and returns what it printed. Bare words are
+; text; parenthesized words and interpolated strings are evaluated.
+command exec block {
+    when (not (and (== (length block) 2) (== block.[0] 'do))) {
+        ^ fail "exec expects a block containing one command"
+    }
+    line := block.[1]
+    parts := if (and (< 0 (length line)) (not (== line.[0] 'interpolate))) line else [line]
+    words := []
+    index := 0
+    while (< index (length parts)) {
+        part := parts.[index]
+        words := append (move words) (if (< 0 (length part)) part else (syntax-atom-text part))
+        index := number-add index 1
+    }
+    `(exec-words (list ~@words))
 }
 
 fun stream read-operation Callable write-operation Callable -> Record {
@@ -39,18 +59,10 @@ fun read-line (prompt String = "") {
 stdin := stream (lambda { (read-line) }) (lambda text { fail "stdin is read-only" })
 stdout := stream (lambda { fail "stdout is write-only" }) (lambda text { write text })
 
-command print xs {
-    text := ""
-    each-syntax xs form {
-        text := interpolate text (eval form)
-    }
-    stream-write stdout text
+command print forms... {
+    `(maindo.Io.stream-write maindo.Io.stdout (interpolate ~@forms))
 }
 
-command echo xs {
-    text := ""
-    each-syntax xs form {
-        text := interpolate text (eval form)
-    }
-    stream-write stdout (join-text text "\n")
+command echo forms... {
+    `(maindo.Io.stream-write maindo.Io.stdout (join-text (interpolate ~@forms) "\n"))
 }

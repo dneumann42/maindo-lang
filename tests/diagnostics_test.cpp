@@ -35,13 +35,13 @@ fun blow-up {
     raise 42
 }
 original := try { (blow-up) } catch error { error }
-assert (= original 42)
-assert (= (error-details 42) nothing)
-assert (= (try { raise original } catch again { error-details again }) (error-details original))
+assert (== original 42)
+assert (== (error-details 42) nothing)
+assert (== (try { raise original } catch again { error-details again }) (error-details original))
 dynamic := try {
     eval (read "first := 0\n[].[(+ first 1)]")
 } catch error {
-    assert (= error.[0] 'runtime-error)
+    assert (== error.[0] 'runtime-error)
     error-details error
 }
 list (error-details original) dynamic

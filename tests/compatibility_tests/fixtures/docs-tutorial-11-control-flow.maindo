@@ -3,4 +3,4 @@ result := try {
 } catch error {
     error.[1]
 }
-assert (= result "Expected a name")
+assert (== result "Expected a name")

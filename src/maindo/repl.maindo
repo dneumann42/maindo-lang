@@ -25,10 +25,10 @@ fun start-repl {
     while true {
         line := read-line ">> "
         cond {
-            (= line nothing)  = { ^ nothing }
-            (= line "quit")   = { ^ nothing }
-            (= line "q")      = { ^ nothing }
-            (not (= line "")) = evaluate line
+            (== line nothing)  = { ^ nothing }
+            (== line "quit")   = { ^ nothing }
+            (== line "q")      = { ^ nothing }
+            (not (== line "")) = evaluate line
         }
     }
 }

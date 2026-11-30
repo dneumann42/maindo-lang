@@ -50,31 +50,34 @@ echo \"Built from \" \\
     (+ 20 22)                 ; Built from 42
 
 value := { first := 40, + first 2 }
-assert (= value 42)
-assert (= (do 1 2 42) 42)     ; do explicitly sequences expressions.
-assert (= nothing nothing)
+assert (== value 42)
+assert (== (do 1 2 42) 42)     ; do explicitly sequences expressions.
+assert (== nothing nothing)
 "
 
         p {
-            "Use the arithmetic and comparison operators in prefix position. The "
-            "parenthesized postfix form of "
+            "Use the arithmetic and comparison operators in prefix position. "
+            code { "==" }
+            " compares two values. "
             code { "=" }
-            " also marks named arguments and defaults in function signatures and calls."
-            " Use prefix equality when passing a comparison as a function argument."
+            " never compares: written between a key and a value, as in "
+            code { "(name = value)" }
+            ", it builds a pair, which also marks named arguments and defaults in "
+            "function signatures and calls."
         }
 
-        Handbook.example "assert (= (+ 20 22) 42)
-assert (= (- 50 8) 42)
-assert (= (* 6 7) 42)
-assert (= (/ 84 2) 42)
+        Handbook.example "assert (== (+ 20 22) 42)
+assert (== (- 50 8) 42)
+assert (== (* 6 7) 42)
+assert (== (/ 84 2) 42)
 assert (< 41 42)
 assert (> 42 41)
 assert (<= 42 42)
 assert (>= 42 41)
 assert (!= 41 42)
-assert (= (% 17 5) 2)
-assert (= (// -7 2) -4)
-assert (= (** 2 5) 32)
+assert (== (% 17 5) 2)
+assert (== (// -7 2) -4)
+assert (== (** 2 5) 32)
 assert (not false)
 "
 
@@ -123,16 +126,16 @@ assert (not false)
         }
 
         Handbook.example "numbers := list 20 21
-assert (= numbers [20 21])
+assert (== numbers [20 21])
 more := append numbers 22
-assert (= (length more) 3)
-assert (= more.[0] 20)
-assert (= more.[2] 22)
+assert (== (length more) 3)
+assert (== more.[0] 20)
+assert (== more.[2] 22)
 
 person := record [name = \"Ada\", age = 42]
 key := symbol \"age\"
-assert (= person.name \"Ada\")
-assert (= person.[key] 42)
+assert (== person.name \"Ada\")
+assert (== person.[key] 42)
 "
 
         p {
@@ -191,15 +194,15 @@ assert (= person.[key] 42)
             "when one of these values occurs inside a list or record being formatted."
         }
 
-        Handbook.example "assert (= (number \"42\") 42)
-assert (= (number \"unknown\") nothing)
-assert (= (length \"Ada\") 3)
-assert (= (byte 65) \"A\")
-assert (= (join-text \"Ma\" \"indo\") \"Maindo\")
-assert (= (interpolate \"Answer: \" 42) \"Answer: 42\")
-assert (= \"Answer: \\(+ 20 22)\" \"Answer: 42\")
-assert (= (to-text \"Ada\") \"Ada\")
-assert (= (to-source \"Ada\") \"\\\"Ada\\\"\")
+        Handbook.example "assert (== (number \"42\") 42)
+assert (== (number \"unknown\") nothing)
+assert (== (length \"Ada\") 3)
+assert (== (byte 65) \"A\")
+assert (== (join-text \"Ma\" \"indo\") \"Maindo\")
+assert (== (interpolate \"Answer: \" 42) \"Answer: 42\")
+assert (== \"Answer: \\(+ 20 22)\" \"Answer: 42\")
+assert (== (to-text \"Ada\") \"Ada\")
+assert (== (to-source \"Ada\") \"\\\"Ada\\\"\")
 "
 
         p {
@@ -216,12 +219,12 @@ assert (= (to-source \"Ada\") \"\\\"Ada\\\"\")
 
         Handbook.example "entry := pair (symbol \"name\") \"Ada\"
 mixed := record [entry, \"second\", (\"name\" = \"string key\")]
-assert (= entry.[1] \"Ada\")
-assert (= mixed.name \"Ada\")
-assert (= mixed.[1] \"second\")
-assert (= mixed.[\"name\"] \"string key\")
+assert (== entry.[1] \"Ada\")
+assert (== mixed.name \"Ada\")
+assert (== mixed.[1] \"second\")
+assert (== mixed.[\"name\"] \"string key\")
 assert (starts-with mixed.name \"Ad\")
-assert (= (number \"1e3\") 1000)
+assert (== (number \"1e3\") 1000)
 echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
 "
 
@@ -245,11 +248,11 @@ echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
         Handbook.example "text := \"café🙂\"
 initial := text.[0]
 assert (is initial Char)
-assert (= text.[3] #\"é\")
-assert (= (length text) 5)
-assert (= (char 128578) text.[4])
-assert (= (codepoint text.[4]) 128578)
-assert (= (tostring text.[4]) \"🙂\")
+assert (== text.[3] #\"é\")
+assert (== (length text) 5)
+assert (== (char 128578) text.[4])
+assert (== (codepoint text.[4]) 128578)
+assert (== (tostring text.[4]) \"🙂\")
 "
 
         p {
@@ -277,8 +280,8 @@ assert (= (tostring text.[4]) \"🙂\")
 fun apply-one operation value { operation value }
 fun decrement value { - value 1 }
 
-assert (= (apply-one identity \"Maindo\") \"Maindo\")
-assert (= (decrement (apply-one identity 43)) 42)
+assert (== (apply-one identity \"Maindo\") \"Maindo\")
+assert (== (decrement (apply-one identity 43)) 42)
 " "{\"no_eval\": true}"
 
         p {
@@ -303,8 +306,8 @@ assert (= (decrement (apply-one identity 43)) 42)
 }
 numbers (List Number) := [42 43]
 result Number := (first numbers)
-assert (= result 42)
-assert (= (to-text (List Number)) \"(List Number)\")
+assert (== result 42)
+assert (== (to-text (List Number)) \"(List Number)\")
 " "{\"no_eval\": true}"
 
         p {
@@ -349,10 +352,10 @@ assert (= (to-text (List Number)) \"(List Number)\")
         Handbook.example "fun count value Sized -> Number {
     size value
 }
-assert (= (count \"Ada\") 3)
-assert (= (count [10 20]) 2)
+assert (== (count \"Ada\") 3)
+assert (== (count [10 20]) 2)
 assert (less-than 40 42)
-assert (= (tostring [40 42]) \"[40 42]\")
+assert (== (tostring [40 42]) \"[40 42]\")
 assert (is String Sized)
 assert (is 42 (Number | Nothing))
 assert (is true Bool)
@@ -402,8 +405,8 @@ assert (is true Bool)
 class HasAmount Self.amount Number
 
 value := Quantity 40 (unit = \"items\")
-assert (= value.amount 40)
-assert (= (class-name (class-of value)) \"Quantity\")
+assert (== value.amount 40)
+assert (== (class-name (class-of value)) \"Quantity\")
 assert (is value HasAmount)
 assert (is (record [amount = 42]) HasAmount)
 " "{\"no_eval\": true}"
@@ -444,9 +447,9 @@ method combine left Quantity right String -> String {
 
 value := Quantity 40
 assert (is value Measurable)
-assert (= (magnitude value) 40)
-assert (= (combine value \"items\") \"40 items\")
-assert (= (combine value 2) \"unsupported\")
+assert (== (magnitude value) 40)
+assert (== (combine value \"items\") \"40 items\")
+assert (== (combine value 2) \"unsupported\")
 " "{\"no_eval\": true}"
 
         p {
@@ -478,13 +481,13 @@ assert (= (combine value 2) \"unsupported\")
 
         Handbook.example "enum Justify [Start, Center, End]
 
-assert (= (low Justify) Start)
-assert (= (high Justify) End)
-assert (= (next Start) Center)
-assert (= (prev Start) End)
-assert (= (ord Center) 1)
+assert (== (low Justify) Start)
+assert (== (high Justify) End)
+assert (== (next Start) Center)
+assert (== (prev Start) End)
+assert (== (ord Center) 1)
 assert (is Center Justify)
-assert (= (into-list (items Justify)) [Start Center End])
+assert (== (into-list (items Justify)) [Start Center End])
 " "{\"no_eval\": true}"
 
         p {
@@ -510,10 +513,26 @@ assert (= (into-list (items Justify)) [Start Center End])
             " branch is omitted, it returns "
             code { "nothing" }
             ". "
+            code { "unless condition { ... }" }
+            " runs the block when the condition is false. "
             code { "while" }
             " checks its condition before each iteration and returns "
             code { "nothing" }
             " on normal completion."
+        }
+
+        p {
+            "These are commands in the base module, like "
+            code { "cond" }
+            ", "
+            code { "and" }
+            ", and "
+            code { "or" }
+            ". They expand to the compiler's one branch, "
+            code { "($if condition then else)" }
+            " with the else optional, and its one loop, "
+            code { "($while condition body)" }
+            "."
         }
 
         p {
@@ -528,11 +547,11 @@ assert (= (into-list (items Justify)) [Start Center End])
 
         Handbook.example "name := \"Ada\"
 reply := cond {
-    (= name \"Ada\") = \"Hello, Ada!\"
-    (= name \"\") = \"Who are you?\"
+    (== name \"Ada\") = \"Hello, Ada!\"
+    (== name \"\") = \"Who are you?\"
     true = \"Hello!\"
 }
-assert (= reply \"Hello, Ada!\")
+assert (== reply \"Hello, Ada!\")
 "
 
         p {
@@ -585,20 +604,20 @@ assert (= reply \"Hello, Ada!\")
 } catch error {
     error.[1]
 }
-assert (= result \"Expected a name\")
+assert (== result \"Expected a name\")
 "
 
         Handbook.example "count := 0
 while (< count 3) {
     count := + count 1
 }
-when (= count 3) { echo \"Counted to three\" }
-assert (= (if (> count 2) \"many\" else \"few\") \"many\")
-assert (= (if false \"skipped\") nothing)
-assert (= (and true 42) 42)
-assert (= (and false (fail \"skipped\")) false)
-assert (= (or nothing \"fallback\") \"fallback\")
-assert (= (or \"found\" (fail \"skipped\")) \"found\")
+when (== count 3) { echo \"Counted to three\" }
+assert (== (if (> count 2) \"many\" else \"few\") \"many\")
+assert (== (if false \"skipped\") nothing)
+assert (== (and true 42) 42)
+assert (== (and false (fail \"skipped\")) false)
+assert (== (or nothing \"fallback\") \"fallback\")
+assert (== (or \"found\" (fail \"skipped\")) \"found\")
 assert (and)
 assert (not (or))
 "
@@ -640,16 +659,16 @@ assert (not (or))
     return total
 }
 
-assert (= (price 40) 42)
-assert (= (price 39 (total = 42) (fee = 3)) 42)
-assert (= (price (base = 40)) 42)
-assert (= (price -1) nothing)
+assert (== (price 40) 42)
+assert (== (price 39 (total = 42) (fee = 3)) 42)
+assert (== (price (base = 40)) 42)
+assert (== (price -1) nothing)
 
 fun make-adder amount {
     lambda value { + amount value }
 }
 add-two := make-adder 2
-assert (= (add-two 40) 42)
+assert (== (add-two 40) 42)
 "
 
         p {
@@ -667,34 +686,63 @@ assert (= (add-two 40) 42)
 
     (Handbook.chapter "commands-and-syntax" "Commands and syntax" (Html.fragment {
         p {
-            "A "
+            "Every call names a command. A function is a command whose arguments are "
+            "evaluated before it runs and which closes over the names around it. A "
             code { "command" }
-            " receives syntax at expansion time. A command with one parameter gets a "
-            "list of all argument forms. With multiple parameters, it gets one form per"
-            " parameter. A zero-parameter command takes no arguments. Use "
-            code { "eval" }
-            " to splice an argument into the expansion using the caller's bindings. "
-            "Evaluating the same form twice runs it twice. Bind the result if you need "
-            "to reuse it. "
-            code { "each-syntax" }
-            " expands its body once per form in a command syntax list or block."
+            " definition makes the other kind: it receives its arguments as syntax, "
+            "runs while the program compiles, and returns the syntax that replaces the"
+            " call. The returned syntax is compiled where the call was, so its names "
+            "resolve there."
         }
 
-        Handbook.example "command unless condition action {
-    when (not (eval condition)) { eval action }
+        p {
+            "A template builds that syntax. A backquote keeps a form as syntax, "
+            code { "~name" }
+            " inserts a value, and "
+            code { "~@forms" }
+            " splices a list of forms. "
+            code { "~" }
+            " takes one name or parenthesized expression: "
+            code { "~(forms.[0])" }
+            " inserts the first form, "
+            code { "~item.name" }
+            " reads a field in the generated code, and "
+            code { "(~f)" }
+            " calls the inserted value. A last parameter written "
+            code { "name..." }
+            " collects the remaining arguments into a list, in functions, lambdas, and"
+            " commands alike."
+        }
+
+        Handbook.example "command when-not condition action {
+    `(when (not ~condition) ~action)
 }
 
-command sum forms {
+command sum forms... {
     result := 0
-    each-syntax forms form {
-        result := + result (eval form)
-    }
+    for form (items forms) { result := `(+ ~result ~form) }
     result
 }
 
 value := 40
-unless false { echo (sum value 1 1) }  ; 42
+when-not false { echo (sum value 1 1) }  ; 42
 "
+
+        p {
+            "A command's body is ordinary Maindo that runs during compilation. It can "
+            "call functions and other commands, but it cannot use "
+            code { "eval" }
+            " or read its own module's values, because the module has not run yet. "
+            "An argument spliced twice runs twice. To use its value more than once, "
+            "bind it to a name made by "
+            code { "fresh-name 'prefix" }
+            ", which no source text can spell."
+        }
+
+        p {
+            "A command that takes no arguments can be called by naming it alone on a "
+            "line, without parentheses."
+        }
 
         p {
             "Use "
@@ -708,10 +756,9 @@ unless false { echo (sum value 1 1) }  ; 42
             " executes syntax, source text, a symbol used as a name, or a list that can"
             " be converted to a call. Other values pass through unchanged. Dynamic "
             "evaluation can use the bindings available at the call. It requires the "
-            "runtime compiler, which is included by default. Command argument expansion"
-            " also works with "
+            "runtime compiler, which is included by default. Commands also work with "
             code { "--no-eval" }
-            "."
+            ", because they run while the program compiles."
         }
 
         p {
@@ -732,13 +779,13 @@ unless false { echo (sum value 1 1) }  ; 42
         Handbook.example "base := 40
 quoted := '(+ base 2)
 explicit := quote (+ base 2)
-assert (= quoted explicit)
-assert (= (eval quoted) 42)
-assert (= (eval (read \"(+ base 2)\")) 42)
-assert (= (eval \"(+ base 2)\") 42)
-assert (= (eval (list '+ base 2)) 42)
+assert (== quoted explicit)
+assert (== (eval quoted) 42)
+assert (== (eval (read \"(+ base 2)\")) 42)
+assert (== (eval \"(+ base 2)\") 42)
+assert (== (eval (list '+ base 2)) 42)
 callback := eval \"lambda value { + value 2 }\"
-assert (= (callback 40) 42)
+assert (== (callback 40) 42)
 "
 
         p {
@@ -753,21 +800,18 @@ assert (= (callback 40) 42)
         Handbook.subheading "commands-and-syntax-rewriting-caller-syntax" "Rewriting caller syntax"
 
         p {
-            "A command can replace the head of a caller form using "
-            code { "syntax-with-head 'operator form count" }
-            ". The count includes the old operator and any leading operands to drop. "
-            "The remaining operands still resolve names where the caller wrote them. "
-            "Maindo's "
-            code { "method" }
-            " command uses this operation to turn a receiver method's arguments into a "
-            "lambda."
+            "A command can take a caller's form apart and rebuild it. "
+            code { "block-forms form" }
+            " returns every part of a form after its head, so a template can put a new"
+            " head in front of the caller's operands. The operands still resolve names"
+            " where the caller wrote them."
         }
 
-        Handbook.example "command add-instead forms {
-    eval (syntax-with-head '+ forms.[0] 1)
+        Handbook.example "command add-instead form {
+    `(+ ~@(block-forms form))
 }
 value := 40
-assert (= (add-instead (- value 2)) 42)
+assert (== (add-instead (- value 2)) 42)
 " "{\"no_eval\": true}"
 
         Handbook.subheading "commands-and-syntax-postfix-commands" "Postfix commands"
@@ -795,12 +839,12 @@ assert (= (add-instead (- value 2)) 42)
             " list that leaves the name out hides the spelling too."
         }
 
-        Handbook.example "postfix-command plus-by left right { + (eval left) (eval right) }
-assert (= (40 plus-by + 1 1) 42)
+        Handbook.example "postfix-command plus-by left right { `(+ ~left ~right) }
+assert (== (40 plus-by + 1 1) 42)
 
 total := 40
 total += 2
-assert (= total 42)
+assert (== total 42)
 "
 
         p {
@@ -815,63 +859,47 @@ assert (= total 42)
             " for updating bindings and record fields. Binding itself is a postfix "
             "command in the base module: "
             code { ":=" }
-            " splices the built-in "
+            " returns the built-in "
             code { "$bind" }
-            " form where it is called. The base module also declares "
+            " form, or "
+            code { "$set-field" }
+            " when the target is a field path such as "
+            code { "point.x" }
+            ". The base module also declares "
             code { "=" }
             " so the reader knows its postfix spelling, but the compiler implements it: "
             code { "(key = value)" }
             " builds a pair and "
-            code { "(= a b)" }
+            code { "(== a b)" }
             " compares."
         }
 
         Handbook.subheading "commands-and-syntax-binding-in-the-caller" "Binding names where a command is called"
 
         p {
-            "A binding that a command splices into its caller's syntax stays in the "
-            "caller's scope after the expansion, so later forms can use it. This "
-            "applies when the splice happens at the command's own level. Names bound "
-            "inside a block argument stay in that block, and so do names bound under a "
-            "runtime "
-            code { "when" }
-            ", loop, or "
-            code { "try" }
-            " in the command's body. A command that binds names in its caller cannot "
-            "also return early with "
-            code { "^" }
-            "."
+            "A command's result takes the place of its call, so a binding in it belongs"
+            " to the caller's scope, and later forms can use it. Names the command makes"
+            " with "
+            code { "fresh-name" }
+            " stay out of the caller's way."
         }
 
-        p {
-            code { "in-caller 'form" }
-            " marks syntax written in the command's body to run in the caller's scope. "
-            code { "gensym 'prefix" }
-            " makes a fresh name that no source text can spell, so a temporary never "
-            "collides with the caller's own names."
-        }
-
-        Handbook.example "command let name value {
-    eval (syntax-call ':= name value)
-}
+        Handbook.example "command let name value { `(~name := ~value) }
 let answer 42
-assert (= answer 42)
+assert (== answer 42)
 
-command reset-counter {
-    eval (in-caller '(count := 0))
-}
+command reset-counter { '(count := 0) }
 (reset-counter)
 count += 1
-assert (= count 1)
+assert (== count 1)
 
-command double forms {
-    temporary := in-caller (gensym 'temporary)
-    eval (syntax-call ':= temporary forms.[0])
-    eval (syntax-call '+ temporary temporary)
+command double form {
+    temporary := fresh-name 'temporary
+    `{ ~temporary := ~form, + ~temporary ~temporary }
 }
 temporary := \"unchanged\"
-assert (= (double (+ 20 1)) 42)
-assert (= temporary \"unchanged\")
+assert (== (double (+ 20 1)) 42)
+assert (== temporary \"unchanged\")
 " "{\"no_eval\": true}"
     }))
 
@@ -896,10 +924,10 @@ assert (= temporary \"unchanged\")
 
         Handbook.example "for item (items [\"first\" \"second\"]) { echo item }
 next := range 0 4
-assert (= (next) 0)
-assert (= (into-list next) [1 2 3])
-assert (= (into-list next) [])
-assert (= (into-list (items [false 0 \"\" nothing 99])) [false 0 \"\"])
+assert (== (next) 0)
+assert (== (into-list next) [1 2 3])
+assert (== (into-list next) [])
+assert (== (into-list (items [false 0 \"\" nothing 99])) [false 0 \"\"])
 "
 
         p {
@@ -913,7 +941,7 @@ assert (= (into-list (items [false 0 \"\" nothing 99])) [false 0 \"\"])
         }
 
         Handbook.example "arguments := into-list (args)
-assert (= arguments (program-arguments))
+assert (== arguments (program-arguments))
 echo arguments
 " "{\"args\": [\"--flag\", \"two words\", \"\"], \"stdout\": \"[\\\"--flag\\\" \\\"two words\\\" \\\"\\\"]\"}"
 
@@ -936,7 +964,7 @@ echo arguments
         value
     }
 }
-assert (= (into-list (countdown 3)) [3 2 1 0])
+assert (== (into-list (countdown 3)) [3 2 1 0])
 "
     }))
 
@@ -964,7 +992,7 @@ fun next reader &Reader {
 
 reader := Reader 0
 next (& reader)
-assert (= reader.index 1)
+assert (== reader.index 1)
 "
 
         p {
@@ -1013,11 +1041,11 @@ assert (= reader.index 1)
 alias := counter
 observer := &! counter
 @= alias (+ (@ counter) 2)
-assert (= (read-ref counter) 42)
+assert (== (read-ref counter) 42)
 counter := nothing
-assert (= (@ (lock observer)) 42)
+assert (== (@ (lock observer)) 42)
 alias := nothing
-assert (= (lock observer) nothing)
+assert (== (lock observer) nothing)
 "
 
         p {
@@ -1040,8 +1068,8 @@ assert (= (lock observer) nothing)
 
 original := &^ 40
 result := update (move original)
-assert (= original nothing)
-assert (= (@ result) 42)
+assert (== original nothing)
+assert (== (@ result) 42)
 result := nothing
 "
     }))
@@ -1117,7 +1145,7 @@ echo \"Ready\"
         Handbook.example "first := (read-line)
 second := stream-read stdin
 stream-write stdout \"\\(first) / \\(second)\\n\"   ; first / second
-assert (= (read-line) nothing)
+assert (== (read-line) nothing)
 " "{\"stdin\": \"first\\nsecond\\n\", \"stdout\": \"first / second\"}"
 
         p {
@@ -1140,9 +1168,9 @@ assert (= (read-line) nothing)
 
         Handbook.example "buffer := open-string-stream \"first\\n\"
 stream-write buffer \"second\\n\"
-assert (= (stream-read buffer) \"first\")
-assert (= (stream-read buffer) \"second\")
-assert (= (stream-read buffer) nothing)
+assert (== (stream-read buffer) \"first\")
+assert (== (stream-read buffer) \"second\")
+assert (== (stream-read buffer) nothing)
 
 output := open-file-stream \"tutorial-output.txt\" \"w\"
 output.write \"first\\n\"
@@ -1151,8 +1179,8 @@ output := open-file-stream \"tutorial-output.txt\" \"a\"
 stream-write output \"second\\n\"
 output := nothing
 input := open-file-stream \"tutorial-output.txt\" \"r\"
-assert (= (stream-read input) \"first\")
-assert (= (stream-read input) \"second\")
+assert (== (stream-read input) \"first\")
+assert (== (stream-read input) \"second\")
 "
 
         p {
@@ -1168,12 +1196,12 @@ assert (= (stream-read input) \"second\")
         }
 
         Handbook.example "custom := stream (lambda { \"ready\" }) (lambda text { print text })
-assert (= (stream-read custom) \"ready\")
+assert (== (stream-read custom) \"ready\")
 stream-write custom \"custom\\n\"
 
 string-ops := string-stream-operations \"hello\\n\"
 read-string := string-ops.[0]
-assert (= (read-string) \"hello\")
+assert (== (read-string) \"hello\")
 
 file-ops := file-stream-operations \"tutorial-raw.txt\" \"w\"
 write-file := file-ops.[1]
@@ -1193,7 +1221,7 @@ write-file \"raw operations\\n\"
 
         Handbook.example "require std
 use std.Term import [clear-line hide-cursor show-cursor reset-style]
-assert (= (Term.ansi \"0m\") (join-text (byte 27) \"[0m\"))
+assert (== (Term.ansi \"0m\") (join-text (byte 27) \"[0m\"))
 (hide-cursor)
 Term.move-cursor 3 1
 (clear-line)
@@ -1268,15 +1296,15 @@ import numbers as n
 use numbers as math
 use numbers import [twice-plus-two]
 
-assert (= (numbers.double 21) 42)
-assert (= (double 21) 42)
-assert (= (n.double 21) 42)
-assert (= (math.double 21) 42)
-assert (= (twice-plus-two 20) 42)
-assert (= (Numbers.double 21) 42)
+assert (== (numbers.double 21) 42)
+assert (== (double 21) 42)
+assert (== (n.double 21) 42)
+assert (== (math.double 21) 42)
+assert (== (twice-plus-two 20) 42)
+assert (== (Numbers.double 21) 42)
 
 module-value := eval \"numbers\"
-assert (= (module-value.double 21) 42)
+assert (== (module-value.double 21) 42)
 " "{\"files\": [\"numbers.maindo\"]}"
 
         p {
@@ -1318,8 +1346,8 @@ export [twice-plus-two]
 " "{\"fixture\": \"public.maindo\"}"
 
         Handbook.example "import public
-assert (= (twice-plus-two 20) 42)
-assert (= (Public.twice-plus-two 20) 42)
+assert (== (twice-plus-two 20) 42)
+assert (== (Public.twice-plus-two 20) 42)
 " "{\"files\": [\"numbers.maindo\", \"public.maindo\"]}"
     }))
 
@@ -1359,9 +1387,9 @@ parser := command-line {
 
 result := parse-args parser [\"-v\" \"-o\" \"result.txt\" \"input.txt\" \"--\" \"--extra\"]
 assert result.values.verbose
-assert (= result.values.output \"result.txt\")
-assert (= result.values.source \"input.txt\")
-assert (= result.rest [\"--extra\"])
+assert (== result.values.output \"result.txt\")
+assert (== result.values.source \"input.txt\")
+assert (== result.rest [\"--extra\"])
 assert (parse-args parser [\"-h\"]).values.help
 "
 
@@ -1419,12 +1447,17 @@ greet (into-list (args))
             "captures standard output and standard error. A successful command returns "
             "its standard output as a string. Any nonempty standard error is raised as "
             "a string, even if the process exits successfully. With empty standard "
-            "error, a nonzero exit status raises a message that includes the status."
+            "error, a nonzero exit status raises a message that includes the status. "
+            code { "exec" }
+            " is a command: it turns the words into a call to "
+            code { "exec-words" }
+            ", which takes a list of strings and is useful when the words are only "
+            "known at run time."
         }
 
         Handbook.example "name := \"Ada\"
 result := exec { printf \"%s\" (join-text \"Hello, \" name) }
-assert (= result \"Hello, Ada\")
+assert (== result \"Hello, Ada\")
 "
 
         p {
@@ -1443,12 +1476,12 @@ assert (= result \"Hello, Ada\")
         Handbook.example "warning := try {
     exec { /bin/sh \"-c\" \"printf warning >&2\" }
 } catch error { error }
-assert (= warning \"warning\")
+assert (== warning \"warning\")
 
 failure := try {
     exec { /bin/sh \"-c\" \"exit 7\" }
 } catch error { error }
-assert (= failure \"process exited with status 7\")
+assert (== failure \"process exited with status 7\")
 "
     }))
 
@@ -1464,7 +1497,7 @@ assert (= failure \"process exited with status 7\")
         Handbook.example "total := 0
 for text (args) {
     value := number text
-    when (= value nothing) { fail \"expected a number, got \\(text)\" }
+    when (== value nothing) { fail \"expected a number, got \\(text)\" }
     total += value
 }
 echo \"Sum: \\(total)\"

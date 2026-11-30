@@ -3,11 +3,11 @@ fun counted calls value {
     write-ref calls (+ (read-ref calls) 1)
     value
 }
-assert (= (if true 42 else (fail "else evaluated")) 42)
-assert (= (if false (fail "then evaluated")) nothing)
-assert (= (and (counted calls 9) false (fail "and did not short circuit")) false)
-assert (= (or false (counted calls 7) (fail "or did not short circuit")) 7)
-assert (= (and) true)
-assert (= (or) false)
+assert (== (if true 42 else (fail "else evaluated")) 42)
+assert (== (if false (fail "then evaluated")) nothing)
+assert (== (and (counted calls 9) false (fail "and did not short circuit")) false)
+assert (== (or false (counted calls 7) (fail "or did not short circuit")) 7)
+assert (== (and) true)
+assert (== (or) false)
 assert (> 2 1)
 echo (read-ref calls)

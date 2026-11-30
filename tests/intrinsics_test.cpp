@@ -100,8 +100,8 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
 
 TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
 {
-    for (const std::string_view name : {"quote", "read", "eval", "$bind", "return", "when", "while",
-                                       "catch-raised", "each-syntax", "move", "read-ref", "@",
+    for (const std::string_view name : {"quote", "read", "eval", "$bind", "$set-field", "return", "$if", "$while",
+                                       "catch-raised", "move", "read-ref", "@",
                                        "write-ref", "@="})
     {
         CAPTURE(name);
@@ -120,7 +120,7 @@ TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
     CHECK_THROWS_WITH(maindo::compile_source("(lambda)", "<intrinsic test>"), "missing procedure body");
     // := is a Base command that splices $bind, so it reports a command arity error.
     const Node binding{Node::Type::List, {}, {{Node::Type::Symbol, ":=", {}}}};
-    CHECK_THROWS_WITH(maindo::compile_ir(binding), "wrong command argument count");
+    CHECK_THROWS_WITH(maindo::compile_ir(binding), "wrong argument count for command :=");
 }
 
 TEST_CASE("Structs dispatch generics through their class and capabilities")
@@ -133,19 +133,19 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
             (method-entry combine (lambda self other { + (measure self) other }))
         ]
         value := struct quantity (record [amount = 40])
-        assert (= (class-of value) quantity)
-        assert (= (class-name (class-capabilities (class-of 1)).[0]) "Number")
-        assert (= (class-name (class-of (shared 0))) "shared-reference")
-        assert (= (class-name (class-of (unique 0))) "unique-reference")
-        assert (= (class-name (class-of (weak nothing))) "weak-reference")
+        assert (== (class-of value) quantity)
+        assert (== (class-name (class-capabilities (class-of 1)).[0]) "Number")
+        assert (== (class-name (class-of (shared 0))) "shared-reference")
+        assert (== (class-name (class-of (unique 0))) "unique-reference")
+        assert (== (class-name (class-of (weak nothing))) "weak-reference")
         assert (supports value measure)
         assert (supports value +)
         assert (not (supports 1 measure))
-        assert (= (measure value) 40)
-        assert (= (+ value 2) 42)
-        assert (= (combine value 2) 42)
-        assert (= value.[(symbol "amount")] 40)
-        assert (= value (struct quantity (record [amount = 40])))
+        assert (== (measure value) 40)
+        assert (== (+ value 2) 42)
+        assert (== (combine value 2) 42)
+        assert (== value.[(symbol "amount")] 40)
+        assert (== value (struct quantity (record [amount = 40])))
         + 20 22
     )") == Object{Number{42}});
 }
@@ -155,21 +155,21 @@ TEST_CASE("Evaluated programs share an optional environment")
     CHECK(maindo::eval(R"(
         environment := (make-environment)
         environment-define environment "base" 40
-        assert (= (eval "+ base 2" environment) 42)
-        assert (= (environment-names environment) [(symbol "base")])
+        assert (== (eval "+ base 2" environment) 42)
+        assert (== (environment-names environment) [(symbol "base")])
         environment-define environment "base" 41
-        assert (= (eval "+ base 1" environment) 42)
+        assert (== (eval "+ base 1" environment) 42)
     )") == Object{Nothing{}});
 
     CHECK(maindo::eval(R"(
         environment := (make-environment)
         ; Definitions made inside evaluated code land in the environment.
         eval "counter := 40" environment
-        assert (= (eval "+ counter 2" environment) 42)
+        assert (== (eval "+ counter 2" environment) 42)
         ; Assignments to imported names update the environment too.
         eval "counter := + counter 1" environment
-        assert (= (eval "counter" environment) 41)
-        assert (= (environment-names environment) [(symbol "counter")])
+        assert (== (eval "counter" environment) 41)
+        assert (== (environment-names environment) [(symbol "counter")])
     )") == Object{Nothing{}});
 
     CHECK(maindo::eval(R"(
@@ -177,15 +177,15 @@ TEST_CASE("Evaluated programs share an optional environment")
         environment-define environment "value" 40
         ; Local names shadow environment entries.
         value := 22
-        assert (= (eval "value" environment) 22)
+        assert (== (eval "value" environment) 22)
         ; New top-level definitions of evaluated code land in the
         ; environment, even when eval runs inside a closure.
         bump := lambda x {
             eval "sparkle := + x 1" environment
             eval "sparkle" environment
         }
-        assert (= (bump 1) 2)
-        assert (= (eval "sparkle" environment) 2)
+        assert (== (bump 1) 2)
+        assert (== (eval "sparkle" environment) 2)
     )") == Object{Nothing{}});
 
     CHECK_THROWS_WITH(maindo::eval(R"(
@@ -202,15 +202,15 @@ TEST_CASE("Rendered lambda values can be evaluated again")
         original := record [action = lambda (value Number = 40) -> Number { + value 2 }]
         restored := eval (tostring original)
         action := restored.action
-        assert (= (action) 42)
-        assert (= (action 1) 3)
+        assert (== (action) 42)
+        assert (== (action 1) 3)
 
         make-action := lambda amount Number { lambda value { + value amount } }
         captured := make-action 40
         amount := 1
         restored-action := eval (to-source captured)
-        assert (= (restored-action 2) 42)
-        assert (= amount 1)
+        assert (== (restored-action 2) 42)
+        assert (== amount 1)
     )") == Object{Nothing{}});
 }
 
@@ -245,17 +245,17 @@ fun first text String -> Char {
 }
 rune := first "🙂"
 assert (is rune Char)
-assert (= rune (char "🙂"))
-assert (= rune (char 128578))
-assert (= rune #"🙂")
-assert (= (codepoint rune) 128578)
-assert (= (tostring rune) "🙂")
-assert (= (tostring [rune]) "[#\"🙂\"]")
-assert (= (eval (to-source rune)) rune)
-assert (= (eval '#"\0") (char 0))
-assert (= (record [(#"🙂" = 7)]).[(char 128578)] 7)
-assert (= (into-list (items "é界")) [#"é" #"界"])
-assert (= "rune: \(rune)" "rune: 🙂")
+assert (== rune (char "🙂"))
+assert (== rune (char 128578))
+assert (== rune #"🙂")
+assert (== (codepoint rune) 128578)
+assert (== (tostring rune) "🙂")
+assert (== (tostring [rune]) "[#\"🙂\"]")
+assert (== (eval (to-source rune)) rune)
+assert (== (eval '#"\0") (char 0))
+assert (== (record [(#"🙂" = 7)]).[(char 128578)] 7)
+assert (== (into-list (items "é界")) [#"é" #"界"])
+assert (== "rune: \(rune)" "rune: 🙂")
 rune
 )maindo"));
     CHECK(value == Object{Char{U'🙂'}});

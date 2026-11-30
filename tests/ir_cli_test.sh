@@ -10,7 +10,7 @@ source="$fixture/project/src/main.maindo"
 cache="$fixture/project/.maindocache"
 cat > "$source" <<'MAINDO'
 fun total first (second = 22) { + first second }
-assert (= (total 20) 42)
+assert (== (total 20) 42)
 echo (total (second = 20) (first = 22))
 MAINDO
 
@@ -59,8 +59,8 @@ cat > "$args_source" <<'MAINDO'
 first := (args)
 second := (args)
 expected := into-list second
-assert (= (into-list first) expected)
-assert (= (into-list first) [])
+assert (== (into-list first) expected)
+assert (== (into-list first) [])
 echo expected
 MAINDO
 [ "$("$maindo" --run --no-eval "$args_source")" = '[]' ]
@@ -91,10 +91,10 @@ cmp -s "$fixture/stdout.ll" "$1" || cmp -s "$fixture/stdout.ll" "$2"
 
 input_source="$fixture/project/src/input.maindo"
 cat > "$input_source" <<'MAINDO'
-assert (= (read-line "Name: ") "Ada")
-assert (= (stream-read stdin) "")
-assert (= (read-line) "last line")
-assert (= (read-line) nothing)
+assert (== (read-line "Name: ") "Ada")
+assert (== (stream-read stdin) "")
+assert (== (read-line) "last line")
+assert (== (read-line) nothing)
 echo "done"
 MAINDO
 [ "$(printf 'Ada\n\nlast line' | "$maindo" --run --no-eval "$input_source")" = "Name: done" ]
@@ -150,10 +150,10 @@ cat > "$fixture/terminal/main.maindo" <<'MAINDO'
 require std
 use std.Term import [clear-screen]
 import facade
-assert (= (answer 42) 42)
-assert (= (Facade.answer 42) 42)
-assert (= (maindo.Base.if true 42 else 0) 42)
-assert (= (eval '(maindo.Base.if false 0 else 42)) 42)
+assert (== (answer 42) 42)
+assert (== (Facade.answer 42) 42)
+assert (== (maindo.Base.if true 42 else 0) 42)
+assert (== (eval '(maindo.Base.if false 0 else 42)) 42)
 (clear-screen)
 Term.move-cursor 3 5
 MAINDO
@@ -227,14 +227,14 @@ base        := class BaseParser [] { source }
 parser-type := class CliParser [base] { options }
 generic parse Any -> Any
 sample      := struct parser-type (record [source = 40, options = 2])
-assert (= (class-name parser-type) "CliParser")
+assert (== (class-name parser-type) "CliParser")
 
 method parse base self { self.source }
-assert (= (parse sample) 40)
+assert (== (parse sample) 40)
 method parse parser-type self { + self.source self.options }
-assert (= (parse sample) 42)
+assert (== (parse sample) 42)
 method parse parser-type self { self.options }
-assert (= (parse sample) 2)
+assert (== (parse sample) 2)
 MAINDO
 "$maindo" --run --no-eval "$fixture/class.maindo"
 
@@ -261,14 +261,14 @@ fun greetings -> (List String) {
     ^ [(greet)]
 }
 
-assert (= (choose 40 2) 42)
-assert (= (choose 40 "text") "text")
-assert (= (choose [40] 2) 42)
-assert (= (choose "text" true) true)
-assert (= (apply-one identity "text") "text")
-assert (= (decrement (apply-one identity 43)) 42)
-assert (= (greetings).[0] "Hello")
-assert (= (to-text (List (List Number))) "(List (List Number))")
+assert (== (choose 40 2) 42)
+assert (== (choose 40 "text") "text")
+assert (== (choose [40] 2) 42)
+assert (== (choose "text" true) true)
+assert (== (apply-one identity "text") "text")
+assert (== (decrement (apply-one identity 43)) 42)
+assert (== (greetings).[0] "Hello")
+assert (== (to-text (List (List Number))) "(List (List Number))")
 assert (supports 40 choose)
 MAINDO
 "$maindo" --run --no-eval "$fixture/types.maindo"
@@ -311,8 +311,8 @@ MAINDO
 "$maindo" --run - <<'MAINDO'
 value Number := 42
 caught := try { eval "value := \"text\"" } catch error { error }
-assert (= caught.[0] 'runtime-error)
-assert (= value 42)
+assert (== caught.[0] 'runtime-error)
+assert (== value 42)
 MAINDO
 
 reject_with_type_error 'expected String, got Int' <<'MAINDO'
@@ -334,8 +334,8 @@ MAINDO
 value-type := class Value [] { amount Number }
 value := struct value-type (record [amount = 40])
 method + left Number right Value { + left right.amount }
-assert (= (+ 2 value) 42)
-assert (= (+ 20 22) 42)
+assert (== (+ 2 value) 42)
+assert (== (+ 20 22) 42)
 MAINDO
 
 # Compile the structural declarations and arithmetic documentation fixture without eval.
@@ -350,12 +350,12 @@ class Combinable combine
 method combine left Combinable right Combinable { left }
 assert (is Number Combinable)
 assert (not (is String Combinable))
-assert (= (combine 20 22) 42)
+assert (== (combine 20 22) 42)
 value Combinable := 42
-assert (= (combine value 0) 42)
+assert (== (combine value 0) 42)
 
 fun numeric value Algebraic { value }
-assert (= (numeric 2) 2)
+assert (== (numeric 2) 2)
 assert (is String Stringable)
 assert (is List Sized)
 assert (is Number Ordered)
@@ -394,19 +394,19 @@ fun calculate input {
     value -= -1
     value
 }
-assert (= (calculate 2) 11)
-assert (= (40 plus-by 2) 42)
-postfix-command plus-by left right { + (eval left) (eval right) }
+assert (== (calculate 2) 11)
+assert (== (40 plus-by 2) 42)
+postfix-command plus-by left right { `(+ ~left ~right) }
 
 state := record [(value = 40)]
 state.value += 2
-assert (= state.value 42)
+assert (== state.value 42)
 MAINDO
 "$maindo" --run --no-eval "$postfix_source"
 cat >> "$postfix_source" <<'MAINDO'
-assert (= (eval "40 plus-by 2") 42)
+assert (== (eval "40 plus-by 2") 42)
 eval "state.value -= 2"
-assert (= state.value 40)
+assert (== state.value 40)
 MAINDO
 "$maindo" --run "$postfix_source"
 
@@ -424,9 +424,9 @@ fun stylesheet accent {
 }
 
 expected := ".card {\n    --accent: teal;\n}\n#hero {\n    margin: 0;\n}\n@media print {\n.card > p {\n    color: black;\n}\n}\n"
-assert (= (stylesheet "teal") expected)
-assert (= (syntax-symbol-name '.card) ".card")
-assert (= (syntax-atom-text '".card > p") ".card > p")
+assert (== (stylesheet "teal") expected)
+assert (== (syntax-symbol-name '.card) ".card")
+assert (== (syntax-atom-text '".card > p") ".card > p")
 MAINDO
 
 "$maindo" --run --no-eval - <<'MAINDO'
@@ -449,13 +449,13 @@ fun page name {
 }
 
 make-doctype := Html.doctype
-assert (= (tostring (make-doctype)) "<!doctype html>")
-assert (= (tostring (page "<&")) "<html lang=\"en\"><head><meta charset=\"utf-8\"><title>&lt;&amp;</title><style>p > a { color: teal; }</style></head><body><input disabled aria-hidden=\"false\"><custom-element data-name=\"&lt;&amp;\"></custom-element><p>&lt;&amp;<br>next</p></body></html>")
-assert (= (tostring (Html.fragment { (Html.comment "a note"), hr {} })) "<!--a note--><hr>")
-assert (= (tostring (Html.tag "IMG" { alt = "test" })) "<IMG alt=\"test\">")
-assert (= (tostring (Html.fragment { textarea { "\n<&" } })) "<textarea>\n\n&lt;&amp;</textarea>")
-assert (= (tostring (try { Html.fragment { br { "invalid" } } } catch err { err })) "br cannot have children")
-assert (= (tostring (try { Html.fragment { script { "</ScRiPt>" } } } catch err { err })) "closing tag in script text")
+assert (== (tostring (make-doctype)) "<!doctype html>")
+assert (== (tostring (page "<&")) "<html lang=\"en\"><head><meta charset=\"utf-8\"><title>&lt;&amp;</title><style>p > a { color: teal; }</style></head><body><input disabled aria-hidden=\"false\"><custom-element data-name=\"&lt;&amp;\"></custom-element><p>&lt;&amp;<br>next</p></body></html>")
+assert (== (tostring (Html.fragment { (Html.comment "a note"), hr {} })) "<!--a note--><hr>")
+assert (== (tostring (Html.tag "IMG" { alt = "test" })) "<IMG alt=\"test\">")
+assert (== (tostring (Html.fragment { textarea { "\n<&" } })) "<textarea>\n\n&lt;&amp;</textarea>")
+assert (== (tostring (try { Html.fragment { br { "invalid" } } } catch err { err })) "br cannot have children")
+assert (== (tostring (try { Html.fragment { script { "</ScRiPt>" } } } catch err { err })) "closing tag in script text")
 MAINDO
 
 dispatch_source="$fixture/project/src/dispatch.maindo"
@@ -463,20 +463,20 @@ dispatch_ir="$fixture/dispatch.ll"
 cat > "$dispatch_source" <<'MAINDO'
 generic scored Self -> Int
 method scored value Number -> Int {
-    when (= value 0) { raise "zero" }
+    when (== value 0) { raise "zero" }
     10
 }
 fun score value Number -> Int { scored value }
-assert (= (score 1) 10)
-assert (= (score 1.5) 10)
-assert (= (try { score 0 } catch error { error }) "zero")
+assert (== (score 1) 10)
+assert (== (score 1.5) 10)
+assert (== (try { score 0 } catch error { error }) "zero")
 
 register-typed-method scored [Int] (lambda value Int -> Int { 20 })
-assert (= (score 1) 20)
-assert (= (score 1.5) 10)
+assert (== (score 1) 20)
+assert (== (score 1.5) 10)
 register-typed-method scored [Number] (lambda value Number -> Int { 30 })
-assert (= (score 1.5) 30)
-assert (= (score 1) 20)
+assert (== (score 1.5) 30)
+assert (== (score 1) 20)
 echo "dispatch checked"
 MAINDO
 [ "$("$maindo" --run --no-eval --emit-ir "$dispatch_ir" "$dispatch_source")" = 'dispatch checked' ]
@@ -487,33 +487,33 @@ native_source="$fixture/project/src/native-scalars.maindo"
 native_ir="$fixture/native-scalars.ll"
 cat > "$native_source" <<'MAINDO'
 fun increment value Int -> Number { number-add value 1 }
-assert (= (increment 2305843009213693951) 2305843009213693952)
-assert (= (number-subtract -2305843009213693952 1) -2305843009213693953)
-assert (= (number-multiply 1073741824 4294967296) 4611686018427387904)
-assert (= (number-add 2 0.5) 2.5)
+assert (== (increment 2305843009213693951) 2305843009213693952)
+assert (== (number-subtract -2305843009213693952 1) -2305843009213693953)
+assert (== (number-multiply 1073741824 4294967296) 4611686018427387904)
+assert (== (number-add 2 0.5) 2.5)
 assert (< -2305843009213693952 -1)
 fun carry-real value Number -> Number { value }
-assert (= (to-source (carry-real 0.0)) "0.0")
-assert (= (to-source (carry-real -0.0)) "-0.0")
-assert (= (to-source (number-divide 0.0 -1.0)) "-0.0")
-assert (= (carry-real 0.1) 0.1)
-assert (= (number-add 0.5 0.25) 0.75)
-assert (= (number-multiply (real-power 2.0 -300) (real-power 2.0 300)) 1.0)
-assert (= (length "") 0)
-assert (= (length "界界") 2)
-assert (= (join-text "a\0" "b") "a\0b")
-assert (= (record [short = "value"]).short "value")
+assert (== (to-source (carry-real 0.0)) "0.0")
+assert (== (to-source (carry-real -0.0)) "-0.0")
+assert (== (to-source (number-divide 0.0 -1.0)) "-0.0")
+assert (== (carry-real 0.1) 0.1)
+assert (== (number-add 0.5 0.25) 0.75)
+assert (== (number-multiply (real-power 2.0 -300) (real-power 2.0 300)) 1.0)
+assert (== (length "") 0)
+assert (== (length "界界") 2)
+assert (== (join-text "a\0" "b") "a\0b")
+assert (== (record [short = "value"]).short "value")
 
 values := [1 2]
 extended := append values 3
-assert (= values [1 2])
-assert (= extended [1 2 3])
-assert (= [1 2] [1.0 2.0])
+assert (== values [1 2])
+assert (== extended [1 2 3])
+assert (== [1 2] [1.0 2.0])
 shared-list := &+ [1 2]
 snapshot := @ shared-list
 $append-list-ref shared-list 3
-assert (= snapshot [1 2])
-assert (= (@ shared-list) [1 2 3])
+assert (== snapshot [1 2])
+assert (== (@ shared-list) [1 2 3])
 
 struct Holder item &+Int
 fun replace ref value { @= ref value }
@@ -527,10 +527,10 @@ assert (not (is wrapped Holder))
 generic select-item Any -> Int
 method select-item value Any -> Int { 1 }
 fun selected value { select-item value }
-assert (= (selected values) 1)
-assert (= (selected values) 1)
+assert (== (selected values) 1)
+assert (== (selected values) 1)
 register-typed-method select-item [List] (lambda value List -> Int { 2 })
-assert (= (selected values) 2)
+assert (== (selected values) 2)
 MAINDO
 "$maindo" --run --no-eval --emit-ir "$native_ir" "$native_source"
 grep -F 'ptrtoint ptr' "$native_ir" >/dev/null
@@ -576,43 +576,43 @@ fun sum n Int -> Int {
     index Int := 0
     total Int := 0
     while (< index n) {
-        when (= (% index 2) 0) { total += index }
+        when (== (% index 2) 0) { total += index }
         index := next index
     }
     total
 }
-assert (= (sum 10) 20)
-assert (= (sum 0) 0)
+assert (== (sum 10) 20)
+assert (== (sum 0) 0)
 
 fun fib n Int -> Int {
     when (< n 2) { ^ n }
     + (fib (- n 1)) (fib (- n 2))
 }
-assert (= (fib 10) 55)
+assert (== (fib 10) 55)
 fun quotient n Int d Int -> Int { // n d }
 fun remainder n Int d Int -> Int { % n d }
-assert (= (quotient -7 3) -3)
-assert (= (quotient 7 -3) -3)
-assert (= (remainder -9223372036854775808 -1) 0)
+assert (== (quotient -7 3) -3)
+assert (== (quotient 7 -3) -3)
+assert (== (remainder -9223372036854775808 -1) 0)
 fun increment n Number -> Number { + n 1 }
-assert (= (increment 2) 3)
-assert (= (increment 2.5) 3.5)
+assert (== (increment 2) 3)
+assert (== (increment 2.5) 3.5)
 
 fun identity n Int -> Int { n }
 raised := try { raise 42 } catch caught { caught }
-assert (= (error-details (identity raised)) (error-details raised))
+assert (== (error-details (identity raised)) (error-details raised))
 
 counter := 0
 fun update-counter n Int -> Int {
     counter := n
     n
 }
-assert (= (update-counter 42) 42)
-assert (= counter 42)
+assert (== (update-counter 42) 42)
+assert (== counter 42)
 
 register-typed-method + [Int Int] (lambda a Int b Int -> Int { 99 })
-assert (= (next 1) 99)
-assert (= (sum 10) 99)
+assert (== (next 1) 99)
+assert (== (sum 10) 99)
 MAINDO
 "$maindo" --run --no-eval --emit-ir "$integer_ir" "$integer_source"
 sed -n '/^define internal i64 @"maindo.native-int\./,/^}/p' "$integer_ir" > "$fixture/native-functions"

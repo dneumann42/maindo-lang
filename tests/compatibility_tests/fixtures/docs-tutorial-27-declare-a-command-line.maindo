@@ -9,7 +9,7 @@ parser := command-line {
 
 result := parse-args parser ["-v" "-o" "result.txt" "input.txt" "--" "--extra"]
 assert result.values.verbose
-assert (= result.values.output "result.txt")
-assert (= result.values.source "input.txt")
-assert (= result.rest ["--extra"])
+assert (== result.values.output "result.txt")
+assert (== result.values.source "input.txt")
+assert (== result.rest ["--extra"])
 assert (parse-args parser ["-h"]).values.help

@@ -1,44 +1,62 @@
-command if xs {
-    when (= (length xs) 2) {
-        when (eval xs.[0]) { ^ eval xs.[1] }
-        ^ nothing
-    }
-    when (= (length xs) 4) {
-        when (= xs.[2] 'else) {
-            when (eval xs.[0]) { ^ eval xs.[1] }
-            ^ eval xs.[3]
-        }
+; These commands run while the program compiles. Each returns the syntax that
+; replaces its call, built from $if and $while, the compiler's one branch and
+; one loop.
+
+; when runs body if condition is true. Its value is body's, or nothing.
+command when condition body { `($if ~condition ~body) }
+
+; unless runs body if condition is false.
+command unless condition body { `($if ~condition nothing ~body) }
+
+; while runs body for as long as condition is true.
+command while condition body { `($while ~condition ~body) }
+
+command if condition then rest... {
+    when (== (length rest) 0) { ^ `($if ~condition ~then nothing) }
+    when (== (length rest) 2) {
+        when (== rest.[0] 'else) { ^ `($if ~condition ~then ~(rest.[1])) }
     }
     fail "if expects a condition and a branch, optionally followed by else and a branch"
 }
 
-command cond forms {
-    when (not (= (length forms) 1)) { ^ fail "cond expects one block" }
-    clauses := forms.[0]
-    when (= (length clauses) 0) { ^ fail "cond expects one block" }
-    when (not (= clauses.[0] 'do)) { ^ fail "cond expects one block" }
-    each-syntax clauses clause {
-        when (not (= (length clause) 3)) { ^ fail "cond expects condition = body" }
-        when (not (= clause.[0] '=)) { ^ fail "cond expects condition = body" }
-        when (eval clause.[1]) { ^ eval clause.[2] }
-    }
-    nothing
-}
-
-command and xs {
-    result := true
-    each-syntax xs form {
-        result := eval form
-        when (not result) { ^ result }
+command cond block {
+    when (== (length block) 0) { ^ fail "cond expects one block" }
+    when (not (== block.[0] 'do)) { ^ fail "cond expects one block" }
+    result := 'nothing
+    index := number-subtract (length block) 1
+    while (< 0 index) {
+        clause := block.[index]
+        when (not (== (length clause) 3)) { ^ fail "cond expects condition = body" }
+        when (not (== clause.[0] '=)) { ^ fail "cond expects condition = body" }
+        ; A true clause catches everything after it, so it ends the chain.
+        result := if (== clause.[1] 'true) clause.[2] else `($if ~(clause.[1]) ~(clause.[2]) ~result)
+        index := number-subtract index 1
     }
     result
 }
 
-command or xs {
-    result := false
-    each-syntax xs form {
-        result := eval form
-        when result { ^ result }
+; and returns the first false value, or the last value when none is false.
+command and forms... {
+    when (== (length forms) 0) { ^ 'true }
+    index := number-subtract (length forms) 1
+    result := forms.[index]
+    while (< 0 index) {
+        index := number-subtract index 1
+        value := fresh-name 'value
+        result := `{ ~value := ~(forms.[index]), $if ~value ~result ~value }
+    }
+    result
+}
+
+; or returns the first true value, or the last value when none is true.
+command or forms... {
+    when (== (length forms) 0) { ^ 'false }
+    index := number-subtract (length forms) 1
+    result := forms.[index]
+    while (< 0 index) {
+        index := number-subtract index 1
+        value := fresh-name 'value
+        result := `{ ~value := ~(forms.[index]), $if ~value ~value ~result }
     }
     result
 }
