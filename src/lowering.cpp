@@ -1820,27 +1820,35 @@ private:
         }
     }
 
-    void record_integer_method(const GenericBinding &binding, const Scope &scope,
+    void record_numeric_method(Code &code, const GenericBinding &binding, const Scope &scope,
                                const Definition &definition, Function &function)
     {
+        if (binding.first != core || definition.parameters.size() != 2 ||
+            head(*definition.body) != "do" || definition.body->children.size() != 2 ||
+            !definition.body->annotation) return;
+
         const auto op = integer_operator(binding.second);
-        if (binding.first != core || !op || integer_generic(*op) != binding.second ||
-            definition.parameters.size() != 2 || head(*definition.body) != "do" ||
-            definition.body->children.size() != 2 || !definition.body->annotation ||
-            *definition.body->annotation != Type{"Number", {}}) return;
+        const bool integer = op && integer_generic(*op) == binding.second;
+        const auto layout = std::ranges::find(layout_operators, binding.second);
+        if (!integer && layout == layout_operators.end()) return;
+        const bool comparison = binding.second == "<=" || binding.second == ">=";
+        if (*definition.body->annotation != Type{comparison ? "Boolean" : "Number", {}}) return;
         const auto &expression = definition.body->children[1];
-        const auto primitive = maindo::integer_primitive(*op);
+        const auto primitive = integer ? maindo::integer_primitive(*op)
+            : comparison ? "number-less-or-equal" : "number-divide";
         if (head(expression) != primitive || resolve(scope, primitive) || expression.annotation ||
             expression.children.size() != 3) return;
         for (std::size_t i = 0; i < 2; ++i)
         {
             const auto &parameter = definition.parameters[i];
-            const auto &argument = expression.children[i + 1];
+            const auto &argument = expression.children[binding.second == ">=" ? 2 - i : i + 1];
             if (!parameter.annotation || *parameter.annotation != Type{"Number", {}} ||
                 parameter.fallback || argument.annotation || parameter.name != symbol(argument) ||
                 parameter.name == primitive) return;
         }
-        integer_methods[static_cast<unsigned>(*op)] = &function;
+        if (integer) integer_methods[static_cast<unsigned>(*op)] = &function;
+        if (layout != layout_operators.end())
+            effect(code, "md_layout_operator", {size(layout - layout_operators.begin()), function.address()});
     }
 
     Value closure(Code &code, const Scope &scope, const Node &lambda,
@@ -1872,7 +1880,7 @@ private:
             for (const auto &parameter : definition.parameters)
                 candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Any", {}});
             method_candidates[*method].push_back(std::move(candidate));
-            record_integer_method(*method, scope, definition, function);
+            record_numeric_method(code, *method, scope, definition, function);
         }
         auto local = definition;
         local.space = scope.space;

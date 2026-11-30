@@ -132,3 +132,28 @@ bounds placed.children.[1].bounds 50 0 40 0
 
 empty := Layout.layout (row { justify = around }) viewport
 assert (= (length empty.children) 0)
+
+; Compare native placement and measurement order with the boxed fallback.
+calls := &+ []
+measured := lambda width {
+    @= calls (append (@ calls) width)
+    Layout.Extent (if (= width 0) 12 else 25) 5
+}
+sample := row {
+    gap = 3
+    justify = evenly
+    box { width = (grow), padding = (pt 0.5), content = measured }
+    box { width = 18, align-self = end, height = 4 }
+}
+native-bindings := [Layout.measure
+    (class-of (Layout.Rect 0 0 0 0))
+    (class-of (Layout.Placement "" (Layout.Rect 0 0 0 0) []))]
+native := $native-layout sample viewport native-bindings
+assert (not (= native nothing))
+native-calls := @ calls
+@= calls []
+register-typed-method + [Number Number] (lambda left Number right Number -> Number { number-add left right })
+assert (= ($native-layout sample viewport native-bindings) nothing)
+boxed := Layout.layout sample viewport
+assert (= native boxed)
+assert (= native-calls (@ calls))

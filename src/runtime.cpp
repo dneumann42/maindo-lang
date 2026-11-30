@@ -439,6 +439,7 @@ struct NameHash
 struct ModuleState
 {
     List arguments;
+    std::array<NativeProcedure, maindo::layout_operators.size()> layout_methods{};
     unsigned builtin_shadows = 0;
     std::unordered_map<std::string, Type, NameHash, std::equal_to<>> types;
     std::unordered_map<std::string, ClassRef, NameHash, std::equal_to<>> classes;
@@ -697,6 +698,31 @@ extern "C" void md_initialize(const char *name, Box *(*initialize)())
 {
     if (!modules->initialized_fast.contains(name) && !modules->initialized.contains(name))
         take(md_start(name, initialize));
+}
+
+extern "C" void md_layout_operator(std::uint64_t index, NativeProcedure operation)
+{
+    modules->layout_methods.at(index) = operation;
+}
+
+bool maindo::native_layout_math()
+{
+    if (named_type("Number") || named_type("Int") || named_type("Real")) return false;
+    static const auto names = [] {
+        std::array<std::string, layout_operators.size()> keys;
+        for (std::size_t i = 0; i < keys.size(); ++i)
+            keys[i] = "maindo:Core." + std::string(layout_operators[i]);
+        return keys;
+    }();
+    for (std::size_t i = 0; i < names.size(); ++i)
+    {
+        const auto slot = modules->slots.find(names[i]);
+        if (slot == modules->slots.end()) return false;
+        const auto *generic = slot->second.value.get_if<GenericRef>();
+        if (!generic || !matches_native_binary(*generic, modules->layout_methods[i], i >= 4))
+            return false;
+    }
+    return true;
 }
 
 extern "C" bool md_native_int_types()

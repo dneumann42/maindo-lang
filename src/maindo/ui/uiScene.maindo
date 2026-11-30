@@ -66,15 +66,32 @@ fun run-layout-hooks app Ui node Mounted parents List {
     nothing
 }
 
+frame-rect-class := class-of (Layout.Rect 0 0 0 0)
+frame-mounted-class := class-of (Mounted "" (Widget "") (Layout.Rect 0 0 0 0) [])
+
+fun clear-stale-key tree state {
+    key := @ state
+    when (and (not (= key "")) (not ($mounted-has-key tree key))) { @= state "" }
+    nothing
+}
+
 fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
-    placed := Layout.layout (widget-node root metrics) viewport
-    tree := mount root placed (child-key "" root 0)
+    native := $native-layout root viewport [Layout.measure frame-rect-class frame-mounted-class metrics]
+    tree := nothing
+    hooks := true
+    if (= native nothing) {
+        placed := Layout.layout (widget-node root metrics) viewport
+        tree := mount root placed (child-key "" root 0)
+    } else {
+        tree := native.[0]
+        hooks := native.[1]
+    }
     @= app.mounted tree
     @= app.events []
-    when (and (not (= (@ app.focus) "")) (= (find-widget app (@ app.focus)) nothing)) { @= app.focus "" }
-    when (and (not (= (@ app.hover) "")) (= (find-widget app (@ app.hover)) nothing)) { @= app.hover "" }
-    when (and (not (= (@ app.pressed) "")) (= (find-widget app (@ app.pressed)) nothing)) { @= app.pressed "" }
-    run-layout-hooks app tree []
+    clear-stale-key tree app.focus
+    clear-stale-key tree app.hover
+    clear-stale-key tree app.pressed
+    when hooks { run-layout-hooks app tree [] }
     tree
 }
 

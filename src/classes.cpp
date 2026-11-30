@@ -480,6 +480,35 @@ bool has_type(const Object &value, const Type &type)
 
 }
 
+bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, bool comparison)
+{
+    static const Type numeric{"Number", {}};
+    static const Type arithmetic{"Function", {{"Self", {}}, {"Any", {}}, {"Any", {}}}};
+    static const Type comparison_type{"Function", {{"Self", {}}, {"Any", {}}, {"Boolean", {}}}};
+    std::lock_guard lock(method_mutex);
+    const auto &methods = generic->methods;
+    return expected && generic->signature == (comparison ? comparison_type : arithmetic) &&
+        methods.size() == 1 && methods.front().implementation.native == expected &&
+        methods.front().types.size() == 2 && methods.front().types[0] == numeric &&
+        methods.front().types[1] == numeric;
+}
+
+bool native_widget_measure(const Object &value)
+{
+    const auto *generic = value.get_if<GenericRef>();
+    if (!generic) return false;
+    static const Type signature{"Function", {{"Self", {}}, {"Number", {}}, {"Extent", {}}}};
+    static const std::vector<Type> parameters{{"Callable", {}}, {"Number", {}}};
+    std::lock_guard lock(method_mutex);
+    const auto &methods = (*generic)->methods;
+    if ((*generic)->signature != signature || methods.size() != 1 ||
+        methods.front().types != parameters) return false;
+    const auto &source = methods.front().implementation.source;
+    // The implicit widget measurer is equivalent to this forwarding method.
+    return source && !source->captures &&
+        source->expression == "(lambda callback Callable width Number -> Extent {(callback width)})";
+}
+
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method)
 {
     if (types.size() != generic->arity)

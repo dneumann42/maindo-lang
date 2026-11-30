@@ -381,7 +381,9 @@ namespace
     X(TerminalText, "$terminal-text", 1) \
     X(TerminalLines, "$terminal-lines", 2) \
     X(TerminalDiff, "$terminal-grid-diff", 3) \
-    X(AppendRef, "$append-list-ref", 2)
+    X(AppendRef, "$append-list-ref", 2) \
+    X(NativeLayout, "$native-layout", 3) \
+    X(MountedHasKey, "$mounted-has-key", 2)
 
 enum class Opcode : std::uint32_t
 {
@@ -1459,6 +1461,10 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return terminal_lines(as<String>(args[0]).text, args[1]);
     case Opcode::TerminalDiff:
         return String{terminal_grid_diff(as<List>(args[0]), as<List>(args[1]), args[2])};
+    case Opcode::NativeLayout:
+        return native_layout(args[0], args[1], as<List>(args[2]));
+    case Opcode::MountedHasKey:
+        return Boolean{native_mounted_has_key(args[0], args[1])};
     case Opcode::AppendRef:
     {
         auto &list = referent(args[0]);

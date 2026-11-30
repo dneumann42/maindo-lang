@@ -10,7 +10,7 @@ export [Axis layout-x layout-y cross Unit pixels view-width view-height text-uni
     Node Placement Measurable measure infinity px vw vh pt fixed fit grow limits
     inset to-px row column box layout]
 
-fun layout root Node viewport Viewport -> Placement {
+fun layout-boxed root Node viewport Viewport -> Placement {
     checked-number viewport.width "Viewport width"
     checked-number viewport.height "Viewport height"
     checked-number viewport.text-size "Viewport text size"
@@ -20,4 +20,12 @@ fun layout root Node viewport Viewport -> Placement {
     fit-axis tree layout-y
     grow-axis tree layout-y
     place-tree tree
+}
+
+layout-rect-class := class-of (Rect 0 0 0 0)
+layout-placement-class := class-of (Placement "" (Rect 0 0 0 0) [])
+
+fun layout root Node viewport Viewport -> Placement {
+    result := $native-layout root viewport [measure layout-rect-class layout-placement-class]
+    if (= result nothing) (layout-boxed root viewport) else result
 }
