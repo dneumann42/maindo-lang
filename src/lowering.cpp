@@ -1525,23 +1525,39 @@ private:
         } done{compiling_commands, batch};
 
         const auto &space = *entry.space;
-        const bool builtin = builtin_library(space.source->library);
-        // The key names everything the compiled code depends on, so a cached
-        // library can be reused without compiling it again.
-        std::string description = std::string(compiler_identity()) + '\n' + builtin_identity() + '\n' + space.key;
-        if (!builtin)
-            for (const auto &module : source->modules)
-                description += '\n' + module.library + ':' + module.name + '\n' + module.source.text;
-        // Commands defined in eval code are not in any module text.
+        Node list = list_form({});
         for (const auto *command : batch)
         {
-            std::ostringstream encoded;
-            for (const auto &parameter : command->definition->parameters) encoded << parameter.name << ' ';
-            encode(encoded, *command->definition->body);
-            description += '\n' + command->name + '\n' + encoded.str();
+            Node lambda{Node::Type::List, {}, {{Node::Type::Symbol, "lambda", {}}}};
+            for (const auto &parameter : command->definition->parameters)
+                lambda.children.push_back({Node::Type::Symbol, parameter.name, {}});
+            lambda.children.push_back(*command->definition->body);
+            list.children.push_back(std::move(lambda));
         }
+        const Node overlay{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(list)}};
+        // A command library compiles in its module and the modules that module
+        // and the commands reach; eval code can define commands no module
+        // text contains. The key names everything the compiled code depends
+        // on, so a cached library can be reused without compiling it again.
+        const bool builtin = builtin_library(space.source->library);
+        std::vector<std::size_t> reached;
+        if (!builtin)
+        {
+            auto names = named_modules(overlay, space.source->library);
+            names.emplace(names.begin(), space.source->library, space.source->name);
+            reached = reachable_modules(*source, std::move(names));
+        }
+        std::ostringstream description;
+        description << compiler_identity() << '\n' << builtin_identity() << '\n';
+        for (const auto index : reached)
+            if (const auto &module = source->modules[index]; !builtin_library(module.library))
+                description << module.library << ':' << module.name << '\n' << module.source.text << '\n';
+        encode(description, overlay);
         // Compiling a batch must never need the same batch again; stop instead of recursing.
-        const auto key = stable_hash(description);
+        // The file name starts with what the batch is, so a new build replaces an outdated one.
+        std::string commands = space.key;
+        for (const auto *command : batch) commands += ' ' + command->name;
+        const auto key = stable_hash(commands) + '.' + stable_hash(description.str());
         static thread_local std::set<std::string> building;
         check(building.insert(key).second,
               "command " + entry.name + " is needed while it is still being compiled");
@@ -1552,6 +1568,7 @@ private:
             ~Built() { building.erase(key); }
         } built{building, key};
         const auto library = load_commands(key, [&] {
+            // The module comes first among the modules it reaches.
             SourceLibrary context;
             if (builtin)
             {
@@ -1561,21 +1578,7 @@ private:
                 });
                 context.entry = static_cast<std::size_t>(found - context.modules.begin());
             }
-            else
-            {
-                context = *source;
-                context.entry = static_cast<std::size_t>(space.source - source->modules.data());
-            }
-            Node list = list_form({});
-            for (const auto *command : batch)
-            {
-                Node lambda{Node::Type::List, {}, {{Node::Type::Symbol, "lambda", {}}}};
-                for (const auto &parameter : command->definition->parameters)
-                    lambda.children.push_back({Node::Type::Symbol, parameter.name, {}});
-                lambda.children.push_back(*command->definition->body);
-                list.children.push_back(std::move(lambda));
-            }
-            const Node overlay{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(list)}};
+            for (const auto index : reached) context.modules.push_back(source->modules[index]);
             return Lowering(false, true).compile(context, {}, &overlay, &context.modules[context.entry].source);
         });
         const auto &closures = as<List>(library).items;
@@ -2073,12 +2076,13 @@ private:
         return expression(code, scope, argument);
     }
 
-    void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts)
+    void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts,
+                        std::string_view push = "md_push")
     {
         // Pairs whose key is a symbol bind to the named parameter; every
         // other argument, pair or not, fills the next positional slot.
         for (std::size_t i = 1; i < parts.size(); ++i)
-            effect(code, "md_push", {args, expression(code, scope, parts[i])});
+            effect(code, push, {args, expression(code, scope, parts[i])});
     }
 
     Value direct_arguments(Code &code, Scope &scope, const std::vector<Node> &parts,
@@ -2433,8 +2437,9 @@ private:
         {
             if (primitive->arity < 0)
             {
+                // Only list is variadic: its arguments are the list's items.
                 auto args = runtime(code, "md_args");
-                push_arguments(code, scope, args, p);
+                push_arguments(code, scope, args, p, "md_push_item");
                 return args;
             }
             arity(static_cast<std::size_t>(primitive->arity));
@@ -2550,7 +2555,9 @@ std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bin
 
 std::string compile_source(std::string_view source, std::string_view filename, bool enable_eval)
 {
-    return compile_ir(SourceLibrary{{SourceModule{"", "", Read(source, filename),
+    // Source without a file is still a program's entry module, so its
+    // top-level definitions are module values like a file's.
+    return compile_ir(SourceLibrary{{SourceModule{"@stdin", "Main", Read(source, filename),
                                                     {std::string(filename), std::string(source)}}}, 0},
                       enable_eval, {});
 }

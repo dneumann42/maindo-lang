@@ -1,0 +1,2 @@
+command twice form { `(* 2 ~form) }
+fun double value { * value 2 }

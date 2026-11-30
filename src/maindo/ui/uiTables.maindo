@@ -46,14 +46,15 @@ fun table-order count Number sort TableSort compare (| Callable Nothing) -> List
 fun fit-table-text text String width Number -> String {
     when (<= width 0) { ^ "" }
     when (<= (text-column text 0) width) { ^ text }
-    prefix := ""
+    parts := []
+    column := 0
     remaining := - width 1
     for character (items text) {
-        next := join-text prefix (tostring character)
-        when (> (text-column next 0) remaining) { ^ join-text prefix "…" }
-        prefix := next
+        column := text-column (tostring character) column
+        when (> column remaining) { ^ concat-text (append (move parts) "…") }
+        parts := append (move parts) character
     }
-    join-text prefix "…"
+    concat-text (append (move parts) "…")
 }
 
 fun table-text text Any width Number -> Widget {

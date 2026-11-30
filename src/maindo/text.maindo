@@ -1,0 +1,235 @@
+; Text: strings as sequences of Unicode characters. Positions count
+; characters, not bytes. Two primitives do the native work, each in one pass:
+; (characters text) lists a string's characters, and (concat-text parts) joins
+; a list of strings and characters into one string. Everything here is built
+; on them, so each function takes time proportional to its text. text.[i]
+; scans from the start of the string; loops walk (characters text) instead.
+
+export [join-text join-with repeat-text slice-text split-text find-text contains-text
+    starts-with ends-with trim-text trim-left trim-right lowercase uppercase
+    replace-text lines sort-text drop-last-character trim-line-ending]
+
+fun join-text left (| Char String) right (| Char String) -> String {
+    concat-text [left right]
+}
+
+; The values' text with separator between each pair.
+fun join-with values List separator (| Char String) -> String {
+    parts := []
+    index := 0
+    while (< index (length values)) {
+        when (< 0 index) { parts := append (move parts) separator }
+        parts := append (move parts) (tostring values.[index])
+        index := + index 1
+    }
+    concat-text parts
+}
+
+fun repeat-text text (| Char String) count Number -> String {
+    parts := []
+    index := 0
+    while (< index count) {
+        parts := append (move parts) text
+        index := + index 1
+    }
+    concat-text parts
+}
+
+fun clamp value Number low Number high Number -> Number {
+    when (< value low) { ^ low }
+    when (< high value) { ^ high }
+    value
+}
+
+; The helpers below take a plain List: checking a (List Char) argument would
+; visit every element on every call.
+
+; The text of characters from start up to end.
+fun text-between characters List start Number end Number -> String {
+    parts := []
+    index := start
+    while (< index end) {
+        parts := append (move parts) characters.[index]
+        index := + index 1
+    }
+    concat-text parts
+}
+
+; The characters of text from start up to end, or to its end. Both
+; positions are clamped to the text.
+fun slice-text text String start Number (end (| Number Nothing) = nothing) -> String {
+    all := characters text
+    count := length all
+    last := if (== end nothing) count else (clamp end 0 count)
+    text-between all (clamp start 0 count) last
+}
+
+; Whether pattern occurs in characters at index.
+fun matches-at characters List index Number pattern List -> Boolean {
+    width := length pattern
+    when (or (< index 0) (< (length characters) (+ index width))) { ^ false }
+    offset := 0
+    while (< offset width) {
+        unless (== characters.[(+ index offset)] pattern.[offset]) { ^ false }
+        offset := + offset 1
+    }
+    true
+}
+
+; The position of needle's first occurrence in text, or nothing.
+fun find-text text String needle String -> (| Number Nothing) {
+    all := characters text
+    pattern := characters needle
+    limit := - (length all) (length pattern)
+    index := 0
+    while (<= index limit) {
+        when (matches-at all index pattern) { ^ index }
+        index := + index 1
+    }
+    nothing
+}
+
+fun contains-text text String needle String -> Boolean {
+    not (== (find-text text needle) nothing)
+}
+
+fun starts-with text String prefix String -> Boolean {
+    matches-at (characters text) 0 (characters prefix)
+}
+
+fun ends-with text String suffix String -> Boolean {
+    all := characters text
+    pattern := characters suffix
+    matches-at all (- (length all) (length pattern)) pattern
+}
+
+; The pieces of text between occurrences of separator, from left to right.
+; There is one more piece than there are separators.
+fun split-text text String separator String -> (List String) {
+    all := characters text
+    pattern := characters separator
+    width := length pattern
+    when (== width 0) { fail "split-text expects a nonempty separator" }
+    pieces := []
+    start := 0
+    index := 0
+    limit := - (length all) width
+    while (<= index limit) {
+        if (matches-at all index pattern) {
+            pieces := append (move pieces) (text-between all start index)
+            index := + index width
+            start := index
+        } else {
+            index := + index 1
+        }
+    }
+    append (move pieces) (text-between all start (length all))
+}
+
+fun replace-text text String old String new (| Char String) -> String {
+    when (== old "") { fail "replace-text expects a nonempty text to replace" }
+    join-with (split-text text old) new
+}
+
+; The lines of text, without their line endings ("\n" or "\r\n"). A final
+; line ending does not start another line.
+fun lines text String -> (List String) {
+    pieces := split-text text "\n"
+    when (== pieces.[(- (length pieces) 1)] "") { pieces := drop-last (move pieces) }
+    result := []
+    for piece (items pieces) {
+        when (ends-with piece "\r") { piece := drop-last-character piece }
+        result := append (move result) piece
+    }
+    result
+}
+
+; ASCII space, tab, line feed, vertical tab, form feed, and carriage return.
+fun whitespace character Char -> Boolean {
+    point := codepoint character
+    or (== point 32) (and (<= 9 point) (<= point 13))
+}
+
+fun trim-between text String trim-start Boolean trim-end Boolean -> String {
+    all := characters text
+    start := 0
+    end := length all
+    when trim-start {
+        while (and (< start end) (whitespace all.[start])) { start := + start 1 }
+    }
+    when trim-end {
+        while (and (< start end) (whitespace all.[(- end 1)])) { end := - end 1 }
+    }
+    text-between all start end
+}
+
+fun trim-text text String -> String { trim-between text true true }
+fun trim-left text String -> String { trim-between text true false }
+fun trim-right text String -> String { trim-between text false true }
+
+; Case mapping covers ASCII letters only; other characters are unchanged.
+fun shift-case text String first Number last Number offset Number -> String {
+    parts := []
+    for character (items text) {
+        point := codepoint character
+        when (and (<= first point) (<= point last)) { character := char (+ point offset) }
+        parts := append (move parts) character
+    }
+    concat-text parts
+}
+
+fun lowercase text String -> String { shift-case text 65 90 32 }
+fun uppercase text String -> String { shift-case text 97 122 -32 }
+
+fun drop-last-character text String -> String {
+    slice-text text 0 (- (length text) 1)
+}
+
+fun trim-line-ending text String -> String {
+    all := characters text
+    end := length all
+    while (and (< 0 end) (== all.[(- end 1)] #"\n")) { end := - end 1 }
+    text-between all 0 end
+}
+
+; Strings order by their characters' code points, which is also UTF-8 byte
+; order.
+method less-than left String right String -> Boolean {
+    a := characters left
+    b := characters right
+    index := 0
+    while (and (< index (length a)) (< index (length b))) {
+        x := codepoint a.[index]
+        y := codepoint b.[index]
+        unless (== x y) { ^ < x y }
+        index := + index 1
+    }
+    < (length a) (length b)
+}
+
+; The values in ascending order, by merge sort.
+fun sort-range values List start Number end Number -> List {
+    when (< (- end start) 2) {
+        ^ if (< start end) [values.[start]] else []
+    }
+    middle := // (+ start end) 2
+    left := sort-range values start middle
+    right := sort-range values middle end
+    merged := []
+    i := 0
+    j := 0
+    while (or (< i (length left)) (< j (length right))) {
+        if (and (< i (length left)) (or (not (< j (length right))) (not (less-than right.[j] left.[i])))) {
+            merged := append (move merged) left.[i]
+            i := + i 1
+        } else {
+            merged := append (move merged) right.[j]
+            j := + j 1
+        }
+    }
+    merged
+}
+
+fun sort-text values (List String) -> (List String) {
+    sort-range values 0 (length values)
+}

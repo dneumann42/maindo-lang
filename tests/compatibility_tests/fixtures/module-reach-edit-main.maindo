@@ -1,0 +1,1 @@
+exec { sed -i "s/revision 0/revision 1/" "app/main.maindo" }

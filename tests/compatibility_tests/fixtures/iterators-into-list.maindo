@@ -1,6 +1,6 @@
 fun counted calls {
     @= calls (+ (@ calls) 1)
-    items [false 0 "" nothing 99]
+    items [false 0 ""]
 }
 calls := shared 0
 assert (== (into-list (counted calls)) [false 0 ""])

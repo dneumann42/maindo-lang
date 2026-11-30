@@ -1,0 +1,4 @@
+use numbers
+module-value := eval "numbers"
+echo (module-value.double 21)
+echo (try { eval "use other\nother.value" } catch error { error })

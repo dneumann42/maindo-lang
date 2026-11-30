@@ -7,7 +7,6 @@
 #include <limits>
 #include <map>
 #include <ranges>
-#include <set>
 
 namespace maindo
 {
@@ -20,12 +19,7 @@ const Type real{"Real", {}};
 const Type none{"Nothing", {}};
 const Type boolean{"Boolean", {}};
 const Type bottom{"Never", {}};
-const Type record{"Record", {}};
-
-bool numeric(const Type &type)
-{
-    return is_subtype(type, number);
-}
+const Type any{"Any", {}};
 
 Type arithmetic_result(std::string_view op, const Type &left, const Type &right,
                        const Node *exponent = nullptr)
@@ -126,27 +120,36 @@ struct Signature
     const Node *definition = nullptr;
 };
 
-struct Method
+// The checker's static view of a generic: its declaration and the methods
+// this program registers at top level.
+struct StaticGeneric
 {
-    std::vector<Type> parameters;
-    Type result;
+    GenericRef generic;
+    bool local = false;     // declared by this program
+    bool unseen = false;    // registered methods the checker cannot see
+    bool extended = false;  // this program adds methods to it
 };
 
-class Checker
+// The checker answers type judgments from the definitions its program
+// resolves names to, with the rules the runtime uses.
+class Checker : TypeScope
 {
 public:
     Checker(const SourceText *source, ResolveTypeCall resolve, RecordExpressionType record)
-        : source(source), resolve_call(std::move(resolve)), record_type(std::move(record)) {}
+        : source(source), resolve_call(std::move(resolve)), record_type(std::move(record))
+    {
+        open_records = true;
+    }
 
     void run(const Node &program)
     {
         const bool sequence = head(program) == "do";
         if (sequence)
         {
-            for (const auto &form : program.children) collect_type(form);
-            for (const auto &form : program.children) check_type_cycles(form);
+            for (const auto &form : program.children) collect_binding(form);
             for (const auto &form : program.children) collect(form);
             for (const auto &form : program.children) scan_methods(form, true);
+            for (auto &[binding, generic] : generics) reset(generic);
             // Global bindings and function bodies see every top-level method;
             // an unannotated result stays unknown until the method is checked.
             for (const auto &form : program.children)
@@ -159,8 +162,7 @@ public:
                 if (head(form) == "$bind") expression(form, global);
             for (auto &[name, signature] : functions) infer_function(signature);
             global.names.clear();
-            methods.clear();
-            legacy.clear();
+            for (auto &[binding, generic] : generics) reset(generic);
         }
         global.top_level = true;
         expression(program, global);
@@ -174,23 +176,13 @@ private:
     std::size_t next_variable = 0;
     std::map<std::string, Type> substitutions;
     std::map<std::string, Signature, std::less<>> functions;
-    std::map<std::string, std::vector<Method>, std::less<>> methods;
-    std::set<std::string, std::less<>> legacy;
-    // Operations that get methods in this file, and those whose methods are
-    // registered off the top level, which exist only once that code runs.
-    std::set<std::string, std::less<>> method_operations;
-    std::set<std::string, std::less<>> runtime_methods;
-    std::map<std::string, std::string, std::less<>> aliases;
-    mutable std::map<std::string, std::optional<Type>, std::less<>> imported_contracts;
-    std::set<std::string, std::less<>> commands;
-    std::map<std::string, std::size_t, std::less<>> generics;
-    std::map<std::string, Type, std::less<>> contracts;
-    std::map<std::string, Type, std::less<>> named_types;
-    std::map<std::string, std::vector<std::string>, std::less<>> requirements;
-    mutable std::vector<std::pair<Type, Type>> active_classes;
-    std::map<std::string, std::string, std::less<>> class_bindings;
-    std::map<std::string, std::vector<std::string>, std::less<>> bases;
-    std::map<std::string, std::map<std::string, Type, std::less<>>, std::less<>> fields;
+    // The program's top-level bindings by name, and its field classes by type name.
+    std::map<std::string, const Node *, std::less<>> locals;
+    std::map<std::string, const Node *, std::less<>> field_classes;
+    mutable std::map<std::string, const Node *, std::less<>> definitions;
+    // Generics and classes by the binding that declares them.
+    mutable std::map<const Node *, StaticGeneric> generics;
+    mutable std::map<const Node *, ClassRef> classes;
 
     [[noreturn]] void fail(const Node &node, std::string message) const
     {
@@ -230,22 +222,27 @@ private:
         });
     }
 
-    bool nominal(std::string_view actual, std::string_view expected, std::set<std::string_view> &seen) const
+    // The binding a name or module member resolves to: one of this program's
+    // own top-level bindings, or whatever the program links the name to.
+    const Node *definition(const Node &callee) const
     {
-        if (actual == expected) return true;
-        if (!seen.insert(actual).second) return false;
-        const auto it = bases.find(actual);
-        return it != bases.end() && std::ranges::any_of(it->second, [&](const auto &base) {
-            return nominal(base, expected, seen);
-        });
+        if (callee.type == Node::Type::Symbol)
+            if (const auto found = locals.find(callee.lexeme); found != locals.end()) return found->second;
+        return resolve_call(callee);
     }
 
-    const Type *type_definition(std::string_view name) const
+    const Node *definition(const std::string &name) const
     {
-        if (const auto found = named_types.find(name); found != named_types.end()) return &found->second;
-        const auto *binding = resolve_call(Node{Node::Type::Symbol, "$type-" + std::string(name), {}});
-        const auto *form = binding ? type_declaration(*binding) : nullptr;
-        return form ? form->children[2].annotation.get() : nullptr;
+        const auto [found, added] = definitions.try_emplace(name);
+        if (added) found->second = definition(Node{Node::Type::Symbol, name, {}});
+        return found->second;
+    }
+
+    bool local(const Node &binding) const
+    {
+        if (binding.children.size() < 2) return false;
+        const auto found = locals.find(symbol(binding.children[1]));
+        return found != locals.end() && found->second == &binding;
     }
 
     static const Node *type_declaration(const Node &binding)
@@ -257,160 +254,160 @@ private:
         return &form;
     }
 
-    bool symbol_type(const Type &type) const
+    const Type *named_type(std::string_view name) const override
     {
-        if (!type.subclass.empty()) return false;
-        const auto *definition = type_definition(type.name);
-        if (!definition) return is_symbol_type(type);
-        return *definition == Type{"Symbol", {}} || symbol_type(*definition);
+        const auto *binding = definition("$type-" + std::string(name));
+        const auto *form = binding ? type_declaration(*binding) : nullptr;
+        return form ? form->children[2].annotation.get() : nullptr;
     }
 
-    void collect_type(const Node &binding)
+    ClassRef declared_class(std::string_view name) const override
     {
-        const auto *form = type_declaration(binding);
-        if (!form) return;
-        const auto &parts = form->children;
-        const auto &name = *parts[1].annotation;
-        const auto &definition = *parts[2].annotation;
-        static constexpr std::string_view reserved[]{
-            "Any", "Never", "Self", "Nothing", "Boolean", "Int", "Real", "Number", "Char", "String",
-            "Symbol", "Syntax", "List", "Record", "Tuple", "Ref", "SharedRef", "UniqueRef", "WeakRef",
-            "Callable", "Function", "Type", "Union", "Intersection", "Environment", "Class", "Generic"
+        const auto *binding = definition("$class-" + std::string(name));
+        return binding && local(*binding) && head(binding->children[2]) == "declare-class"
+            ? static_class(*binding) : nullptr;
+    }
+
+    ClassRef nominal_class(std::string_view name) const override
+    {
+        const auto found = field_classes.find(name);
+        return found == field_classes.end() ? builtin_class(name) : static_class(*found->second);
+    }
+
+    // The class a callee names, when this program declares it.
+    ClassRef class_at(const Node &callee) const
+    {
+        const auto *binding = definition(callee);
+        return binding && local(*binding) ? static_class(*binding) : nullptr;
+    }
+
+    // The class ($bind name (declare-class Name (list requirements...) (list fields...)))
+    // or ($bind name (make-field-class "Name" (list bases...) (list field-specifications...))) declares.
+    ClassRef static_class(const Node &binding) const
+    {
+        const auto [found, added] = classes.try_emplace(&binding);
+        if (!added || head(binding) != "$bind" || binding.children.size() != 3) return found->second;
+        const auto &form = binding.children[2];
+        const auto &parts = form.children;
+        if (parts.size() != 4 || head(parts[2]) != "list") return nullptr;
+        Class klass{{}, {}, {}, std::vector<FieldSpec>{}, true};
+        // An untyped field holds any value, as it does at runtime.
+        const auto add_field = [&](std::string_view name, std::optional<Type> type, const Node &where) {
+            if (type) validate(*type, where);
+            klass.fields->push_back({Symbol{std::string(name)}, std::move(type)});
         };
-        if (std::ranges::find(reserved, name.name) != std::end(reserved))
-            fail(binding, "reserved type name " + name.name);
-        validate(definition, binding);
-        if (!named_types.try_emplace(name.name, definition).second)
-            fail(binding, "duplicate type declaration: " + name.name);
-    }
-
-    void check_type_cycles(const Node &binding) const
-    {
-        const auto *form = type_declaration(binding);
-        if (!form) return;
-        std::set<std::string_view> active, checked;
-        const auto visit = [&](const auto &visit, const Type &type) -> void {
-            if (const auto *definition = type_definition(type.name); definition && !checked.contains(type.name))
+        if (head(form) == "declare-class" && head(parts[3]) == "list")
+        {
+            klass.name = term_name(parts[1]);
+            for (const auto &requirement : parts[2].children | std::views::drop(1))
             {
-                if (!active.insert(type.name).second) fail(binding, "cyclic type declaration: " + type.name);
-                visit(visit, *definition);
-                active.erase(type.name);
-                checked.insert(type.name);
+                const auto *generic = this->generic(requirement);
+                klass.requirements.push_back(generic ? generic->generic
+                    : std::make_shared<const Generic>(Generic{std::string(symbol(requirement)), 0}));
             }
-            for (const auto &member : type.subclass) visit(visit, member);
-        };
-        visit(visit, *form->children[1].annotation);
+            for (const auto &field : parts[3].children | std::views::drop(1))
+                if (field.children.size() == 3)
+                    add_field(field.children[1].lexeme, type_from_node(field.children[2]), field.children[2]);
+        }
+        else if (head(form) == "make-field-class" && parts[1].type == Node::Type::String)
+        {
+            klass.name = parts[1].lexeme;
+            for (const auto &base : parts[2].children | std::views::drop(1))
+                if (auto capability = class_at(base)) klass.capabilities.push_back(std::move(capability));
+            if (head(parts[3]) == "list")
+                for (const auto &specification : parts[3].children | std::views::drop(1))
+                {
+                    if (head(specification) != "field-specification" || specification.children.size() != 2 ||
+                        head(specification.children[1]) != "quote" || specification.children[1].children.size() != 2)
+                        continue;
+                    const auto [name, type] = field_parts(specification.children[1].children[1]);
+                    add_field(symbol(*name), type, *name);
+                }
+        }
+        else return nullptr;
+        return classes[&binding] = std::make_shared<const Class>(std::move(klass));
+    }
+
+    // The generic a ($bind name (declare-generic "name" (list parameters...) result))
+    // or ($bind name (make-generic "name" arity)) declares, following name := generic aliases.
+    StaticGeneric *generic(const Node &callee) const
+    {
+        const auto *binding = definition(callee);
+        for (std::size_t depth = 0; binding && depth <= locals.size(); ++depth)
+        {
+            if (head(*binding) != "$bind" || binding->children.size() != 3) return nullptr;
+            const auto &value = binding->children[2];
+            if (value.type == Node::Type::Symbol && local(*binding))
+            {
+                binding = definition(value);
+                continue;
+            }
+            if (const auto found = generics.find(binding); found != generics.end()) return &found->second;
+            const auto &parts = value.children;
+            Generic declared{parts.size() > 1 ? parts[1].lexeme : std::string{}, 0};
+            if (head(value) == "declare-generic" && parts.size() == 4 && head(parts[2]) == "list" &&
+                is_type_node(parts[3]) && std::ranges::all_of(parts[2].children | std::views::drop(1), is_type_node))
+            {
+                Type contract{"Function", {}};
+                for (const auto &parameter : parts[2].children | std::views::drop(1))
+                    contract.subclass.push_back(*type_from_node(parameter));
+                contract.subclass.push_back(*type_from_node(parts[3]));
+                declared.arity = contract.subclass.size() - 1;
+                declared.signature = std::move(contract);
+            }
+            else if (head(value) == "make-generic" && parts.size() == 3 && parts[2].type == Node::Type::Number)
+            {
+                const auto count = parse_numeric<std::size_t>(parts[2].lexeme);
+                if (!count || *count == 0 || *count > std::numeric_limits<int>::max()) return nullptr;
+                declared.arity = *count;
+            }
+            else return nullptr;
+            // Other modules may add methods to a generic declared elsewhere.
+            const bool here = local(*binding);
+            auto &made = generics[binding] = {std::make_shared<const Generic>(std::move(declared)), here, !here};
+            reset(made);
+            return &made;
+        }
+        return nullptr;
+    }
+
+    // A method the checker cannot see accepts anything and returns an unknown result.
+    static TypedMethod unseen_method(std::size_t arity)
+    {
+        std::vector<Type> types(arity, any);
+        auto signature = types;
+        signature.push_back(dynamic);
+        return {std::move(types), Callable{{}, Type{"Function", std::move(signature)}}};
+    }
+
+    static void add_method(const Generic &generic, TypedMethod method)
+    {
+        const auto existing = std::ranges::find(generic.methods, method.types, &TypedMethod::types);
+        if (existing == generic.methods.end()) generic.methods.push_back(std::move(method));
+        else *existing = std::move(method);
+    }
+
+    static void reset(const StaticGeneric &generic)
+    {
+        generic.generic->methods.clear();
+        if (generic.unseen) add_method(*generic.generic, unseen_method(generic.generic->arity));
     }
 
     bool subtype(const Type &actual, const Type &expected) const
     {
-        if (actual == bottom || is_subtype(actual, expected)) return true;
-        if (actual.name == "Type" && expected.name == "Type")
-            return expected.subclass.empty();
-        if (actual.subclass.empty())
-            if (const auto *definition = type_definition(actual.name))
-                if (subtype(*definition, expected)) return true;
-        if (expected.subclass.empty())
-            if (const auto *definition = type_definition(expected.name); definition && !symbol_type(expected))
-                return subtype(actual, *definition);
-        if (actual.name == "Union")
-            return std::ranges::all_of(actual.subclass, [&](const auto &member) {
-                return subtype(member, expected);
-            });
-        if (expected.name == "Intersection")
-            return std::ranges::all_of(expected.subclass, [&](const auto &member) {
-                return subtype(actual, member);
-            });
-        if (expected.name == "Union")
-            return std::ranges::any_of(expected.subclass, [&](const auto &member) {
-                return subtype(actual, member);
-            });
-        if (actual.name == "Intersection")
-            return std::ranges::any_of(actual.subclass, [&](const auto &member) {
-                return subtype(member, expected);
-            });
-        if (actual.name == expected.name && !actual.subclass.empty() &&
-            actual.subclass.size() == expected.subclass.size())
-        {
-            if (is_reference_type(actual.name)) return false;
-            for (std::size_t i = 0; i < actual.subclass.size(); ++i)
-            {
-                if (actual.name == "Function" && i + 1 < actual.subclass.size())
-                {
-                    if (!subtype(expected.subclass[i], actual.subclass[i])) return false;
-                }
-                else if (!subtype(actual.subclass[i], expected.subclass[i])) return false;
-            }
-            return true;
-        }
-        // A struct with fields is also a record of them.
-        if (expected == record && actual.subclass.empty() && has_fields(actual.name)) return true;
-        if (const auto found = requirements.find(expected.name); found != requirements.end())
-        {
-            using Query = std::pair<Type, Type>;
-            const Query query{actual, expected};
-            if (std::ranges::find(active_classes, query) != active_classes.end()) return false;
-            active_classes.push_back(query);
-            struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active_classes};
-            // A record's fields are not known statically; the runtime checks them.
-            const bool fields_unknown = actual == record;
-            if (const auto target = fields.find(expected.name); target != fields.end() && !fields_unknown)
-                for (const auto &[name, type] : target->second)
-                {
-                    const auto member = field_type(actual.name, name);
-                    if (member == dynamic || !subtype(member, type)) return false;
-                }
-            return std::ranges::all_of(found->second, [&](const auto &name) {
-                const auto operation = canonical(name);
-                if (runtime_methods.contains(operation)) return true;
-                const auto overloads = methods.find(operation);
-                if (overloads == methods.end()) return false;
-                const auto *signature = contract(operation);
-                return std::ranges::any_of(overloads->second, [&](const auto &method) {
-                    for (std::size_t i = 0; i < method.parameters.size(); ++i)
-                    {
-                        const auto *parameter = signature ? &signature->subclass[i] : nullptr;
-                        const auto &specializer = method.parameters[i];
-                        if (parameter && parameter->name == "Type" && self_parameter(*parameter) &&
-                            symbol_type(actual) && specializer.name == "Type" && specializer.subclass.size() == 1)
-                        {
-                            if (!subtype(actual, specializer.subclass.front())) return false;
-                        }
-                        else
-                        {
-                            const auto domain = !parameter || parameter->name == "Any"
-                                ? actual : replace_self(*parameter, actual);
-                            // A record may match a field class structurally.
-                            if (!subtype(domain, specializer) &&
-                                !(fields_unknown && domain == record && has_fields(specializer.name)))
-                                return false;
-                        }
-                    }
-                    return true;
-                });
-            });
-        }
-        std::set<std::string_view> seen;
-        return actual.subclass.empty() && expected.subclass.empty() &&
-               nominal(actual.name, expected.name, seen);
+        return is_subtype(actual, expected, *this);
     }
 
-    bool has_fields(std::string_view klass) const
+    bool numeric(const Type &type) const
     {
-        if (const auto members = fields.find(klass); members != fields.end() && !members->second.empty())
-            return true;
-        const auto parents = bases.find(klass);
-        return parents != bases.end() &&
-               std::ranges::any_of(parents->second, [&](const auto &base) { return has_fields(base); });
+        return subtype(type, number);
     }
 
     bool external_class(const Type &type) const
     {
-        if (requirements.contains(type.name)) return false;
-        const auto *definition = resolve_call(
-            Node{Node::Type::Symbol, "$class-" + type.name, {}});
-        return definition && head(*definition) == "$bind" && definition->children.size() == 3 &&
-               head(definition->children[2]) == "declare-class";
+        const auto *binding = definition("$class-" + type.name);
+        return binding && !local(*binding) && head(*binding) == "$bind" && binding->children.size() == 3 &&
+               head(binding->children[2]) == "declare-class";
     }
 
     bool unknown(const Type &type) const
@@ -443,7 +440,6 @@ private:
             for (const auto &item : expected.subclass) require(given, item, where);
             return;
         }
-        if (given.name == "Function" && expected.name == "Callable") return;
         if (given.name == "Callable" && expected.name == "Function") return;
         if (given.name == "Function" && expected.name == "Function" &&
             given.subclass.size() == expected.subclass.size())
@@ -565,190 +561,90 @@ private:
         return {};
     }
 
-    // An untyped field holds any value, as it does at runtime.
-    void add_field(std::map<std::string, Type, std::less<>> &members, std::string_view name,
-                   std::optional<Type> type, const Node &where) const
+    // Records a top-level binding. A type declaration is checked here, as
+    // other declarations' types may name it.
+    void collect_binding(const Node &binding)
     {
-        if (type) validate(*type, where);
-        members.emplace(name, type ? std::move(*type) : Type{"Any", {}});
-    }
-
-    // The contract of ($bind name (declare-generic name (list parameters...) result)).
-    static std::optional<Type> generic_contract(const Node &binding)
-    {
-        if (head(binding) != "$bind" || binding.children.size() != 3) return {};
-        const auto &form = binding.children[2];
-        const auto &parts = form.children;
-        if (head(form) != "declare-generic" || parts.size() != 4 || head(parts[2]) != "list" ||
-            !is_type_node(parts[3]) || !std::ranges::all_of(parts[2].children | std::views::drop(1), is_type_node))
-            return {};
-        Type contract{"Function", {}};
-        for (std::size_t i = 1; i < parts[2].children.size(); ++i)
-            contract.subclass.push_back(*type_from_node(parts[2].children[i]));
-        contract.subclass.push_back(*type_from_node(parts[3]));
-        return contract;
-    }
-
-    // The generic an operation name denotes, following name := generic aliases.
-    std::string_view canonical(std::string_view op) const
-    {
-        const auto alias = aliases.find(op);
-        return alias == aliases.end() ? op : std::string_view(alias->second);
-    }
-
-    // The contract of a generic declared in this file or resolved from another module.
-    const Type *contract(std::string_view op) const
-    {
-        op = canonical(op);
-        if (const auto found = contracts.find(op); found != contracts.end()) return &found->second;
-        if (op.empty() || generics.contains(op)) return nullptr;
-        auto [imported, added] = imported_contracts.try_emplace(std::string(op));
-        if (added)
-            if (const auto *binding = resolve_call(Node{Node::Type::Symbol, std::string(op), {}}))
-                imported->second = generic_contract(*binding);
-        return imported->second ? &*imported->second : nullptr;
+        if (head(binding) != "$bind" || binding.children.size() != 3) return;
+        const std::string name(symbol(binding.children[1]));
+        if (const auto *form = type_declaration(binding))
+        {
+            const auto &declared = form->children[1].annotation->name;
+            if (builtin_type(declared)) fail(binding, "reserved type name " + declared);
+            validate(*form->children[2].annotation, binding);
+            if (locals.contains(name)) fail(binding, "duplicate type declaration: " + declared);
+        }
+        const auto &value = binding.children[2];
+        if (head(value) == "make-field-class" && value.children.size() == 4 &&
+            value.children[1].type == Node::Type::String)
+            field_classes.insert_or_assign(value.children[1].lexeme, &binding);
+        locals.insert_or_assign(name, &binding);
     }
 
     void collect(const Node &form)
     {
         const auto &p = form.children;
         if (head(form) == "fun" && p.size() >= 3)
-        {
             functions.try_emplace(std::string(symbol(p[1])), signature(form, 2));
-        }
-        else if (is_command_declaration(head(form)) && p.size() >= 3)
-            commands.emplace(symbol(p[1]));
-        else if (head(form) == "$bind" && p.size() == 3)
+        if (head(form) != "$bind" || p.size() != 3) return;
+        if (const auto *type = type_declaration(form))
         {
-            // name := generic shares the generic, its contract, and its methods.
-            if (const auto target = canonical(symbol(p[2])); !target.empty() && symbol(p[1]) != target &&
-                (generics.contains(target) || contract(target)))
-                aliases.try_emplace(std::string(symbol(p[1])), target);
-            if (auto declared = generic_contract(form))
-            {
-                auto &contract = contracts[std::string(symbol(p[1]))];
-                contract = std::move(*declared);
-                validate(contract, form, true);
-                if (contains(contract, "Self") &&
-                    std::ranges::none_of(contract.subclass | std::views::take(contract.subclass.size() - 1),
-                                         [](const auto &parameter) { return self_parameter(parameter) != nullptr; }))
-                    fail(form, "Self requires a Self or (type Self) parameter");
-                generics.insert_or_assign(std::string(symbol(p[1])), contract.subclass.size() - 1);
-            }
-            if (head(p[2]) == "declare-class" && p[2].children.size() == 4 &&
-                head(p[2].children[2]) == "list" && head(p[2].children[3]) == "list")
-            {
-                const auto &parts = p[2].children;
-                const std::string name(term_name(parts[1]));
-                class_bindings.emplace(symbol(p[1]), name);
-                auto &operations = requirements[name];
-                auto &members = fields[name];
-                operations.clear();
-                members.clear();
-                for (std::size_t i = 1; i < parts[2].children.size(); ++i)
-                    operations.emplace_back(symbol(parts[2].children[i]));
-                for (std::size_t i = 1; i < parts[3].children.size(); ++i)
-                    if (const auto &field = parts[3].children[i].children; field.size() == 3)
-                        add_field(members, field[1].lexeme, type_from_node(field[2]), field[2]);
-            }
-            if (head(p[2]) == "make-generic" && p[2].children.size() == 3)
-            {
-                const auto &arity = p[2].children[2];
-                if (arity.type == Node::Type::Number)
-                    if (const auto count = parse_numeric<std::size_t>(arity.lexeme);
-                        count && *count > 0 && *count <= std::numeric_limits<int>::max())
-                        generics.emplace(symbol(p[1]), *count);
-            }
-            // class Name bases { fields } expands to
-            // (make-field-class "Name" bases [(field-specification 'field) ...]).
-            if (head(p[2]) == "make-field-class" && p[2].children.size() == 4 &&
-                p[2].children[1].type == Node::Type::String)
-            {
-                const auto &parts = p[2].children;
-                const std::string name(parts[1].lexeme);
-                class_bindings.emplace(symbol(p[1]), name);
-                auto &parents = bases[name];
-                auto &members = fields[name];
-                if (head(parts[3]) == "list")
-                    for (std::size_t i = 1; i < parts[3].children.size(); ++i)
-                    {
-                        const auto &specification = parts[3].children[i];
-                        if (head(specification) != "field-specification" || specification.children.size() != 2 ||
-                            head(specification.children[1]) != "quote" || specification.children[1].children.size() != 2)
-                            continue;
-                        // A field is a bare symbol or a name followed by a type term.
-                        const auto &field = specification.children[1].children[1];
-                        const bool tagged = field.type == Node::Type::List && field.lexeme.empty() &&
-                                            field.children.size() == 2 &&
-                                            field.children[0].type == Node::Type::Symbol &&
-                                            is_type_node(field.children[1]);
-                        const auto &binding = parameter_binding(tagged ? field.children[0] : field);
-                        add_field(members, symbol(binding), tagged ? type_from_node(field.children[1])
-                                                                   : parameter_type(field, nullptr), binding);
-                    }
-                if (head(parts[2]) == "list")
-                    for (std::size_t i = 1; i < parts[2].children.size(); ++i)
-                    {
-                        const auto it = class_bindings.find(symbol(parts[2].children[i]));
-                        if (it != class_bindings.end()) parents.push_back(it->second);
-                    }
-            }
+            const auto &name = type->children[1].annotation->name;
+            if (refers_to(*type->children[2].annotation, name, *this))
+                fail(form, "cyclic type declaration: " + name);
         }
-    }
-
-    std::string_view method_operation(const Node &operation) const
-    {
-        if (const auto name = symbol(operation); !name.empty()) return name;
-        if (head(operation) != "." || operation.children.size() != 3) return {};
-        const auto &name = operation.children.back();
-        const auto *definition = resolve_call(operation);
-        return definition && definition == resolve_call(name) ? symbol(name) : std::string_view{};
+        if (const auto *declared = generic(p[1]); declared && declared->local && declared->generic->signature)
+        {
+            const auto &contract = *declared->generic->signature;
+            validate(contract, form, true);
+            if (contains(contract, "Self") &&
+                std::ranges::none_of(contract.subclass | std::views::take(contract.subclass.size() - 1),
+                                     [](const auto &parameter) { return self_parameter(parameter) != nullptr; }))
+                fail(form, "Self requires a Self or (type Self) parameter");
+        }
+        static_class(form);
     }
 
     void scan_methods(const Node &node, bool top_level)
     {
         if (const auto method = method_form(node))
-        {
-            const std::string op(canonical(method_operation(*method->operation)));
-            method_operations.insert(op);
-            if (!top_level) runtime_methods.insert(op);
-        }
+            if (auto *operation = generic(*method->operation))
+            {
+                operation->extended = true;
+                // Methods registered off the top level exist only once that code runs.
+                operation->unseen |= !top_level;
+            }
         for (const auto &child : node.children) scan_methods(child, false);
     }
 
     void publish_method(const MethodForm &form, Type result)
     {
+        const auto *operation = generic(*form.operation);
+        if (!operation) return;
+        const auto &generic = *operation->generic;
         const auto &parts = form.lambda->children;
-        const auto op = canonical(method_operation(*form.operation));
-        if (op.empty()) return;
+        // An untyped method on a class dispatches on the receiver's class, which types do not show.
         if (form.klass && parts.size() > 2 && !typed_method(parts, 1))
         {
-            legacy.emplace(op);
+            add_method(generic, unseen_method(generic.arity));
             return;
         }
-        Method method;
+        std::vector<Type> parameters;
         for_parameters(parts, 1, [&](const Node &parameter, const Node *tag)
         {
             auto annotation = parameter_type(parameter, tag);
-            method.parameters.push_back(annotation ? *annotation : Type{"Any", {}});
+            parameters.push_back(annotation ? *annotation : any);
         });
-        const auto *signature = contract(op);
-        const auto generic = generics.find(op);
-        if ((generic != generics.end() && method.parameters.size() != generic->second) ||
-            (signature && method.parameters.size() + 1 != signature->subclass.size()))
-            fail(*form.operation, "wrong method arity for " + std::string(op));
-        if (signature)
+        if (parameters.size() != generic.arity)
+            fail(*form.operation, "wrong method arity for " + generic.name);
+        if (generic.signature)
         {
-            const auto &contract = signature->subclass;
-            require(result, replace_self(contract.back(), self_binding(contract, method.parameters)), *form.operation);
+            const auto &contract = generic.signature->subclass;
+            require(result, replace_self(contract.back(), self_type(*generic.signature, parameters)), *form.operation);
         }
-        method.result = unknown(result) ? dynamic : std::move(result);
-        auto &overloads = methods[std::string(op)];
-        const auto existing = std::ranges::find_if(overloads, [&](const auto &entry) {
-            return entry.parameters == method.parameters;
-        });
-        if (existing == overloads.end()) overloads.push_back(std::move(method));
-        else *existing = std::move(method);
+        auto signature = parameters;
+        signature.push_back(unknown(result) ? dynamic : std::move(result));
+        add_method(generic, {std::move(parameters), Callable{{}, Type{"Function", std::move(signature)}}});
     }
 
     Type infer_body(Signature &sig, std::size_t first, Environment scope)
@@ -879,53 +775,33 @@ private:
     bool exact(const Type &type) const
     {
         if (type.name == "Type" && type.subclass.size() == 1) return true;
-        return !type_definition(type.name) && type != number && type.name != "Union" && type.name != "Intersection" &&
-               !bases.contains(type.name) && !requirements.contains(type.name) && !external_class(type) &&
+        return !named_type(type.name) && type != number && type.name != "Union" && type.name != "Intersection" &&
+               !field_classes.contains(type.name) && !declared_class(type.name) && !external_class(type) &&
                std::ranges::all_of(type.subclass, [&](const auto &item) { return exact(item); });
     }
 
-    // The type a call binds to Self: the argument in the first Self or
-    // (type Self) parameter of the contract.
-    static Type self_binding(const std::vector<Type> &contract, const std::vector<Type> &args)
+    static Type self_type(const Type &signature, const std::vector<Type> &args)
     {
-        for (std::size_t i = 0; i < args.size() && i + 1 < contract.size(); ++i)
-            if (self_parameter(contract[i]))
-            {
-                if (contract[i].name == "Self") return args[i];
-                if (args[i].name == "Type" && args[i].subclass.size() == 1) return args[i].subclass.front();
-                break;
-            }
-        return dynamic;
+        return self_binding(signature, args.size(), [&](std::size_t i) { return args[i]; }).value_or(dynamic);
     }
 
-    bool dominates(const Method &left, const Method &right) const
+    Type generic_call(const StaticGeneric *operation, const std::vector<Type> &args, const Node &node)
     {
-        bool strict = false;
-        for (std::size_t i = 0; i < left.parameters.size(); ++i)
-        {
-            if (!subtype(left.parameters[i], right.parameters[i])) return false;
-            strict |= !subtype(right.parameters[i], left.parameters[i]);
-        }
-        return strict;
-    }
-
-    Type generic_call(std::string_view op, const std::vector<Type> &args, const Node &node)
-    {
-        op = canonical(op);
+        if (!operation) return dynamic;
+        const auto &generic = *operation->generic;
         Type fallback = dynamic;
-        if (const auto *signature = contract(op))
+        if (generic.signature)
         {
-            const auto &contract = signature->subclass;
+            const auto &contract = generic.signature->subclass;
             if (args.size() + 1 != contract.size())
-                fail(node, "wrong argument count for " + std::string(op));
-            const auto self = self_binding(contract, args);
+                fail(node, "wrong argument count for " + generic.name);
+            const auto self = self_type(*generic.signature, args);
             for (std::size_t i = 0; i < args.size(); ++i)
                 if (!(contract[i].name == "Type" && self == dynamic && args[i] == Type{"Type", {}}))
                     require(args[i], replace_self(contract[i], self), node.children[i + 1]);
             fallback = replace_self(contract.back(), self);
         }
-        const auto it = methods.find(op);
-        if (it == methods.end()) return fallback;
+        if (generic.methods.empty()) return fallback;
         for (std::size_t i = 0; i < args.size(); ++i)
         {
             const auto &type = args[i];
@@ -938,58 +814,37 @@ private:
                 return recurse(recurse, member);
             });
         };
-        if (std::ranges::any_of(it->second, [&](const auto &method) {
-            return std::ranges::any_of(method.parameters, [&](const auto &parameter) {
+        if (std::ranges::any_of(generic.methods, [&](const auto &method) {
+            return std::ranges::any_of(method.types, [&](const auto &parameter) {
                 return external_specializer(external_specializer, parameter);
             });
         })) return fallback;
-        std::vector<const Method *> matching;
-        for (const auto &method : it->second)
+        std::vector<const TypedMethod *> matching;
+        for (const auto &method : generic.methods)
+            if (std::ranges::equal(args, method.types, [&](const auto &arg, const auto &parameter) {
+                return subtype(arg, parameter);
+            })) matching.push_back(&method);
+        bool ambiguous = false;
+        const auto *selected = most_specific(matching, [&](std::size_t, const Type &left, const Type &right) {
+            return subtype(left, right);
+        }, ambiguous);
+        if (!selected)
         {
-            if (method.parameters.size() != args.size()) continue;
-            bool applicable = true;
-            for (std::size_t i = 0; i < args.size(); ++i)
-                applicable &= subtype(args[i], method.parameters[i]);
-            if (applicable) matching.push_back(&method);
-        }
-        const Method *selected = nullptr;
-        for (const auto *candidate : matching)
-        {
-            if (std::ranges::any_of(matching, [&](const auto *other) { return dominates(*other, *candidate); }))
-                continue;
-            if (selected) fail(node, "ambiguous methods for " + std::string(op));
-            selected = candidate;
+            // A method the checker cannot see may be narrower than the ambiguous ones.
+            if (ambiguous && operation->unseen) return fallback;
+            fail(node, (ambiguous ? "ambiguous methods for " : "no applicable method for ") + generic.name);
         }
         // The runtime checks the result against the contract, so a Self-bound
         // contract result can be more precise than the method's own.
-        if (selected)
-            return unknown(selected->result) || subtype(fallback, selected->result) ? fallback : selected->result;
-        if (generics.contains(op) && !legacy.contains(op) && !runtime_methods.contains(op))
-            fail(node, "no applicable method for " + std::string(op));
-        return fallback;
-    }
-
-    Type field_type(std::string_view klass, std::string_view name,
-                    std::set<std::string_view> &visited) const
-    {
-        if (!visited.insert(klass).second) return dynamic;
-        if (auto members = fields.find(klass); members != fields.end())
-            if (const auto field = members->second.find(name); field != members->second.end())
-                return field->second;
-        auto parents = bases.find(klass);
-        if (parents == bases.end()) return dynamic;
-        for (const auto &parent : parents->second)
-        {
-            auto type = field_type(parent, name, visited);
-            if (type != dynamic) return type;
-        }
-        return dynamic;
+        const auto &result = selected->implementation.signature->subclass.back();
+        return unknown(result) || subtype(fallback, result) ? fallback : result;
     }
 
     Type field_type(std::string_view klass, std::string_view name) const
     {
-        std::set<std::string_view> visited;
-        return field_type(klass, name, visited);
+        const auto found = class_named(klass);
+        const auto *field = found ? find_field(*found, name) : nullptr;
+        return !field ? dynamic : field->annotation ? *field->annotation : any;
     }
 
     void narrow(const Node &condition, Environment &yes, Environment &no)
@@ -1042,7 +897,7 @@ private:
         case Node::Type::String: return {"String", {}};
         case Node::Type::TypeLiteral:
             validate(*node.annotation, node, true);
-            if (symbol_type(*node.annotation)) return *node.annotation;
+            if (is_symbol_type(*node.annotation, *this)) return *node.annotation;
             return {"Type", {*node.annotation}};
         case Node::Type::Symbol:
         {
@@ -1083,8 +938,8 @@ private:
             const auto &lambda = method->lambda->children;
             auto sig = signature(*method->lambda, 1);
             if (method->klass && !sig.parameters.empty() && !parameter_binding(lambda[1]).annotation)
-                if (const auto klass = class_bindings.find(symbol(*method->klass)); klass != class_bindings.end())
-                    sig.parameters.front() = {klass->second, {}};
+                if (const auto klass = class_at(*method->klass))
+                    sig.parameters.front() = {klass->name, {}};
             auto result = infer_body(sig, 1, scope);
             if (scope.top_level) publish_method(*method, std::move(result));
             return none;
@@ -1121,11 +976,9 @@ private:
             auto value = expression(p[2], scope);
             const auto &binding = p[1];
             const std::string name(symbol(binding));
-            if (scope.top_level)
-            {
-                methods.erase(name);
-                legacy.erase(name);
-            }
+            // Declaring a generic again starts it without methods.
+            if (const auto redeclared = generics.find(&node); scope.top_level && redeclared != generics.end())
+                reset(redeclared->second);
             auto it = scope.names.find(name);
             auto annotation = binding.annotation;
             if (it != scope.names.end() && it->second.annotation)
@@ -1204,8 +1057,7 @@ private:
 
         if (op == "make-struct" && p.size() == 3)
         {
-            auto klass = class_bindings.find(symbol(p[1]));
-            if (klass != class_bindings.end())
+            if (const auto klass = class_at(p[1]))
             {
                 expression(p[1], scope);
                 const auto &record = p[2];
@@ -1219,14 +1071,14 @@ private:
                         if (head(entry) == "=" && entry.lexeme == "=" &&
                             entry.children.size() == 3)
                         {
-                            const auto expected = field_type(klass->second, symbol(entry.children[1]));
+                            const auto expected = field_type(klass->name, symbol(entry.children[1]));
                             require(expression(entry.children[2], scope), expected, entry.children[2]);
                         }
                         else expression(entry, scope);
                     }
                 }
                 else expression(record, scope);
-                return {klass->second, {}};
+                return {klass->name, {}};
             }
         }
         std::vector<Type> args;
@@ -1237,13 +1089,14 @@ private:
                 if (!binding.annotation) binding.type = dynamic;
             return dynamic;
         }
-        if (!scope.names.contains(op) && contracts.contains(canonical(op)))
-            return generic_call(op, args, node);
+        const auto *operation = !p.empty() && p.front().type == Node::Type::Symbol ? generic(p.front()) : nullptr;
+        const bool contracted = operation && operation->local && operation->generic->signature;
+        if (!scope.names.contains(op) && contracted) return generic_call(operation, args, node);
         if (!p.empty() && (op.empty() || scope.names.contains(op)))
         {
             auto callee = expression(p.front(), scope);
-            if (callee.name == "Generic" && (scope.top_level || contracts.contains(canonical(op))))
-                return generic_call(op, args, node);
+            if (callee.name == "Generic" && (scope.top_level || contracted))
+                return generic_call(operation, args, node);
             return indirect_call(std::move(callee), args, node);
         }
         if ((op == "ref" || op == "&") && args.size() == 1)
@@ -1304,13 +1157,14 @@ private:
         if (arithmetic && args.size() == 2)
         {
             const bool known_numeric = numeric(args[0]) && numeric(args[1]);
-            if (known_numeric && !method_operations.contains(op))
+            const bool extended = operation && operation->extended;
+            if (known_numeric && !extended)
                 return arithmetic_result(op, args[0], args[1], &p[2]);
             const auto numeric_operand = [&](const Type &type) { return numeric(type) || variable(type); };
-            if (op == "+" || op == "%" || op == "//" || op == "**" || method_operations.contains(op) ||
+            if (op == "+" || op == "%" || op == "//" || op == "**" || extended ||
                 !numeric_operand(args[0]) || !numeric_operand(args[1]))
             {
-                auto result = generic_call(op, args, node);
+                auto result = generic_call(operation, args, node);
                 return unknown(result) && known_numeric ? arithmetic_result(op, args[0], args[1], &p[2]) : result;
             }
         }
@@ -1327,12 +1181,6 @@ private:
             return numeric_comparison ? boolean
                 : arithmetic_result(op, resolved(args[0]), resolved(args[1]), &p[2]);
         }
-        if (op == "length" || op == "codepoint") return integer;
-        if (op == "char") return {"Char", {}};
-        if (op == "number") return dynamic;
-        if (op == "==" || op == "supports" || op == "starts-with") return boolean;
-        if (op == "to-text" || op == "to-source" || op == "join-text" || op == "class-name")
-            return {"String", {}};
         if (op == "append" && args.size() == 2)
         {
             auto item = args[1];
@@ -1348,11 +1196,9 @@ private:
             }
             return {"List", {std::move(item)}};
         }
-        if (op == "record") return {"Record", {}};
-        if (op == "make-generic" || op == "declare-generic") return {"Generic", {}};
-        if (op == "is") return boolean;
-        if (op == "fail" || op == "raise-value") return bottom;
-        return scope.top_level || methods.contains(canonical(op)) || contract(op) ? generic_call(op, args, node) : dynamic;
+        if (const auto *primitive = find_primitive(op); primitive && !primitive->result.empty())
+            return {std::string(primitive->result), {}};
+        return generic_call(operation, args, node);
     }
 };
 }

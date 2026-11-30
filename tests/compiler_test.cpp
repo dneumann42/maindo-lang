@@ -240,7 +240,10 @@ fun recover {
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
     CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
     CHECK(maindo::eval(Read("try { eval (read \"raise 42\") } catch error { error }")) == Object{Number{42}});
-    CHECK_THROWS_AS(maindo::eval(Read("try { [].[1] } catch error { 0 }")), std::out_of_range);
+    CHECK(maindo::eval(Read("try { [].[1] } catch error { error }")) ==
+          Object{String{"list index 1 out of range (size 0)"}});
+    CHECK_THROWS_WITH(maindo::eval(Read("try { number-floor-divide 1 0 } catch error { 0 }")),
+                      "integer division by zero");
     CHECK_THROWS_WITH(maindo::eval(Read("raise \"unhandled\"")), "unhandled");
     CHECK_THROWS_WITH(maindo::compile_ir(Read("try {} catch 1 {}")), "catch binding must be a symbol");
 }
@@ -259,9 +262,6 @@ assert (== (first) nothing)
 assert (== (first) nothing)
 empty := items []
 assert (== (empty) nothing)
-sentinel := items [nothing 8]
-assert (== (sentinel) nothing)
-assert (== (sentinel) nothing)
 next := range -2 1
 assert (== (next) -2)
 assert (== (next) -1)
@@ -273,6 +273,8 @@ assert (== (empty-range) nothing)
 true
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Boolean{true}});
+    CHECK_THROWS_WITH(maindo::eval(Read("[nothing 8]")), "a list cannot hold nothing");
+    CHECK_THROWS_WITH(maindo::eval(Read("append [8] nothing")), "a list cannot hold nothing");
 }
 
 TEST_CASE("For consumes any iterator up to the first nothing")
@@ -315,7 +317,7 @@ TEST_CASE("Printed record source evaluates to the original value")
 {
     const auto value = maindo::eval(Read(R"maindo(
 record [
-    z = ["a\"b" "\\(" "\n" true nothing '(+ 1 2) 'xs.[0]]
+    z = ["a\"b" "\\(" "\n" true '(+ 1 2) 'xs.[0]]
     "text key" = (record [42])
     7 = (symbol "two words")
     scale = (/ 1 3)
@@ -373,7 +375,7 @@ assert (== (alias (z = 20) (y = 3) (x = 10)) point)
 
 fun flags first (second = first) { list first second }
 assert (== (flags (== 2 2)) [true true])
-assert (== (flags true (second = nothing)) [true nothing])
+assert (== (flags true (second = false)) [true false])
 assert (== (to-source '(flags true (second = false))) "'(flags true (second = false))")
 42
 )maindo";
@@ -569,11 +571,11 @@ struct Empty []
 assert (== (tostring (Empty)) "(Empty)")
 assert (== (tostring (Sample 42)) "(Sample (value = 42))")
 assert (is (Sample 42) ToString)
-assert (is [nothing 42 "text"] (List ToString))
+assert (is [false 42 "text"] (List ToString))
 assert (is (List Number) ToString)
 assert (is (Record Symbol Number) ToString)
-assert (== (tostring [nothing 42 "text"]) "[nothing 42 \"text\"]")
-assert (== (tostring (record [value = [nothing 42]])) "(record [(value = [nothing 42])])")
+assert (== (tostring [false 42 "text"]) "[false 42 \"text\"]")
+assert (== (tostring (record [value = [false 42]])) "(record [(value = [false 42])])")
 assert (== (tostring (record [z = #"a", a = "text"])) "(record [(a = \"text\") (z = #\"a\")])")
 assert (== (tostring (shared 42)) "<shared reference>")
 assert (== (tostring (unique 42)) "<unique reference>")
@@ -708,7 +710,7 @@ TEST_CASE("Into-list evaluates its iterator expression once and consumes the rem
     const auto source = R"maindo(
 fun counted calls {
     @= calls (+ (@ calls) 1)
-    items [false 0 "" nothing 99]
+    items [false 0 ""]
 }
 calls := shared 0
 assert (== (into-list (counted calls)) [false 0 ""])

@@ -2052,6 +2052,30 @@
     ]
   },
   {
+    "name": "arity-characters",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(characters)\n"
+      }
+    ]
+  },
+  {
+    "name": "arity-concat-text",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(concat-text)\n"
+      }
+    ]
+  },
+  {
     "name": "arity-write",
     "steps": [
       {
@@ -3190,6 +3214,18 @@
     ]
   },
   {
+    "name": "text-api",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "text-api.maindo"
+      }
+    ]
+  },
+  {
     "name": "stdlib-exec-shadow-list",
     "steps": [
       {
@@ -3615,5 +3651,206 @@
     "files": {
       "app/main.maindo": "typecheck-method-registered-at-runtime.maindo"
     }
+  },
+  {
+    "name": "errors-catch-runtime",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "errors-catch-runtime.maindo"
+      }
+    ]
+  },
+  {
+    "name": "errors-overflow-fault",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "errors-overflow-fault.maindo"
+      }
+    ]
+  },
+  {
+    "name": "lists-reject-nothing",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "--no-eval",
+          "-"
+        ],
+        "stdin_file": "lists-reject-nothing.maindo"
+      }
+    ]
+  },
+  {
+    "name": "module-reach-unreached-siblings",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "module-reach-main.maindo",
+      "app/numbers.maindo": "module-reach-numbers.maindo",
+      "app/unparsable.maindo": "module-reach-unparsable.maindo",
+      "app/unlinkable.maindo": "module-reach-unlinkable.maindo"
+    }
+  },
+  {
+    "name": "module-reach-command-cache",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      },
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "module-reach-count.maindo"
+      },
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "module-reach-edit-main.maindo"
+      },
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      },
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "module-reach-count.maindo"
+      },
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "module-reach-edit-numbers.maindo"
+      },
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      },
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "module-reach-count.maindo"
+      }
+    ],
+    "files": {
+      "app/main.maindo": "module-reach-main.maindo",
+      "app/numbers.maindo": "module-reach-numbers.maindo"
+    }
+  },
+  {
+    "name": "module-reach-eval",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "module-reach-eval.maindo",
+      "app/numbers.maindo": "module-reach-numbers.maindo",
+      "app/other.maindo": "module-reach-other.maindo"
+    }
+  },
+  {
+    "name": "typecheck-class-method-requirement",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "typecheck-class-method-requirement.maindo"
+    }
+  },
+  {
+    "name": "typecheck-imported-generic-requirement",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "class Showable tostring\nfun show v Showable -> String { tostring v }\nprint (show 3)\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-named-number-type",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "type Money Number\nm Money := 3\nn := + m 1\nk String := n\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-ambiguity-resolved-at-runtime",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "typecheck-ambiguity-resolved-at-runtime.maindo"
+    }
+  },
+  {
+    "name": "stdin-module-values",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic area Self -> Number\nmethod area self Number -> Number { self }\ncount := 1\nfun f x { area (+ x count) }\necho (f 2)\n"
+      }
+    ]
   }
 ]

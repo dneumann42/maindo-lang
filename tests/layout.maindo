@@ -105,7 +105,9 @@ fun spacing mode lead Number second Number {
     leaf := box { width = 20 }
     tree := row {
         justify = mode
-        [leaf nothing leaf]
+        leaf
+        (if false leaf)
+        [leaf]
     }
     result := Layout.layout tree (Layout.Viewport 100 80)
     bounds result.children.[0].bounds lead 0 20 0

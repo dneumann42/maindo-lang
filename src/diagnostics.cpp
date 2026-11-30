@@ -172,6 +172,8 @@ Diagnostic::Diagnostic(std::string message, std::string details, std::exception_
 {
 }
 
+Fault::Fault(const char *message) : Diagnostic(message, stack_trace(), {}, true) {}
+
 void print_error(std::ostream &out, const std::exception &error)
 {
     out << "maindo: " << error.what() << '\n';

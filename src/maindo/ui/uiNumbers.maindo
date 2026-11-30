@@ -46,7 +46,7 @@ fun number-edit delivery EventDelivery id String value &+Number state NumberStat
         (== input.name "backspace") = {
             when (not (@ state.editing)) { draft := tostring (@ value) }
             @= state.editing true
-            draft := text-range draft 0 (LayoutResolve.larger 0 (- (length draft) 1))
+            draft := drop-last-character draft
             @= state.draft draft
             parsed := number draft
             when (is parsed Number) { update-number delivery id value parsed minimum maximum whole }

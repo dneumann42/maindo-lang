@@ -291,12 +291,12 @@ assert (== (record [entry]).amount 42)
                     tr {
                         td { "Text" }
                         td {
-                            code { "join-text left right" }
-                            " concatenates strings. "
-                            code { "starts-with text prefix" }
-                            " tests a prefix. "
-                            code { "sort-text values" }
-                            " returns the supplied strings in sorted order."
+                            code { "characters text" }
+                            " lists a string's characters, and "
+                            code { "concat-text parts" }
+                            " joins a list of strings and characters. "
+                            a { href = "#text", "maindo.Text" }
+                            " builds the rest of the text functions on these two."
                         }
                     }
                     tr {
@@ -400,6 +400,142 @@ assert (== (try { raise-value 42 } catch value { value }) 42)
 "
     }))
 
+    (Handbook.chapter "text" "Text" (Html.fragment {
+        p {
+            "Strings hold UTF-8 text, and "
+            code { "maindo.Text" }
+            " treats them as sequences of Unicode characters. The prelude includes it, "
+            "so its functions need no import. Positions count characters, not bytes. "
+            "Two primitives do the native work: "
+            code { "characters" }
+            " decodes a string once and "
+            code { "concat-text" }
+            " encodes a list of pieces once. The rest of the module is ordinary Maindo "
+            "built on them, so each function takes time proportional to its text. "
+            "Searching compares characters directly and takes up to the text's length "
+            "times the pattern's. Case mapping and trimming cover ASCII only. Malformed "
+            "UTF-8 bytes read as U+FFFD."
+        }
+
+        div {
+            class = "table-scroll"
+            table {
+                thead {
+                    tr {
+                        th { "Function" }
+                        th { "Result" }
+                    }
+                }
+                tbody {
+                    tr {
+                        td { code { "characters text" } }
+                        td { "The string's characters as a list, decoded in one pass. A primitive." }
+                    }
+                    tr {
+                        td { code { "concat-text parts" } }
+                        td { "One string from a list of strings and characters, in one pass. A primitive." }
+                    }
+                    tr {
+                        td { code { "join-text left right" } }
+                        td { "Two strings or characters joined." }
+                    }
+                    tr {
+                        td { code { "join-with values separator" } }
+                        td { "The text of each value, with separator between them." }
+                    }
+                    tr {
+                        td { code { "repeat-text text count" } }
+                        td { "text repeated count times." }
+                    }
+                    tr {
+                        td { code { "slice-text text start (end)" } }
+                        td { "The characters from start up to end, or to the end of text. Positions are clamped to the text." }
+                    }
+                    tr {
+                        td { code { "split-text text separator" } }
+                        td { "The pieces between occurrences of a nonempty separator. There is always one more piece than separators." }
+                    }
+                    tr {
+                        td { code { "lines text" } }
+                        td { "The lines of text without their \\n or \\r\\n endings. A final line ending does not start an empty line." }
+                    }
+                    tr {
+                        td { code { "find-text text needle" } }
+                        td { "The position of needle's first occurrence, or nothing." }
+                    }
+                    tr {
+                        td { code { "contains-text text needle" } }
+                        td { "Whether needle occurs in text." }
+                    }
+                    tr {
+                        td { code { "starts-with text prefix" } }
+                        td { "Whether text begins with prefix." }
+                    }
+                    tr {
+                        td { code { "ends-with text suffix" } }
+                        td { "Whether text ends with suffix." }
+                    }
+                    tr {
+                        td { code { "trim-text text" } }
+                        td { "text without leading and trailing ASCII whitespace. trim-left and trim-right remove one side." }
+                    }
+                    tr {
+                        td { code { "lowercase text" } }
+                        td { "text with ASCII letters lowercased; uppercase raises them. Other characters are unchanged." }
+                    }
+                    tr {
+                        td { code { "replace-text text old new" } }
+                        td { "text with each occurrence of a nonempty old replaced by new." }
+                    }
+                    tr {
+                        td { code { "sort-text values" } }
+                        td { "The strings in ascending code point order. Strings also implement less-than." }
+                    }
+                    tr {
+                        td { code { "drop-last-character text" } }
+                        td { "text without its last character." }
+                    }
+                    tr {
+                        td { code { "trim-line-ending text" } }
+                        td { "text without trailing line feeds." }
+                    }
+                }
+            }
+        }
+
+        p {
+            code { "text.[i]" }
+            " and "
+            code { "length text" }
+            " each scan the string. To visit every character, iterate with "
+            code { "items" }
+            ", which decodes the string once, or index the list from "
+            code { "characters" }
+            ". To build a string, collect pieces in a list and pass it to "
+            code { "concat-text" }
+            "; joining two strings at a time copies the growing text on every step."
+        }
+
+        Handbook.example "text := \"  Grüße, Welt\\r\\nzweite Zeile\\n\"
+assert (== (lines text) [\"  Grüße, Welt\" \"zweite Zeile\"])
+first := trim-text (lines text).[0]
+assert (== first \"Grüße, Welt\")
+assert (== (split-text first \", \") [\"Grüße\" \"Welt\"])
+assert (== (split-text \",a,\" \",\") [\"\" \"a\" \"\"])
+assert (== (find-text first \"Welt\") 7)
+assert (== (find-text first \"world\") nothing)
+assert (and (contains-text first \"ße\") (starts-with first \"Grü\") (ends-with first \"elt\"))
+assert (== (slice-text first 0 5) \"Grüße\")
+assert (== (slice-text first 7) \"Welt\")
+assert (== (uppercase \"grüße\") \"GRüßE\")
+assert (== (replace-text first \"Welt\" \"world\") \"Grüße, world\")
+assert (== (repeat-text \"ab\" 3) \"ababab\")
+assert (== (sort-text [\"b\" \"a\" \"B\"]) [\"B\" \"a\" \"b\"])
+assert (== (characters \"aé\") [#\"a\" #\"é\"])
+assert (== (concat-text [\"a\" #\"é\" \"!\"]) \"aé!\")
+"
+    }))
+
     (Handbook.chapter "evaluation" "How evaluation works" (Html.fragment {
         p {
             "A command returns the code it builds as syntax, so it never needs "
@@ -493,10 +629,12 @@ assert (== (eval code) 42)
 " "{\"stdout\": \"first\"}"
 
         p {
-            "Evaluated code can access local bindings available at the call and "
-            "definitions from the active module. It can also update an existing local "
+            "Evaluated code can access local bindings available at the call, "
+            "definitions from the active module, and the modules the program reaches. "
+            "It can also update an existing local "
             "binding. A new binding defined inside the evaluated program is local to "
-            "that evaluation."
+            "that evaluation. A module named only inside evaluated source is not part "
+            "of the program, so evaluating it reports an unknown module."
         }
 
         Handbook.example "fun update value {
@@ -591,7 +729,8 @@ assert (== (@ cell) 42)
             code { "fail" }
             " in evaluated code reaches "
             code { "catch" }
-            " with its original value."
+            " with its original value. An arithmetic fault is not wrapped and ends the "
+            "program."
         }
 
         Handbook.example "result := try { eval \"missing-name\" } catch error { error }
@@ -646,11 +785,10 @@ assert (== result.[1] \"unknown name: missing-name\")
             " form takes caller syntax for the body, binding, and handler. The prelude "
             "uses it to implement "
             code { "try" }
-            ". Re-raising the caught value preserves its original source window. To "
-            "catch a native error such as an invalid index as a value, execute the "
-            "failing code through dynamic "
-            code { "eval" }
-            "."
+            ". Re-raising the caught value preserves its original source window. A "
+            "native error such as an invalid index is caught as its message string with "
+            "the same diagnostics. Integer division by zero and overflow are faults "
+            "that no handler catches."
         }
 
         Handbook.example "fun origin { raise 42 }
@@ -661,9 +799,9 @@ assert (== caught 42)
 assert (== report later)
 assert (starts-with report \"raised 42\")
 
-bad-index := try { eval \"[].[1]\" } catch value { value }
-assert (== bad-index.[0] 'runtime-error)
-assert (error-details bad-index)
+bad-index := try { [].[1] } catch value { value }
+assert (== bad-index \"list index 1 out of range (size 0)\")
+assert (starts-with (error-details bad-index) bad-index)
 "
 
         Handbook.subheading "evaluation-embedding-maindo-in-c" "Embedding Maindo in C++"

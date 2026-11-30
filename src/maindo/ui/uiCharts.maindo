@@ -56,9 +56,9 @@ fun chart-interpolate line ChartLine history Number position Number {
 
 fun chart-text series List bounds Record width Number height Number hover Number -> String {
     symbols := ["●" "◆" "▲" "■"]
-    result := ""
+    result := []
     for y (range 0 height) {
-        when (> y 0) { result := join-text result "\n" }
+        when (> y 0) { result := append (move result) "\n" }
         for x (range 0 width) {
             sample := if (== width 1) (- bounds.count 1) else (/ (* x (- bounds.count 1)) (- width 1))
             glyph := if (== y (chart-point 0 bounds height)) "─" else " "
@@ -73,10 +73,10 @@ fun chart-text series List bounds Record width Number height Number hover Number
                 }
                 index += 1
             }
-            result := join-text result glyph
+            result := append (move result) glyph
         }
     }
-    result
+    concat-text result
 }
 
 fun chart-hover app Ui plot Mounted -> Number {

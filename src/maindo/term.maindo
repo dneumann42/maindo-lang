@@ -850,7 +850,7 @@ fun virtual-put-cell buffer VirtualTermBuffer character Char current (List Numbe
 ; CSI SGR sequences are interpreted so that `styled` and `paint` work with
 ; either backend without changes to the drawing code.
 
-fun virtual-parse-sgr text String start Number -> Record {
+fun virtual-parse-sgr text List start Number -> Record {
     parameters := []
     value := 0
     have := false
@@ -936,9 +936,10 @@ fun virtual-apply-sgr current (List Number) parameters (List Number) {
     result
 }
 
-fun virtual-write-text buffer VirtualTermBuffer text String {
+fun virtual-write-text buffer VirtualTermBuffer source String {
     buffer-state := @ buffer.state
     current := buffer-state.style
+    text := characters source
     index := 0
     while (< index (length text)) {
         character := text.[index]
@@ -1232,13 +1233,13 @@ fun virtual-lines buffer VirtualTermBuffer -> (List String) {
     index := 0
     while (< index (length cells)) {
         row := cells.[index]
-        text := ""
+        parts := []
         cursor := 0
         while (< cursor (length row)) {
-            text := join-text text row.[cursor].text
+            parts := append (move parts) row.[cursor].text
             cursor := + cursor 1
         }
-        lines := append lines text
+        lines := append lines (concat-text parts)
         index := + index 1
     }
     lines

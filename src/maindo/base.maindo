@@ -3,6 +3,7 @@ include types
 include control
 include errors
 include tostring
+include text
 include io
 include iterators
 

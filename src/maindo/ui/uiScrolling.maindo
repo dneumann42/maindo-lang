@@ -20,11 +20,12 @@ fun scroll-by delivery EventDelivery offset &+Number delta Number count Number r
 fun scroll-track offset &+Number count Number rows Number -> Widget {
     limit := scroll-limit count rows
     thumb := // (+ 0.5 (/ (* (@ offset) (- rows 1)) limit)) 1
-    face := ""
+    parts := []
     for row (range 0 rows) {
-        when (> row 0) { face := join-text face "\n" }
-        face := join-text face (if (== row thumb) "█" else "│")
+        when (> row 0) { parts := append (move parts) "\n" }
+        parts := append (move parts) (if (== row thumb) "█" else "│")
     }
+    face := concat-text parts
     move-thumb := lambda delivery {
         entry := find-widget delivery.app delivery.current
         y := - (payload delivery).y entry.bounds.y

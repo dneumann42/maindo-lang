@@ -73,7 +73,7 @@ std::vector<FieldSpec> field_specs(const List &entries)
         if (std::ranges::find(fields, name, &FieldSpec::name) != fields.end())
             throw std::runtime_error("duplicate class field: " + name.name);
         std::optional<Type> type;
-        if (!spec[1].get_if<Nothing>()) type = type_argument(spec[1]);
+        if (!spec[1].get_if<Boolean>()) type = type_argument(spec[1]);
         fields.push_back({std::move(name), std::move(type)});
     }
     return fields;
@@ -106,7 +106,7 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
         const auto *symbol = key.get_if<Symbol>();
         auto label = symbol && reads_as(symbol->name, syntax_atom(SyntaxType::Symbol, symbol->name))
             ? Object{String{symbol->name}} : render(key);
-        return List{{String{"pair"}, Nothing{}, List{{std::move(label), render(item)}}}};
+        return List{{String{"pair"}, Boolean{false}, List{{std::move(label), render(item)}}}};
     };
     const auto sequence = [&](std::string kind, Object label, const std::vector<Object> &values) {
         List items;
@@ -116,7 +116,7 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
     };
 
     if (const auto *list = value.get_if<List>())
-        return sequence("list", Nothing{}, list->items);
+        return sequence("list", Boolean{false}, list->items);
     if (const auto *tuple = value.get_if<Apply>())
     {
         if (tuple->ident == "=" && tuple->arguments.size() == 2)
@@ -130,7 +130,7 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
     fields.items.reserve(record.values.size());
     for (const auto &[key, item] : record.values) fields.items.emplace_back(pair(key, item));
     if (instance) return List{{String{"struct"}, String{instance->klass->name}, std::move(fields)}};
-    return List{{String{"record"}, Nothing{}, std::move(fields)}};
+    return List{{String{"record"}, Boolean{false}, std::move(fields)}};
 }
 
 }
@@ -138,104 +138,104 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
 namespace
 {
 // Keep existing entries in order. Generated IR uses their numeric identifiers.
+// The last column is the type of the result, when one type describes it.
 #define MAINDO_PRIMITIVES(X) \
-    X(List, "list", -1) \
-    X(CollectionParts, "collection-parts", 2) \
-    X(SortText, "sort-text", 1) \
-    X(OpaqueText, "opaque-text", 1) \
-    X(ToText, "to-text", 1) \
-    X(ToSource, "to-source", 1) \
-    X(JoinText, "join-text", 2) \
-    X(StartsWith, "starts-with", 2) \
-    X(Write, "write", 1) \
-    X(ReadInputLine, "read-input-line", 1) \
-    X(ErrorDetails, "error-details", 1) \
-    X(Number, "number", 1) \
-    X(Symbol, "symbol", 1) \
-    X(Char, "char", 1) \
-    X(Codepoint, "codepoint", 1) \
-    X(Byte, "byte", 1) \
-    X(Fail, "fail", 1) \
-    X(RaiseValue, "raise-value", 1) \
-    X(Exec, "exec-words", 1) \
-    X(ReadSourceFile, "read-source-file", 1) \
-    X(SourceParts, "source-parts", 2) \
-    X(SameSourceSyntax, "same-source-syntax", 2) \
-    X(TextColumn, "text-column", 2) \
-    X(SyntaxSymbolName, "syntax-symbol-name", 1) \
-    X(SyntaxAtomText, "syntax-atom-text", 1) \
-    X(FieldSpecification, "field-specification", 1) \
-    X(Equal, "==", 2) \
-    X(SharedReference, "&+", 1) \
-    X(UniqueReference, "&^", 1) \
-    X(WeakReference, "&!", 1) \
-    X(FileStreamOperations, "file-stream-operations", 2) \
-    X(StringStreamOperations, "string-stream-operations", 1) \
-    X(ProgramArguments, "program-arguments", 0) \
-    X(Lock, "lock", 1) \
-    X(Length, "length", 1) \
-    X(Append, "append", 2) \
-    X(Record, "record", 1) \
-    X(Pair, "pair", 2) \
-    X(Member, ".", 2) \
-    X(MakeStruct, "make-struct", 2) \
-    X(MakeClass, "make-class", 3) \
-    X(MakeFieldClass, "make-field-class", 3) \
-    X(RegisterMethod, "register-method", 3) \
-    X(ClassOf, "class-of", 1) \
-    X(ClassName, "class-name", 1) \
-    X(ClassCapabilities, "class-capabilities", 1) \
-    X(Generic, "make-generic", 2) \
-    X(DeclareGeneric, "declare-generic", 3) \
-    X(DeclareType, "declare-type", 2) \
-    X(TypeValue, "$type-value", 1) \
-    X(DeclareClass, "declare-class", 3) \
-    X(Is, "is", 2) \
-    X(Supports, "supports", 2) \
-    X(CheckType, "check-type", 2) \
-    X(MakeEnvironment, "make-environment", 0) \
-    X(EnvironmentDefine, "environment-define", 3) \
-    X(EnvironmentNames, "environment-names", 1) \
-    X(RegisterTypedMethod, "register-typed-method", 3) \
-    X(Index, "[]", 2) \
-    X(NumberAdd, "number-add", 2) \
-    X(NumberSubtract, "number-subtract", 2) \
-    X(NumberMultiply, "number-multiply", 2) \
-    X(NumberDivide, "number-divide", 2) \
-    X(NumberRemainder, "number-remainder", 2) \
-    X(NumberFloorDivide, "number-floor-divide", 2) \
-    X(RealPower, "real-power", 2) \
-    X(Less, "<", 2) \
-    X(NumberLessOrEqual, "number-less-or-equal", 2) \
-    X(TerminalSize, "terminal-size", 0) \
-    X(TerminalWait, "terminal-wait", 2) \
-    X(TerminalPaste, "terminal-paste", 0) \
-    X(TerminalRaster, "$terminal-raster", 3) \
-    X(TerminalText, "$terminal-text", 1) \
-    X(TerminalLines, "$terminal-lines", 2) \
-    X(TerminalDiff, "$terminal-grid-diff", 3) \
-    X(AppendRef, "$append-list-ref", 2) \
-    X(NativeLayout, "$native-layout", 3) \
-    X(MountedHasKey, "$mounted-has-key", 2) \
-    X(TerminalComposite, "$terminal-composite", 2) \
-    X(SyntaxForm, "syntax-form", 1) \
-    X(SyntaxPair, "syntax-pair", 1) \
-    X(SyntaxAnnotate, "syntax-annotate", 2) \
-    X(FreshName, "fresh-name", 1) \
-    X(SyntaxKind, "syntax-kind", 1) \
-    X(SyntaxType, "syntax-type", 1) \
-    X(MakeType, "make-type", 2) \
-    X(SyntaxAt, "syntax-at", 2)
+    X(List, "list", -1, ) \
+    X(CollectionParts, "collection-parts", 2, ) \
+    X(Characters, "characters", 1, List) \
+    X(OpaqueText, "opaque-text", 1, ) \
+    X(ToText, "to-text", 1, String) \
+    X(ToSource, "to-source", 1, String) \
+    X(ConcatText, "concat-text", 1, String) \
+    X(Write, "write", 1, ) \
+    X(ReadInputLine, "read-input-line", 1, ) \
+    X(ErrorDetails, "error-details", 1, ) \
+    X(Number, "number", 1, ?) \
+    X(Symbol, "symbol", 1, ) \
+    X(Char, "char", 1, Char) \
+    X(Codepoint, "codepoint", 1, Int) \
+    X(Byte, "byte", 1, ) \
+    X(Fail, "fail", 1, Never) \
+    X(RaiseValue, "raise-value", 1, Never) \
+    X(Exec, "exec-words", 1, ) \
+    X(ReadSourceFile, "read-source-file", 1, ) \
+    X(SourceParts, "source-parts", 2, ) \
+    X(SameSourceSyntax, "same-source-syntax", 2, ) \
+    X(TextColumn, "text-column", 2, ) \
+    X(SyntaxSymbolName, "syntax-symbol-name", 1, ) \
+    X(SyntaxAtomText, "syntax-atom-text", 1, ) \
+    X(FieldSpecification, "field-specification", 1, ) \
+    X(Equal, "==", 2, Boolean) \
+    X(SharedReference, "&+", 1, ) \
+    X(UniqueReference, "&^", 1, ) \
+    X(WeakReference, "&!", 1, ) \
+    X(FileStreamOperations, "file-stream-operations", 2, ) \
+    X(StringStreamOperations, "string-stream-operations", 1, ) \
+    X(ProgramArguments, "program-arguments", 0, ) \
+    X(Lock, "lock", 1, ) \
+    X(Length, "length", 1, Int) \
+    X(Append, "append", 2, ) \
+    X(Record, "record", 1, Record) \
+    X(Pair, "pair", 2, ) \
+    X(Member, ".", 2, ) \
+    X(MakeStruct, "make-struct", 2, ) \
+    X(MakeClass, "make-class", 3, ) \
+    X(MakeFieldClass, "make-field-class", 3, ) \
+    X(RegisterMethod, "register-method", 3, ) \
+    X(ClassOf, "class-of", 1, ) \
+    X(ClassName, "class-name", 1, String) \
+    X(ClassCapabilities, "class-capabilities", 1, ) \
+    X(Generic, "make-generic", 2, Generic) \
+    X(DeclareGeneric, "declare-generic", 3, Generic) \
+    X(DeclareType, "declare-type", 2, ) \
+    X(TypeValue, "$type-value", 1, ) \
+    X(DeclareClass, "declare-class", 3, ) \
+    X(Is, "is", 2, Boolean) \
+    X(Supports, "supports", 2, Boolean) \
+    X(CheckType, "check-type", 2, ) \
+    X(MakeEnvironment, "make-environment", 0, ) \
+    X(EnvironmentDefine, "environment-define", 3, ) \
+    X(EnvironmentNames, "environment-names", 1, ) \
+    X(RegisterTypedMethod, "register-typed-method", 3, ) \
+    X(Index, "[]", 2, ) \
+    X(NumberAdd, "number-add", 2, ) \
+    X(NumberSubtract, "number-subtract", 2, ) \
+    X(NumberMultiply, "number-multiply", 2, ) \
+    X(NumberDivide, "number-divide", 2, ) \
+    X(NumberRemainder, "number-remainder", 2, ) \
+    X(NumberFloorDivide, "number-floor-divide", 2, ) \
+    X(RealPower, "real-power", 2, ) \
+    X(Less, "<", 2, ) \
+    X(NumberLessOrEqual, "number-less-or-equal", 2, ) \
+    X(TerminalSize, "terminal-size", 0, ) \
+    X(TerminalWait, "terminal-wait", 2, ) \
+    X(TerminalPaste, "terminal-paste", 0, ) \
+    X(TerminalRaster, "$terminal-raster", 3, ) \
+    X(TerminalText, "$terminal-text", 1, ) \
+    X(TerminalLines, "$terminal-lines", 2, ) \
+    X(TerminalDiff, "$terminal-grid-diff", 3, ) \
+    X(AppendRef, "$append-list-ref", 2, ) \
+    X(NativeLayout, "$native-layout", 3, ) \
+    X(MountedHasKey, "$mounted-has-key", 2, ) \
+    X(TerminalComposite, "$terminal-composite", 2, ) \
+    X(SyntaxForm, "syntax-form", 1, ) \
+    X(SyntaxPair, "syntax-pair", 1, ) \
+    X(SyntaxAnnotate, "syntax-annotate", 2, ) \
+    X(FreshName, "fresh-name", 1, ) \
+    X(SyntaxKind, "syntax-kind", 1, ) \
+    X(SyntaxType, "syntax-type", 1, ) \
+    X(MakeType, "make-type", 2, ) \
+    X(SyntaxAt, "syntax-at", 2, )
 
 enum class Opcode : std::uint32_t
 {
-#define MAINDO_OPCODE(id, name, arity) id,
+#define MAINDO_OPCODE(id, name, arity, result) id,
     MAINDO_PRIMITIVES(MAINDO_OPCODE)
 #undef MAINDO_OPCODE
 };
 
 constexpr Primitive primitive_table[]{
-#define MAINDO_PRIMITIVE(id, name, arity) {name, arity, static_cast<std::uint32_t>(Opcode::id)},
+#define MAINDO_PRIMITIVE(id, name, arity, result) {name, arity, static_cast<std::uint32_t>(Opcode::id), #result},
     MAINDO_PRIMITIVES(MAINDO_PRIMITIVE)
 #undef MAINDO_PRIMITIVE
 };
@@ -334,7 +334,7 @@ Object source_part(const SourcePart &part, std::string_view source)
 std::int64_t multiply_integers(std::int64_t lhs, std::int64_t rhs)
 {
     std::int64_t result;
-    if (__builtin_mul_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+    if (__builtin_mul_overflow(lhs, rhs, &result)) throw Fault("integer overflow");
     return result;
 }
 
@@ -790,14 +790,18 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return String{display(args[0])};
     case Opcode::CollectionParts:
         return collection_parts(as<GenericRef>(args[0]), args[1]);
-    case Opcode::SortText:
+    case Opcode::Characters:
     {
-        as<List>(args[0]);
-        auto &items = args[0].edit_list();
-        const auto text = [](const Object &item) -> const std::string & { return as<String>(item).text; };
-        for (const auto &item : items) text(item);
-        std::ranges::sort(items, {}, text);
-        return std::move(args[0]);
+        std::string_view text = as<String>(args[0]).text;
+        List characters;
+        characters.items.reserve(text.size());
+        while (!text.empty())
+        {
+            const auto rune = utf8::decode(text);
+            characters.items.emplace_back(Char{rune.value});
+            text.remove_prefix(rune.size);
+        }
+        return characters;
     }
     case Opcode::OpaqueText:
     {
@@ -828,41 +832,22 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::FieldSpecification:
     {
-        const auto &syntax = as<Node>(args[0]);
-        // A field is a bare symbol, optionally followed by a type term or
-        // carrying an attached annotation.
-        std::optional<Type> annotation;
-        if (syntax.type == Node::Type::List && syntax.lexeme.empty() &&
-            syntax.children.size() == 2 && is_type_node(syntax.children[1]))
-        {
-            const auto type = type_from_node(syntax.children[1]);
-            if (!type) throw std::runtime_error("invalid field type");
-            annotation = std::move(*type);
-            const auto &field = syntax.children[0];
-            if (field.type != Node::Type::Symbol)
-                throw std::runtime_error("expected a bare symbol");
-            return List{{Symbol{field.lexeme}, annotation ? Object{*annotation} : Object{Nothing{}}}};
-        }
-        const auto &binding = parameter_binding(syntax);
-        if (binding.type != Node::Type::Symbol)
+        const auto [field, annotation] = field_parts(as<Node>(args[0]));
+        if (field->type != Node::Type::Symbol)
             throw std::runtime_error("expected a bare symbol");
-        return List{{Symbol{binding.lexeme},
-                     binding.annotation ? Object{*binding.annotation} : Object{Nothing{}}}};
+        return List{{Symbol{field->lexeme}, annotation ? Object{*annotation} : Object{Boolean{false}}}};
     }
     case Opcode::Symbol:
         return Symbol{as<String>(args[0]).text};
-    case Opcode::JoinText:
+    case Opcode::ConcatText:
     {
-        as<String>(args[0]);
-        auto &text = *args[0].get_if<String>();
-        text.text += as<String>(args[1]).text;
+        std::string text;
+        for (const auto &part : as<List>(args[0]).items)
+        {
+            if (const auto *character = part.get_if<Char>()) text += utf8::encode(character->value);
+            else text += as<String>(part).text;
+        }
         return String{std::move(text)};
-    }
-    case Opcode::StartsWith:
-    {
-        const auto &text = as<String>(args[0]).text;
-        const auto &prefix = as<String>(args[1]).text;
-        return Boolean{text.starts_with(prefix) && utf8::is_boundary(text, prefix.size())};
     }
     case Opcode::Write:
     {
@@ -953,7 +938,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::Append:
     {
         if (!args[0].get_if<List>()) throw std::runtime_error("append expects a list");
-        args[0].push_list(std::move(args[1]));
+        args[0].push_item(std::move(args[1]));
         auto result = std::move(args[0]);
         result.diagnostics.reset();
         return result;
@@ -1220,18 +1205,18 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             std::int64_t result;
             if (op == Opcode::NumberAdd)
             {
-                if (__builtin_add_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+                if (__builtin_add_overflow(lhs, rhs, &result)) throw Fault("integer overflow");
                 return Int{result};
             }
             if (op == Opcode::NumberSubtract)
             {
-                if (__builtin_sub_overflow(lhs, rhs, &result)) throw std::runtime_error("integer overflow");
+                if (__builtin_sub_overflow(lhs, rhs, &result)) throw Fault("integer overflow");
                 return Int{result};
             }
             if (op == Opcode::NumberMultiply) return Int{multiply_integers(lhs, rhs)};
             if (op == Opcode::NumberRemainder || op == Opcode::NumberFloorDivide)
             {
-                if (rhs == 0) throw std::runtime_error("integer division by zero");
+                if (rhs == 0) throw Fault("integer division by zero");
                 if (rhs == -1)
                 {
                     if (op == Opcode::NumberRemainder) return Int{0};
@@ -1379,7 +1364,12 @@ Object builtin(std::string_view name, std::vector<Object> args)
     if (primitive->arity >= 0 && args.size() != static_cast<std::size_t>(primitive->arity))
         throw std::runtime_error("wrong argument count for " + std::string(name));
 
-    if (primitive->opcode == static_cast<std::uint32_t>(Opcode::List)) return List{std::move(args)};
+    if (primitive->opcode == static_cast<std::uint32_t>(Opcode::List))
+    {
+        Object list = List{};
+        for (auto &item : args) list.push_item(std::move(item));
+        return list;
+    }
     if (primitive->opcode == static_cast<std::uint32_t>(Opcode::Pair)) return Apply{"=", std::move(args)};
     std::array<Object *, 3> operands{};
     for (std::size_t i = 0; i < args.size(); ++i) operands[i] = &args[i];

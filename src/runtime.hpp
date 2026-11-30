@@ -56,12 +56,83 @@ bool has_type(const Object &value, const Type &type);
 bool supports_generic(const Object &value, const GenericRef &generic);
 void declare_named_type(const Type &name, const Type &definition);
 const Type *named_type(std::string_view name);
-bool is_symbol_type(const Type &type);
 void declare_class(const ClassRef &klass);
 ClassRef declared_class(std::string_view name);
-bool is_subtype(const Type &actual, const Type &expected);
+// Whether name is one of the language's own type names.
+bool builtin_type(std::string_view name);
+ClassRef builtin_class(std::string_view name);
+
+// The declarations type judgments consult. The runtime answers from the
+// declarations it has run, the type checker from those its program resolves to.
+struct TypeScope
+{
+    virtual ~TypeScope() = default;
+    virtual const Type *named_type(std::string_view name) const = 0;
+    // A class whose type is its members: the fields and operations it requires.
+    virtual ClassRef declared_class(std::string_view name) const = 0;
+    // A class whose instances also have the types of its capabilities.
+    virtual ClassRef nominal_class(std::string_view name) const { return builtin_class(name); }
+    ClassRef class_named(std::string_view name) const
+    {
+        auto klass = declared_class(name);
+        return klass ? klass : nominal_class(name);
+    }
+    // A Record type may stand for any record, including one with a class's fields.
+    bool open_records = false;
+};
+const TypeScope &runtime_types();
+bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope = runtime_types());
+bool is_symbol_type(const Type &type, const TypeScope &scope = runtime_types());
+// Whether type mentions name, directly or through named type definitions.
+bool refers_to(const Type &type, std::string_view name, const TypeScope &scope);
+// The field a class or one of its capabilities declares.
+const FieldSpec *find_field(const Class &klass, std::string_view name);
+bool has_fields(const Class &klass);
+
+// The applicable method that no other dominates, that is, none is at least
+// as narrow in every parameter and strictly narrower in one. Null when there
+// is none or when several remain (ambiguous).
+template <class Narrower>
+const TypedMethod *most_specific(std::span<const TypedMethod *const> applicable, Narrower narrower,
+                                 bool &ambiguous)
+{
+    const auto dominates = [&](const TypedMethod &left, const TypedMethod &right) {
+        bool strict = false;
+        for (std::size_t i = 0; i < left.types.size(); ++i)
+        {
+            if (!narrower(i, left.types[i], right.types[i])) return false;
+            strict |= !narrower(i, right.types[i], left.types[i]);
+        }
+        return strict;
+    };
+    const TypedMethod *winner = nullptr;
+    for (const auto *candidate : applicable)
+    {
+        if (std::ranges::any_of(applicable, [&](const auto *other) { return dominates(*other, *candidate); }))
+            continue;
+        ambiguous = winner;
+        if (ambiguous) return nullptr;
+        winner = candidate;
+    }
+    return winner;
+}
 // Replaces every Self in a generic signature type with the bound type.
 Type replace_self(Type type, const Type &self);
+// The type a call binds to Self: that of the argument in the signature's
+// first Self or (type Self) parameter, given the type of argument i.
+template <class TypeOf>
+std::optional<Type> self_binding(const Type &signature, std::size_t count, TypeOf type_of)
+{
+    for (std::size_t i = 0; i < count && i + 1 < signature.subclass.size(); ++i)
+        if (self_parameter(signature.subclass[i]))
+        {
+            Type type = type_of(i);
+            if (signature.subclass[i].name == "Self") return type;
+            if (type.name == "Type" && type.subclass.size() == 1) return std::move(type.subclass.front());
+            break;
+        }
+    return std::nullopt;
+}
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method);
 bool check_field(const Class &klass, const Object &key, const Object &value);
 // Preparing a dispatch selects the method and checks the argument contract.

@@ -1,0 +1,11 @@
+missing := try { [1 2].[5] } catch error { error }
+echo missing
+assert (starts-with (error-details missing) missing)
+echo (try { (record [a = 1]).b } catch error { error })
+generic speak Self -> String
+echo (try { speak 42 } catch error { error })
+echo (try { check-type "text" Number } catch error { error })
+fun inner { [].[0] }
+echo (try { try { (inner) } catch error { raise error } } catch error { error-details error })
+echo (try { eval "[].[0]" } catch error { error })
+echo (try { number-floor-divide 1 0 } catch error { "caught a fault" })

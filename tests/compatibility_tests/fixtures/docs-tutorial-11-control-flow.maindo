@@ -4,3 +4,6 @@ result := try {
     error.[1]
 }
 assert (== result "Expected a name")
+missing := try { [1 2].[5] } catch error { error }
+assert (== missing "list index 5 out of range (size 2)")
+assert (error-details missing)

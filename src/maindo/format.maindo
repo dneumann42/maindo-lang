@@ -39,15 +39,12 @@ fun spaces count Number -> String {
 }
 
 fun joined children List separator String {
-    result := ""
-    first  := true
+    parts := []
     for child (items children) {
         when (== child.flat nothing) { ^ nothing }
-        when (not first) { result := join-text result separator }
-        result := join-text result child.flat
-        first  := false
+        parts := append (move parts) child.flat
     }
-    result
+    join-with parts separator
 }
 
 fun prepared part Record children List flat (tag = nothing) -> Record {
@@ -62,7 +59,7 @@ fun prepared part Record children List flat (tag = nothing) -> Record {
 
 fun delimited left String body right String {
     when (== body nothing) { ^ nothing }
-    join-text left (join-text body right)
+    concat-text [left body right]
 }
 
 fun trailing-group children List {
@@ -208,7 +205,7 @@ fun alignment-run rules Record children List start Number indent Number -> (List
 }
 
 fun render-sequence rules Record children List indent Number -> String {
-    output      := ""
+    output      := []
     padding     := spaces indent
     column      := indent
     previous    := nothing
@@ -218,7 +215,7 @@ fun render-sequence rules Record children List indent Number -> String {
     while (< index (length children)) {
         child := children.[index]
         if (== child.kind "blank") {
-            output   := join-text output "\n"
+            output   := append (move output) "\n"
             previous := nothing
         } else {
             when (not (< index aligned-end)) {
@@ -228,7 +225,7 @@ fun render-sequence rules Record children List indent Number -> String {
             }
             prefix := padding
             start  := indent
-            when (not (== output "")) { prefix := join-text "\n" padding }
+            when (< 0 (length output)) { prefix := join-text "\n" padding }
             fragment := ""
             if (< 0 target) {
                 extra    := - target (aligned-width rules child)
@@ -243,12 +240,12 @@ fun render-sequence rules Record children List indent Number -> String {
                 fragment := render-part rules child indent start 0
                 previous := child
             }
-            output := join-text output (join-text prefix fragment)
+            output := append (append (move output) prefix) fragment
             column := text-column fragment start
         }
         index := + index 1
     }
-    output
+    concat-text output
 }
 
 fun opening-width part Record {
@@ -286,22 +283,22 @@ fun attached-tail children List index Number reserve Number -> Number {
 
 fun render-attached rules Record children List indent Number \
     column Number reserve Number -> String {
-    output := ""
+    output := []
     index  := 0
     while (< index (length children)) {
         child    := children.[index]
         index    := + index 1
         tail     := attached-tail children index reserve
         fragment := render-part rules child indent column tail
-        output   := join-text output fragment
+        output   := append (move output) fragment
         column   := text-column fragment column
     }
-    output
+    concat-text output
 }
 
 fun render-terms rules Record children List indent Number column Number \
     tail Number continuation Boolean align Number -> String {
-    output        := ""
+    output        := []
     deep          := + indent rules.indent
     padding       := spaces deep
     break-text    := if continuation " \\\n" else "\n"
@@ -333,18 +330,16 @@ fun render-terms rules Record children List indent Number column Number \
             start            := active-indent
         }
         fragment      := render-part rules child active-indent start reserve
-        output        := join-text output (join-text prefix fragment)
+        output        := append (append (move output) prefix) fragment
         column        := text-column fragment start
         after-comment := == child.kind "comment"
         index         := + index 1
     }
-    output
+    concat-text output
 }
 
 fun render-group left String body String indent Number right String -> String {
-    closing := join-text (spaces indent) right
-    body    := join-text body (join-text "\n" closing)
-    join-text left (join-text "\n" body)
+    concat-text [left "\n" body "\n" (spaces indent) right]
 }
 
 fun render-part rules Record part Record indent Number column Number \

@@ -97,16 +97,16 @@ fun parse switches (List CliOption) operands (List CliOperand) \
 
 fun describe switches (List CliOption) operands (List CliOperand) \
     synopsis String -> String {
-    text := interpolate "Usage: " synopsis "\n\n"
+    parts := ["Usage: " synopsis "\n\n"]
     for spec (items switches) {
-        text := interpolate text "  " (join-with spec.names ", ")
-        when spec.label { text := interpolate text " " spec.label }
-        text := interpolate text "\t" spec.description "\n"
+        parts := append (move parts) (interpolate "  " (join-with spec.names ", "))
+        when spec.label { parts := append (move parts) (interpolate " " spec.label) }
+        parts := append (move parts) (interpolate "\t" spec.description "\n")
     }
     for input (items operands) {
-        text := interpolate text "  " input.label "\t" input.description "\n"
+        parts := append (move parts) (interpolate "  " input.label "\t" input.description "\n")
     }
-    move text
+    concat-text parts
 }
 
 parser-class := class CliParser [] {

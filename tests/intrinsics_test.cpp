@@ -73,7 +73,8 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
     const Case cases[]{
         {"to-text", {Callable{}}, "value cannot be printed as Maindo source"},
         {"to-source", {Callable{}}, "value cannot be printed as Maindo source"},
-        {"join-text", {String{"text"}, Number{2}}, "expected string, got number"},
+        {"characters", {Number{2}}, "expected string, got number"},
+        {"concat-text", {List{{String{"text"}, Number{2}}}}, "expected string, got number"},
         {"write", {Number{2}}, "expected string, got number"},
         {"read-input-line", {Number{2}}, "expected string, got number"},
         {"symbol", {Number{2}}, "expected string, got number"},
@@ -190,8 +191,11 @@ TEST_CASE("Evaluated programs share an optional environment")
         environment := (make-environment)
         environment-define environment "value" 40
         ; Local names shadow environment entries.
-        value := 22
-        assert (== (eval "value" environment) 22)
+        shadow := lambda {
+            value := 22
+            eval "value" environment
+        }
+        assert (== (shadow) 22)
         ; New top-level definitions of evaluated code land in the
         ; environment, even when eval runs inside a closure.
         bump := lambda x {
@@ -238,13 +242,15 @@ TEST_CASE("String operations count and index UTF-8 scalars")
     CHECK(builtin("[]", {text, Int{3}}) == Object{Char{U'🙂'}});
     CHECK(builtin("[]", {text, Int{5}}) == Object{Char{U'\u0301'}});
     CHECK_THROWS_WITH(builtin("[]", {text, Int{6}}), "string index 6 out of range (size 6)");
-    CHECK(builtin("starts-with", {text, String{"Aé界"}}) == Object{Boolean{true}});
-    CHECK(builtin("starts-with", {text, String{"A\xc3"}}) == Object{Boolean{false}});
-    CHECK(builtin("join-text", {String{"界"}, String{"🙂"}}) == Object{String{"界🙂"}});
+    CHECK(builtin("characters", {text}) ==
+          Object{List{{Char{U'A'}, Char{U'é'}, Char{U'界'}, Char{U'🙂'}, Char{U'e'}, Char{U'\u0301'}}}});
+    CHECK(builtin("concat-text", {List{{String{"界"}, Char{U'🙂'}, String{"\xff"}}}}) == Object{String{"界🙂\xff"}});
 
     const String malformed{"\xed\xa0\x80"};
     CHECK(builtin("length", {malformed}) == Object{Int{3}});
     CHECK(builtin("[]", {malformed, Int{0}}) == Object{Char{U'\ufffd'}});
+    CHECK(builtin("characters", {malformed}) ==
+          Object{List{{Char{U'\ufffd'}, Char{U'\ufffd'}, Char{U'\ufffd'}}}});
     CHECK_THROWS_WITH(builtin("char", {malformed}),
                       "char expects a string containing one Unicode scalar value");
     CHECK_THROWS_WITH(builtin("char", {Int{0xd800}}), "char expects a Unicode scalar value");

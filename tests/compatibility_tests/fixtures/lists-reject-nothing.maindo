@@ -1,0 +1,18 @@
+use maindo.Html
+echo (try { [1 nothing] } catch error { error })
+echo (try { append [1] nothing } catch error { error })
+echo (try { maindo.Core.list 1 nothing } catch error { error })
+cell := shared [1]
+echo (try { $append-list-ref cell nothing } catch error { error })
+echo (@ cell)
+echo (into-list (items [false 0 ""]))
+echo (Html.fragment { (if false "hidden"), "visible", p { (when false "x"), "y" } })
+echo (Html.div { (if false "hidden"), "visible" })
+point := class Point [] { x, y }
+echo (struct point (record [x = 1, y = 2]))
+struct Sample label amount Number
+echo (Sample "a" 2)
+echo (field-specification 'x)
+generic describe Any -> String
+method describe value Number { "number" }
+echo (describe 1)

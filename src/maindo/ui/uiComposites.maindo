@@ -86,7 +86,7 @@ fun widgets-of values List -> List {
 }
 
 command widget-list block {
-    `(maindo.UiComposites.widgets-of [~@(block-forms block)])
+    `(maindo.UiComposites.widgets-of ~(present-list-code (block-forms block)))
 }
 
 fun menu-targets app Ui menu Mounted -> List {

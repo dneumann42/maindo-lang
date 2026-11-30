@@ -1,5 +1,5 @@
 value := record [
-    z = ["a\"b" "\\(" "\n" true nothing '(+ 1 2) 'xs.[0]]
+    z = ["a\"b" "\\(" "\n" true '(+ 1 2) 'xs.[0]]
     "text key" = (record [42])
     7 = (symbol "two words")
     scale = (/ 1 3)

@@ -9,9 +9,6 @@ assert (== (first) nothing)
 assert (== (first) nothing)
 empty := items []
 assert (== (empty) nothing)
-sentinel := items [nothing 8]
-assert (== (sentinel) nothing)
-assert (== (sentinel) nothing)
 next := range -2 1
 assert (== (next) -2)
 assert (== (next) -1)

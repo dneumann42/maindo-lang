@@ -345,7 +345,7 @@
   "serialization-record": [
     {
       "exit": 0,
-      "stdout": "(record [(\"text key\" = (record [(0 = 42)])) (7 = (symbol \"two words\")) (scale = 0.3333333333333333) (special = [(/ 0 0) (/ 1 0) (/ -1 0)]) (z = [\"a\\\"b\" \"\\\\(\" \"\\n\" true nothing '(+ 1 2) 'xs.[0]])])\ntrue\n",
+      "stdout": "(record [(\"text key\" = (record [(0 = 42)])) (7 = (symbol \"two words\")) (scale = 0.3333333333333333) (special = [(/ 0 0) (/ 1 0) (/ -1 0)]) (z = [\"a\\\"b\" \"\\\\(\" \"\\n\" true '(+ 1 2) 'xs.[0]])])\ntrue\n",
       "stderr": ""
     }
   ],
@@ -1040,42 +1040,42 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: catch binding must be a symbol\n<stdin>:1:1\n 1 | try {} catch 1 {}\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: catch binding must be a symbol\n<stdin>:1:1\n 1 | try {} catch 1 {}\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-invalid-lambda": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing procedure body\n<stdin>:1:1\n 1 | (lambda)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing procedure body\n<stdin>:1:1\n 1 | (lambda)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-unknown-named": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown named argument: y\n<stdin>:1:9\n 1 | fun f x { x }\n   |         ^\n 2 | f (y = 1)\nStack trace (most recent call first)\n  at f (<stdin>:1:9)\n  at <program> (<stdin>:2:1)\n"
+      "stderr": "maindo: unknown named argument: y\n<stdin>:1:9\n 1 | fun f x { x }\n   |         ^\n 2 | f (y = 1)\nStack trace (most recent call first)\n  at f (<stdin>:1:9)\n  at Main (<stdin>:2:1)\n"
     }
   ],
   "diagnostic-duplicate-named": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: duplicate argument: x\n<stdin>:1:9\n 1 | fun f x { x }\n   |         ^\n 2 | f (x = 1) (x = 2)\nStack trace (most recent call first)\n  at f (<stdin>:1:9)\n  at <program> (<stdin>:2:1)\n"
+      "stderr": "maindo: duplicate argument: x\n<stdin>:1:9\n 1 | fun f x { x }\n   |         ^\n 2 | f (x = 1) (x = 2)\nStack trace (most recent call first)\n  at f (<stdin>:1:9)\n  at Main (<stdin>:2:1)\n"
     }
   ],
   "diagnostic-duplicate-positional-named": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: duplicate argument: x\n<stdin>:1:9\n 1 | fun f x { x }\n   |         ^\n 2 | f 1 (x = 2)\nStack trace (most recent call first)\n  at f (<stdin>:1:9)\n  at <program> (<stdin>:2:1)\n"
+      "stderr": "maindo: duplicate argument: x\n<stdin>:1:9\n 1 | fun f x { x }\n   |         ^\n 2 | f 1 (x = 2)\nStack trace (most recent call first)\n  at f (<stdin>:1:9)\n  at Main (<stdin>:2:1)\n"
     }
   ],
   "diagnostic-missing-required": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: x\n<stdin>:1:17\n 1 | fun f x (y = 2) { x }\n   |                 ^\n 2 | f (y = 1)\nStack trace (most recent call first)\n  at f (<stdin>:1:17)\n  at <program> (<stdin>:2:1)\n"
+      "stderr": "maindo: missing required argument: x\n<stdin>:1:17\n 1 | fun f x (y = 2) { x }\n   |                 ^\n 2 | f (y = 1)\nStack trace (most recent call first)\n  at f (<stdin>:1:17)\n  at Main (<stdin>:2:1)\n"
     }
   ],
   "diagnostic-duplicate-parameter": [
@@ -1089,84 +1089,84 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unique reference must be moved\n<stdin>:2:6\n 1 | x := unique 1\n 2 | y := x\n   |      ^\nStack trace (most recent call first)\n  at <program> (<stdin>:2:6)\n"
+      "stderr": "maindo: unique reference must be moved\n<stdin>:2:6\n 1 | x := unique 1\n 2 | y := x\n   |      ^\nStack trace (most recent call first)\n  at Main (<stdin>:2:6)\n"
     }
   ],
   "diagnostic-runtime-byte": [
     {
       "exit": 1,
       "stdout": "before",
-      "stderr": "maindo: byte expects an integer from 0 to 255\n<stdin>:2:15\n 1 | print \"before\"\n 2 | fun explode { byte 256 }\n   |               ^\n 3 | (explode)\nStack trace (most recent call first)\n  at explode (<stdin>:2:15)\n  at <program> (<stdin>:3:1)\n"
+      "stderr": "maindo: byte expects an integer from 0 to 255\n<stdin>:2:15\n 1 | print \"before\"\n 2 | fun explode { byte 256 }\n   |               ^\n 3 | (explode)\nStack trace (most recent call first)\n  at explode (<stdin>:2:15)\n  at Main (<stdin>:3:1)\n"
     }
   ],
   "diagnostic-runtime-list-index": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: list index 1 out of range (size 0)\n<stdin>:1:1\n 1 | [].[1]\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: list index 1 out of range (size 0)\n<stdin>:1:1\n 1 | [].[1]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-negative-index": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: invalid index: expected a non-negative integer\n<stdin>:1:1\n 1 | [1].[-1]\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: invalid index: expected a non-negative integer\n<stdin>:1:1\n 1 | [1].[-1]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-record-key": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: record key not found\n<stdin>:1:1\n 1 | (record []).missing\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: record key not found\n<stdin>:1:1\n 1 | (record []).missing\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-tuple-index": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: tuple index 2 out of range (size 2)\n<stdin>:1:1\n 1 | (pair 1 2).[2]\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: tuple index 2 out of range (size 2)\n<stdin>:1:1\n 1 | (pair 1 2).[2]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-undeclared-field": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: undeclared field in class Empty: extra\n<stdin>:1:1\n 1 | struct (class Empty [] {}) (record [extra = 1])\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: undeclared field in class Empty: extra\n<stdin>:1:1\n 1 | struct (class Empty [] {}) (record [extra = 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-assert": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/maindo/core.maindo:73:24)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/maindo/core.maindo:73:24)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-raise": [
     {
       "exit": 1,
       "stdout": "already printed\n",
-      "stderr": "maindo: unhandled\n<stdin>:2:1\n 1 | echo \"already printed\"\n 2 | raise \"unhandled\"\n   | ^\nStack trace (most recent call first)\n  at raise (<builtin>/maindo/errors.maindo:2:5)\n  at <program> (<stdin>:2:1)\n"
+      "stderr": "maindo: unhandled\n<stdin>:2:1\n 1 | echo \"already printed\"\n 2 | raise \"unhandled\"\n   | ^\nStack trace (most recent call first)\n  at raise (<builtin>/maindo/errors.maindo:2:5)\n  at Main (<stdin>:2:1)\n"
     }
   ],
   "diagnostic-runtime-eval-parse": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 1:1: expected an expression\n<eval>:1:1\n 1 | )\n   | ^\nSource trace\n  at parse (<eval>:1:1)\n<stdin>:1:1\n 1 | eval \")\"\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: 1:1: expected an expression\n<eval>:1:1\n 1 | )\n   | ^\nSource trace\n  at parse (<eval>:1:1)\n<stdin>:1:1\n 1 | eval \")\"\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-nested-eval": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: byte expects an integer from 0 to 255\n<eval>:1:12\n 1 | fun boom { byte 256 }\n   |            ^\n 2 | eval \"(boom)\"\nStack trace (most recent call first)\n  at boom (<eval>:1:12)\n  at <program> (<eval>:1:1)\n  at <program> (<eval>:2:1)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: byte expects an integer from 0 to 255\n<eval>:1:12\n 1 | fun boom { byte 256 }\n   |            ^\n 2 | eval \"(boom)\"\nStack trace (most recent call first)\n  at boom (<eval>:1:12)\n  at Main (<eval>:1:1)\n  at Main (<eval>:2:1)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-bad-environment": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: eval environment must be an environment\n<stdin>:1:1\n 1 | eval \"1\" 5\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: eval environment must be an environment\n<stdin>:1:1\n 1 | eval \"1\" 5\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-into-list-arity": [
@@ -1180,119 +1180,133 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: cannot open file stream: missing\n<stdin>:1:1\n 1 | open-file-stream \"missing\" \"r\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:37:19)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: cannot open file stream: missing\n<stdin>:1:1\n 1 | open-file-stream \"missing\" \"r\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:37:19)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-invalid-file-mode": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: file stream mode must be r, w, or a\n<stdin>:1:1\n 1 | open-file-stream \"unused\" \"invalid\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:37:19)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: file stream mode must be r, w, or a\n<stdin>:1:1\n 1 | open-file-stream \"unused\" \"invalid\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:37:19)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdin-write": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:59:57)\n  at <lambda> (<builtin>/maindo/io.maindo:32:44)\n  at stream-write (<builtin>/maindo/io.maindo:52:5)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:59:57)\n  at <lambda> (<builtin>/maindo/io.maindo:32:44)\n  at stream-write (<builtin>/maindo/io.maindo:52:5)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdout-read": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:60:28)\n  at <lambda> (<builtin>/maindo/io.maindo:31:31)\n  at stream-read (<builtin>/maindo/io.maindo:48:5)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:60:28)\n  at <lambda> (<builtin>/maindo/io.maindo:31:31)\n  at stream-read (<builtin>/maindo/io.maindo:48:5)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-eval-disabled": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: dynamic eval is disabled\n<stdin>:1:1\n 1 | eval \"42\"\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: dynamic eval is disabled\n<stdin>:1:1\n 1 | eval \"42\"\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-to-text": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for to-text\n<stdin>:1:1\n 1 | (to-text)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for to-text\n<stdin>:1:1\n 1 | (to-text)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-to-source": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for to-source\n<stdin>:1:1\n 1 | (to-source)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for to-source\n<stdin>:1:1\n 1 | (to-source)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-join-text": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for join-text\n<stdin>:1:1\n 1 | (join-text)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: left\n<stdin>:1:1\n 1 | (join-text)\n   | ^\nStack trace (most recent call first)\n  at join-text (<builtin>/maindo/text.maindo:12:58)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-starts-with": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for starts-with\n<stdin>:1:1\n 1 | (starts-with)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: text\n<stdin>:1:1\n 1 | (starts-with)\n   | ^\nStack trace (most recent call first)\n  at starts-with (<builtin>/maindo/text.maindo:96:43)\n  at Main (<stdin>:1:1)\n"
+    }
+  ],
+  "arity-characters": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: wrong argument count for characters\n<stdin>:1:1\n 1 | (characters)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
+    }
+  ],
+  "arity-concat-text": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: wrong argument count for concat-text\n<stdin>:1:1\n 1 | (concat-text)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-write": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for write\n<stdin>:1:1\n 1 | (write)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for write\n<stdin>:1:1\n 1 | (write)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-read-input-line": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for read-input-line\n<stdin>:1:1\n 1 | (read-input-line)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for read-input-line\n<stdin>:1:1\n 1 | (read-input-line)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-error-details": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for error-details\n<stdin>:1:1\n 1 | (error-details)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for error-details\n<stdin>:1:1\n 1 | (error-details)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-number": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for number\n<stdin>:1:1\n 1 | (number)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for number\n<stdin>:1:1\n 1 | (number)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-symbol": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for symbol\n<stdin>:1:1\n 1 | (symbol)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for symbol\n<stdin>:1:1\n 1 | (symbol)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-byte": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for byte\n<stdin>:1:1\n 1 | (byte)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for byte\n<stdin>:1:1\n 1 | (byte)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-fail": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for fail\n<stdin>:1:1\n 1 | (fail)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for fail\n<stdin>:1:1\n 1 | (fail)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-raise-value": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for raise-value\n<stdin>:1:1\n 1 | (raise-value)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for raise-value\n<stdin>:1:1\n 1 | (raise-value)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-exec": [
@@ -1306,119 +1320,119 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for read-source-file\n<stdin>:1:1\n 1 | (read-source-file)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for read-source-file\n<stdin>:1:1\n 1 | (read-source-file)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-source-parts": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for source-parts\n<stdin>:1:1\n 1 | (source-parts)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for source-parts\n<stdin>:1:1\n 1 | (source-parts)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-same-source-syntax": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for same-source-syntax\n<stdin>:1:1\n 1 | (same-source-syntax)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for same-source-syntax\n<stdin>:1:1\n 1 | (same-source-syntax)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-text-column": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for text-column\n<stdin>:1:1\n 1 | (text-column)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for text-column\n<stdin>:1:1\n 1 | (text-column)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-syntax-symbol-name": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for syntax-symbol-name\n<stdin>:1:1\n 1 | (syntax-symbol-name)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for syntax-symbol-name\n<stdin>:1:1\n 1 | (syntax-symbol-name)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-field-specification": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for field-specification\n<stdin>:1:1\n 1 | (field-specification)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for field-specification\n<stdin>:1:1\n 1 | (field-specification)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-shared": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: value\n<stdin>:1:1\n 1 | (shared)\n   | ^\nStack trace (most recent call first)\n  at shared (<builtin>/maindo/core.maindo:197:18)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: value\n<stdin>:1:1\n 1 | (shared)\n   | ^\nStack trace (most recent call first)\n  at shared (<builtin>/maindo/core.maindo:197:18)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-unique": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: value\n<stdin>:1:1\n 1 | (unique)\n   | ^\nStack trace (most recent call first)\n  at unique (<builtin>/maindo/core.maindo:198:18)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: value\n<stdin>:1:1\n 1 | (unique)\n   | ^\nStack trace (most recent call first)\n  at unique (<builtin>/maindo/core.maindo:198:18)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-weak": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: owner\n<stdin>:1:1\n 1 | (weak)\n   | ^\nStack trace (most recent call first)\n  at weak (<builtin>/maindo/core.maindo:199:16)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: owner\n<stdin>:1:1\n 1 | (weak)\n   | ^\nStack trace (most recent call first)\n  at weak (<builtin>/maindo/core.maindo:199:16)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-file-stream-operations": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for file-stream-operations\n<stdin>:1:1\n 1 | (file-stream-operations)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for file-stream-operations\n<stdin>:1:1\n 1 | (file-stream-operations)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-string-stream-operations": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for string-stream-operations\n<stdin>:1:1\n 1 | (string-stream-operations)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for string-stream-operations\n<stdin>:1:1\n 1 | (string-stream-operations)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-program-arguments": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for program-arguments\n<stdin>:1:1\n 1 | (program-arguments 1)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for program-arguments\n<stdin>:1:1\n 1 | (program-arguments 1)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-lock": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for lock\n<stdin>:1:1\n 1 | (lock)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for lock\n<stdin>:1:1\n 1 | (lock)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-length": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for length\n<stdin>:1:1\n 1 | (length)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for length\n<stdin>:1:1\n 1 | (length)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-append": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for append\n<stdin>:1:1\n 1 | (append)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for append\n<stdin>:1:1\n 1 | (append)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-record": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for record\n<stdin>:1:1\n 1 | (record)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for record\n<stdin>:1:1\n 1 | (record)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-pair": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for pair\n<stdin>:1:1\n 1 | (pair)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for pair\n<stdin>:1:1\n 1 | (pair)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-struct": [
@@ -1432,168 +1446,168 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for make-class\n<stdin>:1:1\n 1 | (make-class)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for make-class\n<stdin>:1:1\n 1 | (make-class)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-make-field-class": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for make-field-class\n<stdin>:1:1\n 1 | (make-field-class)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for make-field-class\n<stdin>:1:1\n 1 | (make-field-class)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-register-method": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for register-method\n<stdin>:1:1\n 1 | (register-method)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for register-method\n<stdin>:1:1\n 1 | (register-method)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-class-of": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for class-of\n<stdin>:1:1\n 1 | (class-of)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for class-of\n<stdin>:1:1\n 1 | (class-of)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-class-name": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for class-name\n<stdin>:1:1\n 1 | (class-name)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for class-name\n<stdin>:1:1\n 1 | (class-name)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-class-capabilities": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for class-capabilities\n<stdin>:1:1\n 1 | (class-capabilities)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for class-capabilities\n<stdin>:1:1\n 1 | (class-capabilities)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-generic": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for make-generic\n<stdin>:1:1\n 1 | (generic)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for make-generic\n<stdin>:1:1\n 1 | (generic)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-declare-generic": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for declare-generic\n<stdin>:1:1\n 1 | (declare-generic)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for declare-generic\n<stdin>:1:1\n 1 | (declare-generic)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-declare-class": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for declare-class\n<stdin>:1:1\n 1 | (declare-class)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for declare-class\n<stdin>:1:1\n 1 | (declare-class)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-is": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for is\n<stdin>:1:1\n 1 | (is)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for is\n<stdin>:1:1\n 1 | (is)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-supports": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for supports\n<stdin>:1:1\n 1 | (supports)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for supports\n<stdin>:1:1\n 1 | (supports)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-check-type": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for check-type\n<stdin>:1:1\n 1 | (check-type)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for check-type\n<stdin>:1:1\n 1 | (check-type)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-make-environment": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for make-environment\n<stdin>:1:1\n 1 | (make-environment 1)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for make-environment\n<stdin>:1:1\n 1 | (make-environment 1)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-environment-define": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for environment-define\n<stdin>:1:1\n 1 | (environment-define)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for environment-define\n<stdin>:1:1\n 1 | (environment-define)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-environment-names": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for environment-names\n<stdin>:1:1\n 1 | (environment-names)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for environment-names\n<stdin>:1:1\n 1 | (environment-names)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-typed-method-syntax": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (typed-method-syntax)\n   | ^\nStack trace (most recent call first)\n  at typed-method-syntax (<builtin>/maindo/core.maindo:425:36)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (typed-method-syntax)\n   | ^\nStack trace (most recent call first)\n  at typed-method-syntax (<builtin>/maindo/core.maindo:425:36)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-method-types": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (method-types)\n   | ^\nStack trace (most recent call first)\n  at method-types (<builtin>/maindo/core.maindo:437:29)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (method-types)\n   | ^\nStack trace (most recent call first)\n  at method-types (<builtin>/maindo/core.maindo:437:29)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-typed-method-lambda": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (typed-method-lambda)\n   | ^\nStack trace (most recent call first)\n  at typed-method-lambda (<builtin>/maindo/core.maindo:450:36)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (typed-method-lambda)\n   | ^\nStack trace (most recent call first)\n  at typed-method-lambda (<builtin>/maindo/core.maindo:450:36)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-register-typed-method": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for register-typed-method\n<stdin>:1:1\n 1 | (register-typed-method)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for register-typed-method\n<stdin>:1:1\n 1 | (register-typed-method)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-number-add": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for number-add\n<stdin>:1:1\n 1 | (number-add)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for number-add\n<stdin>:1:1\n 1 | (number-add)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-number-subtract": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for number-subtract\n<stdin>:1:1\n 1 | (number-subtract)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for number-subtract\n<stdin>:1:1\n 1 | (number-subtract)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-number-multiply": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for number-multiply\n<stdin>:1:1\n 1 | (number-multiply)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for number-multiply\n<stdin>:1:1\n 1 | (number-multiply)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-number-divide": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for number-divide\n<stdin>:1:1\n 1 | (number-divide)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for number-divide\n<stdin>:1:1\n 1 | (number-divide)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-<": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for <\n<stdin>:1:1\n 1 | (<)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for <\n<stdin>:1:1\n 1 | (<)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "streams-stdin": [
@@ -1717,21 +1731,21 @@
   "eval-explicit-environment": [
     {
       "exit": 0,
-      "stdout": "42\n41\n22\n[(symbol \"counter\") (symbol \"base\")]\n",
+      "stdout": "42\n41\n40\n[(symbol \"counter\") (symbol \"base\")]\n",
       "stderr": ""
     }
   ],
   "eval-detail-rethrow": [
     {
       "exit": 0,
-      "stdout": "raised 42\n<stdin>:1:15\n 1 | fun blow-up { raise 42 }\n   |               ^\n 2 | error := try { (blow-up) } catch caught { caught }\nStack trace (most recent call first)\n  at raise (<builtin>/maindo/errors.maindo:2:5)\n  at blow-up (<stdin>:1:15)\n  at <program> (<stdin>:2:16)\n\ntrue\nlist index 1 out of range (size 0)\n<read>:2:1\n 1 | first := 0\n 2 | [].[(+ first 1)]\n   | ^\nStack trace (most recent call first)\n  at <program> (<read>:2:1)\n  at <program> (<stdin>:6:5)\n",
+      "stdout": "raised 42\n<stdin>:1:15\n 1 | fun blow-up { raise 42 }\n   |               ^\n 2 | error := try { (blow-up) } catch caught { caught }\nStack trace (most recent call first)\n  at raise (<builtin>/maindo/errors.maindo:2:5)\n  at blow-up (<stdin>:1:15)\n  at Main (<stdin>:2:16)\n\ntrue\nlist index 1 out of range (size 0)\n<read>:2:1\n 1 | first := 0\n 2 | [].[(+ first 1)]\n   | ^\nStack trace (most recent call first)\n  at Main (<read>:2:1)\n  at Main (<stdin>:6:5)\n",
       "stderr": ""
     }
   ],
   "values-numeric-text-boundaries": [
     {
       "exit": 0,
-      "stdout": "[(/ 0 0) (/ 1 0) (/ -1 0) 0.3333333333333333]\n[42 nothing nothing 1000]\n(symbol \"two words\")\n\"escaped\\nline\\twith quote: \\\"\"\n[true false]\n1\n[[] [1 2] [1 2]]\n[true false false]\n",
+      "stdout": "[(/ 0 0) (/ 1 0) (/ -1 0) 0.3333333333333333]\n[42 true true 1000]\n(symbol \"two words\")\n\"escaped\\nline\\twith quote: \\\"\"\n[true false]\n1\n[[] [1 2] [1 2]]\n[true false false]\n",
       "stderr": ""
     }
   ],
@@ -1823,49 +1837,49 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: value cannot be printed as Maindo source\n<stdin>:1:1\n 1 | to-text (shared 1)\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: value cannot be printed as Maindo source\n<stdin>:1:1\n 1 | to-text (shared 1)\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-weak-nonreference": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: expected shared reference, got number\n<stdin>:1:1\n 1 | weak 2\n   | ^\nStack trace (most recent call first)\n  at weak (<builtin>/maindo/core.maindo:199:18)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: expected shared reference, got number\n<stdin>:1:1\n 1 | weak 2\n   | ^\nStack trace (most recent call first)\n  at weak (<builtin>/maindo/core.maindo:199:18)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-lock-nonreference": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: expected weak reference, got number\n<stdin>:1:1\n 1 | lock 2\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: expected weak reference, got number\n<stdin>:1:1\n 1 | lock 2\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-index-syntax": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: syntax index 3 out of range (size 1)\n<stdin>:1:1\n 1 | (read \"\").[3]\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: syntax index 3 out of range (size 1)\n<stdin>:1:1\n 1 | (read \"\").[3]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-bad-class-name": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: class name must be a single symbol\n<stdin>:1:1\n 1 | make-class \"two words\" [] []\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: class name must be a single symbol\n<stdin>:1:1\n 1 | make-class \"two words\" [] []\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-bad-append": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: append expects a list\n<stdin>:1:1\n 1 | append 2 3\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: append expects a list\n<stdin>:1:1\n 1 | append 2 3\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-bad-environment-name": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: environment name must be a symbol or string\n<stdin>:1:1\n 1 | environment-define (make-environment) 5 1\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: environment name must be a symbol or string\n<stdin>:1:1\n 1 | environment-define (make-environment) 5 1\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-generic-method-return": [
@@ -1886,6 +1900,13 @@
     {
       "exit": 0,
       "stdout": "<div>visible</div>\n<p>a</p><p>b</p>\n<div hidden>a</div>\n<div>b</div>\nctrl-space\neof\nduplicate rejected\n[1 2 3][1 5]\ninsert rejected\ninsert rejected\nreplace rejected\nnegative zero small large\nnothing\n",
+      "stderr": ""
+    }
+  ],
+  "text-api": [
+    {
+      "exit": 0,
+      "stdout": "characters: [#\"a\" #\"é\" #\"界\" #\"🙂\"]\ncharacters empty: []\nconcat: \"aé界\"\nconcat empty: \"\"\njoin-text char: \"aé\"\njoin-with: \"1→two→3→false\"\njoin-with empty: \"\"\nrepeat: \"ééé\"\nrepeat zero: \"\"\nslice: \"él\"\nslice to end: \"llo\"\nslice clamped: \"héllo\"\nslice reversed: \"\"\nslice empty: \"\"\nsplit: [\"a\" \"b\" \"\" \"c\"]\nsplit ends: [\"\" \"a\" \"\"]\nsplit empty: [\"\"]\nsplit multibyte: [\"a\" \"b\" \"\" \"c\"]\nsplit longer separator: [\"abc\"]\nsplit whole: [\"\" \"\"]\nfind: 6\nfind empty needle: 0\nfind missing: nothing\nfind in empty: nothing\nfind last: 2\ncontains: [true false true]\nstarts-with: [true false true false]\nends-with: [true false true true]\ntrim: \"a b\"\ntrim sides: [\"a  \" \"  a\"]\ntrim blank: [\"\" \"\"]\ntrim keeps non-ascii space: \" a \"\ncase: [\"hello ÄÖ 123\" \"HELLO äö Z\" \"\"]\nreplace: \"a+b+c\"\nreplace growing: \"bbbbbb\"\nreplace multibyte: \"ueber ueber\"\nreplace at ends: \"a\"\nreplace missing: \"abc\"\nlines: [\"a\" \"b\" \"\" \"c\"]\nlines final newline: [\"a\"]\nlines empty: [[] [\"\"] [\"\"]]\nsort: [\"\" \"B\" \"a\" \"a\" \"ab\" \"b\" \"é\"]\nless-than: [true false true false]\ndrop-last: [\"ab\" \"\"]\ntrim-line-ending: [\"ab\" \"\"]\nitems: 4\nitems empty: []\nrecord order: (record [(a = 2) (b = 1) (é = 3)])\ninterpolate: \"x1cé\"\nsplit: split-text expects a nonempty separator\nreplace: replace-text expects a nonempty text to replace\n",
       "stderr": ""
     }
   ],
@@ -1963,7 +1984,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown name: nope\n<stdin>:1:14\n 1 | echo \"ééééé\"\tnope\n   |             \t^\nSource trace\n  at <program> (<stdin>:1:14)\n"
+      "stderr": "maindo: unknown name: nope\n<stdin>:1:14\n 1 | echo \"ééééé\"\tnope\n   |             \t^\nSource trace\n  at Main (<stdin>:1:14)\n"
     }
   ],
   "reader-char-literal-location": [
@@ -2134,6 +2155,118 @@
     {
       "exit": 0,
       "stdout": "3",
+      "stderr": ""
+    }
+  ],
+  "errors-catch-runtime": [
+    {
+      "exit": 1,
+      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:8:13\n 7 | echo (try { check-type \"text\" Number } catch error { error })\n 8 | fun inner { [].[0] }\n   |             ^\n 9 | echo (try { try { (inner) } catch error { raise error } } catch error { error-details error })\nStack trace (most recent call first)\n  at inner (<stdin>:8:13)\n  at Main (<stdin>:9:19)\n\n('runtime-error = \"list index 0 out of range (size 0)\")\n",
+      "stderr": "maindo: integer division by zero\n<stdin>:11:13\n 10 | echo (try { eval \"[].[0]\" } catch error { error })\n 11 | echo (try { number-floor-divide 1 0 } catch error { \"caught a fault\" })\n    |             ^\nStack trace (most recent call first)\n  at Main (<stdin>:11:13)\n"
+    }
+  ],
+  "errors-overflow-fault": [
+    {
+      "exit": 1,
+      "stdout": "4\n",
+      "stderr": "maindo: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/core.maindo:117:5)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
+    }
+  ],
+  "lists-reject-nothing": [
+    {
+      "exit": 0,
+      "stdout": "a list cannot hold nothing\na list cannot hold nothing\na list cannot hold nothing\na list cannot hold nothing\n[1]\n[false 0 \"\"]\nvisible<p>y</p>\n<div>visible</div>\n(Point (x = 1) (y = 2))\n(Sample (amount = 2) (label = \"a\"))\n[(symbol \"x\") false]\nnumber\n",
+      "stderr": ""
+    }
+  ],
+  "module-reach-unreached-siblings": [
+    {
+      "exit": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    }
+  ],
+  "module-reach-command-cache": [
+    {
+      "exit": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    }
+  ],
+  "module-reach-eval": [
+    {
+      "exit": 0,
+      "stdout": "42\n('runtime-error = \"unknown module other\")\n",
+      "stderr": ""
+    }
+  ],
+  "typecheck-class-method-requirement": [
+    {
+      "exit": 0,
+      "stdout": "2",
+      "stderr": ""
+    }
+  ],
+  "typecheck-imported-generic-requirement": [
+    {
+      "exit": 0,
+      "stdout": "3",
+      "stderr": ""
+    }
+  ],
+  "typecheck-named-number-type": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: expected String, got Number\n<stdin>:4:13\n 3 | n := + m 1\n 4 | k String := n\n   |             ^\nSource trace\n  at type check (<stdin>:4:13)\n"
+    }
+  ],
+  "typecheck-ambiguity-resolved-at-runtime": [
+    {
+      "exit": 0,
+      "stdout": "3",
+      "stderr": ""
+    }
+  ],
+  "stdin-module-values": [
+    {
+      "exit": 0,
+      "stdout": "3\n",
       "stderr": ""
     }
   ]

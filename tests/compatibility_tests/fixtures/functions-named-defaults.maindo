@@ -15,6 +15,6 @@ assert (== (alias (z = 20) (y = 3) (x = 10)) point)
 
 fun flags first (second = first) { list first second }
 assert (== (flags (== 2 2)) [true true])
-assert (== (flags true (second = nothing)) [true nothing])
+assert (== (flags true (second = false)) [true false])
 assert (== (to-source '(flags true (second = false))) "'(flags true (second = false))")
 echo 42

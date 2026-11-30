@@ -447,7 +447,7 @@ fun page name {
         body {
             input { disabled = true, required = false, aria-hidden = false }
             custom-element { data-name = name }
-            p { [name nothing (Html.tag "br" {}) "next"] }
+            p { [name (Html.tag "br" {})], (if false "hidden"), "next" }
         }
     }
 }

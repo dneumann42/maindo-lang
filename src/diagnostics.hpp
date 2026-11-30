@@ -31,13 +31,20 @@ std::size_t trace_depth() noexcept;
 void trace_offset(std::uint32_t offset) noexcept;
 void restore_trace(std::size_t depth) noexcept;
 
-class Diagnostic final : public std::runtime_error
+class Diagnostic : public std::runtime_error
 {
 public:
     Diagnostic(std::string message, std::string details, std::exception_ptr original = {}, bool includes_trace = false);
     const std::string details;
     const std::exception_ptr original;
     const bool includes_trace;
+};
+
+// An arithmetic trap: integer division by zero or overflow. Unlike every
+// other runtime error, catch does not consume it, so it ends the program.
+struct Fault final : Diagnostic
+{
+    explicit Fault(const char *message);
 };
 
 void print_error(std::ostream &out, const std::exception &error);

@@ -69,9 +69,11 @@ echo (doctype) (Html.html {
             " emits a bare attribute and "
             code { "false" }
             " omits it. Other attributes stringify their value. Lists of children "
-            "flatten recursively and "
+            "flatten recursively. A child that evaluates to "
             code { "nothing" }
-            " contributes no markup. Void tags such as "
+            ", such as "
+            code { "(if false \"hidden\")" }
+            ", contributes no markup. Void tags such as "
             code { "input" }
             " and "
             code { "img" }
@@ -243,7 +245,7 @@ assert (== lines.[0] \"Hello\")
             "Maindo loads "
             code { "maindo.Base" }
             " automatically. It provides core functions and commands and re-exports the"
-            " main control, error, conversion, I/O, and iteration modules. Use the "
+            " main control, error, conversion, text, I/O, and iteration modules. Use the "
             code { "maindo" }
             " prefix for bundled implementation modules and "
             code { "require std" }
@@ -305,6 +307,10 @@ assert (== lines.[0] \"Hello\")
                     tr {
                         td { code { "maindo.Tostring" } }
                         td { "Value-to-text conversion" }
+                    }
+                    tr {
+                        td { code { "maindo.Text" } }
+                        td { "Slicing, splitting, searching, trimming, and joining strings" }
                     }
                     tr {
                         td { code { "maindo.Html" } }

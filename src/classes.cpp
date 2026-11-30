@@ -1,16 +1,28 @@
 #include "runtime.hpp"
 
 #include <atomic>
-#include <cctype>
 #include <mutex>
+#include <set>
 #include <shared_mutex>
 #include <unordered_set>
 
 namespace maindo
 {
-ClassRef class_of(const Object &value)
+namespace
 {
-    if (const auto *instance = value.get_if<Struct>()) return instance->klass;
+// The built-in type names, each with the kind of value it holds when that is one kind.
+constexpr std::pair<std::string_view, std::string_view> builtin_types[]{
+    {"Nothing", "nothing"}, {"Boolean", "boolean"}, {"Char", "char"}, {"String", "string"},
+    {"Symbol", "symbol"}, {"Syntax", "syntax"}, {"List", "list"}, {"Record", "record"},
+    {"Tuple", "tuple"}, {"Ref", "reference"}, {"SharedRef", "shared reference"},
+    {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"}, {"Callable", "callable"},
+    {"Type", "type"}, {"Environment", "environment"}, {"Class", "class"}, {"Generic", "generic"},
+    {"Any", {}}, {"Never", {}}, {"Self", {}}, {"Int", {}}, {"Real", {}}, {"Number", {}},
+    {"Function", {}}, {"Union", {}}, {"Intersection", {}}};
+
+// The classes of built-in values, by name. Int and Real share Number's capabilities.
+const std::unordered_map<std::string_view, ClassRef> &builtin_classes()
+{
     static const auto classes = []
     {
         std::unordered_map<std::string_view, ClassRef> result;
@@ -26,8 +38,40 @@ ClassRef class_of(const Object &value)
         auto number = std::make_shared<const Class>(Class{"Number", std::move(numeric_capabilities), {}});
         result.emplace("Int", std::make_shared<const Class>(Class{"Int", {number}, {}}));
         result.emplace("Real", std::make_shared<const Class>(Class{"Real", {number}, {}}));
+        result.emplace("Number", std::move(number));
         return result;
     }();
+    return classes;
+}
+}
+
+bool builtin_type(std::string_view name)
+{
+    return std::ranges::find(builtin_types, name, &std::pair<std::string_view, std::string_view>::first) !=
+        std::end(builtin_types);
+}
+
+ClassRef builtin_class(std::string_view name)
+{
+    const auto found = builtin_classes().find(name);
+    return found == builtin_classes().end() ? ClassRef{} : found->second;
+}
+
+const TypeScope &runtime_types()
+{
+    struct Registry final : TypeScope
+    {
+        const Type *named_type(std::string_view name) const override { return maindo::named_type(name); }
+        ClassRef declared_class(std::string_view name) const override { return maindo::declared_class(name); }
+    };
+    static const Registry registry;
+    return registry;
+}
+
+ClassRef class_of(const Object &value)
+{
+    if (const auto *instance = value.get_if<Struct>()) return instance->klass;
+    const auto &classes = builtin_classes();
     if (value.get_if<Int>()) return classes.at("Int");
     if (value.get_if<Real>()) return classes.at("Real");
     if (value.get_if<SharedRef>()) return classes.at("shared-reference");
@@ -100,13 +144,8 @@ Type value_type(const Object &value)
     if (value.get_if<Int>()) return {"Int", {}};
     if (value.get_if<Real>()) return {"Real", {}};
     const auto kind = object_type(value);
-    for (const auto &[spelling, type] : {std::pair{"shared reference", "SharedRef"},
-                                        {"unique reference", "UniqueRef"}, {"weak reference", "WeakRef"},
-                                        {"reference", "Ref"}})
-        if (kind == spelling) return {type, {}};
-    std::string name(kind);
-    name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
-    return {std::move(name), {}};
+    return {std::string(std::ranges::find(builtin_types, kind,
+                                          &std::pair<std::string_view, std::string_view>::second)->first), {}};
 }
 
 }
@@ -128,7 +167,8 @@ bool matches_contract(const Object &value, const Type &type, const std::optional
     return has_type(value, replace_self(type, *self));
 }
 
-bool conforms(const Type &actual, const GenericRef &generic, const Object *value = nullptr)
+bool conforms(const Type &actual, const GenericRef &generic, const TypeScope &scope,
+              const Object *value = nullptr)
 {
     ++unstable_checks;
     if (value && find_method(*class_of(*value), generic)) return true;
@@ -143,16 +183,16 @@ bool conforms(const Type &actual, const GenericRef &generic, const Object *value
                 if (!has_type(*value, method.types[i])) return false;
             }
             else if (parameter && parameter->name == "Type" && self_parameter(*parameter) &&
-                     is_symbol_type(actual) && method.types[i].name == "Type" &&
+                     is_symbol_type(actual, scope) && method.types[i].name == "Type" &&
                      method.types[i].subclass.size() == 1)
             {
-                if (!is_subtype(actual, method.types[i].subclass.front())) return false;
+                if (!is_subtype(actual, method.types[i].subclass.front(), scope)) return false;
             }
             else
             {
                 const Type domain = parameter && parameter->name != "Any"
                     ? replace_self(*parameter, actual) : actual;
-                if (!is_subtype(domain, method.types[i])) return false;
+                if (!is_subtype(domain, method.types[i], scope)) return false;
             }
         }
         return true;
@@ -176,14 +216,6 @@ void register_method(const Class &klass, const GenericRef &generic, const Callab
 
 namespace
 {
-bool class_named(const Class &klass, std::string_view name)
-{
-    if (klass.name == name) return true;
-    return std::ranges::any_of(klass.capabilities, [&](const auto &base) {
-        return class_named(*base, name);
-    });
-}
-
 const Class *named_ancestor(const Class &klass, std::string_view name)
 {
     if (klass.name == name) return &klass;
@@ -215,42 +247,69 @@ bool narrower(const Type &left, const Type &right, const Object &argument)
     if (!left.subclass.empty() || !right.subclass.empty()) return false;
     const auto klass = class_of(argument);
     const auto *specializer = named_ancestor(*klass, left.name);
-    return specializer && class_named(*specializer, right.name);
-}
-
-bool dominates(const TypedMethod &left, const TypedMethod &right, const std::vector<Object> &args)
-{
-    bool strict = false;
-    for (std::size_t i = 0; i < args.size(); ++i)
-    {
-        if (!narrower(left.types[i], right.types[i], args[i])) return false;
-        strict |= !narrower(right.types[i], left.types[i], args[i]);
-    }
-    return strict;
+    return specializer && named_ancestor(*specializer, right.name);
 }
 }
 
-bool is_subtype(const Type &actual, const Type &expected)
+bool is_symbol_type(const Type &type, const TypeScope &scope)
 {
+    if (!type.subclass.empty()) return false;
+    const auto *definition = scope.named_type(type.name);
+    return definition && (*definition == Type{"Symbol", {}} || is_symbol_type(*definition, scope));
+}
+
+bool refers_to(const Type &type, std::string_view name, const TypeScope &scope)
+{
+    std::set<std::string_view> seen;
+    const auto visit = [&](const auto &visit, const Type &type) -> bool {
+        if (type.name == name) return true;
+        if (const auto *definition = scope.named_type(type.name); definition && seen.insert(type.name).second)
+            if (visit(visit, *definition)) return true;
+        return std::ranges::any_of(type.subclass, [&](const Type &member) { return visit(visit, member); });
+    };
+    return visit(visit, type);
+}
+
+const FieldSpec *find_field(const Class &klass, std::string_view name)
+{
+    if (klass.fields)
+        if (const auto found = std::ranges::find(*klass.fields, name, [](const FieldSpec &field) {
+                return std::string_view(field.name.name);
+            }); found != klass.fields->end())
+            return &*found;
+    for (const auto &base : klass.capabilities)
+        if (const auto *found = find_field(*base, name)) return found;
+    return nullptr;
+}
+
+bool has_fields(const Class &klass)
+{
+    return (klass.fields && !klass.fields->empty()) ||
+        std::ranges::any_of(klass.capabilities, [](const auto &base) { return has_fields(*base); });
+}
+
+bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope)
+{
+    const auto subtype = [&](const Type &left, const Type &right) { return is_subtype(left, right, scope); };
     if (actual == expected || actual.name == "Never" || expected.name == "Any") return true;
     if (actual.name == "Type" && expected.name == "Type")
         return expected.subclass.empty();
     if (actual.subclass.empty())
-        if (const auto *definition = named_type(actual.name))
-            if (is_subtype(*definition, expected)) return true;
-    if (expected.subclass.empty() && !is_symbol_type(expected))
-        if (const auto *definition = named_type(expected.name))
-            return is_subtype(actual, *definition);
+        if (const auto *definition = scope.named_type(actual.name))
+            if (subtype(*definition, expected)) return true;
+    if (expected.subclass.empty() && !is_symbol_type(expected, scope))
+        if (const auto *definition = scope.named_type(expected.name))
+            return subtype(actual, *definition);
     if (actual.name == "Union")
-        return std::ranges::all_of(actual.subclass, [&](const auto &type) { return is_subtype(type, expected); });
+        return std::ranges::all_of(actual.subclass, [&](const auto &type) { return subtype(type, expected); });
     if (expected.name == "Intersection")
-        return std::ranges::all_of(expected.subclass, [&](const auto &type) { return is_subtype(actual, type); });
+        return std::ranges::all_of(expected.subclass, [&](const auto &type) { return subtype(actual, type); });
     if (actual == Type{"Number", {}} && expected.name == "Union")
-        return is_subtype(Type{"Int", {}}, expected) && is_subtype(Type{"Real", {}}, expected);
+        return subtype(Type{"Int", {}}, expected) && subtype(Type{"Real", {}}, expected);
     if (expected.name == "Union")
-        return std::ranges::any_of(expected.subclass, [&](const auto &type) { return is_subtype(actual, type); });
+        return std::ranges::any_of(expected.subclass, [&](const auto &type) { return subtype(actual, type); });
     if (actual.name == "Intersection")
-        return std::ranges::any_of(actual.subclass, [&](const auto &type) { return is_subtype(type, expected); });
+        return std::ranges::any_of(actual.subclass, [&](const auto &type) { return subtype(type, expected); });
     if ((actual.name == "Generic" || actual.name == "Function") && expected.name == "Callable")
         return true;
     if (actual.name == expected.name)
@@ -261,25 +320,18 @@ bool is_subtype(const Type &actual, const Type &expected)
         if (actual.name == "Function")
         {
             for (std::size_t i = 0; i + 1 < actual.subclass.size(); ++i)
-                if (!is_subtype(expected.subclass[i], actual.subclass[i])) return false;
-            return is_subtype(actual.subclass.back(), expected.subclass.back());
+                if (!subtype(expected.subclass[i], actual.subclass[i])) return false;
+            return subtype(actual.subclass.back(), expected.subclass.back());
         }
         for (std::size_t i = 0; i < actual.subclass.size(); ++i)
-            if (!is_subtype(actual.subclass[i], expected.subclass[i])) return false;
+            if (!subtype(actual.subclass[i], expected.subclass[i])) return false;
         return true;
     }
-    if (actual.subclass.empty() && expected.subclass.empty())
-    {
-        const Class *numeric = nullptr;
-        if (actual.name == "Int") numeric = class_of(Int{}).get();
-        if (actual.name == "Real") numeric = class_of(Real{}).get();
-        if (actual.name == "Number") numeric = class_of(Int{})->capabilities.front().get();
-        if (numeric && class_named(*numeric, expected.name)) return true;
-    }
-    if (expected.name == "Record" && expected.subclass.empty())
-        if (const auto source = declared_class(actual.name); source && source->fields && !source->fields->empty())
-            return true;
-    if (const auto target = declared_class(expected.name))
+    if (!expected.subclass.empty()) return false;
+    const auto source = actual.subclass.empty() ? scope.class_named(actual.name) : ClassRef{};
+    // A struct with fields is also a record of them.
+    if (expected.name == "Record" && source && has_fields(*source)) return true;
+    if (const auto target = scope.declared_class(expected.name))
     {
         // A requirement cannot prove itself through a method specialized on that requirement.
         using Query = std::pair<Type, Type>;
@@ -292,23 +344,21 @@ bool is_subtype(const Type &actual, const Type &expected)
         }
         active.push_back(query);
         struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
-        if (target->fields && !target->fields->empty())
+        if (has_fields(*target) && !(scope.open_records && actual.name == "Record"))
         {
-            const auto source = declared_class(actual.name);
-            if (!source || !source->fields) return false;
+            if (!source) return false;
             for (const auto &field : *target->fields)
             {
-                const auto found = std::ranges::find(*source->fields, field.name, &FieldSpec::name);
-                if (found == source->fields->end() ||
-                    (field.annotation && (!found->annotation ||
-                     !is_subtype(*found->annotation, *field.annotation)))) return false;
+                const auto *found = find_field(*source, field.name.name);
+                if (!found || (field.annotation && (!found->annotation ||
+                    !subtype(*found->annotation, *field.annotation)))) return false;
             }
         }
         return std::ranges::all_of(target->requirements, [&](const auto &generic) {
-            return conforms(actual, generic);
+            return conforms(actual, generic, scope);
         });
     }
-    return false;
+    return source && named_ancestor(*source, expected.name);
 }
 
 namespace
@@ -435,7 +485,7 @@ bool has_type(const Object &value, const Type &type)
             })));
     }
     if (!type.subclass.empty()) return false;
-    if (is_number(value) && class_named(*class_of(value), type.name)) return true;
+    if (is_number(value) && named_ancestor(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {
         const Record *record = nullptr;
@@ -480,25 +530,15 @@ bool has_type(const Object &value, const Type &type)
             }
         if (!klass->requirements.empty())
             return std::ranges::all_of(klass->requirements, [&](const auto &generic) {
-                return conforms(value_type(value), generic, &value);
+                return conforms(value_type(value), generic, runtime_types(), &value);
             });
         if (storage && before == unstable_checks)
             proof = {value.record_storage(), storage, klass.get(), generation};
         return true;
     }
-    const auto actual = object_type(value);
-    static constexpr std::pair<std::string_view, std::string_view> builtins[]{
-        {"Nothing", "nothing"}, {"Boolean", "boolean"},
-        {"Char", "char"}, {"String", "string"}, {"Symbol", "symbol"}, {"Syntax", "syntax"},
-        {"Record", "record"}, {"Tuple", "tuple"}, {"SharedRef", "shared reference"},
-        {"Ref", "reference"}, {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"},
-        {"Callable", "callable"}, {"Type", "type"}, {"Environment", "environment"},
-        {"Class", "class"}, {"Generic", "generic"}
-    };
-    for (const auto &[name, kind] : builtins)
-        if (type.name == name) return actual == kind;
-    return class_named(*class_of(value), type.name);
-
+    for (const auto &[name, kind] : builtin_types)
+        if (type.name == name) return object_type(value) == kind;
+    return named_ancestor(*class_of(value), type.name);
 }
 
 bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, bool comparison)
@@ -635,21 +675,7 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     const bool enforce = generic->signature.has_value();
     std::optional<Type> self;
     if (enforce)
-        for (std::size_t i = 0; i < args.size(); ++i)
-        {
-            const auto &parameter = generic->signature->subclass[i];
-            if (parameter.name == "Self")
-            {
-                self = value_type(args[i]);
-                break;
-            }
-            if (self_parameter(parameter))
-                if (const auto *type = args[i].get_if<Type>())
-                {
-                    self = *type;
-                    break;
-                }
-        }
+        self = self_binding(*generic->signature, args.size(), [&](std::size_t i) { return value_type(args[i]); });
     const auto check_arguments = [&] {
         for (std::size_t i = 0; i < args.size(); ++i)
             if (!matches_contract(args[i], generic->signature->subclass[i], self))
@@ -679,15 +705,11 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
         }
         if (!applicable.empty())
         {
-            winner = nullptr;
-            for (const auto *candidate : applicable)
-            {
-                if (std::ranges::any_of(applicable, [&](const auto *other) {
-                    return dominates(*other, *candidate, args);
-                })) continue;
-                if (winner) throw std::runtime_error("ambiguous methods for " + generic->name);
-                winner = candidate;
-            }
+            bool ambiguous = false;
+            winner = most_specific(applicable, [&](std::size_t i, const Type &left, const Type &right) {
+                return narrower(left, right, args[i]);
+            }, ambiguous);
+            if (ambiguous) throw std::runtime_error("ambiguous methods for " + generic->name);
         }
         if (winner)
         {

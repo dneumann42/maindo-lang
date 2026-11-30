@@ -1,11 +1,11 @@
 command interpolate forms... {
-    result := '""
+    parts := []
     index := 0
     while (< index (length forms)) {
-        result := `(maindo.Core.join-text ~result (maindo.Tostring.tostring ~(forms.[index])))
+        parts := append (move parts) `(maindo.Tostring.tostring ~(forms.[index]))
         index := number-add index 1
     }
-    result
+    `(maindo.Core.concat-text [~@parts])
 }
 
 ; exec runs one command line and returns what it printed. Bare words are
@@ -64,5 +64,5 @@ command print forms... {
 }
 
 command echo forms... {
-    `(maindo.Io.stream-write maindo.Io.stdout (maindo.Core.join-text (maindo.Io.interpolate ~@forms) "\n"))
+    `(maindo.Io.stream-write maindo.Io.stdout (maindo.Io.interpolate ~@forms "\n"))
 }

@@ -16,6 +16,11 @@ method items values Any -> Callable {
     }
 }
 
+; A string's characters, decoded once up front.
+method items text String -> Callable {
+    items (characters text)
+}
+
 fun range start Number end Number -> Callable {
     cursor := &+ start
     lambda {

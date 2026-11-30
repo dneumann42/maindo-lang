@@ -1,0 +1,3 @@
+; revision 0
+use numbers
+echo (numbers.twice 21)

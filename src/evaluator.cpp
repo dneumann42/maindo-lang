@@ -444,6 +444,7 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
         return run_eval(compile(), bindings);
     }
     catch (const Raised &) { throw; }
+    catch (const Fault &) { throw; }
     catch (const std::exception &error) { raise_eval_error("runtime-error", error); }
 }
 
@@ -471,6 +472,14 @@ std::filesystem::path command_library(const std::string &key, const std::functio
     BuildDirectory scratch(directory);
     // Renaming within one directory is atomic, so parallel compilers can share the cache.
     fs::rename(build_shared(scratch, ir(), "commands"), directory / name);
+    // Other versions of the same commands are outdated. A loaded library stays
+    // mapped after its file is removed.
+    const auto what = key.substr(0, key.find('.') + 1);
+    std::error_code ignored;
+    for (const auto &file : fs::directory_iterator(directory, ignored))
+        if (const auto other = file.path().filename().string();
+            !what.empty() && other.starts_with(what) && other != name)
+            fs::remove(file.path(), ignored);
     return directory / name;
 }
 

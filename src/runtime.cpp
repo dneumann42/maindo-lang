@@ -665,16 +665,7 @@ void maindo::declare_named_type(const Type &name, const Type &definition)
 {
     if (!modules || !name.subclass.empty() || name.name.empty())
         throw std::runtime_error("expected a named type declaration");
-    std::set<std::string_view> seen;
-    const auto depends_on_name = [&](const auto &visit, const Type &type) -> bool {
-        if (type.name == name.name) return true;
-        if (const auto *parent = named_type(type.name); parent && seen.insert(type.name).second)
-            if (visit(visit, *parent)) return true;
-        return std::ranges::any_of(type.subclass, [&](const Type &member) {
-            return visit(visit, member);
-        });
-    };
-    if (depends_on_name(depends_on_name, definition))
+    if (refers_to(definition, name.name, runtime_types()))
         throw std::runtime_error("cyclic type declaration: " + name.name);
     const auto [entry, inserted] = modules->types.try_emplace(name.name, definition);
     if (inserted)
@@ -684,13 +675,6 @@ void maindo::declare_named_type(const Type &name, const Type &definition)
     }
     if (!inserted && entry->second != definition)
         throw std::runtime_error("conflicting type declaration: " + name.name);
-}
-
-bool maindo::is_symbol_type(const Type &type)
-{
-    if (!type.subclass.empty()) return false;
-    const auto *definition = named_type(type.name);
-    return definition && (*definition == Type{"Symbol", {}} || is_symbol_type(*definition));
 }
 
 void maindo::declare_class(const ClassRef &klass)
@@ -849,7 +833,7 @@ extern "C" void md_rewind(Box *mark) { arena->rewind(mark); }
 extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
 {
     // The landing pad catches every unwind so it can discard the abandoned boxes.
-    // Only a Maindo raise is consumed. A native runtime error keeps unwinding.
+    // Every runtime error is consumed except an arithmetic fault.
     __cxxabiv1::__cxa_begin_catch(exception);
     struct EndCatch
     {
@@ -864,6 +848,17 @@ extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
             error.value.diagnostics = std::make_shared<const ErrorDetails>(
                 ErrorDetails{error.what(), std::move(error.details)});
         return box(std::move(error.value));
+    }
+    catch (const maindo::Fault &) { throw; }
+    catch (const std::exception &error)
+    {
+        // A native error is caught as its message, the way `fail message` raises it.
+        auto *diagnostic = dynamic_cast<const maindo::Diagnostic *>(&error);
+        Object value = String{error.what()};
+        value.diagnostics = std::make_shared<const ErrorDetails>(
+            ErrorDetails{error.what(), diagnostic ? diagnostic->details : maindo::stack_trace()});
+        maindo::restore_trace(trace_mark);
+        return box(std::move(value));
     }
 }
 
@@ -929,6 +924,7 @@ extern "C" void md_push(Box *args, Box *value)
 {
     args->value.push_list(take(value));
 }
+extern "C" void md_push_item(Box *list, Box *value) { list->value.push_item(take(value)); }
 extern "C" Box *md_namespace(Box *args)
 {
     auto values = take(args);

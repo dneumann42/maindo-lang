@@ -196,23 +196,16 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
 
 fun mouse-input text String {
     when (not (starts-with text (join-text (byte 27) "[<"))) { ^ nothing }
-    count := length text
+    all := characters text
+    count := length all
     when (< count 9) { ^ nothing }
-    suffix := text.[(- count 1)]
+    suffix := all.[(- count 1)]
     when (not (one-of suffix [#"M" #"m"])) { ^ nothing }
     fields := []
-    digits := ""
-    for index (range 3 (- count 1)) {
-        character := text.[index]
-        if (== character #";") {
-            fields := append (move fields) (number digits)
-            digits := ""
-        } else {
-            when (not (is-digit character)) { ^ nothing }
-            digits := join-text digits (tostring character)
-        }
+    for digits (items (split-text (slice-text text 3 (- count 1)) ";")) {
+        for character (items digits) { when (not (is-digit character)) { ^ nothing } }
+        fields := append (move fields) (number digits)
     }
-    fields := append (move fields) (number digits)
     when (not (== (length fields) 3)) { ^ nothing }
     flags := fields.[0]
     column := fields.[1]

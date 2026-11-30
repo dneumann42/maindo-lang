@@ -191,6 +191,18 @@ void read_imported_postfix(SourceLibrary &library, bool search_builtins)
             library.modules[i].program = read_module(library.modules[i].source, extra[i]);
 }
 
+// The names a program mentions, spelled as module names: every symbol and
+// type literal. A require form names a library, not a module.
+void mentioned(const Node &node, std::set<std::string> &names)
+{
+    if (require_form(node)) return;
+    if (const auto name = name_of(node); !name.empty() && node.type != Node::Type::String)
+        names.insert(capital_name(name));
+    for (const auto &child : node.children) mentioned(child, names);
+}
+
+// Loads the modules reachable from the entry module. A library's modules are
+// found by name; a module is read only once a loaded module names it.
 class Loader
 {
 public:
@@ -203,9 +215,15 @@ public:
         // `require` cannot spell a name starting with @, so the entry library
         // never hides an installed or built-in library of the same name.
         const auto name = "@" + (root.filename().empty() ? std::string("Main") : root.filename().string());
-        libraries.insert(name);
-        result.entry = add(path, name);
         directory(root, name);
+        result.entry = add(path, name);
+        for (std::size_t i = 0; i < result.modules.size(); ++i)
+            for (const auto &[library, module] :
+                 named_modules(result.modules[i].program, result.modules[i].library))
+                for (auto it = available.lower_bound({library, module});
+                     it != available.end() && it->first.first == library &&
+                     (module.empty() || it->first.second == module); ++it)
+                    add(it->second, library);
         read_imported_postfix(result, true);
         return std::move(result);
     }
@@ -213,20 +231,14 @@ public:
 private:
     std::size_t add(const fs::path &path, const std::string &library)
     {
-        const auto name = capital_name(path.stem().string());
-        auto [it, added] = files.try_emplace({library, name}, path, result.modules.size());
-        if (!added)
-        {
-            if (it->second.first != path)
-                throw std::runtime_error("duplicate module " + library + "." + name);
-            return it->second.second;
-        }
-        const auto index = it->second.second;
+        auto [it, added] = loaded.try_emplace({library, capital_name(path.stem().string())}, result.modules.size());
+        if (!added) return it->second;
+        const auto index = it->second;
         std::ifstream input(path, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open module " + path.string());
         std::string source{std::istreambuf_iterator<char>(input), {}};
         auto program = Read(source, path.string());
-        result.modules.push_back({library, name, program, {path.string(), std::move(source)}});
+        result.modules.push_back({library, it->first.second, program, {path.string(), std::move(source)}});
 
         for (const auto &form : program.children)
         {
@@ -249,15 +261,18 @@ private:
         return index;
     }
 
+    void file(const fs::path &path, const std::string &library)
+    {
+        auto [it, added] = available.try_emplace({library, capital_name(path.stem().string())}, path);
+        if (!added && it->second != path)
+            throw std::runtime_error("duplicate module " + library + "." + it->first.second);
+    }
+
     void directory(const fs::path &root, const std::string &library)
     {
-        std::vector<fs::path> paths;
-        for (const auto &file : fs::directory_iterator(root))
-            if (file.is_regular_file() && file.path().extension() == ".maindo")
-                paths.push_back(file.path());
-        std::sort(paths.begin(), paths.end());
-        for (const auto &path : paths)
-            add(path, library);
+        for (const auto &entry : fs::directory_iterator(root))
+            if (entry.is_regular_file() && entry.path().extension() == ".maindo")
+                file(entry.path(), library);
     }
 
     void require(const std::string &name)
@@ -266,32 +281,51 @@ private:
         if (name.empty() || name.front() == '@' || name.find('\0') != name.npos ||
             name == "." || name == ".." || component.filename() != component)
             throw std::runtime_error("invalid library name " + name);
-        if (name == "maindo" || name == "std" || libraries.contains(name)) return;
+        if (name == "maindo" || name == "std" || !libraries.insert(name).second) return;
         if (!installed.empty())
         {
-            const auto root = installed / name;
-            if (fs::is_directory(root))
-            {
-                libraries.insert(name);
-                directory(root, name);
-                return;
-            }
-            const auto file = installed / (name + ".maindo");
-            if (fs::is_regular_file(file))
-            {
-                libraries.insert(name);
-                add(file, name);
-                return;
-            }
+            if (const auto root = installed / name; fs::is_directory(root))
+                return directory(root, name);
+            if (const auto single = installed / (name + ".maindo"); fs::is_regular_file(single))
+                return file(single, name);
         }
         throw std::runtime_error("library " + name + " was not found in " + installed.string());
     }
 
     const fs::path installed;
     SourceLibrary result;
-    std::map<std::pair<std::string, std::string>, std::pair<fs::path, std::size_t>> files;
+    std::map<std::pair<std::string, std::string>, fs::path> available;
+    std::map<std::pair<std::string, std::string>, std::size_t> loaded;
     std::set<std::string> libraries;
 };
+}
+
+ModuleNames named_modules(const Node &program, std::string_view library)
+{
+    ModuleNames result;
+    for (const auto &form : program.children)
+        if (const auto required = require_form(form); required && !required->library.empty())
+            result.emplace_back(required->library, "");
+    std::set<std::string> names;
+    mentioned(program, names);
+    for (auto &name : names) result.emplace_back(library, std::move(name));
+    return result;
+}
+
+std::vector<std::size_t> reachable_modules(const SourceLibrary &library, ModuleNames names)
+{
+    std::vector<std::size_t> result;
+    for (std::size_t i = 0; i < names.size(); ++i)
+        for (std::size_t j = 0; j < library.modules.size(); ++j)
+        {
+            const auto &module = library.modules[j];
+            if (module.library != names[i].first || (!names[i].second.empty() && module.name != names[i].second) ||
+                std::ranges::find(result, j) != result.end())
+                continue;
+            result.push_back(j);
+            std::ranges::move(named_modules(module.program, module.library), std::back_inserter(names));
+        }
+    return result;
 }
 
 SourceLibrary load_library(const fs::path &entry, const fs::path &installed)

@@ -1,0 +1,6 @@
+generic g Any Any -> Any
+method g a Int b Any -> Int { 1 }
+method g a Any b Int -> Int { 2 }
+fun h { method g a Int b Int -> Int { 3 } }
+(h)
+print (g 1 2)

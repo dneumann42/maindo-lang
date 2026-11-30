@@ -274,12 +274,20 @@ struct Object
         storage.unique_values |= unique;
     }
 
+    // A list element. Nothing ends iteration, so a list cannot hold it.
+    // push_list stays unchecked for internal argument lists.
+    void push_item(Object item)
+    {
+        if (item.get_if<Nothing>()) throw std::runtime_error("a list cannot hold nothing");
+        push_list(std::move(item));
+    }
+
     void append_copyable(Object item)
     {
         // Preserve snapshot semantics and the restriction on copying a list
         // that owns unique references. Shared lists detach only on mutation.
         if (may_contain_unique()) (void)Object(*this);
-        push_list(std::move(item));
+        push_item(std::move(item));
         diagnostics.reset();
     }
 

@@ -121,6 +121,17 @@ inline bool is_type_node(const Node &node)
     return node.type == Node::Type::TypeLiteral && bool(node.annotation);
 }
 
+// A field of a class declaration is a name, optionally followed by a type
+// term or carrying an annotation: the node that names it, and its type.
+inline std::pair<const Node *, std::optional<Type>> field_parts(const Node &field)
+{
+    if (field.type == Node::Type::List && field.lexeme.empty() && field.children.size() == 2 &&
+        is_type_node(field.children[1]))
+        return {&field.children[0], *field.children[1].annotation};
+    const auto &binding = parameter_binding(field);
+    return {&binding, binding.annotation ? std::optional<Type>(*binding.annotation) : std::nullopt};
+}
+
 inline bool is_command_declaration(std::string_view name)
 {
     return name == "command" || name == "postfix-command";

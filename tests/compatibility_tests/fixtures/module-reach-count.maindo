@@ -1,0 +1,1 @@
+print (exec { sh -c "ls .maindocache/commands | wc -l" })

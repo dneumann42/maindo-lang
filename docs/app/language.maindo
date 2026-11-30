@@ -262,6 +262,41 @@ assert (== (tostring text.[4]) \"🙂\")
             " and streams are preserved. When counting or indexing malformed UTF-8, "
             "each invalid byte counts as one replacement character, U+FFFD."
         }
+
+        Handbook.subheading "lists-records-and-text-working-with-text" "Working with text"
+
+        p {
+            "The prelude includes "
+            code { "maindo.Text" }
+            ", which splits, searches, trims, and rebuilds strings. Positions count "
+            "characters. Indexing "
+            code { "text.[i]" }
+            " walks the string from its start, so a loop over a long string should use "
+            code { "for character (items text)" }
+            " or "
+            code { "characters text" }
+            ", which decode it once. Build a long string by collecting its pieces in a "
+            "list and joining them with "
+            code { "concat-text" }
+            " or "
+            code { "join-with" }
+            "."
+        }
+
+        Handbook.example "line := \"  name=Ada Lovelace  \"
+parts := split-text (trim-text line) \"=\"
+assert (== parts [\"name\" \"Ada Lovelace\"])
+assert (== (find-text parts.[1] \"Love\") 4)
+assert (== (uppercase (slice-text parts.[1] 0 3)) \"ADA\")
+assert (== (replace-text \"a-b-c\" \"-\" \", \") \"a, b, c\")
+assert (== (lines \"one\\ntwo\\n\") [\"one\" \"two\"])
+shouted := []
+for character (items \"héllo\") {
+    shouted := append (move shouted) (if (== character #\"l\") #\"L\" else character)
+}
+assert (== (concat-text shouted) \"héLLo\")
+assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
+"
     }))
 
     (Handbook.chapter "types-and-inference" "Types and inference" (Html.fragment {
@@ -593,12 +628,14 @@ assert (== reply \"Hello, Ada!\")
             "returns "
             code { "nothing" }
             " for a value without a recorded error. The command-line runner prints the "
-            "same information for uncaught errors. Direct runtime errors such as an "
-            "out-of-range index are reported by the runtime and propagate past "
+            "same information for uncaught errors. Every other runtime error, such as an "
+            "out-of-range index, reaches "
             code { "catch" }
-            ". Dynamic "
-            code { "eval" }
-            " reports those errors as catchable values."
+            " as its message string, the way "
+            code { "fail" }
+            " raises it. Integer division by zero and integer overflow are faults: "
+            code { "catch" }
+            " does not stop them, and they end the program."
         }
 
         Handbook.example "result := try {
@@ -607,6 +644,9 @@ assert (== reply \"Hello, Ada!\")
     error.[1]
 }
 assert (== result \"Expected a name\")
+missing := try { [1 2].[5] } catch error { error }
+assert (== missing \"list index 5 out of range (size 2)\")
+assert (error-details missing)
 "
 
         Handbook.example "count := 0
@@ -938,7 +978,15 @@ assert (== temporary \"unchanged\")
             code { "for item iterator { ... }" }
             " binds each item in the block and stops when the iterator returns nothing. "
             code { "into-list iterator" }
-            " consumes the remaining items and returns them in order."
+            " consumes the remaining items and returns them in order. Because "
+            code { "nothing" }
+            " ends iteration, a list cannot hold it: a list literal or "
+            code { "append" }
+            " given "
+            code { "nothing" }
+            " raises an error. Use "
+            code { "false" }
+            " for an absent value."
         }
 
         Handbook.example "for item (items [\"first\" \"second\"]) { echo item }
@@ -946,7 +994,8 @@ next := range 0 4
 assert (== (next) 0)
 assert (== (into-list next) [1 2 3])
 assert (== (into-list next) [])
-assert (== (into-list (items [false 0 \"\" nothing 99])) [false 0 \"\"])
+assert (== (into-list (items [false 0 \"\"])) [false 0 \"\"])
+assert (== (try { [1 nothing] } catch error { error }) \"a list cannot hold nothing\")
 "
 
         p {
@@ -1252,11 +1301,15 @@ print \"Ready\"
 
     (Handbook.chapter "modules-and-libraries" "Modules and libraries" (Html.fragment {
         p {
-            "When compiling a file, Maindo reads the "
+            "The "
             code { ".maindo" }
-            " files in the same directory as modules of the current library. A module's"
-            " name comes from its filename stem. An initial lowercase ASCII letter is "
-            "capitalized. "
+            " files in the same directory as the compiled file are the modules of its "
+            "library. A module's name comes from its filename stem. An initial "
+            "lowercase ASCII letter is capitalized. Maindo builds only the modules the "
+            "compiled file reaches: each module a reached module names in its code, and "
+            "every module of a library it requires. "
+            "Other files in the directory are not read, so an unfinished file next to "
+            "the program does not break its build. "
             code { "export" }
             " selects public definitions. Without an export list, all top-level "
             "definitions and bindings are public. "

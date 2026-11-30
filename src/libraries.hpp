@@ -26,8 +26,18 @@ struct SourceLibrary
 
 std::string capital_name(std::string_view name);
 std::filesystem::path library_home();
+// The entry module and the modules it reaches: those it names, by any symbol,
+// type literal or text, in its own library, and every module of a library it
+// requires, transitively. Other files in the directory are never read.
 SourceLibrary load_library(const std::filesystem::path &entry,
                            const std::filesystem::path &installed);
+// Library and module names; an empty module name stands for every module of
+// that library.
+using ModuleNames = std::vector<std::pair<std::string, std::string>>;
+// The modules a program of the given library depends on.
+ModuleNames named_modules(const Node &program, std::string_view library);
+// The library's modules the named ones reach, in the order they are reached.
+std::vector<std::size_t> reachable_modules(const SourceLibrary &library, ModuleNames names);
 // The modules compiled into maindo: the maindo and std libraries.
 const std::vector<SourceModule> &builtin_modules();
 // Postfix command names a module can spell beyond Base's: its own declarations
