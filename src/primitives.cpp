@@ -1187,7 +1187,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         else throw std::runtime_error("environment name must be a symbol or string");
         if (args[2].get_if<UniqueRef>())
             throw std::runtime_error("unique references cannot be stored in an environment");
-        (*scope)[key] = std::move(args[2]);
+        scope->assign(key, std::move(args[2]));
         return Nothing{};
     }
     case Opcode::EnvironmentNames:
@@ -1195,7 +1195,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         const auto scope = as<std::shared_ptr<Environment>>(args[0]);
         if (!scope) throw std::runtime_error("environment-names expects an environment");
         List names;
-        for (const auto &[key, item] : scope->env) names.items.push_back(key);
+        scope->visit_local([&](const Object &key, const Object &) { names.items.push_back(key); });
         return names;
     }
     case Opcode::TypedMethodSyntax:

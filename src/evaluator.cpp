@@ -11,12 +11,75 @@
 #include <dlfcn.h>
 #include <fstream>
 #include <iostream>
+#include <list>
+#include <sstream>
 #include <system_error>
+#include <unordered_set>
 
 extern char **environ;
 
 namespace maindo
 {
+class EvalCache
+{
+public:
+    struct Image
+    {
+        std::shared_ptr<void> library;
+        void *(*entry)(void *);
+    };
+
+    Image get(const char *library, std::size_t length, std::size_t active, std::string_view source, bool syntax,
+              const Bindings &bindings, const Bindings *environment, auto compile)
+    {
+        const auto same_names = [](const auto &names, const Bindings &slots) {
+            return std::ranges::equal(names, slots, std::equal_to<>{},
+                                      std::identity{}, &Bindings::value_type::first);
+        };
+        for (auto it = entries.begin(); it != entries.end(); ++it)
+        {
+            if (it->library != library || it->length != length || it->active != active ||
+                it->source != source || it->syntax != syntax ||
+                !same_names(it->bindings, bindings) ||
+                it->environment.has_value() != (environment != nullptr) ||
+                (environment && !same_names(*it->environment, *environment)))
+                continue;
+            entries.splice(entries.begin(), entries, it);
+            return entries.front().image;
+        }
+
+        auto image = compile();
+        Entry entry{library, length, active, std::string(source), syntax, {}, std::nullopt, image};
+        for (const auto &[name, slot] : bindings) entry.bindings.push_back(name);
+        if (environment)
+        {
+            entry.environment.emplace();
+            for (const auto &[name, slot] : *environment) entry.environment->push_back(name);
+        }
+        entries.push_front(std::move(entry));
+        if (entries.size() > capacity) entries.pop_back();
+        return image;
+    }
+
+private:
+    static constexpr std::size_t capacity = 16;
+
+    // Generated library addresses stay valid for this execution. Cache only
+    // code and binding layouts, never values, slots, or environments.
+    struct Entry
+    {
+        const char *library;
+        std::size_t length;
+        std::size_t active;
+        std::string source;
+        bool syntax;
+        std::vector<std::string> bindings;
+        std::optional<std::vector<std::string>> environment;
+        Image image;
+    };
+    std::list<Entry> entries;
+};
+
 namespace
 {
 std::filesystem::path project_cache(const std::filesystem::path &source)
@@ -231,15 +294,20 @@ Node read_eval_syntax(const SourceText &source, const Node *program = nullptr)
     catch (const std::runtime_error &error) { raise_eval_error("syntax-error", error); }
 }
 
-Object run_eval(const std::string &text, Bindings bindings, bool preserve_native = false)
+bool keep_eval_ir()
+{
+    const auto *keep = std::getenv("MAINDO_RUN_KEEP_IR");
+    return keep && std::string_view(keep) == "1";
+}
+
+EvalCache::Image compile_eval_image(const std::string &text)
 {
     const auto *cache = std::getenv("MAINDO_RUN_CACHE");
     BuildDirectory scratch(cache && *cache ? std::filesystem::path(cache) : project_cache({}));
     auto ir = scratch.path / "eval.ll";
     auto library = scratch.path / "eval.so";
     write_ir(ir, text);
-    const auto *keep_ir = std::getenv("MAINDO_RUN_KEEP_IR");
-    scratch.keep_ir = keep_ir && std::string_view(keep_ir) == "1";
+    scratch.keep_ir = keep_eval_ir();
     if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC",
                  "-Wl,-Bsymbolic", ir.string(), "-o", library.string()},
                 {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
@@ -251,7 +319,12 @@ Object run_eval(const std::string &text, Bindings bindings, bool preserve_native
     std::shared_ptr<void> loaded(handle, close);
     auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(loaded.get(), "maindo_entry"));
     if (!entry) throw std::runtime_error("eval library has no entry point");
-    try { return md_run_eval(entry, bindings, std::move(loaded)); }
+    return {std::move(loaded), entry};
+}
+
+Object run_eval(EvalCache::Image image, Bindings &bindings, bool preserve_native = false)
+{
+    try { return md_run_eval(image.entry, bindings, std::move(image.library)); }
     catch (const Diagnostic &error)
     {
         if (preserve_native && error.original) std::rethrow_exception(error.original);
@@ -292,8 +365,8 @@ std::string binding_name(const Object &key)
 }
 }
 
-Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules,
-                  const Bindings *environment = nullptr)
+std::string eval_ir(const Object &value, const Bindings &bindings, const SourceLibrary *modules,
+                    const Bindings *environment)
 {
     Node expression;
     auto document = value.syntax_source();
@@ -308,46 +381,82 @@ Object eval_value(Object value, Bindings bindings, const SourceLibrary *modules,
         catch (const std::runtime_error &error) { raise_eval_error("syntax-error", error); }
     }
     else
-        return value;
+        throw std::logic_error("expected eval source");
     if (expression.type != Node::Type::List || expression.children.empty() ||
         expression.children[0].type != Node::Type::Symbol || expression.children[0].lexeme != "do")
         expression = Node{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(expression)}};
     if (!document) document = std::make_shared<const SourceText>(generated_source(expression));
+    if (modules)
+        return compile_ir(*modules, true, bindings, &expression, document.get(), environment);
+    SourceLibrary standalone{{SourceModule{"", "", std::move(expression), *document}}, 0};
+    return compile_ir(standalone, true, bindings, nullptr, nullptr, environment);
+}
+
+Object eval_value(Object value, Bindings bindings, const char *library = nullptr,
+                  std::size_t length = 0, std::size_t active = 0,
+                  const Bindings *environment = nullptr, const SourceLibrary *decoded = nullptr)
+{
+    const auto *source = value.get_if<String>();
+    const bool syntax = value.get_if<Node>();
+    if (!source && !syntax && !value.get_if<Symbol>() && !value.get_if<List>())
+        return value;
+
+    const auto compile = [&] {
+        std::optional<SourceLibrary> modules;
+        if (library)
+        {
+            std::istringstream input(std::string(library, length));
+            modules = unpack_library(decode(input), active);
+        }
+        return compile_eval_image(eval_ir(value, bindings, modules ? &*modules : decoded, environment));
+    };
     try
     {
-        if (modules)
+        if (library && (source || syntax) && !keep_eval_ir())
         {
-            auto ir = compile_ir(*modules, true, bindings, &expression, document.get(), environment);
-            return run_eval(ir, std::move(bindings));
+            auto &cache = execution_eval_cache();
+            if (!cache) cache = std::make_shared<EvalCache>();
+            std::string encoded;
+            if (syntax)
+            {
+                // Node equality ignores offsets. Keep offsets and the source
+                // document in the key so cache hits preserve stack traces.
+                std::ostringstream output;
+                encode(output, value);
+                encoded = std::move(output).str();
+            }
+            const std::string_view key = source ? source->text : encoded;
+            return run_eval(cache->get(library, length, active, key, syntax, bindings, environment, compile), bindings);
         }
-        SourceLibrary standalone{{SourceModule{"", "", std::move(expression), {}}}, 0};
-        if (document) standalone.modules[0].source = *document;
-        auto ir = compile_ir(standalone, true, bindings, nullptr, nullptr, environment);
-        return run_eval(ir, std::move(bindings));
+        return run_eval(compile(), bindings);
     }
     catch (const Raised &) { throw; }
     catch (const std::exception &error) { raise_eval_error("runtime-error", error); }
 }
+
+Object run_source_ir(const std::string &ir)
+{
+    Bindings bindings;
+    return run_eval(compile_eval_image(ir), bindings, true);
+}
 }
 
-Object eval(const Node &expression) { return run_eval(compile_ir(expression), {}, true); }
+Object eval(const Node &expression) { return run_source_ir(compile_ir(expression)); }
 
 Object eval_library(const SourceLibrary &library)
 {
-    return run_eval(compile_ir(library, true, {}), {}, true);
+    return run_source_ir(compile_ir(library, true, {}));
 }
 
-Object eval(std::string_view source) { return run_eval(compile_source(source, "<input>"), {}, true); }
+Object eval(std::string_view source) { return run_source_ir(compile_source(source, "<input>")); }
 
-Object eval(const Object &value) { return eval_value(value, {}, nullptr); }
+Object eval(const Object &value) { return eval_value(value, {}); }
 }
 
-extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_t active,
-                         void *environment)
+namespace
 {
-    auto code = md_take(entry);
-    auto bindings = md_bindings(context);
-    auto modules = maindo::unpack_library(md_take(library), active);
+void *eval_with_bindings(Object code, maindo::Bindings bindings, void *environment, auto evaluate)
+{
     std::shared_ptr<Environment> scope;
     maindo::Bindings imports;
     if (environment)
@@ -361,21 +470,45 @@ extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_
             scope = *found;
             // Environment bindings come after the caller's own, so caller
             // names shadow same-named environment entries.
-            for (const auto &[key, item] : scope->env)
-            {
+            std::unordered_set<std::string> names;
+            names.reserve(bindings.size());
+            for (const auto &[name, slot] : bindings) names.insert(name);
+            scope->visit_local([&](const Object &key, const Object &item) {
                 auto name = maindo::binding_name(key);
-                const bool known = std::any_of(bindings.begin(), bindings.end(),
-                    [&](const auto &slot) { return slot.first == name; });
-                if (known) continue;
+                if (!names.insert(name).second) return;
                 bindings.emplace_back(name, md_box(Object{item}));
                 imports.emplace_back(std::move(name), nullptr);
-            }
+            });
         }
     }
     const bool tracked = static_cast<bool>(scope);
     maindo::EvalEnvironment guard(std::move(scope));
-    return md_box(maindo::eval_value(std::move(code), std::move(bindings), &modules,
-                                     tracked ? &imports : nullptr));
+    return md_box(evaluate(std::move(code), std::move(bindings), tracked ? &imports : nullptr));
+}
+}
+
+extern "C" void *md_eval_source(void *entry, void *context, const char *library, std::uint64_t length,
+                                std::uint64_t active, void *environment)
+{
+    auto code = md_take(entry);
+    auto bindings = md_bindings(context);
+    return eval_with_bindings(std::move(code), std::move(bindings), environment,
+        [&](Object value, maindo::Bindings slots, const maindo::Bindings *imports) {
+            return maindo::eval_value(std::move(value), std::move(slots), library, length, active, imports);
+        });
+}
+
+// Previously emitted IR passes a boxed copy of the library.
+extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_t active,
+                         void *environment)
+{
+    auto code = md_take(entry);
+    auto bindings = md_bindings(context);
+    const auto modules = maindo::unpack_library(md_take(library), active);
+    return eval_with_bindings(std::move(code), std::move(bindings), environment,
+        [&](Object value, maindo::Bindings slots, const maindo::Bindings *imports) {
+            return maindo::eval_value(std::move(value), std::move(slots), nullptr, 0, 0, imports, &modules);
+        });
 }
 
 extern "C" void *md_read(void *entry)

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cctype>
 #include <mutex>
+#include <shared_mutex>
 #include <unordered_set>
 
 namespace maindo
@@ -37,7 +38,25 @@ ClassRef class_of(const Object &value)
 
 namespace
 {
-std::recursive_mutex method_mutex;
+std::shared_mutex method_mutex;
+
+// Type and capability checks can resolve other methods recursively. Hold
+// one shared lock for the entire lookup so every nested read sees stable tables.
+class MethodReadLock
+{
+public:
+    MethodReadLock()
+    {
+        if (depth == 0) lock = std::shared_lock(method_mutex);
+        ++depth;
+    }
+
+    ~MethodReadLock() { --depth; }
+
+private:
+    static inline thread_local unsigned depth = 0;
+    std::shared_lock<std::shared_mutex> lock;
+};
 std::atomic<std::uint64_t> dispatch_generation{1};
 thread_local std::uint64_t unstable_checks;
 
@@ -109,7 +128,7 @@ bool conforms(const Type &actual, const GenericRef &generic, const Object *value
     ++unstable_checks;
     if (value && find_method(*class_of(*value), generic)) return true;
     const auto &methods = generic->methods;
-    std::lock_guard lock(method_mutex);
+    const MethodReadLock lock;
     return std::ranges::any_of(methods, [&](const auto &method) {
         for (std::size_t i = 0; i < method.types.size(); ++i)
         {
@@ -145,7 +164,7 @@ void register_method(const Class &klass, const GenericRef &generic, const Callab
 {
     if (!klass.extensible)
         throw std::runtime_error("cannot add methods to built-in class " + klass.name);
-    std::lock_guard lock(method_mutex);
+    std::unique_lock lock(method_mutex);
     klass.methods.insert_or_assign(generic, method);
     invalidate_dispatch_cache();
 }
@@ -485,7 +504,7 @@ bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, 
     static const Type numeric{"Number", {}};
     static const Type arithmetic{"Function", {{"Self", {}}, {"Any", {}}, {"Any", {}}}};
     static const Type comparison_type{"Function", {{"Self", {}}, {"Any", {}}, {"Boolean", {}}}};
-    std::lock_guard lock(method_mutex);
+    const MethodReadLock lock;
     const auto &methods = generic->methods;
     return expected && generic->signature == (comparison ? comparison_type : arithmetic) &&
         methods.size() == 1 && methods.front().implementation.native == expected &&
@@ -499,7 +518,7 @@ bool native_widget_measure(const Object &value)
     if (!generic) return false;
     static const Type signature{"Function", {{"Self", {}}, {"Number", {}}, {"Extent", {}}}};
     static const std::vector<Type> parameters{{"Callable", {}}, {"Number", {}}};
-    std::lock_guard lock(method_mutex);
+    const MethodReadLock lock;
     const auto &methods = (*generic)->methods;
     if ((*generic)->signature != signature || methods.size() != 1 ||
         methods.front().types != parameters) return false;
@@ -514,7 +533,7 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
     if (types.size() != generic->arity)
         throw std::runtime_error("wrong method arity for " + generic->name);
     auto &methods = generic->methods;
-    std::lock_guard lock(method_mutex);
+    std::unique_lock lock(method_mutex);
     for (auto &entry : methods)
     {
         if (entry.types != types) continue;
@@ -557,7 +576,7 @@ bool check_field(const Class &klass, const Object &key, const Object &value)
 
 std::optional<Callable> find_method(const Class &klass, const GenericRef &generic)
 {
-    std::lock_guard lock(method_mutex);
+    const MethodReadLock lock;
     if (const auto method = klass.methods.find(generic); method != klass.methods.end())
         return method->second;
     if (klass.capabilities.empty()) return std::nullopt;
@@ -583,7 +602,7 @@ bool supports_generic(const Object &value, const GenericRef &generic)
 {
     if (find_method(*class_of(value), generic)) return true;
     const auto &methods = generic->methods;
-    std::lock_guard lock(method_mutex);
+    const MethodReadLock lock;
     return std::ranges::any_of(methods, [&](const auto &method) {
         return !method.types.empty() && has_type(value, method.types.front());
     });
@@ -641,7 +660,7 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     std::optional<Callable> selected;
     bool has_typed_methods = false;
     {
-        std::lock_guard lock(method_mutex);
+        const MethodReadLock lock;
         const auto &methods = generic->methods;
         has_typed_methods = !methods.empty();
         const TypedMethod *winner = nullptr;

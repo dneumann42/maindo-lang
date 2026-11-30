@@ -3,6 +3,7 @@
 #include "runtime.hpp"
 
 #include <doctest/doctest.h>
+#include <future>
 
 TEST_CASE("Commands splice caller syntax without capturing command bindings")
 {
@@ -807,4 +808,43 @@ assert (= (next 1) 2)
 maindo.Core.next Light
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Dark"}});
+}
+
+TEST_CASE("Repeated eval uses current bindings and creates fresh closures")
+{
+    const auto source = R"maindo(
+fun evaluate x {
+    eval "lambda { x }"
+}
+first := evaluate 10
+second := evaluate 32
+assert (not (= first second))
+assert (= (first) 10)
+assert (= (second) 32)
+
+fun in-env scope {
+    eval "total := + total 1" scope
+}
+left := (make-environment)
+right := (make-environment)
+environment-define left "total" 10
+environment-define right "total" 30
+in-env left
+in-env left
+in-env right
++ (eval "total" left) (eval "total" right)
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Int{43}});
+}
+
+TEST_CASE("Concurrent eval executions keep bindings and loaded images isolated")
+{
+    constexpr std::string_view source = R"maindo(
+fun evaluate x { eval (read "+ x 1") }
++ (evaluate 10) (evaluate 30)
+)maindo";
+    auto first = std::async(std::launch::async, [=] { return maindo::eval(source); });
+    auto second = std::async(std::launch::async, [=] { return maindo::eval(source); });
+    CHECK(first.get() == Object{Int{42}});
+    CHECK(second.get() == Object{Int{42}});
 }

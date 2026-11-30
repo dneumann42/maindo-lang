@@ -3,55 +3,63 @@
 #include "objects.hpp"
 
 #include <memory>
-#include <stdexcept>
+#include <mutex>
+#include <shared_mutex>
 #include <unordered_map>
 #include <utility>
 
 struct Environment
 {
-    std::shared_ptr<Environment> parent;
-    std::unordered_map<Object, Object> env;
+    explicit Environment(std::shared_ptr<Environment> parent = {}) : parent(std::move(parent)) {}
 
-    Object *find(const Object &key)
+    Environment(const Environment &other) : parent(other.parent)
     {
-        return find_binding(this, key);
+        std::shared_lock lock(other.mutex);
+        env = other.env;
     }
 
-    const Object *find(const Object &key) const
+    std::optional<Object> find(const Object &key) const
     {
-        return find_binding(this, key);
+        std::shared_lock lock(mutex);
+        if (auto it = env.find(key); it != env.end()) return it->second;
+        return parent ? parent->find(key) : std::nullopt;
     }
 
-    Object &operator[](const Object &key)
+    void assign(const Object &key, Object value)
     {
-        if (auto *binding = find(key))
-            return *binding;
-        return env[key];
+        std::unique_lock lock(mutex);
+        if (auto it = env.find(key); it != env.end()) it->second = std::move(value);
+        else if (!parent || !parent->assign_existing(key, value))
+            env.emplace(key, std::move(value));
     }
 
-    const Object &operator[](const Object &key) const
+    void define_local(const Object &key, Object value)
     {
-        if (const auto *binding = find(key))
-            return *binding;
-        throw std::out_of_range("environment key not found");
+        std::unique_lock lock(mutex);
+        env.insert_or_assign(key, std::move(value));
     }
 
-  private:
-    template <typename Scope>
-    static auto find_binding(Scope *scope, const Object &key)
-        -> decltype(&scope->env.begin()->second)
+    // Visitors may copy selected entries while the local table is stable.
+    // They must not re-enter this environment.
+    void visit_local(auto visit) const
     {
-        for (; scope; scope = scope->parent.get())
+        std::shared_lock lock(mutex);
+        for (const auto &[key, value] : env) visit(key, value);
+    }
+
+private:
+    bool assign_existing(const Object &key, Object &value)
+    {
+        std::unique_lock lock(mutex);
+        if (auto it = env.find(key); it != env.end())
         {
-            const auto binding = scope->env.find(key);
-            if (binding != scope->env.end())
-                return &binding->second;
+            it->second = std::move(value);
+            return true;
         }
-        return nullptr;
+        return parent && parent->assign_existing(key, value);
     }
-};
 
-inline Environment init_environment(std::shared_ptr<Environment> parent = {})
-{
-    return Environment{std::move(parent), {}};
-}
+    const std::shared_ptr<Environment> parent;
+    mutable std::shared_mutex mutex;
+    std::unordered_map<Object, Object> env;
+};

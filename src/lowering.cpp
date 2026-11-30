@@ -881,7 +881,7 @@ private:
         for (const auto &arg : args) types.push_back(arg.type());
         if (name == "md_primitive" || name == "md_member" || name == "md_member_slot" ||
             name == "md_check_annotation" ||
-            name == "md_declare_annotation" || name == "md_pop_typed_argument" || name == "md_invoke" || name == "md_eval" ||
+            name == "md_declare_annotation" || name == "md_pop_typed_argument" || name == "md_invoke" || name == "md_eval_source" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" ||
             name == "md_copy" || name == "md_assign" ||
             name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" ||
@@ -1899,7 +1899,7 @@ private:
             constant(code, procedure_signature(definition)), closure_source(code, lambda, parameters)});
     }
 
-    Value eval_source(Code &code)
+    const std::pair<Value, Value> &eval_source()
     {
         if (!packed_source)
         {
@@ -1944,7 +1944,7 @@ private:
             auto text = out.str();
             packed_source.emplace(module.bytes(text), size(text.size()));
         }
-        return runtime(code, "md_const", {packed_source->first, packed_source->second});
+        return *packed_source;
     }
 
     void use_space(const Space &space)
@@ -2235,7 +2235,8 @@ private:
             auto active = source->entry;
             if (scope.space && scope.space->source)
                 active = static_cast<std::size_t>(scope.space - spaces.data());
-            return runtime(code, "md_eval", {value, context, eval_source(code), size(active), environment});
+            const auto &[data, length] = eval_source();
+            return runtime(code, "md_eval_source", {value, context, data, length, size(active), environment});
         }
         if (op == ":=")
         {

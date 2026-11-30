@@ -12,6 +12,9 @@ struct Raised final : std::runtime_error
     std::string details;
 };
 
+class EvalCache;
+std::shared_ptr<EvalCache> &execution_eval_cache();
+
 using Bindings = std::vector<std::pair<std::string, void *>>;
 std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bindings);
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,

@@ -444,7 +444,8 @@ struct ModuleState
     std::unordered_map<std::string, Type, NameHash, std::equal_to<>> types;
     std::unordered_map<std::string, ClassRef, NameHash, std::equal_to<>> classes;
     std::map<const char *, std::map<const char *, std::shared_ptr<const maindo::SourceText>>> sources;
-    using Code = std::vector<std::shared_ptr<void>>;
+    using Code = std::unordered_map<void *, std::shared_ptr<void>>;
+    std::shared_ptr<maindo::EvalCache> eval_cache;
     std::shared_ptr<Code> code;
     std::map<std::string, Box, std::less<>> slots;
     std::set<std::string, std::less<>> initialized;
@@ -1296,7 +1297,7 @@ extern "C" void md_env_define(void *environment, const char *name, Box *value)
         throw std::runtime_error("eval environment is not available");
     // Unique references cannot be copied, so they stay out of the environment.
     if (value->value.get_if<UniqueRef>()) return;
-    (**holder)[Symbol{name}] = value->value;
+    (*holder)->assign(Symbol{name}, value->value);
 }
 
 namespace
@@ -1333,7 +1334,8 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
         if (code)
         {
             if (!modules->code) modules->code = std::make_shared<ModuleState::Code>();
-            modules->code->push_back(std::move(code));
+            auto *image = code.get();
+            modules->code->try_emplace(image, std::move(code));
         }
         return take(static_cast<Box *>(entry(bindings)));
     }
@@ -1344,6 +1346,11 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
         throw maindo::Diagnostic(error.what(), maindo::stack_trace(), std::current_exception(), true);
     }
 }
+}
+
+std::shared_ptr<maindo::EvalCache> &maindo::execution_eval_cache()
+{
+    return modules->eval_cache;
 }
 
 Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code)
