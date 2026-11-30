@@ -61,6 +61,30 @@ fun find-widget app Ui key String {
     nothing
 }
 
+fun overlays app Ui -> List { @ app.overlays }
+
+fun is-overlay app Ui key String -> Boolean {
+    for entry (items (overlays app)) {
+        when (= entry.key key) { ^ true }
+    }
+    false
+}
+
+fun active-modal app Ui {
+    entries := overlays app
+    index := length entries
+    while (> index 0) {
+        index -= 1
+        when entries.[index].spec.modal { ^ entries.[index] }
+    }
+    nothing
+}
+
+fun top-overlay app Ui {
+    entries := overlays app
+    if (= (length entries) 0) nothing else entries.[(- (length entries) 1)]
+}
+
 fun current-widget-key app Ui -> String {
     route := @ app.route
     when (> (length route) 0) { ^ route.[0].key }
@@ -106,7 +130,7 @@ fun matching-handler handlers List kind EventKind {
     nothing
 }
 
-fun dispatch-route app Ui route List source String kind EventKind value -> Boolean {
+fun dispatch-route app Ui route List source String kind EventKind value (boundary String = "") -> Boolean {
     state := &+ (EventState nothing false)
     delivery := EventDelivery kind source source state app
     set-payload delivery value
@@ -126,7 +150,7 @@ fun dispatch-route app Ui route List source String kind EventKind value -> Boole
             invoke-handler app route index handler (EventDelivery kind source entry.key state app)
             consumed := not (@ state).bubble
         }
-        index += 1
+        index := if (= entry.key boundary) (length route) else (+ index 1)
     }
     $append-list-ref app.events (EventRecord kind source (move path) (move handled) consumed)
     consumed

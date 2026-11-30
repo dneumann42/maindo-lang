@@ -85,7 +85,12 @@ command widget-body name direction expression {
     result
 }
 
-command widget name block { widget-body (eval name) Layout.layout-x block }
+; Named declarations use ordinary Maindo parameters and return types.
+command widget forms {
+    emit-declarations (if (= (length forms) 2) nothing else (syntax-call 'do (syntax-with-head 'fun forms 0)))
+    when (not (= (length forms) 2)) { ^ fail "Expected a widget block or a module-scope widget declaration" }
+    widget-body (eval forms.[0]) Layout.layout-x forms.[1]
+}
 command row forms { widget-body "row" Layout.layout-x forms.[0] }
 command column forms { widget-body "column" Layout.layout-y forms.[0] }
 command box forms { widget-body "box" Layout.layout-x forms.[0] }
@@ -96,15 +101,5 @@ command handle-events forms {
 }
 
 command slot forms {
-    eval (syntax-with-head 'lambda forms.[0] 1)
-}
-
-; A component declaration uses ordinary Maindo parameters, defaults and slots.
-; The with form also works as an expression and can capture local state.
-command define-widget forms {
-    emit-declarations (if (= forms.[0].[0] 'component) (syntax-call 'do (syntax-with-head 'fun forms.[0] 1)) else nothing)
-    when (not (and (= (length forms) 1) (= forms.[0].[0] 'with))) {
-        ^ fail "Expected (component name … { … }) at module scope or (with … { … })"
-    }
     eval (syntax-with-head 'lambda forms.[0] 1)
 }

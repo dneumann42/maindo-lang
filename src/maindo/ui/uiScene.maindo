@@ -1,7 +1,8 @@
-include uiEvents
+include uiInput
 
 use maindo.Layout
-use maindo.Layout import [Node Placement Viewport]
+use maindo.Layout import [Node Placement Viewport Rect]
+use maindo.LayoutResolve import [larger smaller clamp-size]
 
 fun child-key parent String widget Widget index Number -> String {
     part := if (= widget.id "") (interpolate "#" index) else (interpolate ":" (length widget.id) ":" widget.id)
@@ -75,6 +76,145 @@ fun clear-stale-key tree state {
     nothing
 }
 
+; A body receives the actual available width and height after placement.
+fun popover anchor Widget id String width Number height Number dismiss Callable body Callable -> Widget {
+    anchor.overlay := Overlay id width height body dismiss
+    anchor
+}
+
+fun dialog anchor Widget id String width Number height Number dismiss Callable body Callable -> Widget {
+    anchor.overlay := Overlay id width height body dismiss true
+    anchor
+}
+
+fun cell-edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
+
+fun overlay-bounds spec Overlay anchor Rect viewport Viewport -> Rect {
+    columns := cell-edge viewport.width
+    rows := cell-edge viewport.height
+    width := smaller columns (larger 1 (cell-edge spec.width))
+    height := smaller rows (larger 1 (cell-edge spec.height))
+    when spec.modal {
+        when (>= columns 8) { width := smaller width (- columns 2) }
+        when (>= rows 10) { height := smaller height (- rows 4) }
+        ^ Rect (// (- columns width) 2) (// (- rows height) 2) width height
+    }
+    above := cell-edge anchor.y
+    bottom := cell-edge (+ anchor.y anchor.height)
+    below := - rows bottom
+    use-above := and (< below height) (> above below)
+    height := smaller height (if use-above above else below)
+    x := clamp-size (cell-edge anchor.x) 0 (- columns width)
+    Rect x (if use-above (- above height) else bottom) width height
+}
+
+fun translate-overlay node Mounted x Number y Number -> Mounted {
+    bounds := node.bounds
+    bounds.x += x
+    bounds.y += y
+    children := []
+    for child (items node.children) {
+        children := append (move children) (translate-overlay child x y)
+    }
+    Mounted node.key node.widget bounds (move children)
+}
+
+fun clipped-anchor bounds Rect clip Rect -> Rect {
+    x := larger bounds.x clip.x
+    y := larger bounds.y clip.y
+    right := smaller (+ bounds.x bounds.width) (+ clip.x clip.width)
+    bottom := smaller (+ bounds.y bounds.height) (+ clip.y clip.height)
+    Rect x y (larger 0 (- right x)) (larger 0 (- bottom y))
+}
+
+fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics Callable previous List -> (| Mounted Nothing) {
+    anchor := clipped-anchor node.bounds clip
+    when (or (not node.widget.enabled) (<= anchor.width 0) (<= anchor.height 0)) { ^ nothing }
+    children := node.children
+    attached := false
+    index := 0
+    for child (items node.children) {
+        updated := mount-overlays app child anchor viewport metrics previous
+        when (not (= updated nothing)) {
+            children := replace-at (move children) index updated
+            attached := true
+        }
+        index += 1
+    }
+    spec := node.widget.overlay
+    when (not (= spec nothing)) {
+        bounds := overlay-bounds spec anchor viewport
+        when (and (> bounds.width 0) (> bounds.height 0)) {
+            local := Viewport bounds.width bounds.height viewport.text-size
+            border := if (and spec.modal (> bounds.width 2) (> bounds.height 2)) 1 else 0
+            columns := - bounds.width (* border 2)
+            rows := - bounds.height (* border 2)
+            build := spec.body
+            body := to-widget (build columns rows)
+            when (> border 0) {
+                content := Node (direction = Layout.layout-y) \
+                    (width = (Layout.fixed (Layout.px columns))) (height = (Layout.fixed (Layout.px rows)))
+                body := Widget "dialog-content" (layout = content) (children = [body])
+            }
+            surface := Widget "overlay" spec.id (Node (direction = Layout.layout-y) (padding = (Layout.inset (Layout.px border)))) \
+                (role = panel-role) (children = [body])
+            key := interpolate node.key "/overlay:" (length spec.id) ":" spec.id
+            placed := Layout.layout (widget-node surface metrics) local
+            popup := translate-overlay (mount surface placed key) bounds.x bounds.y
+            saved := @ app.focus
+            for old (items previous) {
+                when (= old.key key) { saved := old.return-focus }
+            }
+            $append-list-ref app.overlays (OverlayEntry key node.key spec saved)
+            nested := mount-overlays app popup popup.bounds viewport metrics previous
+            children := append (move children) (if (= nested nothing) popup else nested)
+            attached := true
+        }
+    }
+    if attached (Mounted node.key node.widget node.bounds (move children)) else nothing
+}
+
+; Keep the active modal and its own popovers above other surfaces.
+fun order-overlays app Ui {
+    modal := active-modal app
+    when (= modal nothing) { ^ nothing }
+    root := find-widget app modal.key
+    background := []
+    foreground := []
+    for entry (items (overlays app)) {
+        if (= (length (widget-path root entry.key)) 0) {
+            background := append (move background) entry
+        } else { foreground := append (move foreground) entry }
+    }
+    for entry (items foreground) { background := append (move background) entry }
+    @= app.overlays (move background)
+    nothing
+}
+
+fun overlay-key entries List -> String {
+    if (= (length entries) 0) "" else entries.[(- (length entries) 1)].key
+}
+
+fun update-overlay-focus app Ui previous List {
+    index := length previous
+    while (> index 0) {
+        index -= 1
+        old := previous.[index]
+        when (and old.spec.modal (not (is-overlay app old.key))) {
+            set-focus app (if (= (find-widget app old.return-focus) nothing) "" else old.return-focus)
+        }
+    }
+    modal := active-modal app
+    when (not (= modal nothing)) {
+        root := find-widget app modal.key
+        when (= (length (widget-path root (@ app.focus))) 0) {
+            ordered := tab-order (focusables app root)
+            set-focus app (if (= (length ordered) 0) root.key else ordered.[0].key)
+        }
+    }
+    nothing
+}
+
 fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
     native := $native-layout root viewport [Layout.measure frame-rect-class frame-mounted-class metrics]
     tree := nothing
@@ -86,12 +226,22 @@ fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
         tree := native.[0]
         hooks := native.[1]
     }
+    previous := overlays app
+    @= app.overlays []
+    layered := mount-overlays app tree tree.bounds viewport metrics previous
+    when (not (= layered nothing)) { tree := layered }
     @= app.mounted tree
     @= app.events []
+    order-overlays app
+    when (not (= (overlay-key previous) (overlay-key (overlays app)))) {
+        @= app.hover ""
+        @= app.pressed ""
+    }
     clear-stale-key tree app.focus
     clear-stale-key tree app.hover
     clear-stale-key tree app.pressed
-    when hooks { run-layout-hooks app tree [] }
+    update-overlay-focus app previous
+    when (or hooks (> (length (overlays app)) 0)) { run-layout-hooks app tree [] }
     tree
 }
 

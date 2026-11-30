@@ -165,11 +165,11 @@ tui.draw driver app (view-ui.column { view-ui.label "empty" })
 assert (= (view-ui.focused-key app) "")
 
 ; Named components can take typed slots and decorate an existing widget.
-view-ui.define-widget (component settings id String body Callable -> Widget {
+view-ui.widget settings id String body Callable -> Widget {
     view-ui.widget (view-ui.card-panel "Settings" body) {
         id = id
     }
-})
+}
 
 tab := &+ 0
 option := &+ -1
@@ -306,3 +306,74 @@ view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.pointer-up 1.5 
 assert (= (@ scroll-clicks) 1)
 view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.wheel-event 1.5 1.5 (delta = -1))
 assert (= (@ scroll-offset) 0)
+
+; Popup placement, composition, and input use the same mounted geometry.
+overlay-app := (ui)
+overlay-buffer := term.virtual-term-buffer 22 9
+overlay-driver := tui.terminal-driver overlay-buffer
+menu := (Disclosure)
+picked := &+ 0
+modal := &+ false
+opened := &+ 0
+reported-choice := &+ -1
+overlay-view := lambda {
+    page := view-ui.column {
+        event view-ui.changed delivery { @= reported-choice (view-ui.payload delivery).value }
+        view-ui.button "open" "Open" (lambda delivery { @= modal true, @= opened (+ (@ opened) 1) })
+        view-ui.label "Background"
+        view-ui.spacer 1 4
+        view-ui.combo-box "picker" ["One" "Two" "Three"] picked menu
+        view-ui.label "Unmoved"
+    }
+    if (@ modal) (view-ui.dialog page "confirm" 16 5 (lambda { @= modal false }) (lambda columns rows {
+        view-ui.column {
+            view-ui.button "first" "Confirm" (lambda delivery { @= modal false })
+            view-ui.button "last" "Cancel" (lambda delivery { @= modal false })
+            view-ui.label "UnbreakableAndWiderThanDialog"
+        }
+    })) else page
+}
+overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
+trigger := overlay-tree.children.[0]
+select := overlay-tree.children.[3]
+following := overlay-tree.children.[4].bounds
+view-ui.set-focus overlay-app select.key
+view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
+overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
+assert (= overlay-tree.children.[4].bounds following)
+entry := (view-ui.overlays overlay-app).[0]
+popup := view-ui.find-widget overlay-app entry.key
+assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
+assert (starts-with (term.virtual-lines overlay-buffer).[popup.bounds.y] " › One")
+second := popup.children.[0].children.[1]
+x := + second.bounds.x 0.5
+y := + second.bounds.y 0.5
+view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-down x y)
+view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-up x y)
+assert (= (@ picked) 1)
+assert (= (@ reported-choice) 1)
+view-ui.draw overlay-driver overlay-app (overlay-view)
+assert (= (length (view-ui.overlays overlay-app)) 0)
+
+view-ui.set-focus overlay-app trigger.key
+view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
+overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
+entry := (view-ui.overlays overlay-app).[0]
+popup := view-ui.find-widget overlay-app entry.key
+body := popup.children.[0].children.[0]
+first := body.children.[0]
+last := body.children.[1]
+right := - (+ popup.bounds.x popup.bounds.width) 1
+assert (= (term.virtual-snapshot overlay-buffer).[(- (+ popup.bounds.y popup.bounds.height) 2)].[right].text "│")
+assert (= (view-ui.focused-key overlay-app) first.key)
+view-ui.dispatch-input overlay-app (view-ui.key-input "shift-tab")
+assert (= (view-ui.focused-key overlay-app) last.key)
+view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-down 0.5 0.5)
+view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-up 0.5 0.5)
+assert (= (@ opened) 1)
+assert (@ modal)
+assert (starts-with (term.virtual-lines overlay-buffer).[0] " Open")
+view-ui.dispatch-input overlay-app (view-ui.key-input "escape")
+view-ui.draw overlay-driver overlay-app (overlay-view)
+assert (not (@ modal))
+assert (= (view-ui.focused-key overlay-app) trigger.key)

@@ -37,6 +37,15 @@ method handle-event action Callable delivery EventDelivery -> Nothing {
 struct EventHandler kind EventKind action EventAction
 struct EventRecord kind EventKind source String path List handled-by List consumed Boolean
 
+struct Overlay [
+    id String
+    width Number
+    height Number
+    body Callable
+    dismiss Callable
+    modal Boolean = false
+]
+
 struct Widget [
     name String
     id String = ""
@@ -54,6 +63,7 @@ struct Widget [
     wrap Boolean = true
     tooltip String = ""
     scroll-offset (| &+Number Nothing) = nothing
+    overlay (| Overlay Nothing) = nothing
 ]
 
 struct Mounted [
@@ -61,6 +71,13 @@ struct Mounted [
     widget Widget
     bounds Rect
     children List
+]
+
+struct OverlayEntry [
+    key String
+    owner String
+    spec Overlay
+    return-focus String
 ]
 
 struct Ui [
@@ -72,6 +89,7 @@ struct Ui [
     route &+List
     dispatching &+Boolean
     pointer (&+ (| Input Nothing)) = (&+ nothing)
+    overlays &+List = (&+ [])
 ]
 
 struct Input [

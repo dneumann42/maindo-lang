@@ -7,6 +7,7 @@ use maindo.Tui as tui
 use maindo.Tui import [TerminalTheme]
 use maindo.Layout
 use maindo.Layout import [grow end]
+use maindo.LayoutResolve import [larger smaller]
 
 theme-names := ["Classic" "Light" "High contrast" "Warm sepia" "Dark"]
 module-names := ["Render" "Audio" "Input" "Networking" "Logging"]
@@ -98,7 +99,7 @@ dialog := &+ ""
 prompt := &+ "Untitled"
 prompt-edit := &+ (EditorState)
 
-ui.define-widget (component gallery-section title String content Callable -> Widget {
+ui.widget gallery-section title String content Callable -> Widget {
     ui.column {
         width = (grow)
         padding = 1
@@ -111,7 +112,7 @@ ui.define-widget (component gallery-section title String content Callable -> Wid
         }
         (content)
     }
-})
+}
 
 fun gallery-width -> Number {
     size := (terminal-size)
@@ -183,7 +184,7 @@ fun gallery-style -> TerminalTheme {
         (surface text palette.[5]) (surface text palette.[6]) (ink palette.[10]) (ink palette.[9]))
 }
 
-ui.define-widget (component controls model Gallery -> Widget {
+ui.widget controls model Gallery -> Widget {
     narrow := < (gallery-width) 57
     ui.column {
         width = (grow)
@@ -213,9 +214,9 @@ ui.define-widget (component controls model Gallery -> Widget {
             }
         })
     }
-})
+}
 
-ui.define-widget (component entry-controls model Gallery -> Widget {
+ui.widget entry-controls model Gallery -> Widget {
     ui.column {
         gallery-section "Text entry" (lambda {
             ui.column {
@@ -242,9 +243,9 @@ ui.define-widget (component entry-controls model Gallery -> Widget {
             }
         })
     }
-})
+}
 
-ui.define-widget (component gallery-cards model Gallery -> Widget {
+ui.widget gallery-cards model Gallery -> Widget {
     gallery-section "Tabs & cards" (lambda {
         ui.tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats (lambda index {
             cond {
@@ -259,13 +260,13 @@ ui.define-widget (component gallery-cards model Gallery -> Widget {
             }
         })
     })
-})
+}
 
 fun scroll-horizontal model Gallery delta Number {
     ui.set-scroll-position model.horizontal (+ (@ model.horizontal) delta) 10 3
 }
 
-ui.define-widget (component scrolling model Gallery -> Widget {
+ui.widget scrolling model Gallery -> Widget {
     gallery-section "Scrolling containers" (lambda {
         ui.column {
             ui.caption "Wheel or drag the scrollbar to browse the module list."
@@ -299,7 +300,7 @@ ui.define-widget (component scrolling model Gallery -> Widget {
             }
         }
     })
-})
+}
 
 fun compare-text left String right String -> Number {
     cursor := 0
@@ -319,7 +320,7 @@ fun item-value index Number column Number {
     }
 }
 
-ui.define-widget (component inventory model Gallery -> Widget {
+ui.widget inventory model Gallery -> Widget {
     room := - (gallery-width) 10
     item := if (< room 24) 10 else (// (* room 0.50) 1)
     category := if (< room 24) 7 else (// (* room 0.32) 1)
@@ -339,7 +340,7 @@ ui.define-widget (component inventory model Gallery -> Widget {
             }
         }
     })
-})
+}
 
 fun member-value member Member column Number {
     cond {
@@ -352,7 +353,7 @@ fun member-value member Member column Number {
     }
 }
 
-ui.define-widget (component members-table model Gallery -> Widget {
+ui.widget members-table model Gallery -> Widget {
     members := @ model.members
     narrow := < (gallery-width) 80
     widths := if narrow [7 9 6 5 3 5] else [12 20 12 9 6 12]
@@ -365,9 +366,9 @@ ui.define-widget (component members-table model Gallery -> Widget {
     }) model.member-sort model.member-offset (rows = 5) (compare = (lambda left right col {
         if (= col 4) (- members.[left].hours members.[right].hours) else (compare-text (member-value members.[left] col) (member-value members.[right] col))
     }))
-})
+}
 
-ui.define-widget (component dialogs model Gallery -> Widget {
+ui.widget dialogs model Gallery -> Widget {
     gallery-section "Dialogs" (lambda {
         ui.column {
             ui.row {
@@ -392,7 +393,7 @@ ui.define-widget (component dialogs model Gallery -> Widget {
             members-table model
         }
     })
-})
+}
 
 fun blank-text text String -> Boolean {
     for ch (items text) {
@@ -437,15 +438,18 @@ fun add-member model Gallery form MemberDraft {
     finish model (interpolate "Added " member.name)
 }
 
-ui.define-widget (component identity-fields form MemberDraft -> Widget {
+ui.widget identity-fields form MemberDraft columns Number -> Widget {
+    narrow := < columns 58
+    field-room := larger 1 (- columns 2)
     ui.column {
         ui.row {
+            direction = (if narrow Layout.layout-y else Layout.layout-x)
             gap = 1
             ui.labeled "Full name" {
-                ui.text-field "name" form.name (gallery-field-width 24) (placeholder = "Grace Hopper") (state = form.name-edit)
+                ui.text-field "name" form.name (smaller 24 field-room) (placeholder = "Grace Hopper") (state = form.name-edit)
             }
             ui.labeled "Email" {
-                ui.text-field "email" form.email (gallery-field-width 28) (placeholder = "grace@example.com") (state = form.email-edit)
+                ui.text-field "email" form.email (smaller 28 field-room) (placeholder = "grace@example.com") (state = form.email-edit)
             }
         }
         ui.row {
@@ -454,11 +458,12 @@ ui.define-widget (component identity-fields form MemberDraft -> Widget {
             ui.labeled "Team" { ui.combo-box "team" teams form.team form.team-menu "Choose a team" }
         }
     }
-})
+}
 
-ui.define-widget (component access-fields form MemberDraft -> Widget {
+ui.widget access-fields form MemberDraft columns Number -> Widget {
     ui.column {
         ui.row {
+            direction = (if (< columns 38) Layout.layout-y else Layout.layout-x)
             gap = 1
             ui.labeled "Access areas" { ui.multi-select "access" access-areas form.access form.access-menu }
             ui.labeled "Hours / week" { ui.int-number-field "hours" form.hours 1 1 60 12 (state = form.hours-edit) }
@@ -471,26 +476,26 @@ ui.define-widget (component access-fields form MemberDraft -> Widget {
             ui.caption (interpolate "Weekly cost: $" (* (@ form.rate) (@ form.hours)))
         }
     }
-})
+}
 
-ui.define-widget (component about-fields form MemberDraft -> Widget {
+ui.widget about-fields form MemberDraft columns Number -> Widget {
     ui.column {
-        ui.labeled "Bio" { ui.multiline-field "bio" form.bio form.bio-edit (gallery-field-width 48) 3 }
+        ui.labeled "Bio" { ui.multiline-field "bio" form.bio form.bio-edit (larger 1 (smaller 48 (- columns 2))) 3 }
         ui.checkbox "welcome" "Send a welcome email" form.welcome
         ui.checkbox "agree" "I checked this person's details with them" form.agreed
     }
-})
+}
 
-ui.define-widget (component member-form model Gallery form MemberDraft -> Widget {
+ui.widget member-form model Gallery form MemberDraft columns Number -> Widget {
     gallery-section "Add team member" (lambda {
         ui.column {
             event ui.committed delivery { add-member model form }
             ui.caption "Changes remain in the draft until you add the member."
             ui.tabbed-view "member-draft" ["Identity" "Access & schedule" "About"] form.page (lambda tab {
                 cond {
-                    (= tab 0) = (identity-fields form)
-                    (= tab 1) = (access-fields form)
-                    true = (about-fields form)
+                    (= tab 0) = (identity-fields form columns)
+                    (= tab 1) = (access-fields form columns)
+                    true = (about-fields form columns)
                 }
             })
             when (@ form.tried) { ui.caption (member-error form) }
@@ -502,13 +507,13 @@ ui.define-widget (component member-form model Gallery form MemberDraft -> Widget
             }
         }
     })
-})
+}
 
-ui.define-widget (component answer-button model Gallery id String label String answer String -> Widget {
+ui.widget answer-button model Gallery id String label String answer String -> Widget {
     ui.button id label (lambda delivery { finish model answer })
-})
+}
 
-ui.define-widget (component popup model Gallery kind String -> Widget {
+ui.widget popup model Gallery kind String columns Number -> Widget {
     title := cond {
         (= kind "alert") = "Build"
         (= kind "confirm") = "Delete"
@@ -542,7 +547,7 @@ ui.define-widget (component popup model Gallery kind String -> Widget {
                     }
                 })
                 true = (ui.column {
-                    ui.labeled "Name the new folder" { ui.text-field "prompt" prompt (gallery-field-width 28) (state = (@ prompt-edit)) }
+                    ui.labeled "Name the new folder" { ui.text-field "prompt" prompt (larger 1 (smaller 28 (- columns 2))) (state = (@ prompt-edit)) }
                     ui.row {
                         gap = 1
                         ui.button "ok" "OK" (lambda delivery { finish model (interpolate "prompt: " (@ prompt)) })
@@ -552,9 +557,9 @@ ui.define-widget (component popup model Gallery kind String -> Widget {
             }
         }
     })
-})
+}
 
-ui.define-widget (component main-page model Gallery -> Widget {
+ui.widget main-page model Gallery -> Widget {
     width := (gallery-width)
     tabs := if (< width 51) ["Ctl" "Edit" "Cards" "List" "Tbl" "Dlg"] else ["Controls" "Entry" "Cards" "Scroll" "Tables" "Dialogs"]
     status-height := if (@ model.intro) 2 else 0
@@ -606,17 +611,15 @@ ui.define-widget (component main-page model Gallery -> Widget {
             ui.caption (interpolate "Count: " (@ model.count))
         }
     }
-})
+}
 
 struct GalleryView current &+Gallery
 
 method build-view view GalleryView app Ui -> Widget {
     model := @ view.current
     active := @ dialog
-    available := - (gallery-height) 4
-    dialog-height := if (< available 1) 1 else available
     when (= active "") { @= model.dialog-scroll 0 }
-    ui.column {
+    page := ui.column {
         width = (grow)
         height = (grow)
         padding = 1
@@ -624,7 +627,6 @@ method build-view view GalleryView app Ui -> Widget {
         event ui.key-event delivery {
             name := (ui.payload delivery).name
             cond {
-                (and (not (= active "")) (= name "escape")) = { @= dialog "" }
                 (and (= active "") (= name "+")) = (change-count model 1)
                 (and (= active "") (= name "-")) = (change-count model -1)
                 true = (ui.reemit delivery)
@@ -643,13 +645,16 @@ method build-view view GalleryView app Ui -> Widget {
                 }
             }
         }
-        cond {
-            (= active "") = (main-page model)
-            true = (ui.scroll-area active dialog-height model.dialog-scroll (lambda {
-                if (= active "member") (member-form model (@ draft)) else (popup model active)
-            }))
-        }
+        main-page model
     }
+    when (= active "") { ^ page }
+    width := if (= active "member") 68 else 48
+    height := if (= active "member") 21 else (if (= active "prompt") 12 else 10)
+    ui.dialog page active width height (lambda { @= dialog "" }) (lambda columns rows {
+        ui.scroll-area active rows model.dialog-scroll (lambda {
+            if (= active "member") (member-form model (@ draft) columns) else (popup model active columns)
+        })
+    })
 }
 
 tui.run-terminal (GalleryView gallery) "ctrl-q" gallery-style (reuse-hover = true)

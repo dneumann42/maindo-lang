@@ -14,14 +14,21 @@ Tab moves focus, arrow keys change the active tab or control, and Ctrl+Q exits.
 
 Run `bin/maindo -r examples/gallery.maindo` for the Ellipse widget gallery
 adapted to the terminal. It includes sortable inventory, theme presets,
-scrolling examples, and a team-member form with validation.
+scrolling examples, and a team-member dialog with validation. Menus and
+selects open above or below their controls without shifting the page.
+The team-member form demonstrates selects inside a dialog.
+
+Use `ui.popover anchor id width height dismiss body` for anchored content
+or `ui.dialog anchor id width height dismiss body` for a centered modal.
+Return the decorated anchor from the view while the overlay is open.
+The body callback receives the available content width and height in cells.
 
 ```maindo
 use maindo.Ui as ui
 
-ui.define-widget (component settings-panel title String body Callable {
+ui.widget settings-panel title String body Callable {
     ui.card-panel title body
-})
+}
 
 view := lambda {
     settings-panel "Settings" (ui.slot (with {

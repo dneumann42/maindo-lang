@@ -1,7 +1,8 @@
-include uiChoices
+include uiScrolling
 
 use maindo.Layout
 use maindo.Layout import [grow]
+use maindo.LayoutResolve import [larger]
 
 fun card-panel title String body Callable (actions (| Callable Nothing) = nothing) -> Widget {
     column {
@@ -79,11 +80,11 @@ command widget-list forms {
     move children
 }
 
-fun menu-targets menu Mounted -> List {
+fun menu-targets app Ui menu Mounted -> List {
     when (< (length menu.children) 2) { ^ [] }
     candidates := []
-    for child (items menu.children.[1].children) {
-        entries := focusables child
+    for child (items menu.children.[1].children.[0].children.[0].children) {
+        entries := focusables app child
         when (> (length entries) 0) { candidates := append (move candidates) entries.[0] }
     }
     move candidates
@@ -101,7 +102,7 @@ fun menu-key delivery EventDelivery state Disclosure {
         (one-of key ["down" "up"]) = {
             @= state.open true
             @= state.cursor 0
-            entries := menu-targets menu
+            entries := menu-targets delivery.app menu
             count := length entries
             when (> count 0) {
                 current := focused-key delivery.app
@@ -118,8 +119,9 @@ fun menu-key delivery EventDelivery state Disclosure {
     }
 }
 
-fun menu-control id String title String state Disclosure items Any -> Widget {
-    widget "menu" {
+fun menu-control id String title String state Disclosure content Any -> Widget {
+    when (not (@ state.open)) { @= state.offset 0 }
+    anchor := widget "menu" {
         id = id
         direction = Layout.layout-y
         role = panel-role
@@ -130,7 +132,7 @@ fun menu-control id String title String state Disclosure items Any -> Widget {
         }
         after-layout app entry {
             when (and (@ state.open) (>= (@ state.cursor) 0)) {
-                targets := menu-targets entry
+                targets := menu-targets app entry
                 when (> (length targets) 0) { set-focus app targets.[0].key }
                 @= state.cursor -1
             }
@@ -139,8 +141,16 @@ fun menu-control id String title String state Disclosure items Any -> Widget {
             @= state.open (not (@ state.open))
             @= state.cursor -1
         })
-        items
     }
+    when (or (= content nothing) (= (length content.children) 0)) { ^ anchor }
+    width := + 4 (text-column title 0)
+    for item (items content.children) { width := larger width (+ 2 (text-column item.text 0)) }
+    popover anchor "items" width (length content.children) (lambda {
+        @= state.open false
+        @= state.offset 0
+    }) (lambda columns rows {
+        scroll-area "items" rows state.offset (lambda { content })
+    })
 }
 
 command menu id title state body {

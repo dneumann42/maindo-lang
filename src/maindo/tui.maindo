@@ -108,30 +108,47 @@ fun unwrapped-lines text String -> List { $terminal-lines text nothing }
 
 ; The driver checks the scene at entry. The recursive walk uses mounted
 ; children and the clips and styles constructed here.
-fun build-surface app entry parent viewport inherited theme -> Surface {
+fun build-surface app entry parent viewport inherited theme origin-x Number origin-y Number -> Surface {
     widget := entry.widget
-    clip := visible-clip entry.bounds parent
+    bounds := entry.bounds
+    bounds.x -= origin-x
+    bounds.y -= origin-y
+    clip := visible-clip bounds parent
     style := face-style app entry inherited theme
     solid := (or (one-of widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role
         view-ui.panel-role view-ui.bar-role view-ui.title-role view-ui.tab-role view-ui.selected-role view-ui.badge-role])
         (and widget.focusable (surface-active entry.key app.focus)))
     children := []
     for child (items entry.children) {
-        children := append (move children) (build-surface app child clip viewport style theme)
+        when (not (view-ui.is-overlay app child.key)) {
+            children := append (move children) (build-surface app child clip viewport style theme origin-x origin-y)
+        }
     }
     padding := widget.layout.padding
     left := Layout.to-px padding.left viewport
     right := Layout.to-px padding.right viewport
     top := Layout.to-px padding.top viewport
-    width := maximum 0 (- (- entry.bounds.width left) right)
+    width := maximum 0 (- (- bounds.width left) right)
     text := if (= widget.face nothing) widget.text else (view-ui.widget-face app entry)
     lines := cond {
         (= text "") = []
         widget.wrap = (wrap-lines text width)
         true = (unwrapped-lines text)
     }
-    (Surface clip (edge (+ entry.bounds.x left)) (edge (+ entry.bounds.y top))
+    (Surface clip (edge (+ bounds.x left)) (edge (+ bounds.y top))
         style solid (move lines) (move children))
+}
+
+fun dialog-lines width Number height Number -> List {
+    horizontal := repeat-text "─" (- width 2)
+    top := interpolate "╭" horizontal "╮"
+    middle := interpolate "│" (repeat-text " " (- width 2)) "│"
+    bottom := interpolate "╰" horizontal "╯"
+    lines := [(record [text = top])]
+    for row (range 1 (- height 1)) {
+        lines := append (move lines) (record [text = middle])
+    }
+    append (move lines) (record [text = bottom])
 }
 
 method present driver TerminalDriver app Ui tree Mounted -> Nothing {
@@ -141,15 +158,39 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     look := if (= base nothing) (term.style []) else (base)
     theme := if (is look TerminalTheme) look else nothing
     style := if (= theme nothing) look else theme.background
-    display := build-surface app tree screen viewport style theme
+    display := build-surface app tree screen viewport style theme 0 0
     tooltip := view-ui.hovered-tooltip app
     styles := [style]
-    when (and (> viewport.height 0) (not (= tooltip ""))) {
+    when (and (= (length (view-ui.overlays app)) 0) (> viewport.height 0) (not (= tooltip ""))) {
         tooltip-style := if (= theme nothing) (term.join-style style term.reverse) else theme.selection
         text := (unwrapped-lines tooltip).[0].text
         styles := [style tooltip-style text]
     }
-    term.term-put-grid driver.buffer ($terminal-raster (move display) viewport (move styles))
+    grid := $terminal-raster (move display) viewport (move styles)
+    layers := []
+    for overlay (items (view-ui.overlays app)) {
+        popup := view-ui.find-widget app overlay.key
+        bounds := popup.bounds
+        x := edge bounds.x
+        y := edge bounds.y
+        width := - (edge (+ bounds.x bounds.width)) x
+        height := - (edge (+ bounds.y bounds.height)) y
+        when (and (> width 0) (> height 0)) {
+            local := Viewport width height 1
+            clip := Clip 0 width 0 height
+            surface := build-surface app popup clip local style theme x y
+            when (and overlay.spec.modal (> width 2) (> height 2) (> popup.widget.layout.padding.top.value 0)) {
+                surface.start := 0
+                surface.top := 0
+                surface.lines := dialog-lines width height
+            }
+            buffer := term.virtual-term-buffer width height
+            term.term-put-grid buffer ($terminal-raster (move surface) local [style])
+            layers := append (move layers) (record [x = x, y = y, grid = (term.virtual-snapshot buffer)])
+        }
+    }
+    when (> (length layers) 0) { grid := $terminal-composite (move grid) (move layers) }
+    term.term-put-grid driver.buffer (move grid)
     term.term-flush driver.buffer
     nothing
 }

@@ -680,7 +680,10 @@ method term-put-cells self NativeTermBuffer cells (List Record) {
 method term-put-grid self NativeTermBuffer rows (List (List Record)) {
     previous := if self.incremental (@ self.frame) else []
     output := $terminal-grid-diff rows (move previous) tostring
-    when (not (= output "")) { print output }
+    when (not (= output "")) {
+        ; Terminals supporting synchronized output display the diff atomically.
+        print (if self.incremental (interpolate (ansi "?2026h") output (ansi "?2026l")) else output)
+    }
     when self.incremental { @= self.frame (move rows) }
     nothing
 }
@@ -779,7 +782,7 @@ fun virtual-blank-row width Number -> (List Record) {
     cells := []
     index := 0
     while (< index width) {
-        cells := append cells (virtual-blank-cell)
+        cells := append (move cells) (virtual-blank-cell)
         index := + index 1
     }
     cells
@@ -788,8 +791,9 @@ fun virtual-blank-row width Number -> (List Record) {
 fun virtual-blank-grid width Number height Number -> (List (List Record)) {
     rows := []
     index := 0
+    row := virtual-blank-row width
     while (< index height) {
-        rows := append rows (virtual-blank-row width)
+        rows := append (move rows) row
         index := + index 1
     }
     rows

@@ -1,5 +1,5 @@
 include uiControls
-include uiInput
+include uiScene
 
 use maindo.Layout
 use maindo.Layout import [grow]
@@ -75,30 +75,38 @@ fun tabbed-view id String labels List selected &+Number body Callable -> Widget 
 struct Disclosure [
     open &+Boolean = (&+ false)
     cursor &+Number = (&+ 0)
+    offset &+Number = (&+ 0)
 ]
 
 fun disclosure title String id String state Disclosure options List option Callable choose Callable (tab-index Number = 0) -> Widget {
-    widget "disclosure" {
+    count := length options
+    anchor := widget "disclosure" {
         id = id
-        direction = Layout.layout-y
+        text = (interpolate title (if (@ state.open) " ▴" else " ▾"))
+        role = field-role
+        wrap = false
         focusable = true
         tab-index = tab-index
         emits changed
         event activated delivery {
-            if (@ state.open) {
-                when (> (length options) 0) { choose delivery (choice-index (@ state.cursor) (length options)) }
-            } else {
-                @= state.open true
+            when (> count 0) {
+                input := payload delivery
+                if (not (@ state.open)) {
+                    @= state.open true
+                } else {
+                    if (and (is input Input) (= input.kind.name pointer-up.name)) {
+                        @= state.open false
+                    } else { choose delivery (choice-index (@ state.cursor) count) }
+                }
             }
         }
         event lost-focus delivery {
-            ; A pointer click on an option can move focus to a child.
             when (not (focus-within delivery)) { @= state.open false }
             reemit delivery
         }
         event key-event delivery {
             input := payload delivery
-            next := choice-key input (@ state.cursor) (length options)
+            next := choice-key input (@ state.cursor) count
             cond {
                 (= input.name "escape") = { @= state.open false }
                 (>= next 0) = {
@@ -109,32 +117,43 @@ fun disclosure title String id String state Disclosure options List option Calla
             }
         }
         event wheel-event delivery {
-            count := length options
             if (and (@ state.open) (> count 0)) {
                 @= state.cursor (choice-index (+ (@ state.cursor) (payload delivery).delta) count)
             } else { reemit delivery }
         }
-        label (interpolate title (if (@ state.open) " ▴" else " ▾"))
-        when (@ state.open) {
-            do {
-                children := []
-                count := length options
-                cursor := choice-index (@ state.cursor) count
-                first := LayoutResolve.larger 0 (- cursor 5)
-                for index (range first (LayoutResolve.smaller count (+ first 6))) {
-                    face := interpolate (if (= index cursor) "> " else "  ") (option index)
-                    item := button (tostring index) face (lambda delivery {
-                        @= state.cursor index
-                        choose delivery index
-                        set-focus delivery.app (parent-key delivery)
-                    }) -1
-                    option-widget := widget item { emits changed }
-                    children := append (move children) option-widget
-                }
-                move children
-            }
-        }
     }
+    when (or (not (@ state.open)) (= count 0)) { ^ anchor }
+    width := text-column anchor.text 0
+    for index (range 0 count) {
+        width := LayoutResolve.larger width (+ 4 (text-column (option index) 0))
+    }
+    popover anchor "options" width (LayoutResolve.smaller count 6) (lambda { @= state.open false }) \
+        (lambda columns rows {
+            cursor := choice-index (@ state.cursor) count
+            first := LayoutResolve.clamp-size (- cursor (- rows 1)) 0 (LayoutResolve.larger 0 (- count rows))
+            choices := []
+            for index (range first (LayoutResolve.smaller count (+ first rows))) {
+                face := interpolate (if (= index cursor) "› " else "  ") (option index)
+                item := button (tostring index) face (lambda delivery {
+                    @= state.cursor index
+                    choose delivery index
+                    owner := top-overlay delivery.app
+                    when (not (= owner nothing)) { set-focus delivery.app owner.owner }
+                }) -1
+                row := widget item {
+                    width = (grow)
+                    height = 1
+                    wrap = false
+                    role = (if (= index cursor) selected-role else button-role)
+                    emits changed
+                }
+                choices := append (move choices) row
+            }
+            column {
+                width = (grow)
+                move choices
+            }
+        })
 }
 
 fun focus-within delivery EventDelivery -> Boolean {
@@ -154,6 +173,7 @@ fun parent-key delivery EventDelivery -> String {
 fun combo-box id String options List selected &+Number state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
     index := @ selected
     face := if (and (>= index 0) (< index (length options))) options.[index] else placeholder
+    when (and (not (@ state.open)) (>= index 0) (< index (length options))) { @= state.cursor index }
     disclosure face id state options (lambda i { options.[i] }) (lambda delivery choice {
         @= state.open false
         change-choice delivery id selected choice

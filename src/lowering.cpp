@@ -1230,12 +1230,12 @@ private:
             if (!head || head->type != Node::Type::Symbol) return {};
             auto form = syntax_node(original->value);
             const auto count = as_real(skip->value);
-            if (!(count >= 1 && count <= form.children.size() && count == std::floor(count)))
+            if (form.children.empty() || !(count >= 0 && count <= form.children.size() && count == std::floor(count)))
                 return {};
             form.offset = form.children.front().offset;
-            form.children.erase(form.children.begin() + 1,
+            form.children.erase(form.children.begin(),
                                 form.children.begin() + static_cast<std::size_t>(count));
-            form.children.front() = *head;
+            form.children.insert(form.children.begin(), *head);
             form.children.front().offset = form.offset;
             form.lexeme.clear();
             // Replacing the operator keeps the operands in their original scope.
@@ -2162,7 +2162,7 @@ private:
         {
             arity(3);
             auto known = stage(scope, node);
-            check(known.has_value(), "syntax-with-head expects a quoted name, staged syntax, and a positive head length");
+            check(known.has_value(), "syntax-with-head expects a quoted name, staged syntax, and a valid head length");
             return constant(code, known->value);
         }
         if (op == "quote")

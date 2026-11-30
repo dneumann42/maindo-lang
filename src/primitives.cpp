@@ -383,7 +383,8 @@ namespace
     X(TerminalDiff, "$terminal-grid-diff", 3) \
     X(AppendRef, "$append-list-ref", 2) \
     X(NativeLayout, "$native-layout", 3) \
-    X(MountedHasKey, "$mounted-has-key", 2)
+    X(MountedHasKey, "$mounted-has-key", 2) \
+    X(TerminalComposite, "$terminal-composite", 2)
 
 enum class Opcode : std::uint32_t
 {
@@ -759,6 +760,53 @@ Object terminal_raster(const Object &surface, const Object &viewport, const List
     return grid;
 }
 
+// Layers are opaque rectangles of complete styled cells. If an edge cuts
+// a wide glyph underneath, blank the uncovered part of that glyph too.
+Object terminal_composite(List grid, const List &layers)
+{
+    const auto continuation = [](const Object &cell) {
+        return as<String>(surface_field(cell, "text")).text.empty();
+    };
+    const auto blank = [](Object &cell) {
+        cell = terminal_cell(" ", surface_field(cell, "style"));
+    };
+    for (const auto &layer : layers.items)
+    {
+        const auto x = cell_coordinate(surface_field(layer, "x"));
+        const auto y = cell_coordinate(surface_field(layer, "y"));
+        const auto &source = as<List>(surface_field(layer, "grid")).items;
+        for (std::size_t index = 0; index < source.size(); ++index)
+        {
+            const auto row = y + static_cast<std::int64_t>(index);
+            if (row < 0 || row >= std::ssize(grid.items)) continue;
+            auto target = as<List>(grid.items[row]);
+            const auto &cells = as<List>(source[index]).items;
+            const auto left = std::max<std::int64_t>(0, x);
+            const auto right = std::min(std::ssize(target.items), x + std::ssize(cells));
+            if (left >= right) continue;
+
+            auto lead = left;
+            while (lead > 0 && continuation(target.items[lead])) --lead;
+            for (; lead < left; ++lead) blank(target.items[lead]);
+            for (auto edge = right; edge < std::ssize(target.items) &&
+                 continuation(target.items[edge]); ++edge)
+                blank(target.items[edge]);
+
+            for (auto column = left; column < right; ++column)
+            {
+                const auto source_column = column - x;
+                target.items[column] = cells[source_column];
+                if ((column == left && source_column > 0 && continuation(cells[source_column])) ||
+                    (column + 1 == right && source_column + 1 < std::ssize(cells) &&
+                     continuation(cells[source_column + 1])))
+                    blank(target.items[column]);
+            }
+            grid.items[row] = std::move(target);
+        }
+    }
+    return grid;
+}
+
 std::string terminal_grid_diff(const List &grid, const List &previous, const Object &format)
 {
     const auto &rows = grid.items;
@@ -782,12 +830,13 @@ std::string terminal_grid_diff(const List &grid, const List &previous, const Obj
             else append_number(Int{static_cast<std::int64_t>(column)});
             output += 'H';
         };
-        position(1);
-        std::size_t cursor = 1;
+        const auto *old = full ? nullptr : &as<List>(old_rows[y]).items;
+        std::size_t cursor = 0;
         const Object *previous_style = nullptr;
         for (std::size_t x = 0; x < cells.size(); ++x)
         {
             const auto &cell = cells[x];
+            if (old && x < old->size() && cell == (*old)[x]) continue;
             const auto &text = as<String>(surface_field(cell, "text")).text;
             if (text.empty()) continue;
             if (cursor != x + 1)
@@ -1459,6 +1508,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return String{terminal_text(as<String>(args[0]).text)};
     case Opcode::TerminalLines:
         return terminal_lines(as<String>(args[0]).text, args[1]);
+    case Opcode::TerminalComposite:
+        return terminal_composite(as<List>(args[0]), as<List>(args[1]));
     case Opcode::TerminalDiff:
         return String{terminal_grid_diff(as<List>(args[0]), as<List>(args[1]), args[2])};
     case Opcode::NativeLayout:
