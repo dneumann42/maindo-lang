@@ -614,7 +614,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::SortText:
     {
         as<List>(args[0]);
-        auto &items = args[0].get_if<List>()->items;
+        auto &items = args[0].edit_list();
         const auto text = [](const Object &item) -> const std::string & { return as<String>(item).text; };
         for (const auto &item : items) text(item);
         std::ranges::sort(items, {}, text);
@@ -785,10 +785,11 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Append:
     {
-        auto *list = args[0].get_if<List>();
-        if (!list) throw std::runtime_error("append expects a list");
-        list->items.push_back(std::move(args[1]));
-        return std::move(*list);
+        if (!args[0].get_if<List>()) throw std::runtime_error("append expects a list");
+        args[0].push_list(std::move(args[1]));
+        auto result = std::move(args[0]);
+        result.diagnostics.reset();
+        return result;
     }
     case Opcode::ClassOf:
         return class_of(args[0]);

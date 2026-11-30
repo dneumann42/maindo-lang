@@ -199,6 +199,43 @@ Value Block::binary(IntOp op, const Value &lhs, const Value &rhs)
   return emit_value(lhs.type(), opcode(op, names) + ' ' + typed(lhs) + ", " + operand(rhs));
 }
 
+std::pair<Value, Value> Block::checked_integer(IntOp op, const Value &lhs, const Value &rhs)
+{
+  require_open();
+  const auto i64 = Type::integer(64);
+  require(lhs.type() == i64 && rhs.type() == i64, "checked arithmetic expects i64");
+  require(op == IntOp::Add || op == IntOp::Sub || op == IntOp::Mul, "invalid checked integer operation");
+  const auto name = std::string("@llvm.s") + (op == IntOp::Add ? "add" : op == IntOp::Sub ? "sub" : "mul") +
+                    ".with.overflow.i64";
+  function_.module_.checked_intrinsics_.insert(name);
+  const auto aggregate = "%v" + std::to_string(function_.next_value_++);
+  const std::string type = "{ i64, i1 }";
+  instructions_.push_back(aggregate + " = call " + type + ' ' + name + '(' + typed(lhs) + ", " + typed(rhs) + ')');
+  return {emit_value(i64, "extractvalue " + type + ' ' + aggregate + ", 0"),
+          emit_value(Type::integer(1), "extractvalue " + type + ' ' + aggregate + ", 1")};
+}
+
+Value Block::phi(const Value &initial, const Block &predecessor)
+{
+  require_open();
+  require(&predecessor.function_ == &function_, "phi predecessor belongs to another function");
+  Value result(initial.type(), "%v" + std::to_string(function_.next_value_++), &function_);
+  phis_.emplace_back(result, "[ " + operand(initial) + ", %" + predecessor.label_ + " ]");
+  return result;
+}
+
+void Block::add_incoming(const Value &phi, const Value &value, const Block &predecessor)
+{
+  require(&predecessor.function_ == &function_ && phi.type() == value.type(), "invalid incoming phi value");
+  for (auto &[result, inputs] : phis_)
+    if (result == phi)
+    {
+      inputs += ", [ " + operand(value) + ", %" + predecessor.label_ + " ]";
+      return;
+    }
+  throw std::invalid_argument("phi belongs to another block");
+}
+
 Value Block::binary(FloatOp op, const Value &lhs, const Value &rhs)
 {
   static constexpr const char *names[] = {"fadd", "fsub", "fmul", "fdiv", "frem"};
@@ -232,6 +269,15 @@ Value Block::integer_cast(IntCast op, const Value &value, Type target_type)
   return emit_value(target_type, opcode(op, names) + ' ' + typed(value) + " to " + target_type.str());
 }
 
+Value Block::pointer_cast(const Value &value, Type target)
+{
+  const bool from_pointer = value.type().is_pointer() && target.is_integer();
+  require(from_pointer || (value.type().is_integer() && target.is_pointer()),
+          "expected pointer and integer types for pointer cast");
+  return emit_value(target, std::string(from_pointer ? "ptrtoint " : "inttoptr ") +
+                    typed(value) + " to " + target.str());
+}
+
 Value Block::select(const Value &condition, const Value &if_true, const Value &if_false)
 {
   require(condition.type() == Type::integer(1), "select condition must be i1");
@@ -243,6 +289,15 @@ Address Block::stack_slot(Type element)
 {
   require(!element.is_void(), "cannot allocate a void element");
   return Address(element, emit_value(Type::pointer(), "alloca " + element.str()));
+}
+
+Address Block::entry_slots(Type element, std::size_t count)
+{
+  require(!element.is_void() && count, "invalid entry allocation");
+  const auto name = "%v" + std::to_string(function_.next_value_++);
+  function_.entry_allocas_.push_back(name + " = alloca " + element.str() + ", i64 " +
+                                      std::to_string(count));
+  return Address(element, Value(Type::pointer(), name, &function_));
 }
 
 Value Block::load(const Address &address)
@@ -441,13 +496,17 @@ void Module::write(std::ostream &out) const
       if (!block->terminated_)
         throw std::logic_error("unterminated block " + block->label_ + " in " + function->name_);
 
+  for (const auto &intrinsic : checked_intrinsics_)
+    out << "declare { i64, i1 } " << intrinsic << "(i64, i64)\n";
+
   for (const auto &constant : constants_)
     out << constant << '\n';
 
   for (const auto &function : functions_)
   {
     const bool defined = !function->blocks_.empty();
-    out << (defined ? "define " : "declare ") << function->result_.str() << ' '
+    out << (defined ? "define " : "declare ")
+        << (defined && function->local_ ? "internal " : "") << function->result_.str() << ' '
         << function->name_ << function->signature(defined);
     if (!defined)
     {
@@ -455,12 +514,18 @@ void Module::write(std::ostream &out) const
       continue;
     }
 
+    if (function->inline_locally_) out << " alwaysinline";
     if (function->personality_)
       out << " personality ptr " << function->personality_->name_;
     out << " {\n";
     for (const auto &block : function->blocks_)
     {
       out << block->label_ << ":\n";
+      if (block == function->blocks_.front())
+        for (const auto &allocation : function->entry_allocas_)
+          out << "  " << allocation << '\n';
+      for (const auto &[result, inputs] : block->phis_)
+        out << "  " << result.operand_ << " = phi " << result.type().str() << ' ' << inputs << '\n';
       for (const auto &instruction : block->instructions_)
         out << "  " << instruction << '\n';
     }

@@ -35,9 +35,11 @@ struct DispatchTarget
 {
     Callable implementation;
     std::optional<Type> self;
+    bool direct = false;
 };
 void invalidate_dispatch_cache();
-DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args);
+DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args,
+                                NativeProcedure candidate = nullptr);
 void check_dispatch_result(const GenericRef &generic, const std::optional<Type> &self,
                            const Object &result);
 Object dispatch(const GenericRef &generic, std::vector<Object> args);

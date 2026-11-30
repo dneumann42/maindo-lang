@@ -482,3 +482,139 @@ MAINDO
 [ "$("$maindo" --run --no-eval --emit-ir "$dispatch_ir" "$dispatch_source")" = 'dispatch checked' ]
 grep -F 'call ptr @"md_dispatch_prepare"' "$dispatch_ir" >/dev/null
 grep -F 'invoke ptr @"maindo.lambda.' "$dispatch_ir" >/dev/null
+
+native_source="$fixture/project/src/native-scalars.maindo"
+native_ir="$fixture/native-scalars.ll"
+cat > "$native_source" <<'MAINDO'
+fun increment value Int -> Number { number-add value 1 }
+assert (= (increment 2305843009213693951) 2305843009213693952)
+assert (= (number-subtract -2305843009213693952 1) -2305843009213693953)
+assert (= (number-multiply 1073741824 4294967296) 4611686018427387904)
+assert (= (number-add 2 0.5) 2.5)
+assert (< -2305843009213693952 -1)
+
+values := [1 2]
+extended := append values 3
+assert (= values [1 2])
+assert (= extended [1 2 3])
+assert (= [1 2] [1.0 2.0])
+
+struct Holder item &+Int
+fun replace ref value { @= ref value }
+owner := &+ 1
+wrapped := Holder owner
+assert (is wrapped Holder)
+assert (is wrapped Holder)
+replace owner "wrong"
+assert (not (is wrapped Holder))
+
+generic select-item Any -> Int
+method select-item value Any -> Int { 1 }
+fun selected value { select-item value }
+assert (= (selected values) 1)
+assert (= (selected values) 1)
+register-typed-method select-item [List] (lambda value List -> Int { 2 })
+assert (= (selected values) 2)
+MAINDO
+"$maindo" --run --no-eval --emit-ir "$native_ir" "$native_source"
+grep -F 'ptrtoint ptr' "$native_ir" >/dev/null
+sed -n '/^define internal ptr @"maindo.proven-numeric"/,/^}/p' "$native_ir" > "$fixture/proven-numeric"
+grep -F 'ret ptr %arg0' "$fixture/proven-numeric" >/dev/null
+if grep -F 'md_check_annotation' "$fixture/proven-numeric" >/dev/null; then
+    exit 1
+fi
+
+if "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error" <<'MAINDO'
+echo (number-multiply 2305843009213693951 8)
+MAINDO
+then
+    exit 1
+fi
+grep -F 'integer overflow' "$fixture/error" >/dev/null
+
+if "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error" <<'MAINDO'
+fun result -> Int { 42 }
+name := Int
+declare-type name String
+echo (result)
+MAINDO
+then
+    exit 1
+fi
+grep -F 'expected Int, got number' "$fixture/error" >/dev/null
+
+if "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error" <<'MAINDO'
+values := [[(&^ 1)]]
+copy := values
+MAINDO
+then
+    exit 1
+fi
+grep -F 'unique reference must be moved' "$fixture/error" >/dev/null
+
+integer_source="$fixture/project/src/integer-functions.maindo"
+integer_ir="$fixture/integer-functions.ll"
+cat > "$integer_source" <<'MAINDO'
+fun next value Int -> Int { + value 1 }
+fun sum n Int -> Int {
+    index Int := 0
+    total Int := 0
+    while (< index n) {
+        when (= (% index 2) 0) { total += index }
+        index := next index
+    }
+    total
+}
+assert (= (sum 10) 20)
+assert (= (sum 0) 0)
+
+fun fib n Int -> Int {
+    when (< n 2) { ^ n }
+    + (fib (- n 1)) (fib (- n 2))
+}
+assert (= (fib 10) 55)
+fun quotient n Int d Int -> Int { // n d }
+fun remainder n Int d Int -> Int { % n d }
+assert (= (quotient -7 3) -3)
+assert (= (quotient 7 -3) -3)
+assert (= (remainder -9223372036854775808 -1) 0)
+fun increment n Number -> Number { + n 1 }
+assert (= (increment 2) 3)
+assert (= (increment 2.5) 3.5)
+
+fun identity n Int -> Int { n }
+raised := try { raise 42 } catch caught { caught }
+assert (= (error-details (identity raised)) (error-details raised))
+
+counter := 0
+fun update-counter n Int -> Int {
+    counter := n
+    n
+}
+assert (= (update-counter 42) 42)
+assert (= counter 42)
+
+register-typed-method + [Int Int] (lambda a Int b Int -> Int { 99 })
+assert (= (next 1) 99)
+assert (= (sum 10) 99)
+MAINDO
+"$maindo" --run --no-eval --emit-ir "$integer_ir" "$integer_source"
+sed -n '/^define internal i64 @"maindo.native-int\./,/^}/p' "$integer_ir" > "$fixture/native-functions"
+grep -F ' = phi i64 ' "$fixture/native-functions" >/dev/null
+grep -F 'call i64 @"maindo.native-int.' "$fixture/native-functions" >/dev/null
+grep -F '@llvm.sadd.with.overflow.i64' "$fixture/native-functions" >/dev/null
+if grep -F '@"md_' "$fixture/native-functions" >/dev/null; then
+    exit 1
+fi
+
+if "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error" <<'MAINDO'
+fun increment n Int -> Int { + n 1 }
+fun outer n Int -> Int { increment n }
+echo (outer 9223372036854775807)
+MAINDO
+then
+    exit 1
+fi
+grep -F 'integer overflow' "$fixture/error" >/dev/null
+grep -F 'at increment ' "$fixture/error" >/dev/null
+grep -F 'at outer ' "$fixture/error" >/dev/null

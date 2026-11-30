@@ -4,6 +4,8 @@
 #include <iosfwd>
 #include <memory>
 #include <optional>
+#include <set>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -51,6 +53,7 @@ public:
   static Value null_pointer();
 
   Type type() const;
+  bool operator==(const Value &) const = default;
 
 private:
   Value(Type type, std::string operand, const Function *owner = nullptr,
@@ -91,13 +94,18 @@ public:
   Block &operator=(const Block &) = delete;
 
   Value binary(IntOp op, const Value &lhs, const Value &rhs);
+  std::pair<Value, Value> checked_integer(IntOp op, const Value &lhs, const Value &rhs);
+  Value phi(const Value &initial, const Block &predecessor);
+  void add_incoming(const Value &phi, const Value &value, const Block &predecessor);
   Value binary(FloatOp op, const Value &lhs, const Value &rhs);
   Value compare(IntPredicate predicate, const Value &lhs, const Value &rhs);
   Value compare(FloatPredicate predicate, const Value &lhs, const Value &rhs);
   Value integer_cast(IntCast op, const Value &value, Type target);
+  Value pointer_cast(const Value &value, Type target);
   Value select(const Value &condition, const Value &if_true, const Value &if_false);
 
   Address stack_slot(Type element);
+  Address entry_slots(Type element, std::size_t count);
   Value load(const Address &address);
   void store(const Value &value, const Address &address);
   Address offset(const Address &base, const Value &index);
@@ -127,6 +135,7 @@ private:
 
   Function &function_;
   std::string label_;
+  std::vector<std::pair<Value, std::string>> phis_;
   std::vector<std::string> instructions_;
   bool terminated_ = false;
   friend class Function;
@@ -143,6 +152,8 @@ public:
   Value address() const;
   Value parameter(std::size_t index) const;
   void set_personality(const Function &personality);
+  void make_local() { local_ = true; }
+  void inline_locally() { make_local(); inline_locally_ = true; }
   // Adding the first block turns a declaration into a definition.
   Block &add_block();
 
@@ -156,9 +167,12 @@ private:
   Type result_;
   std::vector<Type> parameters_;
   bool variadic_;
+  bool local_ = false;
+  bool inline_locally_ = false;
   const Function *personality_ = nullptr;
   std::vector<std::unique_ptr<Block>> blocks_;
   std::size_t next_value_ = 0;
+  std::vector<std::string> entry_allocas_;
   friend class Block;
   friend class Module;
 };
@@ -184,6 +198,8 @@ public:
 private:
   std::vector<std::unique_ptr<Function>> functions_;
   std::vector<std::string> constants_;
+  std::set<std::string> checked_intrinsics_;
+  friend class Block;
 };
 
 } // namespace llvm_ir

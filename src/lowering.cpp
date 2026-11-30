@@ -5,8 +5,11 @@
 #include "reader.hpp"
 #include "typecheck.hpp"
 #include "primitives.hpp"
+#include "native_int.hpp"
+#include "value_abi.hpp"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <set>
 #include <sstream>
@@ -52,6 +55,7 @@ struct Target
     Block &block;
     Value result;
     std::size_t depth;
+    bool explicit_return = false;
 };
 
 struct Static
@@ -140,12 +144,22 @@ struct MethodCandidate
     std::vector<Type> parameters;
 };
 
+struct IntegerFunction
+{
+    const Definition *definition;
+    IntPlan::Names names;
+    IntPlan plan;
+    Function *native = nullptr;
+};
+
 struct DispatchSite
 {
     GenericBinding binding;
     std::vector<Type> arguments;
     Function *wrapper;
 };
+
+enum class Numeric { Unknown, Int, Real, Number };
 
 struct Code
 {
@@ -157,6 +171,18 @@ struct Code
     const SourceText *document = nullptr;
     std::uint32_t offset = no_offset;
     std::string_view function_name{};
+    std::optional<std::pair<Value, Numeric>> numeric_result{};
+
+    Value prove(Value value, Numeric kind)
+    {
+        numeric_result.emplace(value, kind);
+        return value;
+    }
+
+    Numeric proof(const Value &value) const
+    {
+        return numeric_result && numeric_result->first == value ? numeric_result->second : Numeric::Unknown;
+    }
 };
 
 class Lowering
@@ -168,6 +194,7 @@ public:
                         const SourceText *overlay_source, const Bindings *environment = nullptr)
     {
         source = &library;
+        numeric_aliases_possible = eval_enabled || !bindings.empty() || environment || overlay;
         Node expanded_overlay;
         if (overlay) expanded_overlay = *overlay;
         eval_overlay = overlay ? &expanded_overlay : nullptr;
@@ -259,6 +286,7 @@ public:
         };
         for (const auto &space : spaces) collect_local_generics(space, space.program);
         if (overlay) collect_local_generics(active, *overlay);
+        prepare_integer_functions();
         use_space(active);
 
         auto &entry = module.declare("maindo_entry", ptr(), {ptr()});
@@ -266,7 +294,7 @@ public:
         {
             Code code{entry, &entry.add_block(), {}};
             ensure(code, Scope{}, *base);
-            code.block->ret(runtime(code, "md_start", {module.bytes(active.key), active.initialize->address()}));
+            code.block->ret(runtime(code, "md_start", {literal_bytes(active.key), active.initialize->address()}));
         }
         else
         {
@@ -281,6 +309,19 @@ public:
                 program_body(*space.initialize, space, space.program, {}, &space.source->source);
         }
         optimize_dispatch();
+        finish_integer_functions();
+        if (proven_annotation)
+        {
+            auto &body = proven_annotation->add_block();
+            auto value = proven_annotation->parameter(0);
+            if (numeric_aliases_possible)
+            {
+                auto &check = module.declare("md_check_annotation", ptr(), {ptr(), ptr(), i64()});
+                value = *body.call(check, {value, proven_annotation->parameter(1),
+                                           proven_annotation->parameter(2)});
+            }
+            body.ret(value);
+        }
         return module.str();
     }
 
@@ -318,7 +359,7 @@ private:
         if (&program == &space.program)
             for (const auto *dependency : space.dependencies)
                 ensure(code, scope, *dependency);
-        auto result = constant(code, Nothing{});
+        auto result = runtime(code, "md_empty_slot");
         auto &end = function.add_block();
         Target target{end, result, 0};
         scope.target = &target;
@@ -396,6 +437,173 @@ private:
                 space.entries.insert_or_assign(name, std::move(entry));
             });
         }
+    }
+
+    static bool integer_signature(const Entry *entry)
+    {
+        if (!entry || !entry->function) return false;
+        const auto &definition = *entry->definition;
+        const auto &result = definition.body->annotation;
+        return (!result || exact_int(result) || *result == Type{"Number", {}}) &&
+               std::ranges::all_of(definition.parameters, [](const Parameter &parameter) {
+                   return parameter.annotation && !parameter.fallback &&
+                       (exact_int(parameter.annotation) || *parameter.annotation == Type{"Number", {}});
+               });
+    }
+
+    static bool native_call_name(std::string_view name)
+    {
+        // These forms are lowered before ordinary name resolution.
+        static constexpr std::string_view forms[]{
+            ".", "do", "exec", "syntax-call", "syntax-with-head", "quote", "read",
+            "$eval-with-binding", "eval", ":=", "return", "when", "while", "catch-raised",
+            "each-syntax", "lambda", "read-ref", "@", "write-ref", "@=", "ref", "&",
+            "move", "emit-declarations", "fun"
+        };
+        return !directive(name) && !is_command_declaration(name) &&
+               std::ranges::find(forms, name) == std::end(forms);
+    }
+
+    void prepare_integer_functions()
+    {
+        core = find_module("maindo", "Core");
+        const bool builtin_base = base && std::ranges::none_of(source->modules, [&](const SourceModule &module) {
+            return base->source == &module;
+        });
+        for (const auto &space : spaces)
+        {
+            Scope scope;
+            scope.space = &space;
+            const auto resolve_call = [&](std::string_view name, std::size_t arity) -> const Function * {
+                const auto *callee = resolve(scope, name);
+                return native_call_name(name) && integer_signature(callee) && callee->space == &space &&
+                    callee->definition->parameters.size() == arity ? callee->function : nullptr;
+            };
+            const auto available = [&](std::string_view name, IntegerBinding binding) {
+                const auto *target = resolve(scope, name);
+                if (binding == IntegerBinding::Primitive) return !target;
+                if (binding == IntegerBinding::Postfix)
+                    return builtin_base && target && target == own(*base, name);
+                return core && target && target == own(*core, name);
+            };
+            for (const auto &[name, entry] : space.entries)
+            {
+                if (!integer_signature(&entry)) continue;
+                IntPlan::Names parameters;
+                for (const auto &parameter : entry.definition->parameters)
+                    parameters.push_back(parameter.name);
+                if (auto plan = IntPlan::analyze(*entry.definition->body, parameters, resolve_call, available))
+                    integer_functions.emplace(entry.function, IntegerFunction{
+                        &*entry.definition, std::move(parameters), std::move(*plan)});
+            }
+        }
+
+        // Drop callers of boxed-only functions and collect the operator guards
+        // required by the whole native call graph, including recursive calls.
+        bool changed;
+        do
+        {
+            changed = false;
+            for (auto it = integer_functions.begin(); it != integer_functions.end();)
+            {
+                auto &plan = it->second.plan;
+                if (std::ranges::any_of(plan.calls, [&](const auto &call) {
+                        return !integer_functions.contains(call.second);
+                    }))
+                {
+                    it = integer_functions.erase(it);
+                    changed = true;
+                    continue;
+                }
+                auto operators = plan.operators;
+                for (const auto &[node, callee] : plan.calls)
+                    operators |= integer_functions.at(callee).plan.operators;
+                changed |= operators != plan.operators;
+                plan.operators = operators;
+                ++it;
+            }
+        } while (changed);
+    }
+
+    void finish_integer_functions()
+    {
+        for (const auto &[boxed, entry] : integer_functions)
+            if (entry.native)
+                entry.plan.emit(*entry.native, *entry.definition->body, entry.names,
+                                [&](const Function *callee) -> const Function & {
+                                    return *integer_functions.at(callee).native;
+                                });
+
+        for (const auto &[operators, guard] : integer_guards)
+        {
+            auto *block = &guard->add_block();
+            auto allowed = Value::boolean(true);
+            if (numeric_aliases_possible)
+                allowed = *block->call(module.declare("md_native_int_types", IRType::integer(1)));
+            for (unsigned i = 0; i < integer_methods.size(); ++i)
+            {
+                if (!(operators & (1u << i))) continue;
+                if (!integer_methods[i])
+                {
+                    allowed = Value::boolean(false);
+                    break;
+                }
+                const auto name = core->key + "." + std::string(integer_generic(static_cast<IntegerOperator>(i)));
+                auto &test = module.declare("md_native_int_operator", IRType::integer(1), {ptr(), ptr(), ptr()});
+                const auto valid = *block->call(test, {literal_bytes(core->key), literal_bytes(name),
+                                                       integer_methods[i]->address()});
+                allowed = block->binary(llvm_ir::IntOp::And, allowed, valid);
+            }
+            block->ret(allowed);
+        }
+    }
+
+    void native_integer_entry(Code &code, const Scope &scope)
+    {
+        auto found = integer_functions.find(&code.function);
+        if (found == integer_functions.end()) return;
+        auto &entry = found->second;
+        std::vector<IRType> args(entry.names.size(), i64());
+        args.push_back(ptr());
+        entry.native = &module.declare("maindo.native-int." + std::to_string(next_integer_function++),
+                                       i64(), std::move(args));
+        entry.native->make_local();
+        auto &guard = integer_guards[entry.plan.operators];
+        if (!guard)
+        {
+            guard = &module.declare("maindo.native-int.guard." + std::to_string(entry.plan.operators),
+                                    IRType::integer(1));
+            guard->make_local();
+        }
+
+        auto &fast = code.function.add_block();
+        auto &boxed = code.function.add_block();
+        auto allowed = *code.block->call(*guard);
+        for (auto name : entry.names)
+        {
+            const auto is_int = *call(code, "md_native_int_argument", IRType::integer(1),
+                                       {scope.slots.find(name)->second});
+            allowed = code.block->binary(llvm_ir::IntOp::And, allowed, is_int);
+        }
+        code.block->branch(allowed, fast, boxed);
+        code.block = &fast;
+        std::vector<Value> values;
+        for (auto name : entry.names)
+            values.push_back(*call(code, "md_unbox_integer", i64(), {scope.slots.find(name)->second}));
+        auto failed = fast.stack_slot(IRType::integer(1));
+        fast.store(Value::boolean(false), failed);
+        values.push_back(failed.pointer());
+        auto result = *fast.call(*entry.native, values);
+        // A native region has no observable effects. Replay on failure to
+        // report the original error and its source stack through the boxed path.
+        auto &success = code.function.add_block();
+        fast.branch(fast.load(failed), boxed, success);
+        code.block = &success;
+        auto value = runtime(code, "md_integer", {result});
+        cleanup(code, 0);
+        trace_leave(success);
+        success.ret(value);
+        code.block = &boxed;
     }
 
     void compile_procedures(const Space &space)
@@ -761,9 +969,11 @@ private:
             if (const auto *boolean = value.get_if<Boolean>())
                 return runtime(code, "md_boolean", {Value::boolean(boolean->truthy)});
             if (const auto *integer = value.get_if<Int>())
-                return runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)});
+                return code.prove(runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)}),
+                                  Numeric::Int);
             if (const auto *real = value.get_if<Real>())
-                return runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)});
+                return code.prove(runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)}),
+                                  Numeric::Real);
             if (const auto *character = value.get_if<Char>())
                 return runtime(code, "md_char", {Value::unsigned_int(IRType::integer(32), character->value)});
             if (const auto *string = value.get_if<String>())
@@ -786,13 +996,97 @@ private:
         return runtime(code, operation, {value, literal_bytes(text), size(text.size())});
     }
 
+    Function *integer_primitive(const Primitive &primitive)
+    {
+        if constexpr (sizeof(std::uintptr_t) != 8) return nullptr;
+        using llvm_ir::IntOp;
+        using llvm_ir::IntPredicate;
+        using namespace value_abi;
+        const auto name = primitive.name;
+        const bool compare = name == "<" || name == "number-less-or-equal" || name == "=";
+        if (!compare && name != "number-add" && name != "number-subtract" && name != "number-multiply")
+            return nullptr;
+        auto &cached = integer_primitives[primitive.opcode];
+        if (cached) return cached;
+        auto &function = module.declare("maindo.integer." + std::to_string(primitive.opcode),
+                                        ptr(), {ptr(), ptr()});
+        cached = &function;
+        function.inline_locally();
+        auto &entry = function.add_block();
+        auto &fast = function.add_block();
+        auto &slow = function.add_block();
+        const auto a = function.parameter(0);
+        const auto b = function.parameter(1);
+        const auto lhs = entry.pointer_cast(a, i64());
+        const auto rhs = entry.pointer_cast(b, i64());
+        const auto tag = [&](Value bits) {
+            return entry.compare(IntPredicate::Eq, entry.binary(IntOp::And, bits, size(tag_mask)), size(integer_tag));
+        };
+        entry.branch(entry.binary(IntOp::And, tag(lhs), tag(rhs)), fast, slow);
+        auto &fallback = module.declare("md_primitive", ptr(), {IRType::integer(32), ptr(), ptr(), ptr()});
+        slow.ret(*slow.call(fallback, {Value::unsigned_int(IRType::integer(32), primitive.opcode),
+                                      a, b, null()}));
+        if (compare)
+        {
+            const auto predicate = name == "=" ? IntPredicate::Eq :
+                                   name == "<" ? IntPredicate::Slt : IntPredicate::Sle;
+            const auto result = fast.select(fast.compare(predicate, lhs, rhs), size(small(2)), size(small(1)));
+            fast.ret(fast.pointer_cast(result, ptr()));
+            return cached;
+        }
+        auto left = fast.binary(IntOp::AShr, lhs, size(tag_bits));
+        auto right = fast.binary(IntOp::AShr, rhs, size(tag_bits));
+        auto *ready = &fast;
+        Value result = size(0);
+        if (name == "number-multiply")
+        {
+            const auto wide = IRType::integer(128);
+            const auto extend = [&](const Value &value) {
+                return fast.integer_cast(llvm_ir::IntCast::SignExtend, value, wide);
+            };
+            const auto product = fast.binary(IntOp::Mul, extend(left), extend(right));
+            result = fast.integer_cast(llvm_ir::IntCast::Truncate, product, i64());
+            ready = &function.add_block();
+            fast.branch(fast.compare(IntPredicate::Eq, product, extend(result)), *ready, slow);
+        }
+        else
+            result = fast.binary(name == "number-add" ? IntOp::Add : IntOp::Sub, left, right);
+
+        // A signed 62-bit result can stay in the value ABI. Larger results
+        // use the full-width integer representation.
+        const auto shifted = ready->binary(IntOp::Shl, result, size(tag_bits));
+        auto &immediate = function.add_block();
+        auto &boxed = function.add_block();
+        ready->branch(ready->compare(IntPredicate::Eq, result, ready->binary(IntOp::AShr, shifted, size(tag_bits))),
+                      immediate, boxed);
+        immediate.ret(immediate.pointer_cast(immediate.binary(IntOp::Or, shifted, size(integer_tag)), ptr()));
+        auto &make_integer = module.declare("md_integer", ptr(), {i64()});
+        boxed.ret(*boxed.call(make_integer, {result}));
+        return cached;
+    }
+
     Value primitive_call(Code &code, const Primitive &primitive, const std::vector<Value> &operands)
     {
-        check(operands.size() <= 3, "fixed arity primitive exceeds three arguments");
-        std::vector<Value> args{Value::unsigned_int(IRType::integer(32), primitive.opcode)};
-        args.insert(args.end(), operands.begin(), operands.end());
-        args.resize(4, null());
-        return runtime(code, "md_primitive", std::move(args));
+        auto value = [&] {
+            if (auto *native = integer_primitive(primitive))
+            {
+                trace_site(code);
+                return *emit_call(code, *native, operands);
+            }
+            check(operands.size() <= 3, "fixed arity primitive exceeds three arguments");
+            std::vector<Value> args{Value::unsigned_int(IRType::integer(32), primitive.opcode)};
+            args.insert(args.end(), operands.begin(), operands.end());
+            args.resize(4, null());
+            return runtime(code, "md_primitive", std::move(args));
+        }();
+        const auto name = primitive.name;
+        if (name == "length" || name == "codepoint") return code.prove(value, Numeric::Int);
+        if (name == "number-divide" || name == "number-power" || name == "real-power")
+            return code.prove(value, Numeric::Real);
+        if (name == "number-add" || name == "number-subtract" || name == "number-multiply" ||
+            name == "number-remainder" || name == "number-floor-divide")
+            return code.prove(value, Numeric::Number);
+        return value;
     }
 
     void cleanup(Code &code, std::size_t depth)
@@ -1175,7 +1469,7 @@ private:
                 return value;
             }
         }
-        auto result = constant(code, Nothing{});
+        auto result = runtime(code, "md_empty_slot");
         auto &yes = code.function.add_block();
         auto &end = code.function.add_block();
         const auto depth = code.locals.size();
@@ -1209,7 +1503,7 @@ private:
               "catch-raised requires caller syntax");
         check(binding_node && !symbol(*binding_node).empty(), "catch binding must be a symbol");
 
-        auto result = constant(code, Nothing{});
+        auto result = runtime(code, "md_empty_slot");
         auto trace_mark = *call(code, "md_trace_depth", i64(), {});
         auto &caught = code.function.add_block();
         auto &end = code.function.add_block();
@@ -1260,7 +1554,7 @@ private:
         scope.space = definition.space;
         scope.document = definition.document;
         check(bind_syntax_arguments(scope, caller, definition, parts), "wrong command argument count");
-        auto result = constant(code, Nothing{});
+        auto result = runtime(code, "md_empty_slot");
         auto &end = code.function.add_block();
         auto depth = code.locals.size();
         Target target{end, result, depth};
@@ -1298,8 +1592,8 @@ private:
         std::ostringstream encoded_signature;
         encode(encoded_signature, signature);
         const auto serialized = encoded_signature.str();
-        effect(code, "md_bind_procedure", {args, size(definition.parameters.size()),
-                                          module.bytes(serialized), size(serialized.size())});
+        args = runtime(code, "md_bind_procedure", {args, size(definition.parameters.size()),
+                                                  literal_bytes(serialized), size(serialized.size())});
         for (std::size_t i = 0; i < captures.size(); ++i)
         {
             auto slot = runtime(code, "md_pop", {function.parameter(1), size(i)});
@@ -1327,7 +1621,7 @@ private:
                 code.block = &use_default;
                 auto default_scope = scope;
                 const auto depth = code.locals.size();
-                auto value = expression(code, default_scope, *parameter.fallback);
+                auto value = runtime(code, "md_slot", {expression(code, default_scope, *parameter.fallback)});
                 code.block->store(value, storage);
                 cleanup(code, depth);
                 code.locals.resize(depth, null());
@@ -1345,11 +1639,13 @@ private:
         }
         effect(code, "md_drop", {args});
         if (!captures.empty()) effect(code, "md_drop", {function.parameter(1)});
-        auto result = constant(code, Nothing{});
+        native_integer_entry(code, scope);
+        auto result = runtime(code, "md_empty_slot");
         auto &end = function.add_block();
         Target target{end, result, 0};
         scope.target = &target;
         auto value = expression(code, scope, *definition.body);
+        const auto proof = target.explicit_return ? Numeric::Unknown : code.proof(value);
         effect(code, "md_assign", {result, value});
         cleanup(code, 0);
         code.block->jump(end);
@@ -1357,7 +1653,7 @@ private:
         if (definition.body->annotation)
         {
             code.returned = false;
-            result = enforce_type(code, result, *definition.body->annotation);
+            result = enforce_type(code, result, *definition.body->annotation, proof);
         }
         trace_leave(*code.block);
         code.block->ret(result);
@@ -1420,7 +1716,6 @@ private:
         if (!binding) return nullptr;
         std::vector<Type> arguments;
         std::vector<std::string> signature;
-        bool known = false;
         for (std::size_t i = 1; i < parts.size(); ++i)
         {
             const auto &argument = parts[i];
@@ -1438,11 +1733,9 @@ private:
                 type = annotation->second;
             else if (auto inferred = inferred_types.find(&argument); inferred != inferred_types.end())
                 type = inferred->second;
-            known |= type.name != "?" && type.name != "Any";
             signature.push_back(type_text(type));
             arguments.push_back(std::move(type));
         }
-        if (!known) return nullptr;
         const auto key = std::pair{*binding, std::move(signature)};
         if (auto known_site = dispatch_wrappers.find(key); known_site != dispatch_wrappers.end())
             return known_site->second;
@@ -1468,6 +1761,9 @@ private:
                                                         dispatch_subtype))
                         selected = &method;
                 }
+                if (!selected && methods->second.size() == 1 &&
+                    methods->second.front().parameters.size() == site.arguments.size())
+                    selected = &methods->second.front();
             }
             auto &entry = site.wrapper->add_block();
             const auto callable = site.wrapper->parameter(0);
@@ -1492,6 +1788,29 @@ private:
             completed.ret(*completed.call(finish, {callable, value}));
             unwind.cleanup_and_resume(module.declare("md_drop", IRType::void_type(), {ptr()}), {callable});
         }
+    }
+
+    void record_integer_method(const GenericBinding &binding, const Scope &scope,
+                               const Definition &definition, Function &function)
+    {
+        const auto op = integer_operator(binding.second);
+        if (binding.first != core || !op || integer_generic(*op) != binding.second ||
+            definition.parameters.size() != 2 || head(*definition.body) != "do" ||
+            definition.body->children.size() != 2 || !definition.body->annotation ||
+            *definition.body->annotation != Type{"Number", {}}) return;
+        const auto &expression = definition.body->children[1];
+        const auto primitive = maindo::integer_primitive(*op);
+        if (head(expression) != primitive || resolve(scope, primitive) || expression.annotation ||
+            expression.children.size() != 3) return;
+        for (std::size_t i = 0; i < 2; ++i)
+        {
+            const auto &parameter = definition.parameters[i];
+            const auto &argument = expression.children[i + 1];
+            if (!parameter.annotation || *parameter.annotation != Type{"Number", {}} ||
+                parameter.fallback || argument.annotation || parameter.name != symbol(argument) ||
+                parameter.name == primitive) return;
+        }
+        integer_methods[static_cast<unsigned>(*op)] = &function;
     }
 
     Value closure(Code &code, const Scope &scope, const Node &lambda,
@@ -1523,6 +1842,7 @@ private:
             for (const auto &parameter : definition.parameters)
                 candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Any", {}});
             method_candidates[*method].push_back(std::move(candidate));
+            record_integer_method(*method, scope, definition, function);
         }
         auto local = definition;
         local.space = scope.space;
@@ -1599,13 +1919,13 @@ private:
     {
         use_space(space);
         if (space.initialize && scope.space != &space)
-            effect(code, "md_initialize", {module.bytes(space.key), space.initialize->address()});
+            effect(code, "md_initialize", {literal_bytes(space.key), space.initialize->address()});
     }
 
     Value global_slot(Code &code, const Scope &scope, const Entry &entry)
     {
         ensure(code, scope, *entry.space);
-        return runtime(code, "md_global", {module.bytes(entry.space->key + "." + entry.name)});
+        return runtime(code, "md_global", {literal_bytes(entry.space->key + "." + entry.name)});
     }
 
     Value entry_value(Code &code, const Scope &scope, const Entry &entry)
@@ -1654,10 +1974,48 @@ private:
             effect(code, "md_push", {args, expression(code, scope, parts[i])});
     }
 
-    Value enforce_type(Code &code, Value value, const Type &type)
+    Value direct_arguments(Code &code, Scope &scope, const std::vector<Node> &parts,
+                           std::size_t arity)
+    {
+        if (parts.size() != arity + 1)
+        {
+            auto args = runtime(code, "md_args");
+            push_arguments(code, scope, args, parts);
+            return args;
+        }
+
+        const auto storage = code.block->entry_slots(ptr(), std::max<std::size_t>(arity, 1));
+        for (std::size_t i = 0; i < arity; ++i)
+        {
+            auto value = expression(code, scope, parts[i + 1]);
+            code.block->store(value, code.block->offset(storage, size(i)));
+        }
+        auto address = code.block->pointer_cast(storage.pointer(), i64());
+        return code.block->pointer_cast(
+            code.block->binary(llvm_ir::IntOp::Or, address, size(value_abi::arguments_tag)), ptr());
+    }
+
+    Value enforce_type(Code &code, Value value, const Type &type, Numeric proof)
     {
         if (type.name == "Any" || code.returned) return value;
+        if (proof != Numeric::Unknown && type.subclass.empty() &&
+            (type.name == "Number" || (type.name == "Int" && proof == Numeric::Int) ||
+             (type.name == "Real" && proof == Numeric::Real)))
+        {
+            if (!proven_annotation)
+            {
+                proven_annotation = &module.declare("maindo.proven-numeric", ptr(), {ptr(), ptr(), i64()});
+                proven_annotation->inline_locally();
+            }
+            trace_site(code);
+            return code.prove(annotation(code, "maindo.proven-numeric", value, type), proof);
+        }
         return annotation(code, "md_check_annotation", value, type);
+    }
+
+    Value enforce_type(Code &code, Value value, const Type &type)
+    {
+        return enforce_type(code, value, type, code.proof(value));
     }
 
     Value expression(Code &code, Scope &scope, const Node &node, bool top = false)
@@ -1797,7 +2155,7 @@ private:
                   "for expects a binding name");
             auto caller = *body->caller;
             const auto label = std::string(symbol(*name));
-            auto value = expression(code, scope, p[3]);
+            auto value = runtime(code, "md_slot", {expression(code, scope, p[3])});
             code.locals.push_back(value);
             caller.slots.insert_or_assign(label, value);
             caller.annotations.erase(label);
@@ -1881,6 +2239,7 @@ private:
             auto value = expression(code, scope, p[2]);
             if (p[1].annotation)
             {
+                value = runtime(code, "md_slot", {value});
                 scope.annotations.try_emplace(std::string(name), *p[1].annotation);
                 value = annotation(code, "md_declare_annotation", value, *p[1].annotation);
             }
@@ -1889,19 +2248,20 @@ private:
             {
                 effect(code, "md_assign", {slot->second, value});
                 if (scope.environment && scope.environment_names.contains(name))
-                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
+                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), slot->second});
             }
             else if (auto *entry = resolve(scope, name); entry && entry->is_value() && entry->space == scope.space)
             {
                 if (top)
-                    effect(code, "md_global_set", {module.bytes(entry->space->key + "." + entry->name), value});
+                    effect(code, "md_global_set", {literal_bytes(entry->space->key + "." + entry->name), value});
                 else
                     effect(code, "md_assign", {global_slot(code, scope, *entry), value});
                 if (scope.environment)
-                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
+                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), global_slot(code, scope, *entry)});
             }
             else
             {
+                value = runtime(code, "md_slot", {value});
                 scope.slots.emplace(name, value);
                 code.locals.push_back(value);
                 if (scope.environment)
@@ -1912,6 +2272,7 @@ private:
         if (op == "return")
         {
             arity(1);
+            scope.target->explicit_return = true;
             auto value = expression(code, scope, p[1]);
             effect(code, "md_assign", {scope.target->result, value});
             cleanup(code, scope.target->depth);
@@ -2000,7 +2361,7 @@ private:
                 return runtime(code, op == "move" ? "md_move" : "md_borrow", {*borrowed});
             }
             const bool temporary = !borrowed;
-            auto ref = temporary ? expression(code, scope, p[1]) : *borrowed;
+            auto ref = temporary ? runtime(code, "md_slot", {expression(code, scope, p[1])}) : *borrowed;
             auto value = constant(code, Nothing{});
             if (read_ref)
             {
@@ -2036,8 +2397,7 @@ private:
 
         if (target && target->function)
         {
-            auto args = runtime(code, "md_args");
-            push_arguments(code, scope, args, p);
+            auto args = direct_arguments(code, scope, p, target->definition->parameters.size());
             if (owner && owner != target->space) ensure(code, scope, *owner);
             ensure(code, scope, *target->space);
             trace_site(code);
@@ -2053,6 +2413,14 @@ private:
                 return args;
             }
             arity(static_cast<std::size_t>(primitive->arity));
+            if (op == "declare-type")
+            {
+                // Direct type literals can only declare their own name. A
+                // computed name could change even built-in numeric membership.
+                const auto name = term_name(p[1]);
+                numeric_aliases_possible |= p[1].type != Node::Type::TypeLiteral ||
+                    name == "Int" || name == "Real" || name == "Number";
+            }
             // Infix '=' constructs a pair; call-position '=' stays equality.
             const bool pair = op == "=" && !node.lexeme.empty();
             std::vector<Value> operands;
@@ -2089,6 +2457,7 @@ private:
 
     std::map<std::string, Value, std::less<>> literal_data;
     std::map<const Node *, Type> inferred_types;
+    std::map<std::uint32_t, Function *> integer_primitives;
     std::set<GenericBinding> generic_bindings;
     std::map<GenericBinding, std::vector<MethodCandidate>> method_candidates;
     std::vector<DispatchSite> dispatch_sites;
@@ -2096,12 +2465,19 @@ private:
 
     llvm_ir::Module module;
     bool eval_enabled;
+    bool numeric_aliases_possible = false;
+    Function *proven_annotation = nullptr;
     const SourceLibrary *source = nullptr;
     const Node *eval_overlay = nullptr;
     const SourceText *eval_document = nullptr;
     std::map<const SourceText *, std::vector<Value>> documents;
     std::optional<std::pair<Value, Value>> packed_source;
     const Space *base = nullptr;
+    const Space *core = nullptr;
+    std::map<const Function *, IntegerFunction> integer_functions;
+    std::map<unsigned, Function *> integer_guards;
+    std::array<Function *, static_cast<unsigned>(IntegerOperator::Count)> integer_methods{};
+    std::size_t next_integer_function = 0;
     std::set<const Space *> linking, linked;
     std::vector<Space> spaces;
     std::set<const Space *> used;

@@ -3,6 +3,7 @@
 #include "ast.hpp"
 #include "utf8.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -204,7 +205,12 @@ struct Object
     Object(UniqueRef value) : value(std::move(value)) {}
     Object(WeakRef value) : value(std::move(value)) {}
     Object(Callable value) : value(std::move(value)) {}
-    Object(const Object &) = default;
+    Object(const Object &other) : diagnostics(other.diagnostics), value(other.value)
+    {
+        if (const auto *list = std::get_if<std::shared_ptr<ListStorage>>(&value);
+            list && *list && (*list)->unique_values)
+            value = std::make_shared<ListStorage>(**list);
+    }
     Object(Object &&) noexcept = default;
     Object &operator=(const Object &other)
     {
@@ -216,7 +222,12 @@ struct Object
     Object(Symbol value) : value(std::move(value)) {}
     Object(Apply value) : value(std::move(value)) {}
     Object(Type value) : value(std::move(value)) {}
-    Object(List value) : value(std::move(value)) {}
+    Object(List list) : value(std::make_shared<ListStorage>(ListStorage{
+        std::move(list), false}))
+    {
+        auto &storage = *std::get<std::shared_ptr<ListStorage>>(value);
+        storage.unique_values = std::ranges::any_of(storage.list.items, &Object::may_contain_unique);
+    }
     Object(Record value);
     Object(Struct value);
     Object(ClassRef value) : value(std::move(value)) {}
@@ -229,6 +240,11 @@ struct Object
         {
             const auto *syntax = std::get_if<std::shared_ptr<const Syntax>>(&value);
             return syntax && *syntax ? &(*syntax)->node : nullptr;
+        }
+        else if constexpr (std::is_same_v<T, List>)
+        {
+            const auto *entry = std::get_if<std::shared_ptr<ListStorage>>(&value);
+            return entry && *entry ? &(*entry)->list : nullptr;
         }
         else if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Struct>)
         {
@@ -243,10 +259,30 @@ struct Object
 
     template <typename T> auto get_if()
     {
-        if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Struct> || std::is_same_v<T, Node>)
+        if constexpr (std::is_same_v<T, List> || std::is_same_v<T, Record> ||
+                      std::is_same_v<T, Struct> || std::is_same_v<T, Node>)
             return static_cast<const Object &>(*this).get_if<T>();
         else
             return std::get_if<T>(&value);
+    }
+
+    void push_list(Object item)
+    {
+        auto &storage = writable_list();
+        const bool unique = item.may_contain_unique();
+        storage.list.items.push_back(std::move(item));
+        storage.unique_values |= unique;
+    }
+
+    // Callers may reorder or remove existing elements. Adding elements must
+    // go through push_list so copies retain the unique-reference restriction.
+    std::vector<Object> &edit_list() { return writable_list().list.items; }
+
+    std::weak_ptr<const void> record_storage() const
+    {
+        if (const auto *record = std::get_if<std::shared_ptr<const Record>>(&value)) return *record;
+        if (const auto *instance = std::get_if<std::shared_ptr<const Struct>>(&value)) return *instance;
+        return {};
     }
 
     bool operator==(const Object &other) const;
@@ -259,8 +295,31 @@ struct Object
     std::shared_ptr<const ErrorDetails> diagnostics;
 
   private:
+    bool may_contain_unique() const
+    {
+        if (const auto *ref = get_if<UniqueRef>()) return bool(ref->value);
+        if (const auto *list = std::get_if<std::shared_ptr<ListStorage>>(&value))
+            return *list && (*list)->unique_values;
+        if (const auto *pair = get_if<Apply>())
+            return std::ranges::any_of(pair->arguments, &Object::may_contain_unique);
+        return false;
+    }
+
+    struct ListStorage
+    {
+        List list;
+        bool unique_values;
+    };
+
+    ListStorage &writable_list()
+    {
+        auto &storage = std::get<std::shared_ptr<ListStorage>>(value);
+        if (!storage.unique()) storage = std::make_shared<ListStorage>(*storage);
+        return *storage;
+    }
+
     // Indirection lets Record own an Object map after Object is complete.
-    std::variant<Nothing, Int, Real, Boolean, Symbol, Apply, Type, List,
+    std::variant<Nothing, Int, Real, Boolean, Symbol, Apply, Type, std::shared_ptr<ListStorage>,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
                  String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, BorrowedRef, Callable,
                  ClassRef, GenericRef, std::shared_ptr<const Struct>, Char> value;
@@ -350,6 +409,11 @@ inline bool Object::operator==(const Object &other) const
     if (const auto *real = get_if<Real>())
         if (const auto *integer = other.get_if<Int>())
             return exact_integer(real->value) == integer->value;
+    if (const auto *list = get_if<List>())
+    {
+        const auto *other_list = other.get_if<List>();
+        return other_list && *list == *other_list;
+    }
     if (const auto *record = std::get_if<std::shared_ptr<const Record>>(&value))
     {
         const auto *other_record =
@@ -440,8 +504,8 @@ inline std::size_t Object::hash() const
                                hash_items(entry.arguments));
             else if constexpr (std::is_same_v<T, Type>)
                 return hash_type(entry);
-            else if constexpr (std::is_same_v<T, List>)
-                return hash_items(entry.items);
+            else if constexpr (std::is_same_v<T, std::shared_ptr<ListStorage>>)
+                return entry ? hash_items(entry->list.items) : 0;
             else if constexpr (std::is_same_v<T, std::shared_ptr<Environment>>)
                 // Scope identity stays stable as its bindings change.
                 return std::hash<T>{}(entry);

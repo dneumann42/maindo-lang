@@ -137,11 +137,11 @@ private:
 };
 
 void build(const std::filesystem::path &ir, const std::filesystem::path &output, bool enable_eval,
-           const std::filesystem::path &temporary)
+           bool optimize, const std::filesystem::path &temporary)
 {
     const std::filesystem::path objects = MAINDO_BUILD_DIR;
     std::vector<std::string> command{
-        clang_driver(), "-Wno-override-module", "-x", "ir", ir.string(), "-x", "none",
+        clang_driver(), optimize ? "-O1" : "-O0", "-Wno-override-module", "-x", "ir", ir.string(), "-x", "none",
         (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
         (objects / "reader.o").string(), (objects / "diagnostics.o").string(),
         (objects / "primitives.o").string(), (objects / "classes.o").string(),
@@ -151,7 +151,7 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
     {
         command.insert(command.end(), {
             (objects / "evaluator.o").string(), (objects / "lowering.o").string(),
-            (objects / "compiler.o").string(),
+            (objects / "compiler.o").string(), (objects / "native_int.o").string(),
             (objects / "libraries.o").string(),
             "-rdynamic", "-ldl"
         });
@@ -183,7 +183,7 @@ int finish_build(std::string_view text, const std::filesystem::path &source,
 
     if (!link) return 0;
     const auto binary = scratch.path / "program";
-    build(ir, binary, enable_eval, scratch.compiler_temp());
+    build(ir, binary, enable_eval, !launch, scratch.compiler_temp());
     if (!binary_output.empty())
         fs::copy_file(binary, binary_output, fs::copy_options::overwrite_existing);
     if (!launch) return 0;

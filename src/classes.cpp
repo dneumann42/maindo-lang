@@ -39,6 +39,7 @@ namespace
 {
 std::recursive_mutex method_mutex;
 std::atomic<std::uint64_t> dispatch_generation{1};
+thread_local std::uint64_t unstable_checks;
 
 struct DispatchCacheEntry
 {
@@ -47,6 +48,7 @@ struct DispatchCacheEntry
     std::uint32_t shape = 0;
     std::weak_ptr<const std::function<Object(std::vector<Object>)>> implementation;
     NativeProcedure native = nullptr;
+    std::optional<Type> self;
 };
 
 // These scalar variants have no value-dependent type membership. Symbols,
@@ -104,6 +106,7 @@ bool matches_contract(const Object &value, const Type &type, const std::optional
 
 bool conforms(const Type &actual, const GenericRef &generic, const Object *value = nullptr)
 {
+    ++unstable_checks;
     if (value && find_method(*class_of(*value), generic)) return true;
     const auto &methods = generic->methods;
     std::lock_guard lock(method_mutex);
@@ -258,7 +261,11 @@ bool is_subtype(const Type &actual, const Type &expected)
         using Query = std::pair<Type, Type>;
         thread_local std::vector<Query> active;
         Query query{actual, expected};
-        if (std::ranges::find(active, query) != active.end()) return false;
+        if (std::ranges::find(active, query) != active.end())
+        {
+            ++unstable_checks;
+            return false;
+        }
         active.push_back(query);
         struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
         if (target->fields && !target->fields->empty())
@@ -278,6 +285,21 @@ bool is_subtype(const Type &actual, const Type &expected)
         });
     }
     return false;
+}
+
+namespace
+{
+// Structural proofs tied to immutable storage survive copies of a value.
+// Proofs that inspect live references or capability requirements stay local
+// to the current check. Registry changes invalidate the remaining proofs.
+struct FieldProof
+{
+    std::weak_ptr<const void> owner;
+    const void *storage = nullptr;
+    const Class *type = nullptr;
+    std::uint64_t generation = 0;
+};
+thread_local std::array<FieldProof, 4096> field_proofs;
 }
 
 bool has_type(const Object &value, const Type &type)
@@ -326,6 +348,7 @@ bool has_type(const Object &value, const Type &type)
         {
             const auto *ref = value.get_if<BorrowedRef>();
             if (!ref) return false;
+            ++unstable_checks;
             auto binding = ref->binding.lock();
             return binding && !binding->moved &&
                 (!binding->annotation || *binding->annotation == element) &&
@@ -334,15 +357,20 @@ bool has_type(const Object &value, const Type &type)
         if (type.name == "SharedRef")
         {
             const auto *ref = value.get_if<SharedRef>();
-            return ref && ref->value && has_type(*ref->value, element);
+            if (!ref || !ref->value) return false;
+            ++unstable_checks;
+            return has_type(*ref->value, element);
         }
         if (type.name == "UniqueRef")
         {
             const auto *ref = value.get_if<UniqueRef>();
-            return ref && ref->value && has_type(*ref->value, element);
+            if (!ref || !ref->value) return false;
+            ++unstable_checks;
+            return has_type(*ref->value, element);
         }
         const auto *ref = value.get_if<WeakRef>();
         if (!ref) return false;
+        ++unstable_checks;
         const auto owner = ref->value.lock();
         return !owner || has_type(*owner, element);
     }
@@ -370,27 +398,53 @@ bool has_type(const Object &value, const Type &type)
     if (is_number(value) && class_named(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {
+        const Record *record = nullptr;
+        const void *storage = nullptr;
+        if (klass->fields && !klass->fields->empty())
+        {
+            if (const auto *instance = value.get_if<Struct>())
+            {
+                record = &instance->fields;
+                storage = instance;
+            }
+            else
+                storage = record = value.get_if<Record>();
+            if (!record) return false;
+        }
+
+        const auto generation = dispatch_generation.load(std::memory_order_acquire);
+        const auto hash = (reinterpret_cast<std::uintptr_t>(storage) >> 4) ^
+                          (reinterpret_cast<std::uintptr_t>(klass.get()) >> 4);
+        auto &proof = field_proofs[hash % field_proofs.size()];
+        if (storage && proof.generation == generation && proof.type == klass.get() &&
+            proof.storage == storage && !proof.owner.expired())
+            return true;
+
         using Query = std::pair<const Object *, const Class *>;
         thread_local std::vector<Query> active;
         const Query query{&value, klass.get()};
-        if (std::ranges::find(active, query) != active.end()) return false;
+        if (std::ranges::find(active, query) != active.end())
+        {
+            ++unstable_checks;
+            return false;
+        }
         active.push_back(query);
         struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
-        if (klass->fields && !klass->fields->empty())
-        {
-            const auto *record = value.get_if<Record>();
-            if (const auto *instance = value.get_if<Struct>()) record = &instance->fields;
-            if (!record) return false;
+        const auto before = unstable_checks;
+        if (record)
             for (const auto &field : *klass->fields)
             {
                 const auto found = record->values.find(Object{field.name});
                 if (found == record->values.end() ||
                     (field.annotation && !has_type(found->second, *field.annotation))) return false;
             }
-        }
-        return std::ranges::all_of(klass->requirements, [&](const auto &generic) {
-            return conforms(value_type(value), generic, &value);
-        });
+        if (!klass->requirements.empty())
+            return std::ranges::all_of(klass->requirements, [&](const auto &generic) {
+                return conforms(value_type(value), generic, &value);
+            });
+        if (storage && before == unstable_checks)
+            proof = {value.record_storage(), storage, klass.get(), generation};
+        return true;
     }
     const auto actual = object_type(value);
     static constexpr std::pair<std::string_view, std::string_view> builtins[]{
@@ -428,6 +482,17 @@ bool check_field(const Class &klass, const Object &key, const Object &value)
 {
     const auto *name = key.get_if<Symbol>();
     if (!name) return false;
+    const auto check_own_field = [&](const Class &current) {
+        if (!current.fields) return false;
+        const auto &fields = *current.fields;
+        const auto entry = std::ranges::find(fields, *name, &FieldSpec::name);
+        if (entry == fields.end()) return false;
+        if (entry->annotation && !has_type(value, *entry->annotation))
+            throw std::runtime_error("field " + name->name + " expects " +
+                                     type_text(*entry->annotation));
+        return true;
+    };
+    if (klass.capabilities.empty()) return check_own_field(klass);
     bool found = false;
     std::vector<const Class *> pending{&klass};
     std::unordered_set<const Class *> visited;
@@ -436,18 +501,7 @@ bool check_field(const Class &klass, const Object &key, const Object &value)
         const auto *current = pending.back();
         pending.pop_back();
         if (!visited.insert(current).second) continue;
-        if (current->fields)
-        {
-            const auto &fields = *current->fields;
-            const auto entry = std::ranges::find(fields, *name, &FieldSpec::name);
-            if (entry != fields.end())
-            {
-                found = true;
-                if (entry->annotation && !has_type(value, *entry->annotation))
-                    throw std::runtime_error("field " + name->name + " expects " +
-                                             type_text(*entry->annotation));
-            }
-        }
+        found |= check_own_field(*current);
         for (const auto &base : current->capabilities) pending.push_back(base.get());
     }
     return found;
@@ -487,10 +541,27 @@ bool supports_generic(const Object &value, const GenericRef &generic)
     });
 }
 
-DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args)
+DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args,
+                                NativeProcedure candidate)
 {
     if (args.size() != generic->arity)
         throw std::runtime_error("wrong argument count for " + generic->name);
+
+    const auto shape = scalar_shape(args);
+    // Invalidation publishes registrations before cached readers can use a
+    // choice from the new generation. The weak callable keeps no eval code alive.
+    const auto generation = dispatch_generation.load(std::memory_order_acquire);
+    thread_local std::array<DispatchCacheEntry, 256> cache;
+    auto &cached = cache[(std::hash<const Generic *>{}(generic.get()) / alignof(Generic) +
+                          shape * 17) % cache.size()];
+    if (cached.generation == generation && cached.shape == shape &&
+        !cached.generic.owner_before(generic) && !generic.owner_before(cached.generic))
+    {
+        if (candidate && cached.native == candidate)
+            return {{}, cached.self, true};
+        if (auto implementation = cached.implementation.lock())
+            return {Callable{std::move(implementation), {}, {}, cached.native}, cached.self};
+    }
 
     const bool enforce = generic->signature.has_value();
     std::optional<Type> self;
@@ -518,18 +589,6 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     // A symbol's singleton type can be narrower than the selected method's Self domain.
     const bool symbol_self = self && is_symbol_type(*self);
     if (enforce && !symbol_self) check_arguments();
-
-    const auto shape = symbol_self ? 0 : scalar_shape(args);
-    // Invalidation publishes registrations before cached readers can use a
-    // choice from the new generation. The weak callable keeps no eval code alive.
-    const auto generation = dispatch_generation.load(std::memory_order_acquire);
-    thread_local std::array<DispatchCacheEntry, 256> cache;
-    auto &cached = cache[(std::hash<const Generic *>{}(generic.get()) / alignof(Generic) +
-                          shape * 17) % cache.size()];
-    if (shape && cached.generation == generation && cached.shape == shape &&
-        !cached.generic.owner_before(generic) && !generic.owner_before(cached.generic))
-        if (auto implementation = cached.implementation.lock())
-            return {Callable{std::move(implementation), {}, {}, cached.native}, std::move(self)};
 
     std::optional<Callable> selected;
     bool has_typed_methods = false;
@@ -564,8 +623,16 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
         if (winner)
         {
             selected = winner->implementation;
-            if (shape)
-                cached = {generic, generation, shape, selected->value, selected->native};
+            const auto unconstrained = [](const Type &type) {
+                return type.subclass.empty() && (type.name == "Any" || type.name == "?");
+            };
+            // A sole unconditional method is also independent of value shape.
+            const bool universal = !shape && methods.size() == 1 &&
+                std::ranges::all_of(winner->types, unconstrained) &&
+                (!enforce || std::ranges::all_of(
+                    std::span(generic->signature->subclass).first(args.size()), unconstrained));
+            if ((shape && !symbol_self) || universal)
+                cached = {generic, generation, shape, selected->value, selected->native, self};
             if (symbol_self)
                 for (std::size_t i = 0; i < args.size(); ++i)
                     if (generic->signature->subclass[i] == Type{"Self", {}} &&
@@ -578,7 +645,11 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     }
     if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
     if (enforce && symbol_self) check_arguments();
-    if (selected) return {std::move(*selected), std::move(self)};
+    if (selected)
+    {
+        if (candidate && selected->native == candidate) return {{}, std::move(self), true};
+        return {std::move(*selected), std::move(self)};
+    }
     if (has_typed_methods)
     {
         std::string message = "no applicable method for " + generic->name + " on (";
