@@ -23,7 +23,7 @@ command exec block {
         words := append (move words) (if (< 0 (length part)) part else (syntax-atom-text part))
         index := number-add index 1
     }
-    `(maindo.Core.exec-words (list ~@words))
+    `(maindo.Core.exec-words (maindo.Core.list ~@words))
 }
 
 fun stream read-operation Callable write-operation Callable -> Record {

@@ -40,16 +40,14 @@ fun spaces count Number -> String {
 
 fun joined children List separator String {
     result := ""
-    next   := items children
     first  := true
-    while true {
-        child := (next)
-        when (== child nothing) { ^ result }
+    for child (items children) {
         when (== child.flat nothing) { ^ nothing }
         when (not first) { result := join-text result separator }
         result := join-text result child.flat
         first  := false
     }
+    result
 }
 
 fun prepared part Record children List flat (tag = nothing) -> Record {
@@ -78,12 +76,8 @@ fun trailing-group children List {
 
 fun splice-last children List replacement List -> List {
     result := (drop-last children)
-    next := items replacement
-    while true {
-        child := (next)
-        when (== child nothing) { ^ move result }
-        result := append (move result) child
-    }
+    for child (items replacement) { result := append (move result) child }
+    move result
 }
 
 fun ungroup-form part Record children List context String -> List {

@@ -192,7 +192,7 @@ TEST_SUITE("Reader")
 
         const auto &list = ast.children.at(1).children.at(1).children;
         REQUIRE(list.size() == 5);
-        CHECK(list.at(0).lexeme == "list");
+        CHECK(core_member(ast.children.at(1).children.at(1)) == "list");
         CHECK(list.at(1).lexeme == "1");
         CHECK(list.at(2).lexeme == "2");
         CHECK(list.at(3).lexeme == "3");
@@ -252,4 +252,34 @@ TEST_CASE("Parenthesized postfix equals keeps its origin through the rewrite")
     REQUIRE(prefix.has_value());
     CHECK(postfix->children == prefix->children);
     CHECK(*postfix != *prefix);
+}
+
+TEST_CASE("Reader regressions")
+{
+    // [a b] calls maindo.Core.list, so a local list cannot replace it.
+    CHECK(core_member(Read("[1 2]").children.at(1)) == "list");
+
+    // (type Name definition) is a declaration; only (type T) is a metatype.
+    const auto declaration = Read("(type Shade (| Light Dark))").children.at(1);
+    CHECK(declaration.type == Node::Type::List);
+    CHECK(declaration.children.at(0).lexeme == "type");
+    CHECK(type_text(*declaration.children.at(2).annotation) == "(| Light Dark)");
+    CHECK(type_text(*Read("(type Shade)").children.at(1).annotation) == "(type Shade)");
+
+    // Type operators fold inside list literals.
+    const auto list = Read("[x, Number | String]").children.at(1);
+    REQUIRE(list.children.size() == 3);
+    CHECK(type_text(*list.children.at(2).annotation) == "(| Number String)");
+
+    // A byte order mark at the start of a file is skipped.
+    CHECK(Read("\xEF\xBB\xBF" "echo 1").children.at(1).children.at(0).lexeme == "echo");
+
+    // Parse errors point at the construct; columns count characters.
+    CHECK_THROWS_WITH(Read("echo #\"ab\""), "1:6: Char literal expects one Unicode scalar value");
+    CHECK_THROWS_WITH(Read("x := (List y z w)"), "1:12: expected a type argument in List");
+    CHECK_THROWS_WITH(Read("echo \"abc\n\n"), "1:6: unterminated string");
+    CHECK_THROWS_WITH(Read("echo (1 2\n\n"), "1:6: expected ')'");
+    CHECK_THROWS_WITH(Read("echo [1 2\n"), "1:6: expected ']'");
+    CHECK_THROWS_WITH(Read("echo \"\\(1\n"), "1:7: expected ')'");
+    CHECK_THROWS_WITH(Read("echo \"\xC3\xA9\" #\"ab\""), "1:10: Char literal expects one Unicode scalar value");
 }

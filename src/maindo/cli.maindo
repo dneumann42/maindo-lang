@@ -60,8 +60,8 @@ fun dispatch parsed Record {
     when (and (== options.ir "-") (or options.run output)) {
         fail "linking requires an IR file"
     }
-    when (and options.ir (== options.ir output)) {
-        fail "IR and binary need separate output paths"
+    when (and options.ast (or output options.ir options.no-eval options.keep-ir)) {
+        fail "--ast does not accept build options"
     }
     record [
         source = (or options.source "-")

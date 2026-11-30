@@ -468,6 +468,42 @@ integral
     CHECK_THROWS_WITH(maindo::eval(std::string_view("** 2 63")), "integer overflow");
 }
 
+TEST_CASE("number parses reader spellings, and real // agrees with %")
+{
+    const auto source = R"maindo(
+assert (== (number "0x10") nothing)
+assert (== (number " 12") nothing)
+assert (== (number "12 ") nothing)
+assert (== (number "-12") -12)
+assert (== (// 1 0.1) 9)
+assert (== (// -1 0.1) -10)
+assert (== (+ (* (// 7.5 2) 2) (% 7.5 2)) 7.5)
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
+TEST_CASE("struct from a class and record requires every declared field")
+{
+    const auto source = R"maindo(
+struct Point x Int y Int
+p := Point 1 2
+struct (class-of p) (record [x = 1])
+)maindo";
+    CHECK_THROWS_WITH(maindo::eval(std::string_view(source)), "missing field: y");
+}
+
+TEST_CASE("A struct that shadows a numeric type name can be built")
+{
+    const auto source = R"maindo(
+struct Int value
+assert (is (Int 1) Int)
+assert (is 5 Int)
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+}
+
 TEST_CASE("Additional numeric operators support equality, negatives, and fractional operands")
 {
     const auto source = R"maindo(
@@ -781,7 +817,7 @@ TEST_CASE("Named symbol types and metatype dispatch work outside enum declaratio
 type ShadeSymbol Symbol
 type Light ShadeSymbol
 type Dark ShadeSymbol
-type Shade (\| Light Dark)
+type Shade (| Light Dark)
 generic first (type Self) -> Self
 generic successor Self -> Self
 method first kind (type Shade) -> Shade { Light }

@@ -23,6 +23,8 @@ struct SourceText
 SourceText generated_source(Node &program);
 std::string source_window(std::string_view name, std::string_view text, std::uint32_t offset);
 std::string source_position(std::string_view text, std::uint32_t offset);
+std::string source_trace(std::string_view name, std::string_view text, std::uint32_t offset,
+                         std::string_view stage);
 std::string source_trace(const SourceText &source, std::uint32_t offset, std::string_view stage);
 std::string stack_trace();
 std::size_t trace_depth() noexcept;

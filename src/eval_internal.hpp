@@ -43,6 +43,9 @@ private:
 // Loads the compiled commands for `key`, compiling `ir()` with Clang only
 // when no cached library exists. Returns the value the library's entry builds.
 Object load_commands(const std::string &key, const std::function<std::string()> &ir);
+// Build eval and command libraries in the project cache rather than the
+// user's cache. The compiler does; a standalone program does not.
+void use_project_cache();
 Object run_program(void *(*entry)(void *), int argc, char **argv);
 }
 

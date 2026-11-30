@@ -1,0 +1,3 @@
+import ops
+echo (eval "40 plus-by 2")
+echo (eval (read "40 plus-by 2"))

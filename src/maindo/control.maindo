@@ -16,6 +16,16 @@ command if condition then rest... {
     when (== (length rest) 2) {
         when (== rest.[0] 'else) { ^ `($if ~condition ~then ~(rest.[1])) }
     }
+    ; else if ... nests another if as the else branch.
+    when (and (< 2 (length rest)) (== rest.[0] 'else) (== rest.[1] 'if)) {
+        nested := []
+        index := 2
+        while (< index (length rest)) {
+            nested := append (move nested) rest.[index]
+            index := number-add index 1
+        }
+        ^ `($if ~condition ~then (maindo.Control.if ~@nested))
+    }
     fail "if expects a condition and a branch, optionally followed by else and a branch"
 }
 

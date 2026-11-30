@@ -6,9 +6,7 @@ method tostring self HtmlElement { self.markup }
 
 fun escape-html value String -> String {
     escaped := ""
-    next := items value
-    character := (next)
-    while (not (== character nothing)) {
+    for character (items value) {
         replacement := cond {
             (== character #"&") = "&amp;"
             (== character #"<") = "&lt;"
@@ -17,22 +15,18 @@ fun escape-html value String -> String {
             true = tostring character
         }
         escaped := join-text escaped replacement
-        character := (next)
     }
     escaped
 }
 
 fun html-name value String -> String {
     when (== value "") { fail "expected an HTML name" }
-    next := items value
-    character := (next)
-    while (not (== character nothing)) {
+    for character (items value) {
         when (or (<= (codepoint character) 32) (== character #"\"") (== character #"'")
             (== character #"<") (== character #">") (== character #"/")
             (== character #"=") (== character #"`")) {
             fail (interpolate "invalid HTML name: " value)
         }
-        character := (next)
     }
     value
 }
@@ -49,12 +43,7 @@ fun ascii-lower character Char -> Char {
 
 fun lower-name value String -> String {
     result := ""
-    next := items value
-    character := (next)
-    while (not (== character nothing)) {
-        result := interpolate result (ascii-lower character)
-        character := (next)
-    }
+    for character (items value) { result := interpolate result (ascii-lower character) }
     result
 }
 
@@ -84,7 +73,7 @@ fun attribute key String value -> String {
     name := html-name key
     when (and (is value Boolean) (one-of (lower-name name) [
         "allowfullscreen" "alpha" "async" "autofocus" "autoplay" "checked"
-        "controls" "default" "defer" "disabled" "formnovalidate" "inert"
+        "controls" "default" "defer" "disabled" "formnovalidate" "hidden" "inert"
         "ismap" "itemscope" "loop" "multiple" "muted" "nomodule" "novalidate"
         "open" "playsinline" "readonly" "required" "reversed" "selected"
         "shadowrootclonable" "shadowrootdelegatesfocus" "shadowrootserializable"
@@ -140,10 +129,7 @@ fun element-markup name String attributes (List String) children List -> HtmlEle
     text-only := or raw-text (one-of kind ["title" "textarea"])
     attribute-text := ""
     for part (items attributes) { attribute-text := join-text attribute-text part }
-    child-text := ""
-    for child (items children) {
-        child-text := join-text child-text (child-markup child text-only raw-text)
-    }
+    child-text := child-markup children text-only raw-text
     when (and raw-text (contains-text child-text (join-text "</" kind) true)) {
         fail (interpolate "closing tag in " element-name " text")
     }
@@ -151,9 +137,7 @@ fun element-markup name String attributes (List String) children List -> HtmlEle
 }
 
 fun fragment-markup children List -> HtmlElement {
-    text := ""
-    for child (items children) { text := join-text text (child-markup child false false) }
-    markup text
+    markup (child-markup children false false)
 }
 
 ; The element commands run while the program compiles. A block's name = value

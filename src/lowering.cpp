@@ -36,12 +36,25 @@ std::string_view head(const Node &node)
                                                                  : std::string_view{};
 }
 
+// The entry library's name starts with @ so require cannot spell it.
+// Diagnostics show the name the user wrote.
+std::string shown(std::string_view key)
+{
+    return std::string(key.starts_with('@') ? key.substr(1) : key);
+}
+
 // A capitalized name reads as a type literal, so capitalized module and
 // class names come from its annotation.
 std::string_view term_name(const Node &node)
 {
     if (node.type == Node::Type::TypeLiteral && node.annotation) return node.annotation->name;
     return symbol(node);
+}
+
+// A module or library name, which may also be spelled as text.
+std::string_view name_of(const Node &node)
+{
+    return node.type == Node::Type::String ? std::string_view(node.lexeme) : term_name(node);
 }
 
 void check(bool condition, std::string_view message)
@@ -388,7 +401,8 @@ private:
         auto &end = function.add_block();
         Target target{end, result, 0};
         scope.target = &target;
-        auto value = expression(code, scope, program, head(program) == "do");
+        auto value = head(program) == "do" ? sequence(code, scope, program.children, true)
+                                           : expression(code, scope, program);
         effect(code, "md_assign", {result, value});
         cleanup(code, 0);
         code.block->jump(end);
@@ -448,6 +462,8 @@ private:
                 const auto &parts = form.children;
                 check(parts.size() >= 3 && !symbol(parts[1]).empty(), "invalid module definition");
                 std::string name(symbol(parts[1]));
+                check_bindable(name);
+                check(!procedure || !compiler_form(name), "cannot define " + name + ": it names a built-in form");
                 auto existing = space.entries.find(name);
                 if (value && existing != space.entries.end() && existing->second.is_value()) return;
                 check(seen.insert(name).second && (overlay || existing == space.entries.end()),
@@ -481,18 +497,21 @@ private:
                });
     }
 
-    static bool native_call_name(std::string_view name)
+    // These forms are lowered before ordinary name resolution, so a
+    // definition by one of their names could never be called.
+    static bool compiler_form(std::string_view name)
     {
-        // These forms are lowered before ordinary name resolution.
         static constexpr std::string_view forms[]{
             ".", "do", "quote", "read",
             "eval", "return", "$if", "$while", "catch-raised",
             "lambda", "read-ref", "@", "write-ref", "@=", "ref", "&",
             "move", "fun", "$bind", "$set-field", "$local"
         };
-        return !directive(name) && !is_command_declaration(name) &&
-               std::ranges::find(forms, name) == std::end(forms);
+        return directive(name) || is_command_declaration(name) ||
+               std::ranges::find(forms, name) != std::end(forms);
     }
+
+    static bool native_call_name(std::string_view name) { return !compiler_form(name); }
 
     void prepare_integer_functions()
     {
@@ -681,11 +700,17 @@ private:
         return nullptr;
     }
 
+    // A name bound in scope or in its module, which then cannot name a
+    // module or library.
+    bool bound(const Scope &scope, std::string_view name) const
+    {
+        return scope.slots.contains(name) ||
+            (scope.space && (own(*scope.space, name) || scope.space->imports.contains(name)));
+    }
+
     std::string_view foreign(const Scope &scope, const Node &node) const
     {
-        if (!scope.space || scope.slots.contains(symbol(node)) ||
-            own(*scope.space, symbol(node)) || scope.space->imports.contains(symbol(node)))
-            return {};
+        if (!scope.space || bound(scope, symbol(node))) return {};
         auto it = scope.space->foreign.find(symbol(node));
         return it == scope.space->foreign.end() ? std::string_view{} : it->second;
     }
@@ -706,8 +731,7 @@ private:
             return nullptr;
         }
         auto name = term_name(node);
-        if (name.empty() || scope.slots.contains(name) || own(*scope.space, name) || scope.space->imports.contains(name))
-            return nullptr;
+        if (name.empty() || bound(scope, name)) return nullptr;
         if (auto it = scope.space->aliases.find(name); it != scope.space->aliases.end()) return it->second;
         return find_module(scope.space->source ? scope.space->source->library : "", name);
     }
@@ -721,7 +745,7 @@ private:
         auto name = symbol(node.children[2]);
         const auto entry = space->exports.find(name);
         if (preliminary && entry == space->exports.end()) return nullptr;
-        check(entry != space->exports.end(), "module " + space->key + " does not export " + std::string(name));
+        check(entry != space->exports.end(), "module " + shown(space->key) + " does not export " + std::string(name));
         if (owner) *owner = space;
         return entry->second;
     }
@@ -739,19 +763,21 @@ private:
         return name;
     }
 
-    static std::string_view name_of(const Node &node)
+    // The names that declare name: the name itself and its class and type
+    // companions, as far as names has them.
+    static std::vector<std::string> declared_names(const std::map<std::string, const Entry *, std::less<>> &names,
+                                                   std::string_view name)
     {
-        if (node.type == Node::Type::String) return std::string_view(node.lexeme);
-        // Module names are capitalized, so they read as type literals.
-        if (node.type == Node::Type::TypeLiteral && node.annotation)
-            return node.annotation->name;
-        return symbol(node);
+        std::vector<std::string> found;
+        for (auto candidate : {std::string(name), "$class-" + std::string(name), "$type-" + std::string(name)})
+            if (names.contains(candidate)) found.push_back(std::move(candidate));
+        return found;
     }
 
     void link_exports(Space &space, bool preliminary)
     {
         if (linked.contains(&space)) return;
-        check(linking.insert(&space).second, "cyclic include of " + space.key);
+        check(linking.insert(&space).second, "cyclic include of " + shown(space.key));
         const auto &program = space.program;
         const auto *document = &space.source->source;
         for (const auto &form : program.children)
@@ -781,20 +807,14 @@ private:
             if (head(form) != "export") continue;
             at_form(document, form, "module linkage", [&] {
                 const auto &parts = form.children;
-                check(parts.size() == 2 && head(parts[1]) == "list", "export expects a list of names");
+                check(parts.size() == 2 && is_list_form(parts[1]), "export expects a list of names");
                 explicit_exports = true;
                 for (std::size_t i = 1; i < parts[1].children.size(); ++i)
                 {
-                    std::string name(term_name(parts[1].children[i]));
-                    const auto entry = definitions.find(name);
-                    const auto shape = definitions.find("$class-" + name);
-                    const auto type = definitions.find("$type-" + name);
-                    check(preliminary || entry != definitions.end() || shape != definitions.end() ||
-                          type != definitions.end(),
-                          "cannot export undefined name " + name);
-                    if (entry != definitions.end()) space.exports.insert(*entry);
-                    if (shape != definitions.end()) space.exports.insert(*shape);
-                    if (type != definitions.end()) space.exports.insert(*type);
+                    const auto name = term_name(parts[1].children[i]);
+                    const auto found = declared_names(definitions, name);
+                    check(preliminary || !found.empty(), "cannot export undefined name " + std::string(name));
+                    for (const auto &declared : found) space.exports.insert(*definitions.find(declared));
                 }
             });
         }
@@ -857,33 +877,42 @@ private:
                     auto [it, inserted] = space.aliases.try_emplace(std::string(alias), target);
                     check(inserted || it->second == target, "conflicting module alias " + std::string(alias));
                 }
-                auto import = [&](std::string_view name)
+                auto import = [&](std::string_view name, bool listed)
                 {
                     if (preliminary && !target->exports.contains(name)) return;
-                    check(target->exports.contains(name), "module " + target->key + " does not export " + std::string(name));
+                    check(target->exports.contains(name), "module " + shown(target->key) + " does not export " + std::string(name));
+                    // A name listed for import cannot also be defined here:
+                    // the definition would silently replace the import.
+                    check(preliminary || !listed || !own(space, name),
+                          std::string(name) + " is imported from " + shown(target->key) + " and also defined in this module");
                     auto *entry = target->exports.at(std::string(name));
                     auto [it, inserted] = space.imports.try_emplace(std::string(name), entry);
                     check(preliminary || inserted || it->second == entry || own(space, name), "ambiguous import of " + std::string(name));
                 };
                 if (kind == "import" && option.empty())
-                    for (const auto &[name, entry] : target->exports) import(name);
+                    for (const auto &[name, entry] : target->exports) import(name, false);
                 if (option == "import")
                 {
-                    check(head(p[3]) == "list", "selective import expects a list");
+                    check(is_list_form(p[3]), "selective import expects a list");
                     for (std::size_t i = 1; i < p[3].children.size(); ++i)
                     {
                         const auto name = term_name(p[3].children[i]);
-                        const auto shape = "$class-" + std::string(name);
-                        const auto type = "$type-" + std::string(name);
-                        const bool has_shape = target->exports.contains(shape);
-                        const bool has_type = target->exports.contains(type);
-                        if (has_shape) import(shape);
-                        if (has_type) import(type);
-                        if ((!has_shape && !has_type) || target->exports.contains(name)) import(name);
+                        auto found = declared_names(target->exports, name);
+                        // A name the module does not export reports as missing.
+                        if (found.empty()) found.emplace_back(name);
+                        for (const auto &declared : found) import(declared, true);
                     }
                 }
             });
         }
+    }
+
+    // nothing, true and false always read as literals, so binding them
+    // would have no effect.
+    static void check_bindable(std::string_view name)
+    {
+        check(name != "nothing" && name != "true" && name != "false",
+              "cannot bind " + std::string(name) + ": it names a literal");
     }
 
     static Definition define(const std::vector<Node> &parts, std::size_t first,
@@ -905,6 +934,7 @@ private:
                 check(!optional, "a parameter that collects the remaining arguments cannot have a default");
                 name.remove_suffix(3);
             }
+            check_bindable(name);
             for (const auto &previous : result.parameters)
                 check(previous.name != name, "duplicate parameter");
             const auto &binding = optional ? parameter.children[1] : parameter;
@@ -1186,7 +1216,7 @@ private:
         {
             if (top && (is_command_declaration(head(parts[i])) || head(parts[i]) == "fun" || directive(head(parts[i])))) continue;
             effect(code, "md_drop", {result});
-            result = expression(code, scope, parts[i], top && head(parts[i]) == "$bind");
+            result = expression(code, scope, parts[i]);
         }
         cleanup(code, depth);
         code.locals.resize(depth, null());
@@ -1223,6 +1253,16 @@ private:
         return {};
     }
 
+    // Lowers node in a copy of scope: the names it binds end with it.
+    Value scoped(Code &code, Scope scope, const Node &node)
+    {
+        const auto depth = code.locals.size();
+        auto value = expression(code, scope, node);
+        cleanup(code, depth);
+        code.locals.resize(depth, null());
+        return value;
+    }
+
     // ($if condition then else), with else optional: the only branch.
     Value branch(Code &code, const Scope &scope, const Node &condition, const Node &then,
                  const Node *otherwise)
@@ -1237,18 +1277,13 @@ private:
         const bool condition_returned = code.returned;
         auto truthy = boolean(code, test);
         code.block->branch(truthy, yes, no ? *no : end);
-        const auto after_test = code.locals.size();
         const auto arm = [&](Block &block, const Node &body) {
             code.block = &block;
             code.returned = condition_returned;
             // Each arm binds in its own scope: a name made in one arm does not
             // exist on the other path.
-            auto arm_scope = test_scope;
-            auto value = expression(code, arm_scope, body);
-            effect(code, "md_assign", {result, value});
-            cleanup(code, after_test);
+            effect(code, "md_assign", {result, scoped(code, test_scope, body)});
             code.block->jump(end);
-            code.locals.resize(after_test, null());
         };
         arm(yes, then);
         if (no) arm(*no, *otherwise);
@@ -1263,6 +1298,7 @@ private:
     {
         const std::string name(symbol(parts[2]));
         check(!name.empty(), "catch binding must be a symbol");
+        check_bindable(name);
 
         auto result = runtime(code, "md_empty_slot");
         auto trace_mark = *call(code, "md_trace_depth", i64(), {});
@@ -1411,26 +1447,24 @@ private:
 
     void expand_call(const Entry &entry, const Node &form, unsigned depth, Node &result)
     {
+        check(depth < 256, "command expansion nesting limit exceeded");
+        const auto &parameters = entry.definition->parameters;
+        const bool rest = !parameters.empty() && parameters.back().rest;
+        const auto fixed = parameters.size() - (rest ? 1 : 0);
+        const auto given = form.children.size() - 1;
+        check(rest ? given >= fixed : given == fixed, "wrong argument count for command " + entry.name);
+        std::vector<Object> arguments;
+        for (std::size_t i = 0; i < fixed; ++i) arguments.emplace_back(form.children[i + 1]);
+        if (rest)
         {
-            check(depth < 256, "command expansion nesting limit exceeded");
-            const auto &parameters = entry.definition->parameters;
-            const bool rest = !parameters.empty() && parameters.back().rest;
-            const auto fixed = parameters.size() - (rest ? 1 : 0);
-            const auto given = form.children.size() - 1;
-            check(rest ? given >= fixed : given == fixed, "wrong argument count for command " + entry.name);
-            std::vector<Object> arguments;
-            for (std::size_t i = 0; i < fixed; ++i) arguments.emplace_back(form.children[i + 1]);
-            if (rest)
-            {
-                List extra;
-                for (std::size_t i = fixed; i < given; ++i) extra.items.emplace_back(form.children[i + 1]);
-                arguments.emplace_back(std::move(extra));
-            }
-            const auto closure = command_closure(entry);
-            try { result = syntax_node(invoke(closure, std::move(arguments))); }
-            catch (const Raised &error) { throw std::runtime_error(error.what()); }
-            locate(result, form.offset);
+            List extra;
+            for (std::size_t i = fixed; i < given; ++i) extra.items.emplace_back(form.children[i + 1]);
+            arguments.emplace_back(std::move(extra));
         }
+        const auto closure = command_closure(entry);
+        try { result = syntax_node(invoke(closure, std::move(arguments))); }
+        catch (const Raised &error) { throw std::runtime_error(error.what()); }
+        locate(result, form.offset);
     }
 
     // The commands a body runs while compiling: calls outside quoted syntax.
@@ -1498,7 +1532,14 @@ private:
         if (!builtin)
             for (const auto &module : source->modules)
                 description += '\n' + module.library + ':' + module.name + '\n' + module.source.text;
-        for (const auto *command : batch) description += '\n' + command->name;
+        // Commands defined in eval code are not in any module text.
+        for (const auto *command : batch)
+        {
+            std::ostringstream encoded;
+            for (const auto &parameter : command->definition->parameters) encoded << parameter.name << ' ';
+            encode(encoded, *command->definition->body);
+            description += '\n' + command->name + '\n' + encoded.str();
+        }
         // Compiling a batch must never need the same batch again; stop instead of recursing.
         const auto key = stable_hash(description);
         static thread_local std::set<std::string> building;
@@ -1525,7 +1566,7 @@ private:
                 context = *source;
                 context.entry = static_cast<std::size_t>(space.source - source->modules.data());
             }
-            Node list{Node::Type::List, {}, {{Node::Type::Symbol, "list", {}}}};
+            Node list = list_form({});
             for (const auto *command : batch)
             {
                 Node lambda{Node::Type::List, {}, {{Node::Type::Symbol, "lambda", {}}}};
@@ -1627,12 +1668,8 @@ private:
                 auto missing = code.block->compare(llvm_ir::IntPredicate::Eq, slot, null());
                 code.block->branch(missing, use_default, ready);
                 code.block = &use_default;
-                auto default_scope = scope;
-                const auto depth = code.locals.size();
-                auto value = runtime(code, "md_slot", {expression(code, default_scope, *parameter.fallback)});
+                auto value = runtime(code, "md_slot", {scoped(code, scope, *parameter.fallback)});
                 code.block->store(value, storage);
-                cleanup(code, depth);
-                code.locals.resize(depth, null());
                 code.block->jump(ready);
                 code.block = &ready;
                 slot = ready.load(storage);
@@ -1966,6 +2003,22 @@ private:
         return runtime(code, "md_global", {literal_bytes(entry.space->key + "." + entry.name)});
     }
 
+    // A value of the current module, which only its own code may rebind,
+    // move or borrow.
+    const Entry *module_binding(const Scope &scope, std::string_view name) const
+    {
+        const auto *entry = resolve(scope, name);
+        return entry && entry->is_value() && entry->space == scope.space ? entry : nullptr;
+    }
+
+    // The slot of a local or of a value of the current module.
+    std::optional<Value> binding_slot(Code &code, const Scope &scope, std::string_view name)
+    {
+        if (const auto local = scope.slots.find(name); local != scope.slots.end()) return local->second;
+        if (const auto *entry = module_binding(scope, name)) return global_slot(code, scope, *entry);
+        return std::nullopt;
+    }
+
     Value entry_value(Code &code, const Scope &scope, const Entry &entry)
     {
         if (entry.is_value())
@@ -2009,8 +2062,7 @@ private:
     Value primitive_argument(Code &code, Scope &scope, const std::vector<Node> &parts, std::size_t index)
     {
         const auto &argument = parts[index];
-        if (index == 3 && head(argument) == "lambda" && head(Node{Node::Type::List, {}, {parts.front()}}) ==
-            "register-typed-method")
+        if (index == 3 && head(argument) == "lambda" && symbol(parts.front()) == "register-typed-method")
         {
             const auto &callee = parts[1];
             const auto name = symbol(callee);
@@ -2073,7 +2125,7 @@ private:
         return enforce_type(code, value, type, code.proof(value));
     }
 
-    Value expression(Code &code, Scope &scope, const Node &node, bool top = false)
+    Value expression(Code &code, Scope &scope, const Node &node)
     {
         struct RestoreSite
         {
@@ -2089,7 +2141,7 @@ private:
         }
         try
         {
-            auto value = lower_expression(code, scope, node, top);
+            auto value = lower_expression(code, scope, node);
             if (node.annotation && node.type != Node::Type::TypeLiteral)
                 value = enforce_type(code, value, *node.annotation);
             return value;
@@ -2103,7 +2155,7 @@ private:
         }
     }
 
-    Value lower_expression(Code &code, Scope &scope, const Node &node, bool top)
+    Value lower_expression(Code &code, Scope &scope, const Node &node)
     {
         if (node.type != Node::Type::List)
         {
@@ -2132,7 +2184,7 @@ private:
         const auto count = p.empty() ? 0 : p.size() - 1;
         auto arity = [&](std::size_t n) { check(count == n, "wrong argument count for " + std::string(op)); };
         if (p.empty()) return constant(code, List{});
-        if (op == "do") return sequence(code, scope, p, top);
+        if (op == "do") return sequence(code, scope, p, false);
         if (directive(op)) throw std::runtime_error("module directives belong at file scope");
         if (auto *space = module_ref(scope, node)) return module_value(code, scope, *space);
         const Space *owner = nullptr;
@@ -2166,7 +2218,12 @@ private:
             arity(1);
             check(!compile_time, "a command runs while compiling, so it cannot use read; it receives syntax already");
             check(eval_enabled, "dynamic read is disabled");
-            return runtime(code, "md_read", {expression(code, scope, p[1])});
+            auto text = expression(code, scope, p[1]);
+            auto active = source->entry;
+            if (scope.space && scope.space->source)
+                active = static_cast<std::size_t>(scope.space - spaces.data());
+            const auto &[data, length] = eval_source();
+            return runtime(code, "md_read", {text, data, length, size(active)});
         }
         if (op == "eval")
         {
@@ -2190,6 +2247,7 @@ private:
             arity(2);
             const auto name = symbol(p[1]);
             check(!name.empty(), "$local requires a name");
+            check_bindable(name);
             auto value = runtime(code, "md_slot", {expression(code, scope, p[2])});
             scope.slots.insert_or_assign(std::string(name), value);
             scope.annotations.erase(name);
@@ -2200,42 +2258,34 @@ private:
         {
             arity(2);
             check(head(p[1]) == ".", "$set-field requires a field path");
+            List path;
+            auto *root = &p[1];
+            while (head(*root) == ".")
             {
-                List path;
-                auto *root = &p[1];
-                while (head(*root) == ".")
-                {
-                    check(root->children.size() == 3 && !symbol(root->children[2]).empty(),
-                          "field assignment requires a field name");
-                    path.items.emplace_back(Symbol{root->children[2].lexeme});
-                    root = &root->children[1];
-                }
-                const auto name = symbol(*root);
-                check(!name.empty(), "field assignment requires a record binding");
-                std::ranges::reverse(path.items);
-                std::optional<Value> slot;
-                const auto local = scope.slots.find(name);
-                if (local != scope.slots.end())
-                    slot = local->second;
-                else if (const auto *entry = resolve(scope, name); entry && entry->is_value() &&
-                         entry->space == scope.space)
-                    slot = global_slot(code, scope, *entry);
-                check(slot.has_value(), "unknown record binding: " + std::string(name));
-
-                auto value = expression(code, scope, p[2]);
-                if (p[1].annotation) value = enforce_type(code, value, *p[1].annotation);
-                effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value});
-                if (scope.environment &&
-                    (local == scope.slots.end() || scope.environment_names.contains(name)))
-                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
-                return constant(code, Nothing{});
+                check(root->children.size() == 3 && !symbol(root->children[2]).empty(),
+                      "field assignment requires a field name");
+                path.items.emplace_back(Symbol{root->children[2].lexeme});
+                root = &root->children[1];
             }
+            const auto name = symbol(*root);
+            check(!name.empty(), "field assignment requires a record binding");
+            std::ranges::reverse(path.items);
+            const auto slot = binding_slot(code, scope, name);
+            check(slot.has_value(), "unknown record binding: " + std::string(name));
+
+            auto value = expression(code, scope, p[2]);
+            if (p[1].annotation) value = enforce_type(code, value, *p[1].annotation);
+            effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value});
+            if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
+                effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
+            return constant(code, Nothing{});
         }
         if (op == "$bind")
         {
             arity(2);
             auto name = symbol(p[1]);
             check(!name.empty(), "assignment requires a name");
+            check_bindable(name);
             auto value = expression(code, scope, p[2]);
             if (p[1].annotation)
             {
@@ -2250,12 +2300,11 @@ private:
                 if (scope.environment && scope.environment_names.contains(name))
                     effect(code, "md_env_define", {*scope.environment, module.bytes(name), slot->second});
             }
-            else if (auto *entry = resolve(scope, name); entry && entry->is_value() && entry->space == scope.space)
+            else if (const auto *entry = module_binding(scope, name))
             {
-                if (top)
-                    effect(code, "md_global_set", {literal_bytes(entry->space->key + "." + entry->name), value});
-                else
-                    effect(code, "md_assign", {global_slot(code, scope, *entry), value});
+                // The value may not exist yet when this runs before its
+                // top-level definition, so assign by name.
+                effect(code, "md_global_set", {literal_bytes(entry->space->key + "." + entry->name), value});
                 if (scope.environment)
                     effect(code, "md_env_define", {*scope.environment, module.bytes(name), global_slot(code, scope, *entry)});
             }
@@ -2296,20 +2345,12 @@ private:
             auto &end = code.function.add_block();
             code.block->jump(test);
             code.block = &test;
-            auto depth = code.locals.size();
-            auto test_scope = scope;
-            auto condition = expression(code, test_scope, p[1]);
+            auto condition = scoped(code, scope, p[1]);
             const bool condition_returned = code.returned;
-            cleanup(code, depth);
-            code.locals.resize(depth, null());
             auto truthy = boolean(code, condition);
             code.block->branch(truthy, body, end);
             code.block = &body;
-            auto body_scope = scope;
-            auto value = expression(code, body_scope, p[2]);
-            effect(code, "md_drop", {value});
-            cleanup(code, depth);
-            code.locals.resize(depth, null());
+            effect(code, "md_drop", {scoped(code, scope, p[2])});
             code.block->jump(test);
             code.block = &end;
             code.returned = condition_returned;
@@ -2327,6 +2368,15 @@ private:
         if (op == "move" || borrow || read_ref || write_ref)
         {
             arity(write_ref ? 2 : 1);
+            if (op == "move" || borrow)
+            {
+                // Only this module's code may empty or alias its bindings.
+                const auto slot = binding_slot(code, scope, symbol(p[1]));
+                check(slot.has_value(), std::string(op) + " requires a binding of this module");
+                return runtime(code, op == "move" ? "md_move" : "md_borrow", {*slot});
+            }
+            // Reading or writing through a reference leaves the binding as it
+            // is, so any module value works; the slot keeps its annotation.
             auto slot = scope.slots.find(symbol(p[1]));
             std::optional<Value> borrowed;
             if (slot != scope.slots.end()) borrowed = slot->second;
@@ -2334,11 +2384,6 @@ private:
                 borrowed = global_slot(code, scope, *entry);
             else if (auto *entry = member(scope, p[1]); entry && entry->is_value())
                 borrowed = global_slot(code, scope, *entry);
-            if (op == "move" || borrow)
-            {
-                check(borrowed.has_value(), std::string(op) + " requires a binding");
-                return runtime(code, op == "move" ? "md_move" : "md_borrow", {*borrowed});
-            }
             const bool temporary = !borrowed;
             auto ref = temporary ? runtime(code, "md_slot", {expression(code, scope, p[1])}) : *borrowed;
             auto value = constant(code, Nothing{});
@@ -2479,9 +2524,7 @@ private:
     std::deque<Node> expanded_definitions;
     std::vector<const Entry *> pending_functions;
     std::set<const Entry *> queued_functions;
-    std::set<const Space *> initialized_spaces;
     std::size_t next_lambda = 0;
-    std::size_t next_symbol = 0;
 };
 }
 

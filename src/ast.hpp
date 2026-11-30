@@ -146,3 +146,21 @@ inline std::string_view core_member(const Node &call)
         return {};
     return path.children[2].lexeme;
 }
+
+// A list literal [a b] reads as (maindo.Core.list a b), so no local
+// definition named list replaces it.
+inline Node list_form(std::vector<Node> items, std::uint32_t offset = UINT32_MAX)
+{
+    const auto atom = [&](std::string_view name) { return Node{Node::Type::Symbol, std::string(name), {}, offset}; };
+    Node core{Node::Type::List, {}, {atom("."), atom("maindo"), atom("Core")}, offset};
+    items.insert(items.begin(), Node{Node::Type::List, {}, {atom("."), std::move(core), atom("list")}, offset});
+    return {Node::Type::List, {}, std::move(items), offset};
+}
+
+// Code may also spell a list form (list a b).
+inline bool is_list_form(const Node &node)
+{
+    return core_member(node) == "list" ||
+           (node.type == Node::Type::List && !node.children.empty() &&
+            node.children.front().type == Node::Type::Symbol && node.children.front().lexeme == "list");
+}

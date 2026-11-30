@@ -1,5 +1,6 @@
 #include "diagnostics.hpp"
 #include "eval_internal.hpp"
+#include "utf8.hpp"
 
 #include <algorithm>
 #include <ostream>
@@ -10,10 +11,12 @@ namespace maindo
 {
 namespace
 {
+// Columns count characters (Unicode scalars), not bytes.
 struct Position
 {
     std::size_t line = 1;
     std::size_t start = 0;
+    std::size_t end = 0;
     std::size_t column = 1;
 };
 
@@ -30,7 +33,8 @@ Position position(std::string_view text, std::uint32_t offset)
             result.start = i + 1;
         }
     }
-    result.column = limit - result.start + 1;
+    result.end = limit;
+    result.column = utf8::length(text.substr(result.start, limit - result.start)) + 1;
     return result;
 }
 
@@ -76,8 +80,12 @@ std::string source_window(std::string_view name, std::string_view text, std::uin
     }
     row(at.line, line);
     out << ' ' << std::string(width, ' ') << " | ";
-    for (std::size_t i = 0; i + 1 < at.column; ++i)
-        out << (i < line.size() && line[i] == '\t' ? '\t' : ' ');
+    // One pad per character before the caret; tabs stay tabs to keep alignment.
+    for (auto before = text.substr(at.start, at.end - at.start); !before.empty();)
+    {
+        out << (before.front() == '\t' ? '\t' : ' ');
+        before.remove_prefix(utf8::decode(before).size);
+    }
     out << "^\n";
     if (end != text.npos)
     {
@@ -92,11 +100,17 @@ std::string source_window(std::string_view name, std::string_view text, std::uin
     return out.str();
 }
 
+std::string source_trace(std::string_view name, std::string_view text, std::uint32_t offset,
+                         std::string_view stage)
+{
+    if (offset == no_offset || name.empty()) return {};
+    return source_window(name, text, offset) + "Source trace\n  at " + std::string(stage) + " (" +
+        std::string(name) + ':' + source_position(text, offset) + ")\n";
+}
+
 std::string source_trace(const SourceText &source, std::uint32_t offset, std::string_view stage)
 {
-    if (offset == no_offset || source.name.empty()) return {};
-    return source_window(source.name, source.text, offset) + "Source trace\n  at " +
-        std::string(stage) + " (" + source.name + ':' + source_position(source.text, offset) + ")\n";
+    return source_trace(source.name, source.text, offset, stage);
 }
 
 std::string stack_trace()

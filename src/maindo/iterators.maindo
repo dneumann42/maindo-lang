@@ -84,6 +84,7 @@ fun drop-last values List -> List {
 }
 
 fun replace-at values List index Number value {
+    when (or (< index 0) (not (< index (length values)))) { fail "replace-at index out of range" }
     result := []
     cursor := 0
     while (< cursor (length values)) {
@@ -98,6 +99,7 @@ fun replace-at values List index Number value {
 }
 
 fun insert-at values List index Number value {
+    when (or (< index 0) (< (length values) index)) { fail "insert-at index out of range" }
     result := []
     cursor := 0
     while (< cursor (length values)) {
@@ -105,6 +107,6 @@ fun insert-at values List index Number value {
         result := append (move result) values.[cursor]
         cursor := + cursor 1
     }
-    if (>= index (length values)) { result := append (move result) value }
+    if (== index (length values)) { result := append (move result) value }
     move result
 }

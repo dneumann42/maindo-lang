@@ -95,7 +95,11 @@ nothing
             code { "--keep-ir" }
             " leaves the program IR and any generated evaluation IR in the project's "
             code { ".maindocache" }
-            ". Set "
+            ". A saved executable started on its own builds evaluated code under "
+            code { "$XDG_CACHE_HOME/maindo" }
+            " or "
+            code { "~/.cache/maindo" }
+            " instead. Set "
             code { "MAINDO_CLANG" }
             " to choose the runtime Clang driver."
         }
@@ -205,6 +209,14 @@ assert (== (text-column \"abc\" 4) 7)
             " extracts the spelling of a bare syntax name. "
             code { "syntax-atom-text" }
             " also accepts string literal syntax and returns its decoded text. "
+            code { "syntax-kind" }
+            " names a node's kind: list, pair, postfix, symbol, type, string, number, or char. "
+            code { "syntax-type" }
+            " returns a node's type annotation or nothing, "
+            code { "make-type name parameters" }
+            " builds a type, and "
+            code { "syntax-at value node" }
+            " makes syntax that reports errors at node's location. "
             code { "field-specification" }
             " splits a field declaration into its symbol and optional type. "
             code { "pair" }

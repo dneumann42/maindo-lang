@@ -438,7 +438,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:102:17\n 101 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 102 |                 fail (interpolate \"unknown option \" argument)\n     |                 ^\n 103 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:102:17)\n  at <lambda> (<builtin>/std/cligen.maindo:146:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
+      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:86:17\n 85 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 86 |                 fail (interpolate \"unknown option \" argument)\n    |                 ^\n 87 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:86:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -450,7 +450,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:96:21\n 95 |                         (find-option switches value)\n 96 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 97 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:96:21)\n  at <lambda> (<builtin>/std/cligen.maindo:146:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
+      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -462,7 +462,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:96:21\n 95 |                         (find-option switches value)\n 96 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 97 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:96:21)\n  at <lambda> (<builtin>/std/cligen.maindo:146:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
+      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -474,7 +474,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:105:17\n 104 |             when (not (< position (length operands))) {\n 105 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n     |                 ^\n 106 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:105:17)\n  at <lambda> (<builtin>/std/cligen.maindo:146:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
+      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:89:17\n 88 |             when (not (< position (length operands))) {\n 89 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n    |                 ^\n 90 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:89:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:82:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -570,7 +570,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: IR and binary need separate output paths\nsrc/maindo/cli.maindo:64:9\n 63 |     when (and options.ir (== options.ir output)) {\n 64 |         fail \"IR and binary need separate output paths\"\n    |         ^\n 65 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:64:9)\n  at Cli (src/maindo/cli.maindo:82:5)\n",
+      "stderr": "maindo: IR and binary need separate output paths\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -618,7 +618,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: filesystem error: cannot copy file: No such file or directory [<CASE>/.maindocache/<BUILD>/program.ll] [missing/file]\n",
+      "stderr": "maindo: cannot write missing/file: No such file or directory\n",
       "cache": {
         "exists": true,
         "builds": [],
@@ -823,14 +823,14 @@
   "reader-ast-stdin": [
     {
       "exit": 0,
-      "stdout": "(do (:= value (List Number) (list 1 2.5 -3)) (:= item (record (list (= a \"a\\n\") (= b (quote (f x)))))) (fun sample arg (= default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (= default 42)) (echo (quote (. item b))))\n",
+      "stdout": "(do (:= value (List Number) ((. (. maindo Core) list) 1 2.5 -3)) (:= item (record ((. (. maindo Core) list) (= a \"a\\n\") (= b (quote (f x)))))) (fun sample arg (= default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (= default 42)) (echo (quote (. item b))))\n",
       "stderr": ""
     }
   ],
   "reader-ast-file": [
     {
       "exit": 0,
-      "stdout": "(do (:= value (List Number) (list 1 2.5 -3)) (:= item (record (list (= a \"a\\n\") (= b (quote (f x)))))) (fun sample arg (= default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (= default 42)) (echo (quote (. item b))))\n",
+      "stdout": "(do (:= value (List Number) ((. (. maindo Core) list) 1 2.5 -3)) (:= item (record ((. (. maindo Core) list) (= a \"a\\n\") (= b (quote (f x)))))) (fun sample arg (= default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (= default 42)) (echo (quote (. item b))))\n",
       "stderr": ""
     }
   ],
@@ -859,35 +859,35 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 2:1: expected ')'\n<stdin>:2:1\n 1 | (foo\n 2 | \n   | ^\nSource trace\n  at parse (<stdin>:2:1)\n"
+      "stderr": "maindo: 1:1: expected ')'\n<stdin>:1:1\n 1 | (foo\n   | ^\nSource trace\n  at parse (<stdin>:1:1)\n"
     }
   ],
   "reader-unclosed-list": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 2:1: expected ']'\n<stdin>:2:1\n 1 | [1\n 2 | \n   | ^\nSource trace\n  at parse (<stdin>:2:1)\n"
+      "stderr": "maindo: 1:1: expected ']'\n<stdin>:1:1\n 1 | [1\n   | ^\nSource trace\n  at parse (<stdin>:1:1)\n"
     }
   ],
   "reader-unclosed-block": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 2:1: expected '}'\n<stdin>:2:1\n 1 | {a\n 2 | \n   | ^\nSource trace\n  at parse (<stdin>:2:1)\n"
+      "stderr": "maindo: 1:1: expected '}'\n<stdin>:1:1\n 1 | {a\n   | ^\nSource trace\n  at parse (<stdin>:1:1)\n"
     }
   ],
   "reader-unclosed-string": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 1:5: unterminated string\n<stdin>:1:5\n 1 | \"foo\n   |     ^\nSource trace\n  at parse (<stdin>:1:5)\n"
+      "stderr": "maindo: 1:1: unterminated string\n<stdin>:1:1\n 1 | \"foo\n   | ^\nSource trace\n  at parse (<stdin>:1:1)\n"
     }
   ],
   "reader-unclosed-interpolation": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 1:8: expected ')'\n<stdin>:1:8\n 1 | \"a\\(f 1\n   |        ^\nSource trace\n  at parse (<stdin>:1:8)\n"
+      "stderr": "maindo: 1:3: expected ')'\n<stdin>:1:3\n 1 | \"a\\(f 1\n   |   ^\nSource trace\n  at parse (<stdin>:1:3)\n"
     }
   ],
   "reader-mismatched-token": [
@@ -908,7 +908,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 1:8: expected ']'\n<stdin>:1:8\n 1 | value.[\n   |        ^\nSource trace\n  at parse (<stdin>:1:8)\n"
+      "stderr": "maindo: 1:7: expected ']'\n<stdin>:1:7\n 1 | value.[\n   |       ^\nSource trace\n  at parse (<stdin>:1:7)\n"
     }
   ],
   "reader-incomplete-arrow-shape": [
@@ -950,12 +950,12 @@
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record (list (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo (value)) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. maindo Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo (value)) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record (list (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo (value)) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. maindo Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo (value)) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
       "stderr": ""
     }
   ],
@@ -977,7 +977,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 2:1: expected ')'\n<stdin>:2:1\n 1 | (\n 2 | \n   | ^\nSource trace\n  at parse (<stdin>:2:1)\n"
+      "stderr": "maindo: 1:1: expected ')'\n<stdin>:1:1\n 1 | (\n   | ^\nSource trace\n  at parse (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-type-argument": [
@@ -1348,21 +1348,21 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for shared\n<stdin>:1:1\n 1 | (shared)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: value\n<stdin>:1:1\n 1 | (shared)\n   | ^\nStack trace (most recent call first)\n  at shared (<builtin>/maindo/core.maindo:197:18)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-unique": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for unique\n<stdin>:1:1\n 1 | (unique)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: value\n<stdin>:1:1\n 1 | (unique)\n   | ^\nStack trace (most recent call first)\n  at unique (<builtin>/maindo/core.maindo:198:18)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-weak": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for weak\n<stdin>:1:1\n 1 | (weak)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: owner\n<stdin>:1:1\n 1 | (weak)\n   | ^\nStack trace (most recent call first)\n  at weak (<builtin>/maindo/core.maindo:199:16)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-file-stream-operations": [
@@ -1537,21 +1537,21 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for typed-method-syntax\n<stdin>:1:1\n 1 | (typed-method-syntax)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (typed-method-syntax)\n   | ^\nStack trace (most recent call first)\n  at typed-method-syntax (<builtin>/maindo/core.maindo:425:36)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-method-types": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for method-types\n<stdin>:1:1\n 1 | (method-types)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (method-types)\n   | ^\nStack trace (most recent call first)\n  at method-types (<builtin>/maindo/core.maindo:437:29)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-typed-method-lambda": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for typed-method-lambda\n<stdin>:1:1\n 1 | (typed-method-lambda)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: missing required argument: forms\n<stdin>:1:1\n 1 | (typed-method-lambda)\n   | ^\nStack trace (most recent call first)\n  at typed-method-lambda (<builtin>/maindo/core.maindo:450:36)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-register-typed-method": [
@@ -1830,7 +1830,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: expected shared reference, got number\n<stdin>:1:1\n 1 | weak 2\n   | ^\nStack trace (most recent call first)\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: expected shared reference, got number\n<stdin>:1:1\n 1 | weak 2\n   | ^\nStack trace (most recent call first)\n  at weak (<builtin>/maindo/core.maindo:199:18)\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-lock-nonreference": [
@@ -1872,7 +1872,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: expected String, got Int\n<stdin>:2:1\n 1 | generic title self Self { String }\n 2 | method title self Number { 4 }\n   | ^\nSource trace\n  at type check (<stdin>:2:1)\n"
+      "stderr": "maindo: expected String, got Int\n<stdin>:2:8\n 1 | generic title Self -> String\n 2 | method title self Number { 4 }\n   |        ^\nSource trace\n  at type check (<stdin>:2:8)\n"
     }
   ],
   "diagnostic-typed-callback": [
@@ -1880,6 +1880,261 @@
       "exit": 1,
       "stdout": "",
       "stderr": "maindo: expected Number, got String\n<stdin>:5:7\n 4 | }\n 5 | apply label\n   |       ^\nSource trace\n  at type check (<stdin>:5:7)\n"
+    }
+  ],
+  "stdlib-regressions": [
+    {
+      "exit": 0,
+      "stdout": "<div>visible</div>\n<p>a</p><p>b</p>\n<div hidden>a</div>\n<div>b</div>\nctrl-space\neof\nduplicate rejected\n[1 2 3][1 5]\ninsert rejected\ninsert rejected\nreplace rejected\nnegative zero small large\nnothing\n",
+      "stderr": ""
+    }
+  ],
+  "stdlib-exec-shadow-list": [
+    {
+      "exit": 0,
+      "stdout": "hi\n\n",
+      "stderr": ""
+    }
+  ],
+  "diagnostic-bind-literal-name": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: cannot bind nothing: it names a literal\n<stdin>:2:5\n 1 | fun f {\n 2 |     nothing := 0\n   |     ^\n 3 |     out := []\nSource trace\n  at f (<stdin>:2:5)\n"
+    }
+  ],
+  "module-value-nested-assignment": [
+    {
+      "exit": 0,
+      "stdout": "1\n2\n11\n",
+      "stderr": ""
+    }
+  ],
+  "diagnostic-define-form-name": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: cannot define read: it names a built-in form\n<stdin>:1:1\n 1 | fun read x { 42 }\n   | ^\n 2 | echo (read \"1\")\nSource trace\n  at definition (<stdin>:1:1)\n"
+    }
+  ],
+  "module-binding-foreign-move": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: move requires a binding of this module\n<CASE>/app/main.maindo:2:10\n 1 | use items import [items count-items]\n 2 | taken := move items\n   |          ^\n 3 | echo taken (count-items)\nSource trace\n  at Main (<CASE>/app/main.maindo:2:10)\n"
+    }
+  ],
+  "module-binding-import-redefined": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: items is imported from app:Items and also defined in this module\n<CASE>/app/main.maindo:1:1\n 1 | use items import [items count-items]\n   | ^\n 2 | items := [9]\nSource trace\n  at module linkage (<CASE>/app/main.maindo:1:1)\n"
+    }
+  ],
+  "reader-list-literal-local-list": [
+    {
+      "exit": 0,
+      "stdout": "[1 2 3]\nlocal\n[0 1 2]\n'[a, b, c]\n",
+      "stderr": ""
+    }
+  ],
+  "reader-parenthesized-type-declaration": [
+    {
+      "exit": 0,
+      "stdout": "Light\ntrue\n'(type Shade)\n",
+      "stderr": ""
+    }
+  ],
+  "reader-list-type-operators": [
+    {
+      "exit": 0,
+      "stdout": "[1 (| Number String)]\n[(& Number String)]\n",
+      "stderr": ""
+    }
+  ],
+  "reader-byte-order-mark": [
+    {
+      "exit": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    }
+  ],
+  "diagnostic-utf8-column": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: unknown name: nope\n<stdin>:1:14\n 1 | echo \"ééééé\"\tnope\n   |             \t^\nSource trace\n  at <program> (<stdin>:1:14)\n"
+    }
+  ],
+  "reader-char-literal-location": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: 1:6: Char literal expects one Unicode scalar value\n<stdin>:1:6\n 1 | echo #\"ab\"\n   |      ^\nSource trace\n  at parse (<stdin>:1:6)\n"
+    }
+  ],
+  "reader-type-argument-location": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: 1:12: expected a type argument in List\n<stdin>:1:12\n 1 | x := (List y z w)\n   |            ^\nSource trace\n  at parse (<stdin>:1:12)\n"
+    }
+  ],
+  "eval-command-redefined": [
+    {
+      "exit": 0,
+      "stdout": "10\n1\n2\n",
+      "stderr": ""
+    },
+    {
+      "exit": 0,
+      "stdout": "20\n1\n2\n",
+      "stderr": ""
+    }
+  ],
+  "read-imported-postfix": [
+    {
+      "exit": 0,
+      "stdout": "42\n42\n",
+      "stderr": ""
+    }
+  ],
+  "eval-standalone-cache": [
+    {
+      "exit": 0,
+      "stdout": "",
+      "stderr": "",
+      "cache": {
+        "exists": true,
+        "builds": [],
+        "other": []
+      }
+    },
+    {
+      "exit": 0,
+      "stdout": "5\n",
+      "stderr": "",
+      "cache": {
+        "exists": true,
+        "builds": [],
+        "other": []
+      }
+    }
+  ],
+  "cli-output-paths-resolved": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: output would overwrite the source app/main.maindo\n",
+      "artifacts": {
+        "app/main.maindo": "echo (into-list (args))\n"
+      }
+    },
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: output would overwrite the source app/main.maindo\n",
+      "artifacts": {
+        "app/main.maindo": "echo (into-list (args))\n"
+      }
+    },
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: IR and binary need separate output paths\n",
+      "artifacts": {
+        "x": null
+      }
+    },
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: --ast does not accept build options\nsrc/maindo/cli.maindo:64:9\n 63 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir)) {\n 64 |         fail \"--ast does not accept build options\"\n    |         ^\n 65 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:64:9)\n  at Cli (src/maindo/cli.maindo:82:5)\n",
+      "artifacts": {
+        "out": null
+      }
+    },
+    {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "functions-escaped-symbol-names": [
+    {
+      "exit": 0,
+      "stdout": "1\n2\n3\n4\n",
+      "stderr": ""
+    }
+  ],
+  "typecheck-function-generic-call": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: no applicable method for title\n<stdin>:3:19\n 2 | method title self Number -> String { \"n\" }\n 3 | fun f -> String { title \"x\" }\n   |                   ^\n 4 | print (f)\nSource trace\n  at type check (<stdin>:3:19)\n"
+    }
+  ],
+  "typecheck-function-class-requirement": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: expected Measurable, got String\n<stdin>:5:25\n 4 | fun m v Measurable -> Number { magnitude v }\n 5 | fun later -> Number { m \"str\" }\n   |                         ^\n 6 | print (later)\nSource trace\n  at type check (<stdin>:5:25)\n"
+    }
+  ],
+  "typecheck-loop-fixpoint": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: expected Int, got String\n<stdin>:5:14\n 4 |   while (< i 2) {\n 5 |     y Int := x\n   |              ^\n 6 |     print y\nSource trace\n  at type check (<stdin>:5:14)\n"
+    }
+  ],
+  "typecheck-imported-generic-contract": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: expected Number, got String\n<stdin>:2:8\n 1 | struct Foo x Number\n 2 | method size self Foo -> String { \"big\" }\n   |        ^\n 3 | n Int := size (Foo 1)\nSource trace\n  at type check (<stdin>:2:8)\n"
+    }
+  ],
+  "typecheck-generic-alias": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: expected String, got Int\n<stdin>:3:8\n 2 | t2 := title\n 3 | method t2 self Number { 4 }\n   |        ^\n 4 | s String := title 3\nSource trace\n  at type check (<stdin>:3:8)\n"
+    }
+  ],
+  "typecheck-record-class-requirement": [
+    {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "maindo: expected Measurable, got Record\n<stdin>:4:10\n 3 | fun m v Measurable -> Number { magnitude v }\n 4 | print (m (record [a = 1]))\n   |          ^\nSource trace\n  at type check (<stdin>:4:10)\n"
+    }
+  ],
+  "typecheck-record-struct-dispatch": [
+    {
+      "exit": 0,
+      "stdout": "5",
+      "stderr": ""
+    }
+  ],
+  "typecheck-struct-is-record": [
+    {
+      "exit": 0,
+      "stdout": "1",
+      "stderr": ""
+    }
+  ],
+  "typecheck-self-bound-result": [
+    {
+      "exit": 0,
+      "stdout": "1",
+      "stderr": ""
+    }
+  ],
+  "typecheck-method-registered-at-runtime": [
+    {
+      "exit": 0,
+      "stdout": "3",
+      "stderr": ""
     }
   ]
 }

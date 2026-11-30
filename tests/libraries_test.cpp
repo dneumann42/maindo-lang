@@ -33,6 +33,8 @@ public:
         output.close();
     }
 
+    std::filesystem::path path(const std::filesystem::path &name) const { return root / name; }
+
     maindo::SourceLibrary load(std::string_view entry = "main") const
     {
         return maindo::load_library(root / "app" / (std::string(entry) + ".maindo"), root / "installed");
@@ -67,6 +69,18 @@ TEST_CASE("Required library names cannot contain null bytes")
     fixture.write("app/main.maindo", "require \"tools\\0suffix\"\n");
     fixture.write("installed/tools/math.maindo", "value := 42\n");
     CHECK_THROWS_WITH(fixture.load(), doctest::Contains("invalid library name"));
+}
+
+TEST_CASE("A project directory does not hide an installed library of the same name")
+{
+    LibraryFixture fixture;
+    fixture.write("tools/main.maindo", "require tools\nuse tools.Greet as g\ng.hello 6\n");
+    fixture.write("installed/tools/greet.maindo", "fun hello x { + x 1 }\n");
+    const auto library = maindo::load_library(fixture.path("tools/main.maindo"), fixture.path("installed"));
+    CHECK(maindo::display(maindo::eval_library(library)) == "7");
+    fixture.write("tools/self.maindo", "require \"@tools\"\n");
+    CHECK_THROWS_WITH(maindo::load_library(fixture.path("tools/self.maindo"), fixture.path("installed")),
+                      doctest::Contains("invalid library name"));
 }
 
 TEST_CASE("Modules resolve exports, self imports, and cyclic function calls")

@@ -2,6 +2,7 @@
 #include "reader.hpp"
 #include "runtime.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -21,6 +22,20 @@ int compile_request(const Record &request)
 
     const auto input = path("source");
     const bool from_file = input != "-";
+    {
+        // Compare resolved paths, so ./x and x, or a symlink, name the same file.
+        const auto resolved = [](const std::filesystem::path &file) {
+            return std::filesystem::weakly_canonical(std::filesystem::absolute(file));
+        };
+        const auto ir_output = path("ir"), binary_output = path("output");
+        std::vector<std::filesystem::path> outputs;
+        if (!ir_output.empty() && ir_output != "-") outputs.push_back(resolved(ir_output));
+        if (!binary_output.empty()) outputs.push_back(resolved(binary_output));
+        if (outputs.size() == 2 && outputs[0] == outputs[1])
+            throw std::runtime_error("IR and binary need separate output paths");
+        if (from_file && std::ranges::find(outputs, resolved(input)) != outputs.end())
+            throw std::runtime_error("output would overwrite the source " + input.string());
+    }
     const bool ast = maindo::truth(field("ast"));
     const bool eval_enabled = maindo::truth(field("eval-enabled"));
     std::string ir;
@@ -65,6 +80,7 @@ int main(int argc, char **argv)
 {
     try
     {
+        maindo::use_project_cache();
         const auto result = maindo::run_program(maindo_entry, argc, argv);
         if (result.get_if<Nothing>()) return 0;
         return compile_request(maindo::as<Record>(result));

@@ -67,18 +67,9 @@ fun style parameters (List Number) -> Record {
 }
 
 fun concat-numbers left (List Number) right (List Number) -> (List Number) {
-    result := []
-    index  := 0
-    while (< index (length left)) {
-        result := append result left.[index]
-        index  := + index 1
-    }
-    index := 0
-    while (< index (length right)) {
-        result := append result right.[index]
-        index  := + index 1
-    }
-    result
+    result := left
+    for value (items right) { result := append (move result) value }
+    move result
 }
 
 fun join-style left Record right Record -> Record {
@@ -373,7 +364,6 @@ fun enter-raw-mode {
     when raw-active {
         ^ record [restore = lambda { nothing }]
     }
-    settings := nothing
     settings := try {
         trim-line-ending (exec { stty -g })
     } catch error {
@@ -453,7 +443,7 @@ fun key-name text String -> String {
         (== text (byte 8))         = "backspace"
         (== text (byte 127))       = "backspace"
         (== text (byte 27))        = "escape"
-        (== text (byte 0))         = "eof"
+        (== text (byte 0))         = "ctrl-space"
         (== text (byte 3))         = "ctrl-c"
         (== text (byte 4))         = "ctrl-d"
         (== text (byte 1))         = "ctrl-a"

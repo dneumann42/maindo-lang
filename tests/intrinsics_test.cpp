@@ -7,15 +7,28 @@
 
 TEST_CASE("Typed method lambdas keep annotations on optional bindings")
 {
-    const auto program = Read("method example (value = 42) Int { value }");
-    const auto &method = program.children.at(1).children;
-    List forms;
-    for (std::size_t i = 1; i < method.size(); ++i) forms.items.emplace_back(method[i]);
-    const auto lambda = maindo::builtin("typed-method-lambda", {std::move(forms)});
+    const auto lambda = maindo::eval(std::string_view("typed-method-lambda ['example '(value = 42) 'Int '{ value }]"));
     const auto &parameter = maindo::as<Node>(lambda).children.at(1);
     const auto &binding = parameter_binding(parameter);
     REQUIRE(binding.annotation);
     CHECK(*binding.annotation == Type{"Int", {}});
+}
+
+TEST_CASE("Syntax reflection reports kinds and types")
+{
+    const auto source = R"maindo(
+assert (== (syntax-kind 'x) "symbol")
+assert (== (syntax-kind '(List Int)) "type")
+assert (== (syntax-kind '(x = 1)) "pair")
+assert (== (syntax-kind '(f x)) "list")
+assert (== (syntax-kind '"text") "string")
+assert (== (syntax-type '(List Int)) (List Int))
+assert (== (syntax-type 'x) nothing)
+assert (== (make-type "List" [Int]) (List Int))
+assert (== (syntax-type (syntax-annotate '(x = 1) Int).[1]) Int)
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
 }
 
 TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
@@ -67,9 +80,10 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"number", {Number{2}}, "expected string, got number"},
         {"byte", {Number{256}}, "byte expects an integer from 0 to 255"},
         {"fail", {Number{2}}, "expected string, got number"},
-        {"weak", {Number{2}}, "expected shared reference, got number"},
+        {"&!", {Number{2}}, "expected shared reference, got number"},
         {"lock", {Number{2}}, "expected weak reference, got number"},
-        {"length", {Number{2}}, "expected string, got number"},
+        {"length", {Number{2}}, "length expects a string, list, or syntax, got number"},
+        {"length", {Record{}}, "length expects a string, list, or syntax, got record"},
         {"append", {Number{2}, Number{3}}, "append expects a list"},
         {"make-class", {String{"two words"}, List{}, List{}}, "class name must be a single symbol"},
         {"record", {Number{2}}, "expected list, got number"},
@@ -135,9 +149,9 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         value := struct quantity (record [amount = 40])
         assert (== (class-of value) quantity)
         assert (== (class-name (class-capabilities (class-of 1)).[0]) "Number")
-        assert (== (class-name (class-of (shared 0))) "shared-reference")
-        assert (== (class-name (class-of (unique 0))) "unique-reference")
-        assert (== (class-name (class-of (weak nothing))) "weak-reference")
+        assert (== (class-name (class-of (&+ 0))) "shared-reference")
+        assert (== (class-name (class-of (&^ 0))) "unique-reference")
+        assert (== (class-name (class-of (&! nothing))) "weak-reference")
         assert (supports value measure)
         assert (supports value +)
         assert (not (supports 1 measure))

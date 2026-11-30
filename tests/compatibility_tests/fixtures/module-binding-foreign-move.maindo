@@ -1,0 +1,3 @@
+use items import [items count-items]
+taken := move items
+echo taken (count-items)

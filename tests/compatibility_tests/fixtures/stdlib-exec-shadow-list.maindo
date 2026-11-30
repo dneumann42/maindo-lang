@@ -1,0 +1,3 @@
+; exec does not depend on the caller's list.
+fun list x { "user list" }
+echo (exec { echo hi })

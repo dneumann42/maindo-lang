@@ -12,12 +12,7 @@ operand-class := class CliOperand [] {
 }
 
 method matches-option self CliOption argument String -> Boolean {
-    names := self.names
-    found := false
-    when (one-of argument names) {
-        found := true
-    }
-    found
+    one-of argument self.names
 }
 
 fun make-option key String names (List String) label description String -> CliOption {
@@ -51,28 +46,17 @@ fun operand key String label String description String {
 }
 
 fun find-option options (List CliOption) argument String {
-    next := items options
-    while true {
-        spec := (next)
-        when (== spec nothing) { ^ nothing }
+    for spec (items options) {
         when (matches-option spec argument) { ^ spec }
     }
+    nothing
 }
 
 fun parse switches (List CliOption) operands (List CliOperand) \
     arguments (List String) -> Record {
-    values   := []
-    defaults := items switches
-    spec     := (defaults)
-    while spec {
-        values := append (move values) (spec.key = nothing)
-        spec   := (defaults)
-    }
-    defaults := items operands
-    spec     := (defaults)
-    while spec {
-        values := append (move values) (spec.key = nothing)
-        spec   := (defaults)
+    values := []
+    for group (items [switches operands]) {
+        for spec (items group) { values := append (move values) (spec.key = nothing) }
     }
 
     next     := items arguments
@@ -114,28 +98,15 @@ fun parse switches (List CliOption) operands (List CliOperand) \
 fun describe switches (List CliOption) operands (List CliOperand) \
     synopsis String -> String {
     text := interpolate "Usage: " synopsis "\n\n"
-    next := items switches
-    while true {
-        spec := (next)
-        when (== spec nothing) {
-            inputs := items operands
-            while true {
-                input := (inputs)
-                when (== input nothing) { ^ move text }
-                text := interpolate text "  " input.label "\t" \
-                    input.description "\n"
-            }
-        }
-        names := items spec.names
-        text  := interpolate text "  " (names)
-        alias := (names)
-        while alias {
-            text  := interpolate text ", " alias
-            alias := (names)
-        }
+    for spec (items switches) {
+        text := interpolate text "  " (join-with spec.names ", ")
         when spec.label { text := interpolate text " " spec.label }
         text := interpolate text "\t" spec.description "\n"
     }
+    for input (items operands) {
+        text := interpolate text "  " input.label "\t" input.description "\n"
+    }
+    move text
 }
 
 parser-class := class CliParser [] {
@@ -153,20 +124,15 @@ method usage self CliParser synopsis String -> String {
 fun make-parser specs List -> CliParser {
     switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]
     operands := []
-    next     := items specs
-    while true {
-        spec := (next)
-        when (== spec nothing) {
-            ^ struct parser-class (
-                record [
-                    switches = switches
-                    operands = operands
-                ]
-            )
-        }
+    keys     := [(symbol "help")]
+    for spec (items specs) {
         when (== spec.key (symbol "help")) {
             fail "help is reserved by command-line"
         }
+        when (one-of spec.key keys) {
+            fail (interpolate "duplicate command-line key " (to-source spec.key))
+        }
+        keys := append (move keys) spec.key
         if (== (class-of spec) operand-class) {
             operands := append (move operands) (move spec)
         } else {
@@ -176,6 +142,12 @@ fun make-parser specs List -> CliParser {
             switches := append (move switches) (move spec)
         }
     }
+    struct parser-class (
+        record [
+            switches = switches
+            operands = operands
+        ]
+    )
 }
 
 command command-line block {

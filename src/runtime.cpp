@@ -436,7 +436,9 @@ struct NameHash
     std::size_t operator()(std::string_view name) const { return std::hash<std::string_view>{}(name); }
 };
 
-struct ModuleState
+// Closures hold a weak reference so they can reinstall their program's
+// state when called outside it, without keeping finished programs alive.
+struct ModuleState : std::enable_shared_from_this<ModuleState>
 {
     List arguments;
     std::array<NativeProcedure, maindo::layout_operators.size()> layout_methods{};
@@ -456,6 +458,30 @@ struct ModuleState
 };
 thread_local Boxes *arena;
 thread_local ModuleState *modules;
+
+// Makes a program's module state and value arena active on this thread.
+class Installed
+{
+public:
+    Installed(ModuleState *state, Boxes *values)
+        : previous_modules(std::exchange(modules, state)), previous_arena(std::exchange(arena, values))
+    {
+        if (modules != previous_modules) maindo::invalidate_dispatch_cache();
+    }
+    ~Installed()
+    {
+        arena = previous_arena;
+        if (modules == previous_modules) return;
+        maindo::invalidate_dispatch_cache();
+        modules = previous_modules;
+    }
+    Installed(const Installed &) = delete;
+    Installed &operator=(const Installed &) = delete;
+
+private:
+    ModuleState *previous_modules;
+    Boxes *previous_arena;
+};
 
 Box *box(Object value)
 {
@@ -510,8 +536,7 @@ Box *tagged_scalar(const Object &value)
 {
     if (value.diagnostics) return nullptr;
     if (const auto *b = value.get_if<Boolean>()) return small_value(1 + b->truthy);
-    if (const auto *n = value.get_if<Int>(); n && n->value >= -integer_limit && n->value < integer_limit)
-        return integer_value(n->value);
+    if (const auto *n = value.get_if<Int>()) return reinterpret_cast<Box *>(integer(n->value));
     if (const auto *r = value.get_if<Real>()) return reinterpret_cast<Box *>(real(r->value));
     if (const auto *s = value.get_if<String>()) return reinterpret_cast<Box *>(text(s->text, false));
     if (const auto *s = value.get_if<Symbol>()) return reinterpret_cast<Box *>(text(s->name, true));
@@ -579,10 +604,26 @@ void assign(Box &slot, Box *value)
     slot.value = take(value);
 }
 
+[[noreturn]] void moved_binding()
+{
+    throw std::runtime_error("use of a moved typed binding");
+}
+
+void require_live(const Box &slot)
+{
+    if (slot.moved) moved_binding();
+}
+
+const Record *record_fields(const Object &value)
+{
+    if (const auto *instance = value.get_if<Struct>()) return &instance->fields;
+    return value.get_if<Record>();
+}
+
 Object update_field(const Object &target, std::span<const Object> path, Object value)
 {
     const auto *instance = target.get_if<Struct>();
-    const auto *record = instance ? &instance->fields : target.get_if<Record>();
+    const auto *record = record_fields(target);
     if (!record || record->namespace_record)
         throw std::runtime_error("field assignment requires a record");
     const auto &key = path.front();
@@ -596,6 +637,9 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
     }
     if (instance && instance->klass->fields && !maindo::check_field(*instance->klass, key, value))
         throw std::runtime_error("undeclared field in class " + instance->klass->name + ": " + name);
+    // Records are copyable values, so like `record [...]` they reject a live
+    // unique reference. Copying throws "unique reference must be moved".
+    (void)Object(value);
 
     auto updated = *record;
     updated.values.insert_or_assign(key, std::move(value));
@@ -780,11 +824,8 @@ extern "C" Box *md_constant(const char *data, std::uint64_t size)
 
 extern "C" Box *md_slot(Box *value) { return immediate(value) ? box(unpack(value)) : value; }
 extern "C" Box *md_empty_slot() { return box(Nothing{}); }
-extern "C" Box *md_nothing() { return small_value(0); }
-extern "C" Box *md_boolean(bool value) { return small_value(1 + value); }
 extern "C" Box *md_integer(std::int64_t value) { return integer_value(value); }
 extern "C" Box *md_real(double value) { return temporary(Real{value}); }
-extern "C" Box *md_char(std::uint32_t value) { return temporary(Char{static_cast<char32_t>(value)}); }
 extern "C" Box *md_string(const char *data, std::uint64_t length)
 {
     return temporary(String{std::string(data, length)});
@@ -828,13 +869,13 @@ extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
 
 extern "C" Box *md_copy(Box *value)
 {
-    if (value->moved) throw std::runtime_error("use of a moved typed binding");
+    require_live(*value);
     if (auto *tagged = tagged_scalar(value->value)) return tagged;
     return box(value->value);
 }
 extern "C" Box *md_borrow(Box *slot)
 {
-    if (slot->moved) throw std::runtime_error("use of a moved typed binding");
+    require_live(*slot);
     if (!slot->borrow)
         slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{
             slot->value, slot->annotation, slot->moved});
@@ -842,15 +883,9 @@ extern "C" Box *md_borrow(Box *slot)
 }
 extern "C" Box *md_move(Box *value)
 {
-    if (value->moved) throw std::runtime_error("use of a moved typed binding");
+    require_live(*value);
     value->moved = value->annotation.has_value();
     return temporary(maindo::move_from(value->value));
-}
-extern "C" Box *md_declare_type(Box *slot, Box *type)
-{
-    auto descriptor = take(type);
-    set_annotation(*slot, maindo::as<Type>(descriptor));
-    return slot;
 }
 extern "C" Box *md_declare_annotation(Box *slot, const char *data, std::uint64_t size)
 {
@@ -868,7 +903,7 @@ extern "C" Box *md_check_annotation(Box *value, const char *data, std::uint64_t 
 extern "C" void md_assign(Box *slot, Box *value) { assign(*slot, value); }
 extern "C" void md_set_field(Box *slot, Box *path, Box *value)
 {
-    if (slot->moved) throw std::runtime_error("use of a moved typed binding");
+    require_live(*slot);
     auto keys = take(path);
     const auto &fields = maindo::as<List>(keys).items;
     if (const auto *ref = slot->value.get_if<BorrowedRef>())
@@ -927,76 +962,52 @@ std::string_view argument_label(const Object &item)
     return key ? std::string_view(key->name) : std::string_view{};
 }
 
-void bind_procedure_arguments(Box *args, const List &signature)
+// An empty pair marks an omitted optional argument.
+bool is_missing(const Object &item)
 {
-    auto &items = args->value.edit_list();
-    const auto &parameters = signature.items;
-    std::vector<std::string_view> names, labels;
-    names.reserve(parameters.size());
-    labels.reserve(items.size());
-    for (const auto &parameter : parameters)
-    {
-        if (auto *required = parameter.get_if<Symbol>()) names.push_back(required->name);
-        else names.push_back(maindo::as<String>(parameter).text);
-    }
-    for (const auto &item : items) labels.push_back(argument_label(item));
-    const auto bound = maindo::bind_arguments(names, labels);
-    List ordered;
-    for (std::size_t i = 0; i < parameters.size(); ++i)
-    {
-        if (!bound[i])
-        {
-            if (parameters[i].get_if<Symbol>())
-                throw std::runtime_error("missing required argument: " + std::string(names[i]));
-            ordered.items.emplace_back(Apply{"=", {}});
-            continue;
-        }
-        auto &item = items[*bound[i]];
-        if (labels[*bound[i]].empty()) ordered.items.push_back(std::move(item));
-        else ordered.items.push_back(std::move(item.get_if<Apply>()->arguments[1]));
-    }
-    args->value = std::move(ordered);
-}
+    const auto *pair = item.get_if<Apply>();
+    return pair && pair->ident == "=" && pair->arguments.empty();
 }
 
-// A function whose last parameter ends in ... receives its remaining
-// positional arguments as a list. Named arguments still bind by name.
-extern "C" Box *md_bind_rest(Box *args, std::uint64_t arity, const char *signature, std::uint64_t length)
+Box *argument_list(Box **stack, std::uint64_t arity)
 {
-    if (auto **stack = stack_arguments(args))
-    {
-        List values;
-        values.items.reserve(arity);
-        for (std::size_t i = 0; i < arity; ++i) values.items.push_back(take(stack[i]));
-        args = box(std::move(values));
-    }
+    List values;
+    values.items.reserve(arity);
+    for (std::size_t i = 0; i < arity; ++i) values.items.push_back(take(stack[i]));
+    return box(std::move(values));
+}
+
+// Positional arguments occupy the leading parameter slots, and a trailing
+// rest parameter (a one-item List in the signature) collects any extra ones.
+// Named arguments can fill any other slot, regardless of call-site order.
+Box *bind_procedure_arguments(Box *args, const char *signature, std::uint64_t length)
+{
     args->checked_signature = nullptr;
     const auto &parameters = maindo::as<List>(compiled_constant(signature, length)).items;
-    auto &items = args->value.edit_list();
-    const auto fixed = parameters.size() - 1;
+    const bool has_rest = !parameters.empty() && parameters.back().get_if<List>();
+    const auto fixed = parameters.size() - has_rest;
     std::vector<std::optional<Object>> bound(fixed);
     List rest;
-    std::size_t next = 0;
-    std::vector<Object> positional;
-    for (auto &item : items)
+    std::size_t positional = 0;
+    for (auto &item : args->value.edit_list())
     {
         const auto label = argument_label(item);
-        if (label.empty())
+        std::size_t index = 0;
+        if (!label.empty())
         {
-            positional.push_back(std::move(item));
+            while (index < fixed && maindo::parameter_name(parameters[index]) != label) ++index;
+            if (index == fixed) throw std::runtime_error("unknown named argument: " + std::string(label));
+        }
+        else if (positional < fixed) index = positional++;
+        else if (has_rest)
+        {
+            rest.items.push_back(std::move(item));
             continue;
         }
-        std::size_t index = 0;
-        while (index < fixed && maindo::parameter_name(parameters[index]) != label) ++index;
-        if (index == fixed) throw std::runtime_error("unknown named argument: " + std::string(label));
-        if (bound[index]) throw std::runtime_error("duplicate argument: " + std::string(label));
-        bound[index] = std::move(item.get_if<Apply>()->arguments[1]);
-    }
-    for (std::size_t i = 0; i < positional.size(); ++i)
-    {
-        while (next < fixed && bound[next]) ++next;
-        if (next < fixed) bound[next++] = std::move(positional[i]);
-        else rest.items.push_back(std::move(positional[i]));
+        else throw std::runtime_error("wrong function argument count");
+        if (bound[index])
+            throw std::runtime_error("duplicate argument: " + std::string(maindo::parameter_name(parameters[index])));
+        bound[index] = label.empty() ? std::move(item) : std::move(item.get_if<Apply>()->arguments[1]);
     }
     List ordered;
     for (std::size_t i = 0; i < fixed; ++i)
@@ -1006,15 +1017,18 @@ extern "C" Box *md_bind_rest(Box *args, std::uint64_t arity, const char *signatu
             throw std::runtime_error("missing required argument: " + std::string(maindo::parameter_name(parameters[i])));
         else ordered.items.emplace_back(Apply{"=", {}});
     }
-    ordered.items.emplace_back(std::move(rest));
+    if (has_rest) ordered.items.emplace_back(std::move(rest));
     args->value = std::move(ordered);
     return args;
 }
+}
 
-extern "C" void md_bind_arguments(Box *args, Box *signature)
+// A function whose last parameter ends in ... receives its remaining
+// positional arguments as a list. Named arguments still bind by name.
+extern "C" Box *md_bind_rest(Box *args, std::uint64_t arity, const char *signature, std::uint64_t length)
 {
-    const auto spec = take(signature);
-    bind_procedure_arguments(args, maindo::as<List>(spec));
+    if (auto **stack = stack_arguments(args)) args = argument_list(stack, arity);
+    return bind_procedure_arguments(args, signature, length);
 }
 
 extern "C" Box *md_bind_procedure(Box *args, std::uint64_t arity,
@@ -1027,11 +1041,7 @@ extern "C" Box *md_bind_procedure(Box *args, std::uint64_t arity,
         };
         if (std::none_of(stack, stack + arity, named)) return args;
         // A dynamically produced named pair uses the regular binder.
-        List values;
-        values.items.reserve(arity);
-        for (std::size_t i = 0; i < arity; ++i)
-            values.items.push_back(take(stack[i]));
-        args = box(std::move(values));
+        args = argument_list(stack, arity);
     }
     else
     {
@@ -1041,9 +1051,7 @@ extern "C" Box *md_bind_procedure(Box *args, std::uint64_t arity,
             }))
             return args;
     }
-    args->checked_signature = nullptr;
-    bind_procedure_arguments(args, maindo::as<List>(compiled_constant(signature, length)));
-    return args;
+    return bind_procedure_arguments(args, signature, length);
 }
 
 extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
@@ -1051,21 +1059,17 @@ extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
     if (auto **stack = stack_arguments(args))
     {
         auto *value = stack[index];
-        if (!immediate(value))
-            if (const auto *missing = value->value.get_if<Apply>();
-                missing && missing->ident == "=" && missing->arguments.empty())
-            {
-                md_drop(value);
-                return nullptr;
-            }
+        if (!immediate(value) && is_missing(value->value))
+        {
+            md_drop(value);
+            return nullptr;
+        }
         auto *slot = md_slot(value);
         clear_box_metadata(*slot);
         return slot;
     }
     auto &item = args->value.edit_list().at(index);
-    const auto *missing = item.get_if<Apply>();
-    return missing && missing->ident == "=" && missing->arguments.empty()
-        ? nullptr : box(std::move(item));
+    return is_missing(item) ? nullptr : box(std::move(item));
 }
 namespace
 {
@@ -1146,9 +1150,7 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
     const std::string_view field(key, length);
     if (!immediate(receiver))
     {
-        const auto *instance = receiver->value.get_if<Struct>();
-        const auto *record = instance ? &instance->fields : receiver->value.get_if<Record>();
-        if (record)
+        if (const auto *record = record_fields(receiver->value))
         {
             const auto found = record->values.find(field);
             if (found == record->values.end())
@@ -1177,10 +1179,9 @@ extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length,
     if (slot->moved)
     {
         maindo::trace_offset(receiver_offset);
-        throw std::runtime_error("use of a moved typed binding");
+        moved_binding();
     }
-    const auto *instance = slot->value.get_if<Struct>();
-    const auto *record = instance ? &instance->fields : slot->value.get_if<Record>();
+    const auto *record = record_fields(slot->value);
     if (!record)
     {
         auto *copy = [&] {
@@ -1197,13 +1198,13 @@ extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length,
 }
 extern "C" Box *md_read_ref(Box *ref)
 {
-    if (ref->moved) throw std::runtime_error("use of a moved typed binding");
+    require_live(*ref);
     if (ref->annotation) require_type(ref->value, *ref->annotation);
     return temporary(maindo::referent(ref->value));
 }
 extern "C" void md_write_ref(Box *ref, Box *value)
 {
-    if (ref->moved) throw std::runtime_error("use of a moved typed binding");
+    require_live(*ref);
     auto next = take(value);
     if (ref->annotation && is_reference_type(ref->annotation->name) && !ref->annotation->subclass.empty())
         require_type(next, ref->annotation->subclass.front());
@@ -1228,10 +1229,22 @@ extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signat
         metadata->parameters.push_back(maindo::as<String>(parts[i]).text);
     return box(Callable{std::make_shared<const std::function<Object(std::vector<Object>)>>(
         // Procedure addresses from eval remain live for as long as any closure uses them.
-        [procedure, captured, code = modules->code](std::vector<Object> args)
+        [procedure, captured, code = modules->code,
+         program = modules->weak_from_this()](std::vector<Object> args)
         {
-            return take(static_cast<Box *>(procedure(box(List{std::move(args)}),
-                                                     captured ? box(*captured) : nullptr)));
+            const auto call = [&] {
+                return take(static_cast<Box *>(procedure(box(List{std::move(args)}),
+                                                         captured ? box(*captured) : nullptr)));
+            };
+            // A closure whose program ended, such as a compiled command,
+            // runs in the active program. One whose program is still alive
+            // reinstalls it when called from a host or another thread.
+            const auto state = program.lock();
+            if (state ? modules == state.get() && arena : modules && arena) return call();
+            if (!state) throw std::runtime_error("function called after its program ended");
+            Boxes values;
+            Installed installed(state.get(), &values);
+            return call();
         }), std::move(type), std::move(metadata), captured ? nullptr : procedure});
 }
 namespace
@@ -1347,8 +1360,8 @@ extern "C" void md_env_define(void *environment, const char *name, Box *value)
         ? static_cast<Box *>(environment)->value.get_if<std::shared_ptr<Environment>>() : nullptr;
     if (!holder || !*holder || !name)
         throw std::runtime_error("eval environment is not available");
-    // Unique references cannot be copied, so they stay out of the environment.
-    if (value->value.get_if<UniqueRef>()) return;
+    if (value->value.get_if<UniqueRef>())
+        throw std::runtime_error("unique references cannot be stored in an environment");
     (*holder)->assign(Symbol{name}, value->value);
 }
 
@@ -1357,30 +1370,20 @@ namespace
 Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
            std::shared_ptr<void> code)
 {
-    ModuleState local_modules;
-    auto *previous_modules = modules;
+    std::shared_ptr<ModuleState> local_modules;
     if (!modules)
     {
+        local_modules = std::make_shared<ModuleState>();
         for (int i = 1; i < argc; ++i)
-            local_modules.arguments.items.emplace_back(String{argv[i]});
-        modules = &local_modules;
-        maindo::invalidate_dispatch_cache();
+            local_modules->arguments.items.emplace_back(String{argv[i]});
     }
-    Boxes values;
-    auto *previous = std::exchange(arena, &values);
-    struct Restore
+    struct RestoreTrace
     {
-        Boxes *previous;
-        ModuleState *previous_modules;
         std::size_t depth;
-        ~Restore()
-        {
-            arena = previous;
-            if (modules != previous_modules) maindo::invalidate_dispatch_cache();
-            modules = previous_modules;
-            maindo::restore_trace(depth);
-        }
-    } restore{previous, previous_modules, maindo::trace_depth()};
+        ~RestoreTrace() { maindo::restore_trace(depth); }
+    } restore_trace{maindo::trace_depth()};
+    Boxes values;
+    Installed installed(modules ? modules : local_modules.get(), &values);
     try
     {
         if (code)
@@ -1402,33 +1405,17 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
 
 struct maindo::ProgramScope::State
 {
-    ModuleState modules;
+    std::shared_ptr<ModuleState> owned = modules ? nullptr : std::make_shared<ModuleState>();
     Boxes values;
-    ModuleState *previous_modules = nullptr;
-    Boxes *previous_arena = nullptr;
+    Installed installed{modules ? modules : owned.get(), arena ? arena : &values};
 };
 
 maindo::ProgramScope::ProgramScope()
 {
-    if (modules && arena) return;
-    state = std::make_unique<State>();
-    state->previous_modules = modules;
-    state->previous_arena = arena;
-    if (!modules)
-    {
-        modules = &state->modules;
-        maindo::invalidate_dispatch_cache();
-    }
-    if (!arena) arena = &state->values;
+    if (!modules || !arena) state = std::make_unique<State>();
 }
 
-maindo::ProgramScope::~ProgramScope()
-{
-    if (!state) return;
-    arena = state->previous_arena;
-    if (modules != state->previous_modules) maindo::invalidate_dispatch_cache();
-    modules = state->previous_modules;
-}
+maindo::ProgramScope::~ProgramScope() = default;
 
 std::shared_ptr<maindo::EvalCache> &maindo::execution_eval_cache()
 {

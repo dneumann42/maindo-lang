@@ -1,0 +1,8 @@
+when true { x := 1 }
+echo x
+x := 2
+echo x
+fun init { counter := 10 }
+(init)
+counter := + counter 1
+echo counter

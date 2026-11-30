@@ -9,6 +9,7 @@
 #include <iterator>
 #include <locale.h>
 #include <span>
+#include <unordered_set>
 
 namespace maindo
 {
@@ -48,35 +49,6 @@ Node syntax_atom(SyntaxType type, std::string_view name)
     return {type, std::string(name), {}};
 }
 
-Node syntax_form(std::string_view name, std::vector<Node> args = {})
-{
-    args.insert(args.begin(), syntax_atom(SyntaxType::Symbol, name));
-    return {SyntaxType::List, {}, std::move(args)};
-}
-
-// A call to maindo.Core.name: generated declarations reach Core's primitives
-// and commands by their full name, so no definition at the use site replaces
-// them.
-Node core_form(std::string_view name, std::vector<Node> args = {})
-{
-    Node path = syntax_form(".", {syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
-                                                    syntax_atom(SyntaxType::Symbol, "Core")}),
-                                  syntax_atom(SyntaxType::Symbol, name)});
-    args.insert(args.begin(), std::move(path));
-    return {SyntaxType::List, {}, std::move(args)};
-}
-
-bool syntax_named(const Node &node, std::string_view name)
-{
-    return node.type == SyntaxType::Symbol && node.lexeme == name;
-}
-
-bool syntax_head(const Node &node, std::string_view name)
-{
-    return node.type == SyntaxType::List && !node.children.empty() &&
-           syntax_named(node.children.front(), name);
-}
-
 Type type_argument(const Object &value)
 {
     if (const auto *type = value.get_if<Type>()) return *type;
@@ -88,167 +60,23 @@ Type type_argument(const Object &value)
     throw std::runtime_error("expected a type");
 }
 
-Node syntax_type(Type type)
+// Fields as [name type-or-nothing] entries; a name is a symbol or string.
+std::vector<FieldSpec> field_specs(const List &entries)
 {
-    Node node{SyntaxType::TypeLiteral, {}, {}};
-    node.annotation = std::make_shared<const Type>(std::move(type));
-    return node;
-}
-
-Node type_declaration(const Node &name, const Node &definition)
-{
-    if (!is_type_node(name) || !name.annotation->subclass.empty() || !is_type_node(definition))
-        throw std::runtime_error("type expects a name and a type definition");
-    auto binding = syntax_atom(SyntaxType::Symbol, "$type-" + name.annotation->name);
-    return syntax_form("$bind", {std::move(binding), core_form("declare-type", {name, definition})});
-}
-
-Object enum_declarations(const List &args)
-{
-    const auto &items = args.items;
-    if (items.size() != 2)
-        throw std::runtime_error("enum expects a name and a list of members");
-    const auto &name = as<Node>(items[0]);
-    const auto &list = as<Node>(items[1]);
-    if (!is_type_node(name) || !name.annotation->subclass.empty() ||
-        !syntax_head(list, "list") || list.children.size() < 2)
-        throw std::runtime_error("enum expects a type name and a nonempty list of members");
-
-    const auto family = syntax_type({name.annotation->name + "Symbol", {}});
-    List result{{type_declaration(family, syntax_type({"Symbol", {}}))}};
-    Type members{"Union", {}};
-    for (std::size_t i = 1; i < list.children.size(); ++i)
+    std::vector<FieldSpec> fields;
+    for (const auto &entry : entries.items)
     {
-        const auto &member = list.children[i];
-        if (!is_type_node(member) || !member.annotation->subclass.empty() ||
-            *member.annotation == *name.annotation || *member.annotation == *family.annotation)
-            throw std::runtime_error("expected a distinct enum member type name");
-        if (std::ranges::find(members.subclass, *member.annotation) != members.subclass.end())
-            throw std::runtime_error("duplicate enum member: " + member.annotation->name);
-        members.subclass.push_back(*member.annotation);
-        result.items.emplace_back(type_declaration(member, family));
+        const auto &spec = as<List>(entry).items;
+        if (spec.size() != 2) throw std::runtime_error("expected a field name and optional type");
+        const auto *text = spec[0].get_if<String>();
+        auto name = text ? Symbol{text->text} : as<Symbol>(spec[0]);
+        if (std::ranges::find(fields, name, &FieldSpec::name) != fields.end())
+            throw std::runtime_error("duplicate class field: " + name.name);
+        std::optional<Type> type;
+        if (!spec[1].get_if<Nothing>()) type = type_argument(spec[1]);
+        fields.push_back({std::move(name), std::move(type)});
     }
-    // A one-member enum still has its own type object and dispatch identity.
-    result.items.emplace_back(type_declaration(name, syntax_type(std::move(members))));
-    const auto values = syntax_atom(SyntaxType::Symbol, "$enum-" + name.annotation->name);
-    result.items.emplace_back(syntax_form("$bind", {values, list}));
-
-    const auto argument = syntax_atom(SyntaxType::Symbol, "member");
-    const auto meta = syntax_type({"Type", {*name.annotation}});
-    const auto operation = [](std::string_view module, std::string_view name) {
-        return syntax_form(".", {syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
-                                                   syntax_atom(SyntaxType::Symbol, module)}),
-                                  syntax_atom(SyntaxType::Symbol, name)});
-    };
-    const auto add_method = [&](Node generic, const Node &domain, Node expression, const Node &returns) {
-        auto body = syntax_form("do", {std::move(expression)});
-        body.annotation = returns.annotation;
-        result.items.emplace_back(core_form("method", {
-            std::move(generic),
-            argument, domain, std::move(body)}));
-    };
-    add_method(operation("Core", "low"), meta, list.children[1], name);
-    add_method(operation("Core", "high"), meta, list.children.back(), name);
-    const auto iterate = operation("Iterators", "items");
-    add_method(iterate, meta, Node{SyntaxType::List, {}, {iterate, values}}, syntax_type({"Callable", {}}));
-    for (const auto op : {"next", "prev", "ord"})
-        add_method(operation("Core", op), name, core_form("$enum-member", {values, argument, syntax_atom(SyntaxType::String, op)}),
-                   op == std::string_view("ord") ? syntax_type({"Int", {}}) : name);
-    return result;
-}
-
-Object class_declarations(const List &args, bool constructor)
-{
-    const auto &items = args.items;
-    if (items.empty())
-        throw std::runtime_error(constructor ? "struct expects arguments" : "class expects arguments");
-    const auto &name_node = as<Node>(items.front());
-    const auto name = type_from_node(name_node);
-    if (!constructor && items.size() == 3 && syntax_head(as<Node>(items.back()), "do"))
-        return Nothing{};
-    if (constructor && !name)
-    {
-        if (items.size() != 2) throw std::runtime_error("struct expects a class and record");
-        return Nothing{};
-    }
-    if (!name || !name->subclass.empty())
-        throw std::runtime_error("expected a class name");
-
-    std::vector<Node> operands;
-    for (std::size_t i = 1; i < items.size(); ++i)
-        operands.push_back(as<Node>(items[i]));
-    auto members = std::span<const Node>(operands);
-    if (constructor && members.size() == 1 && syntax_head(members.front(), "list"))
-        members = std::span<const Node>(members.front().children).subspan(1);
-
-    std::vector<Node> fields, requirements, parameters, entries;
-    for (std::size_t i = 0; i < members.size(); ++i)
-    {
-        const auto &member = members[i];
-        if (!constructor && syntax_head(member, ".") && member.children.size() == 3 &&
-            type_from_node(member.children[1]) == Type{"Self", {}})
-        {
-            if (++i >= members.size() || !is_type_node(members[i]))
-                throw std::runtime_error("Self field requires a type");
-            fields.push_back(syntax_form("list", {syntax_atom(SyntaxType::String, member.children[2].lexeme),
-                                                  members[i]}));
-            continue;
-        }
-
-        const auto &field = constructor ? parameter_binding(member) : member;
-        if (field.type != SyntaxType::Symbol)
-            throw std::runtime_error("expected a field or operation name");
-        if (!constructor)
-        {
-            requirements.push_back(field);
-            continue;
-        }
-
-        auto parameter = member;
-        auto annotation = syntax_atom(SyntaxType::Symbol, "nothing");
-        if (field.annotation)
-        {
-            annotation = {SyntaxType::TypeLiteral, {}, {}, field.offset};
-            annotation.annotation = field.annotation;
-        }
-        else if (i + 1 < members.size() && is_type_node(members[i + 1]))
-        {
-            annotation = members[++i];
-            auto &binding = member.type == SyntaxType::Symbol ? parameter : parameter.children[1];
-            binding.annotation = annotation.annotation;
-        }
-        parameters.push_back(std::move(parameter));
-        fields.push_back(syntax_form("list", {syntax_atom(SyntaxType::String, field.lexeme),
-                                              std::move(annotation)}));
-        auto reference = syntax_atom(SyntaxType::Symbol, field.lexeme);
-        auto entry = syntax_form("=", {reference, reference});
-        entry.lexeme = "=";
-        entries.push_back(std::move(entry));
-    }
-
-    auto binding = syntax_atom(SyntaxType::Symbol, "$class-" + name->name);
-    auto declaration = syntax_form("$bind", {binding, core_form("declare-class", {
-        name_node, syntax_form("list", std::move(requirements)), syntax_form("list", std::move(fields))
-    })});
-    List result{{std::move(declaration)}};
-    if (constructor)
-    {
-        parameters.insert(parameters.begin(), syntax_atom(SyntaxType::Symbol, name->name));
-        auto body = core_form("make-struct", {binding,
-            core_form("record", {syntax_form("list", std::move(entries))})});
-        body.annotation = name_node.annotation;
-        parameters.push_back(std::move(body));
-        result.items.emplace_back(syntax_form("fun", std::move(parameters)));
-        auto self = syntax_atom(SyntaxType::Symbol, "self");
-        auto module = syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
-                                        syntax_atom(SyntaxType::Symbol, "Tostring")});
-        auto tostring = syntax_form(".", {module, syntax_atom(SyntaxType::Symbol, "tostring")});
-        auto collection = syntax_form(".", {std::move(module), syntax_atom(SyntaxType::Symbol, "collection-text")});
-        Node call{SyntaxType::List, {}, {std::move(collection), tostring, self}};
-        auto formatter = syntax_form("lambda", {self, std::move(call)});
-        result.items.emplace_back(core_form("register-method", {binding, tostring, std::move(formatter)}));
-    }
-    return result;
+    return fields;
 }
 
 bool contains_unique_value(const Object &value)
@@ -341,9 +169,6 @@ namespace
     X(SharedReference, "&+", 1) \
     X(UniqueReference, "&^", 1) \
     X(WeakReference, "&!", 1) \
-    X(Shared, "shared", 1) \
-    X(Unique, "unique", 1) \
-    X(Weak, "weak", 1) \
     X(FileStreamOperations, "file-stream-operations", 2) \
     X(StringStreamOperations, "string-stream-operations", 1) \
     X(ProgramArguments, "program-arguments", 0) \
@@ -362,13 +187,8 @@ namespace
     X(ClassCapabilities, "class-capabilities", 1) \
     X(Generic, "make-generic", 2) \
     X(DeclareGeneric, "declare-generic", 3) \
-    X(EnumDeclarations, "enum-declarations", 1) \
-    X(TypeDeclarations, "type-declarations", 1) \
     X(DeclareType, "declare-type", 2) \
     X(TypeValue, "$type-value", 1) \
-    X(EnumMember, "$enum-member", 3) \
-    X(ClassDeclarations, "class-declarations", 1) \
-    X(StructDeclarations, "struct-declarations", 1) \
     X(DeclareClass, "declare-class", 3) \
     X(Is, "is", 2) \
     X(Supports, "supports", 2) \
@@ -376,9 +196,6 @@ namespace
     X(MakeEnvironment, "make-environment", 0) \
     X(EnvironmentDefine, "environment-define", 3) \
     X(EnvironmentNames, "environment-names", 1) \
-    X(TypedMethodSyntax, "typed-method-syntax", 1) \
-    X(MethodTypes, "method-types", 1) \
-    X(TypedMethodLambda, "typed-method-lambda", 1) \
     X(RegisterTypedMethod, "register-typed-method", 3) \
     X(Index, "[]", 2) \
     X(NumberAdd, "number-add", 2) \
@@ -404,7 +221,11 @@ namespace
     X(SyntaxForm, "syntax-form", 1) \
     X(SyntaxPair, "syntax-pair", 1) \
     X(SyntaxAnnotate, "syntax-annotate", 2) \
-    X(FreshName, "fresh-name", 1)
+    X(FreshName, "fresh-name", 1) \
+    X(SyntaxKind, "syntax-kind", 1) \
+    X(SyntaxType, "syntax-type", 1) \
+    X(MakeType, "make-type", 2) \
+    X(SyntaxAt, "syntax-at", 2)
 
 enum class Opcode : std::uint32_t
 {
@@ -941,10 +762,9 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::SameSourceSyntax:
     {
-        const auto original = Read(as<String>(args[0]).text);
         try
         {
-            return Boolean{original == Read(as<String>(args[1]).text)};
+            return Boolean{Read(as<String>(args[0]).text) == Read(as<String>(args[1]).text)};
         }
         catch (const Diagnostic &)
         {
@@ -1063,10 +883,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Number:
     {
-        const auto &text = as<String>(args[0]).text;
-        const auto start = text.find_first_not_of(" \t\r\n\v\f");
-        if (start == text.npos) return Nothing{};
-        const std::string_view token = std::string_view(text).substr(start);
+        // The spellings the reader accepts, without surrounding whitespace.
+        const std::string_view token = as<String>(args[0]).text;
         if (integer_spelling(token))
         {
             if (const auto integer = parse_numeric<std::int64_t>(token)) return Int{*integer};
@@ -1074,15 +892,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         }
         if (const auto real = parse_numeric<double>(token); real && std::isfinite(*real))
             return Real{*real};
-        std::size_t end = 0;
-        try
-        {
-            auto number = std::stod(text, &end);
-            if (end == text.size() && std::isfinite(number)) return Real{number};
-        }
-        catch (const std::logic_error &)
-        {
-        }
         return Nothing{};
     }
     case Opcode::Fail:
@@ -1117,13 +926,10 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Equal:
         return Boolean{args[0] == args[1]};
-    case Opcode::Shared:
     case Opcode::SharedReference:
         return SharedRef{std::make_shared<Object>(std::move(args[0]))};
-    case Opcode::Unique:
     case Opcode::UniqueReference:
         return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
-    case Opcode::Weak:
     case Opcode::WeakReference:
     {
         if (args[0].get_if<Nothing>()) return WeakRef{};
@@ -1140,7 +946,9 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     {
         if (auto *list = args[0].get_if<List>()) return Int{static_cast<std::int64_t>(list->items.size())};
         if (auto *node = args[0].get_if<Node>()) return Int{static_cast<std::int64_t>(node->children.size())};
-        return Int{static_cast<std::int64_t>(utf8::length(as<String>(args[0]).text))};
+        if (auto *text = args[0].get_if<String>()) return Int{static_cast<std::int64_t>(utf8::length(text->text))};
+        throw std::runtime_error("length expects a string, list, or syntax, got " +
+                                 std::string(object_type(args[0])));
     }
     case Opcode::Append:
     {
@@ -1167,14 +975,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             throw std::runtime_error("generic arity must be a positive integer");
         return std::make_shared<const Generic>(Generic{label, static_cast<std::size_t>(count)});
     }
-    case Opcode::TypeDeclarations:
-    {
-        const auto &items = as<List>(args[0]).items;
-        if (items.size() != 2) throw std::runtime_error("type expects a name and a type definition");
-        return List{{type_declaration(as<Node>(items[0]), as<Node>(items[1]))}};
-    }
-    case Opcode::EnumDeclarations:
-        return enum_declarations(as<List>(args[0]));
     case Opcode::DeclareType:
     {
         declare_named_type(type_argument(args[0]), type_argument(args[1]));
@@ -1186,17 +986,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (is_symbol_type(type)) return Symbol{type.name};
         return type;
     }
-    case Opcode::EnumMember:
-    {
-        const auto &members = as<List>(args[0]).items;
-        const auto member = std::ranges::find(members, args[1]);
-        if (member == members.end()) throw std::runtime_error("value is not an enum member");
-        const auto &op = as<String>(args[2]).text;
-        if (op == "ord") return Int{member - members.begin()};
-        if (op == "next") return std::next(member) == members.end() ? members.front() : *std::next(member);
-        if (op == "prev") return member == members.begin() ? members.back() : *std::prev(member);
-        throw std::runtime_error("unknown enum operation: " + op);
-    }
     case Opcode::DeclareGeneric:
     {
         Type signature{"Function", {}};
@@ -1207,24 +996,11 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
                                                        signature.subclass.size() - 1, {},
                                                        std::move(signature)});
     }
-    case Opcode::ClassDeclarations:
-    case Opcode::StructDeclarations:
-        return class_declarations(as<List>(args[0]), op == Opcode::StructDeclarations);
     case Opcode::DeclareClass:
     {
-        Class klass{type_argument(args[0]).name, {}, {}, std::vector<FieldSpec>{}, true};
+        Class klass{type_argument(args[0]).name, {}, {}, field_specs(as<List>(args[2])), true};
         for (const auto &requirement : as<List>(args[1]).items)
             klass.requirements.push_back(as<GenericRef>(requirement));
-        for (const auto &field : as<List>(args[2]).items)
-        {
-            const auto &spec = as<List>(field).items;
-            if (spec.size() != 2) throw std::runtime_error("invalid field specification");
-            Symbol key{as<String>(spec[0]).text};
-            if (std::ranges::find(*klass.fields, key, &FieldSpec::name) != klass.fields->end())
-                throw std::runtime_error("duplicate class field: " + key.name);
-            auto annotation = spec[1].get_if<Nothing>() ? std::nullopt : std::optional{type_argument(spec[1])};
-            klass.fields->push_back({std::move(key), std::move(annotation)});
-        }
         auto result = std::make_shared<const Class>(std::move(klass));
         declare_class(result);
         return result;
@@ -1267,43 +1043,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         scope->visit_local([&](const Object &key, const Object &) { names.items.push_back(key); });
         return names;
     }
-    case Opcode::TypedMethodSyntax:
-    case Opcode::MethodTypes:
-    case Opcode::TypedMethodLambda:
-    {
-        const auto &forms = as<List>(args[0]).items;
-        List types;
-        bool typed = forms.size() == 2;
-        Node lambda;
-        lambda.type = Node::Type::List;
-        lambda.children.emplace_back(Node::Type::Symbol, "lambda", std::vector<Node>{});
-        for (std::size_t i = 1; i + 1 < forms.size(); ++i)
-        {
-            const auto &parameter = as<Node>(forms[i]);
-            const auto &binding = parameter_binding(parameter);
-            if (binding.type != Node::Type::Symbol || binding.lexeme.empty())
-                throw std::runtime_error("method parameters must be symbols");
-            auto annotation = binding.annotation;
-            if (i + 2 < forms.size() && is_type_node(as<Node>(forms[i + 1])))
-                annotation = as<Node>(forms[++i]).annotation;
-            typed |= bool(annotation);
-            types.items.emplace_back(annotation ? *annotation : Type{"Any", {}});
-            if (op == Opcode::TypedMethodLambda)
-            {
-                auto &copy = lambda.children.emplace_back(parameter);
-                auto &copy_binding = copy.type == Node::Type::List ? copy.children[1] : copy;
-                copy_binding.annotation = std::move(annotation);
-            }
-        }
-        if (op == Opcode::TypedMethodSyntax) return Boolean{typed};
-        if (op == Opcode::TypedMethodLambda)
-        {
-            if (forms.empty()) throw std::runtime_error("expected a method form");
-            lambda.children.push_back(as<Node>(forms.back()));
-            return lambda;
-        }
-        return types;
-    }
     case Opcode::RegisterTypedMethod:
     {
         std::vector<Type> types;
@@ -1336,19 +1075,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             klass.capabilities.push_back(as<ClassRef>(capability));
         if (op == Opcode::MakeFieldClass)
         {
-            auto &fields = klass.fields.emplace();
-            for (const auto &entry : as<List>(args[2]).items)
-            {
-                const auto &specification = as<List>(entry).items;
-                if (specification.size() != 2)
-                    throw std::runtime_error("expected a field name and optional type");
-                const auto &field = as<Symbol>(specification[0]);
-                if (std::ranges::find(fields, field, &FieldSpec::name) != fields.end())
-                    throw std::runtime_error("duplicate class field: " + field.name);
-                std::optional<Type> type;
-                if (!specification[1].get_if<Nothing>()) type = type_argument(specification[1]);
-                fields.push_back({field, std::move(type)});
-            }
+            klass.fields = field_specs(as<List>(args[2]));
             return std::make_shared<const Class>(std::move(klass));
         }
         for (const auto &entry : as<List>(args[2]).items)
@@ -1376,6 +1103,21 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
                     throw std::runtime_error("undeclared field in class " + klass->name +
                                              ": " + (field ? field->name : std::string(object_type(key))));
                 }
+        // Every field the class or its capabilities declare must be given.
+        std::vector<const Class *> pending;
+        if (klass->fields) pending.push_back(klass.get());
+        std::unordered_set<const Class *> visited;
+        while (!pending.empty())
+        {
+            const auto *current = pending.back();
+            pending.pop_back();
+            if (!visited.insert(current).second) continue;
+            if (current->fields)
+                for (const auto &field : *current->fields)
+                    if (!fields->values.contains(field.name))
+                        throw std::runtime_error("missing field: " + field.name.name);
+            for (const auto &base : current->capabilities) pending.push_back(base.get());
+        }
         return Struct{klass, *fields};
     }
     case Opcode::Supports:
@@ -1507,7 +1249,17 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (op == Opcode::NumberMultiply) return Real{lhs * rhs};
         if (op == Opcode::NumberDivide) return Real{lhs / rhs};
         if (op == Opcode::NumberRemainder) return Real{std::fmod(lhs, rhs)};
-        if (op == Opcode::NumberFloorDivide) return Real{std::floor(lhs / rhs)};
+        if (op == Opcode::NumberFloorDivide)
+        {
+            // Floor of the exact quotient, consistent with number-remainder:
+            // lhs == quotient * rhs + remainder up to rounding.
+            const auto remainder = std::fmod(lhs, rhs);
+            if (!std::isfinite(remainder)) return Real{std::floor(lhs / rhs)};
+            auto quotient = (lhs - remainder) / rhs;
+            if (remainder != 0 && (remainder < 0) != (rhs < 0)) quotient -= 1;
+            const auto floored = std::floor(quotient);
+            return Real{quotient - floored > 0.5 ? floored + 1 : floored};
+        }
         if (op == Opcode::RealPower) return Real{std::pow(lhs, rhs)};
         throw std::runtime_error("unknown primitive");
     }
@@ -1561,10 +1313,12 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::SyntaxAnnotate:
     {
+        // A parameter (name = default) carries its type on the name.
         auto node = syntax_node(args[0]);
+        auto &target = node.lexeme == "=" && node.children.size() == 3 ? node.children[1] : node;
         const auto *literal = args[1].get_if<Node>();
-        if (const auto *type = args[1].get_if<Type>()) node.annotation = std::make_shared<const Type>(*type);
-        else if (literal && is_type_node(*literal)) node.annotation = literal->annotation;
+        if (const auto *type = args[1].get_if<Type>()) target.annotation = std::make_shared<const Type>(*type);
+        else if (literal && is_type_node(*literal)) target.annotation = literal->annotation;
         else throw std::runtime_error("syntax-annotate expects a type");
         return node;
     }
@@ -1576,6 +1330,39 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         else if (const auto *symbol = args[0].get_if<Symbol>()) prefix = symbol->name;
         else prefix = as<String>(args[0]).text;
         return Node{Node::Type::Symbol, prefix + "." + std::to_string(fresh_names++), {}};
+    }
+    case Opcode::SyntaxKind:
+    {
+        const auto &syntax = as<Node>(args[0]);
+        switch (syntax.type)
+        {
+        case Node::Type::List:
+            return String{syntax.lexeme.empty() ? "list" : syntax.lexeme == "=" ? "pair" : "postfix"};
+        case Node::Type::Number: return String{"number"};
+        case Node::Type::Symbol: return String{"symbol"};
+        case Node::Type::String: return String{"string"};
+        case Node::Type::TypeLiteral: return String{"type"};
+        case Node::Type::Char: return String{"char"};
+        }
+        break;
+    }
+    case Opcode::SyntaxType:
+    {
+        const auto &annotation = as<Node>(args[0]).annotation;
+        if (!annotation) return Nothing{};
+        return *annotation;
+    }
+    case Opcode::MakeType:
+    {
+        Type type{as<String>(args[0]).text, {}};
+        for (const auto &parameter : as<List>(args[1]).items) type.subclass.push_back(as<Type>(parameter));
+        return type;
+    }
+    case Opcode::SyntaxAt:
+    {
+        auto node = syntax_node(args[0]);
+        node.offset = as<Node>(args[1]).offset;
+        return node;
     }
     case Opcode::List:
         break;

@@ -27,8 +27,11 @@ std::string global_name(std::string_view name)
   for (unsigned char ch : name)
   {
     // In a shared library, the linker reads @ in a symbol as a version marker.
+    // $ is escaped too, so an escape never collides with a spelled name.
     if (ch == '@')
       result += "$at$";
+    else if (ch == '$')
+      result += "$dollar$";
     else if (ch >= 32 && ch < 127 && ch != '"' && ch != '\\')
       result += static_cast<char>(ch);
     else

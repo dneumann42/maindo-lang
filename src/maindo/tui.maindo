@@ -6,6 +6,7 @@ use maindo.Ui as view-ui
 use maindo.Ui import [ui Ui Mounted Input driver-viewport measure-text present next-input]
 use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
+use maindo.LayoutResolve import [smaller larger]
 
 export [TerminalTheme TerminalDriver terminal-driver draw step run run-terminal decode-input]
 
@@ -49,8 +50,6 @@ method measure-text driver TerminalDriver text String width Number -> Extent {
     Extent widest (length lines)
 }
 
-fun maximum a Number b Number -> Number { if (> a b) a else b }
-fun minimum a Number b Number -> Number { if (< a b) a else b }
 ; Round boundaries so that the raster and hit testing agree at cell centers.
 fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
 
@@ -58,10 +57,10 @@ struct Clip left Number right Number top Number bottom Number
 struct Surface clip Clip start Number top Number style Record solid Boolean lines List children List
 
 fun visible-clip bounds parent -> Clip {
-    (Clip (maximum parent.left (edge bounds.x))
-        (minimum parent.right (edge (+ bounds.x bounds.width)))
-        (maximum parent.top (edge bounds.y))
-        (minimum parent.bottom (edge (+ bounds.y bounds.height))))
+    (Clip (larger parent.left (edge bounds.x))
+        (smaller parent.right (edge (+ bounds.x bounds.width)))
+        (larger parent.top (edge bounds.y))
+        (smaller parent.bottom (edge (+ bounds.y bounds.height))))
 }
 
 fun surface-active key ref -> Boolean { and (not (== key "")) (== key (@ ref)) }
@@ -128,7 +127,7 @@ fun build-surface app entry parent viewport inherited theme origin-x Number orig
     left := Layout.to-px padding.left viewport
     right := Layout.to-px padding.right viewport
     top := Layout.to-px padding.top viewport
-    width := maximum 0 (- (- bounds.width left) right)
+    width := larger 0 (- (- bounds.width left) right)
     text := if (== widget.face nothing) widget.text else (view-ui.widget-face app entry)
     lines := cond {
         (== text "") = []

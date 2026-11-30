@@ -212,6 +212,10 @@ grep -Fx '    echo (value), echo (value = 20)' "$fixture/formatted" >/dev/null
 grep -F ' \' "$fixture/formatted" >/dev/null
 awk 'length > 79 { exit 1 }' "$fixture/formatted"
 
+# Template fragments such as (~f) do not parse alone; formatting keeps them.
+printf 'command call f {\n    `(~f)\n}\n' > "$fixture/template.maindo"
+"$maindo" --format "$fixture/template.maindo" | grep -F '`(~f)' >/dev/null
+
 # Formatting stdout contains only source, including when the source prints.
 [ "$(printf 'echo 42\n' | "$maindo" --format -)" = 'echo 42' ]
 

@@ -3161,7 +3161,7 @@
           "--run",
           "-"
         ],
-        "stdin": "generic title self Self { String }\nmethod title self Number { 4 }\n"
+        "stdin": "generic title Self -> String\nmethod title self Number { 4 }\n"
       }
     ]
   },
@@ -3176,5 +3176,444 @@
         "stdin": "fun apply operation (String -> String) { operation \"value\" }\nfun label value Number -> String {\n tostring value\n}\napply label\n"
       }
     ]
+  },
+  {
+    "name": "stdlib-regressions",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "stdlib-regressions.maindo"
+      }
+    ]
+  },
+  {
+    "name": "stdlib-exec-shadow-list",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "stdlib-exec-shadow-list.maindo"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-bind-literal-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun f {\n    nothing := 0\n    out := []\n    for x (items [1 2]) { out := append out x }\n    out\n}\necho (f)\n"
+      }
+    ]
+  },
+  {
+    "name": "module-value-nested-assignment",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "module-value-nested-assignment.maindo"
+    }
+  },
+  {
+    "name": "diagnostic-define-form-name",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun read x { 42 }\necho (read \"1\")\n"
+      }
+    ]
+  },
+  {
+    "name": "module-binding-foreign-move",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "module-binding-foreign-move.maindo",
+      "app/items.maindo": "module-binding-items.maindo"
+    }
+  },
+  {
+    "name": "module-binding-import-redefined",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "module-binding-import-redefined.maindo",
+      "app/items.maindo": "module-binding-items.maindo"
+    }
+  },
+  {
+    "name": "reader-list-literal-local-list",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun list x { \"local\" }\nxs := [1 2 3]\necho xs\necho (list 5)\ncommand wrap items... { `[0 ~@items] }\necho (wrap 1 2)\necho (quote [a, b c])\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-parenthesized-type-declaration",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "(type Shade (| Light Dark))\necho Light\ncommand tone name { `(type ~name (| Soft Loud)) }\ntone Tone\necho (is Soft Tone)\necho (quote (type Shade))\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-list-type-operators",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "x := 1\necho [x, Number | String]\necho [Number & String]\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-byte-order-mark",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "﻿echo 1\n"
+      }
+    ]
+  },
+  {
+    "name": "diagnostic-utf8-column",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "echo \"ééééé\"\tnope\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-char-literal-location",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "echo #\"ab\"\n"
+      }
+    ]
+  },
+  {
+    "name": "reader-type-argument-location",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "x := (List y z w)\n"
+      }
+    ]
+  },
+  {
+    "name": "eval-command-redefined",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--",
+          "command foo { `10 }\nfoo"
+        ]
+      },
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--",
+          "command foo { `20 }\nfoo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "eval-command-redefined.maindo"
+    }
+  },
+  {
+    "name": "read-imported-postfix",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "read-imported-postfix.maindo",
+      "app/ops.maindo": "read-imported-postfix-ops.maindo"
+    }
+  },
+  {
+    "name": "eval-standalone-cache",
+    "steps": [
+      {
+        "args": [
+          "-b",
+          "app/main.maindo",
+          "-o",
+          "prog"
+        ],
+        "cache": true
+      },
+      {
+        "args": [],
+        "program": "prog",
+        "cache": true
+      }
+    ],
+    "files": {
+      "app/main.maindo": "eval-standalone-cache.maindo"
+    }
+  },
+  {
+    "name": "cli-output-paths-resolved",
+    "steps": [
+      {
+        "args": [
+          "-o",
+          "app/main.maindo",
+          "app/main.maindo"
+        ],
+        "artifacts": [
+          "app/main.maindo"
+        ]
+      },
+      {
+        "args": [
+          "--emit-ir",
+          "./app/../app/main.maindo",
+          "app/main.maindo"
+        ],
+        "artifacts": [
+          "app/main.maindo"
+        ]
+      },
+      {
+        "args": [
+          "-b",
+          "app/main.maindo",
+          "-o",
+          "./x",
+          "--emit-ir",
+          "x"
+        ],
+        "artifacts": [
+          "x"
+        ]
+      },
+      {
+        "args": [
+          "--ast",
+          "-o",
+          "out",
+          "app/main.maindo"
+        ],
+        "artifacts": [
+          "out"
+        ]
+      },
+      {
+        "args": [
+          "--emit-ir",
+          "/dev/null",
+          "--no-eval",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "cli-program.maindo"
+    }
+  },
+  {
+    "name": "functions-escaped-symbol-names",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "functions-escaped-symbol-names.maindo"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-function-generic-call",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic title Self -> String\nmethod title self Number -> String { \"n\" }\nfun f -> String { title \"x\" }\nprint (f)\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-function-class-requirement",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic magnitude Self -> Number\nmethod magnitude v Number -> Number { v }\nclass Measurable magnitude\nfun m v Measurable -> Number { magnitude v }\nfun later -> Number { m \"str\" }\nprint (later)\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-loop-fixpoint",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "fun g {\n  x := 1\n  i := 0\n  while (< i 2) {\n    y Int := x\n    print y\n    x := \"a\"\n    i := number-add i 1\n  }\n}\n(g)\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-imported-generic-contract",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "struct Foo x Number\nmethod size self Foo -> String { \"big\" }\nn Int := size (Foo 1)\nprint (- n 1)\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-generic-alias",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic title Self -> String\nt2 := title\nmethod t2 self Number { 4 }\ns String := title 3\nprint s\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-record-class-requirement",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic magnitude Self -> Number\nclass Measurable magnitude\nfun m v Measurable -> Number { magnitude v }\nprint (m (record [a = 1]))\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-record-struct-dispatch",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "struct P x Number\ngeneric getx Self -> Number\nmethod getx v P -> Number { v.x }\nprint (getx (record [x = 5]))\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-struct-is-record",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "struct P x Number\nfun f r Record -> Int { 1 }\nprint (f (P 1))\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-self-bound-result",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin": "generic grow Self -> Self\nmethod grow a Number -> Number { a }\nx Int := grow 1\nprint x\n"
+      }
+    ]
+  },
+  {
+    "name": "typecheck-method-registered-at-runtime",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo",
+          "--"
+        ],
+        "stdin": ""
+      }
+    ],
+    "files": {
+      "app/main.maindo": "typecheck-method-registered-at-runtime.maindo"
+    }
   }
 ]

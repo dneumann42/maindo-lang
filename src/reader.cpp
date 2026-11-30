@@ -48,12 +48,16 @@ Node Form(std::string_view name, std::vector<Node> args = {})
     return {Type::List, {}, std::move(args)};
 }
 
-[[noreturn]] void Fail(const Reader &reader, std::string message)
+[[noreturn]] void Fail(const Reader &reader, std::size_t at, const std::string &message)
 {
-    const auto offset = static_cast<std::uint32_t>(std::min<std::size_t>(reader.index, UINT32_MAX - 1));
-    const maindo::SourceText document{std::string(reader.filename), std::string(reader.source)};
+    const auto offset = static_cast<std::uint32_t>(std::min<std::size_t>(at, UINT32_MAX - 1));
     throw maindo::Diagnostic(maindo::source_position(reader.source, offset) + ": " + message,
-                             maindo::source_trace(document, offset, "parse"));
+                             maindo::source_trace(reader.filename, reader.source, offset, "parse"));
+}
+
+[[noreturn]] void Fail(const Reader &reader, const std::string &message)
+{
+    Fail(reader, reader.index, message);
 }
 
 class Nesting
@@ -165,13 +169,18 @@ Node ReadSymbol(Reader &reader)
             static_cast<std::uint32_t>(start)};
 }
 
+Node TypeNode(::Type type, std::uint32_t offset)
+{
+    Node literal{Type::TypeLiteral, {}, {}, offset};
+    literal.annotation = std::make_shared<const ::Type>(std::move(type));
+    return literal;
+}
+
 Node ReadTypeLiteral(Reader &reader)
 {
     auto name = ReadSymbol(reader);
     if (name.lexeme == "Bool") name.lexeme = "Boolean";
-    Node literal{Type::TypeLiteral, {}, {}, name.offset};
-    literal.annotation = std::make_shared<const ::Type>(::Type{name.lexeme, {}});
-    return literal;
+    return TypeNode({std::move(name.lexeme), {}}, name.offset);
 }
 
 bool IsNamed(const Node &node, std::string_view name)
@@ -179,27 +188,28 @@ bool IsNamed(const Node &node, std::string_view name)
     return node.type == Type::Symbol && node.lexeme == name;
 }
 
+bool IsPostfix(const Reader &reader, const Node &node)
+{
+    return node.type == Type::Symbol && !node.annotation &&
+           std::ranges::find(reader.postfixCommands, node.lexeme) != reader.postfixCommands.end();
+}
+
 bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
 {
-    return terms.size() >= 2 && terms[1].type == Type::Symbol &&
-           !(terms.front().type == Type::Symbol && is_command_declaration(terms.front().lexeme)) &&
-           !terms[1].annotation &&
-           std::ranges::find(reader.postfixCommands, terms[1].lexeme) !=
-               reader.postfixCommands.end();
+    return terms.size() >= 2 && IsPostfix(reader, terms[1]) &&
+           !(terms.front().type == Type::Symbol && is_command_declaration(terms.front().lexeme));
 }
 
 bool HasTypedPostfix(const Reader &reader, const std::vector<Node> &terms)
 {
-    return terms.size() >= 3 && is_type_node(terms[1]) &&
-           terms[2].type == Type::Symbol &&
-           std::ranges::find(reader.postfixCommands, terms[2].lexeme) != reader.postfixCommands.end();
+    return terms.size() >= 3 && is_type_node(terms[1]) && IsPostfix(reader, terms[2]);
 }
 
-Node TypeNode(::Type type, std::uint32_t offset)
+// The reader marks ~x as ($insert x) and ~@xs as ($splice xs).
+bool IsMarker(const Node &node, std::string_view name)
 {
-    Node literal{Type::TypeLiteral, {}, {}, offset};
-    literal.annotation = std::make_shared<const ::Type>(std::move(type));
-    return literal;
+    return node.type == Type::List && node.lexeme.empty() && node.children.size() == 2 &&
+           IsNamed(node.children[0], name);
 }
 
 void FoldTypeOperator(std::vector<Node> &terms, std::string_view op, std::string_view name)
@@ -256,9 +266,10 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     {
         const bool arrow = IsNamed(terms[terms.size() - 2], "->");
         const bool intersection = terms.size() >= 3 && IsNamed(terms.front(), "&");
-        const bool union_type = IsNamed(terms.front(), "|") || IsNamed(terms.front(), "\\|");
+        const bool union_type = IsNamed(terms.front(), "|");
         const auto &constructor = terms.front();
-        const bool metatype = IsNamed(constructor, "type");
+        // (type T) is the metatype of T; (type Name definition) declares a type.
+        const bool metatype = IsNamed(constructor, "type") && terms.size() == 2;
         const bool application = is_type_node(constructor) && constructor.annotation->subclass.empty() &&
             (constructor.annotation->name == "List" || constructor.annotation->name == "Record" ||
              is_reference_type(constructor.annotation->name));
@@ -270,7 +281,7 @@ Node Combine(Reader &reader, std::vector<Node> terms,
             {
                 if (arrow && i == terms.size() - 2) continue;
                 auto type = type_from_node(terms[i]);
-                if (!type) Fail(reader, "expected a type argument in " + compound.name);
+                if (!type) Fail(reader, terms[i].offset, "expected a type argument in " + compound.name);
                 compound.subclass.push_back(std::move(*type));
             }
             return TypeNode(std::move(compound), offset);
@@ -310,9 +321,8 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         terms.emplace_back(std::move(right));
     }
     // (~f) calls the inserted value, just as (f) calls f.
-    const bool inserted = terms.size() == 1 && terms.front().type == Type::List &&
-        terms.front().children.size() == 2 && terms.front().lexeme.empty() &&
-        (IsNamed(terms.front().children[0], "$insert") || IsNamed(terms.front().children[0], "$splice"));
+    const bool inserted = terms.size() == 1 &&
+        (IsMarker(terms.front(), "$insert") || IsMarker(terms.front(), "$splice"));
     if (terms.size() == 1 && !(parenthesized && inserted) &&
         (!parenthesized || terms.front().type == Type::List ||
          (terms.front().annotation && terms.front().type == Type::TypeLiteral &&
@@ -327,14 +337,10 @@ Node ReadTerm(Reader &reader);
 // literal parts are quoted, ~x inserts a value, ~@xs splices a list.
 Node Template(const Reader &reader, const Node &node)
 {
-    const auto marked = [](const Node &part, std::string_view name) {
-        return part.type == Type::List && part.lexeme.empty() && part.children.size() == 2 &&
-               IsNamed(part.children[0], name);
-    };
     Node result;
-    if (marked(node, "$insert"))
+    if (IsMarker(node, "$insert"))
         result = node.children[1];
-    else if (marked(node, "$splice"))
+    else if (IsMarker(node, "$splice"))
         Fail(reader, "~@ splices into a list template");
     else if (node.type != Type::List)
     {
@@ -347,12 +353,12 @@ Node Template(const Reader &reader, const Node &node)
     {
         std::vector<Node> parts, run;
         const auto flush = [&] {
-            if (!run.empty()) parts.push_back(Form("list", std::move(run)));
+            if (!run.empty()) parts.push_back(list_form(std::move(run), node.offset));
             run.clear();
         };
         for (const auto &child : node.children)
         {
-            if (marked(child, "$splice"))
+            if (IsMarker(child, "$splice"))
             {
                 flush();
                 parts.push_back(child.children[1]);
@@ -361,14 +367,12 @@ Node Template(const Reader &reader, const Node &node)
                 run.push_back(Template(reader, child));
         }
         flush();
-        result = Form(node.lexeme == "=" ? "syntax-pair" : "syntax-form", {Form("list", std::move(parts))});
+        result = Form(node.lexeme == "=" ? "syntax-pair" : "syntax-form", {list_form(std::move(parts), node.offset)});
     }
     result.offset = node.offset;
     if (node.annotation)
     {
-        Node type{Type::TypeLiteral, {}, {}, node.offset};
-        type.annotation = node.annotation;
-        result = Form("syntax-annotate", {std::move(result), Form("quote", {std::move(type)})});
+        result = Form("syntax-annotate", {std::move(result), Form("quote", {TypeNode(*node.annotation, node.offset)})});
         result.offset = node.offset;
     }
     return result;
@@ -420,19 +424,21 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
     }
 }
 
-Node ReadDelimitedExpression(Reader &reader, char closing)
+// Reads the terms after the opener at `opener` through `closing`. Parentheses
+// may be empty and read type forms; \( and .[ hold one expression.
+Node ReadGroup(Reader &reader, std::size_t opener, char closing, bool parenthesized)
 {
     auto terms = ReadTerms(reader, closing, true);
     if (reader.atEof())
-        Fail(reader, std::string("expected '") + closing + "'");
-    if (terms.empty())
+        Fail(reader, opener, std::string("expected '") + closing + "'");
+    if (!parenthesized && terms.empty())
         Fail(reader, "expected an expression");
-    auto expression = Combine(reader, std::move(terms));
+    auto expression = Combine(reader, std::move(terms), parenthesized);
     reader.next();
     return expression;
 }
 
-Node ReadSequence(Reader &reader, char closing, bool literalList)
+Node ReadSequence(Reader &reader, char closing, bool literalList, std::size_t opener = 0)
 {
     std::vector<Node> items;
     while (true)
@@ -441,7 +447,7 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
         if (reader.atEof())
         {
             if (closing)
-                Fail(reader, std::string("expected '") + closing + "'");
+                Fail(reader, opener, std::string("expected '") + closing + "'");
             break;
         }
         if (closing && reader.chr() == closing)
@@ -454,6 +460,11 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
         form.finish();
         if (terms.empty())
             Fail(reader, "expected an expression before ','");
+        if (literalList)
+        {
+            FoldTypeOperator(terms, "&", "Intersection");
+            FoldTypeOperator(terms, "|", "Union");
+        }
         if (literalList && !HasPostfix(reader, terms) && !HasTypedPostfix(reader, terms) &&
             !IsNamed(terms.front(), "^"))
         {
@@ -465,11 +476,13 @@ Node ReadSequence(Reader &reader, char closing, bool literalList)
         if (reader.chr() == ',')
             reader.next();
     }
-    return Form(literalList ? "list" : "do", std::move(items));
+    if (literalList) return list_form(std::move(items), static_cast<std::uint32_t>(opener));
+    return Form("do", std::move(items));
 }
 
 Node ReadString(Reader &reader, bool interpolate = true)
 {
+    const auto opener = reader.index;
     reader.next();
     std::string literal;
     std::vector<Node> parts;
@@ -499,8 +512,9 @@ Node ReadString(Reader &reader, bool interpolate = true)
             literal.clear();
             {
                 Capture interpolation(reader, "interpolation");
+                const auto start = reader.index - 1;
                 reader.next();
-                parts.emplace_back(ReadDelimitedExpression(reader, ')'));
+                parts.emplace_back(ReadGroup(reader, start, ')', false));
                 interpolation.finish();
             }
             continue;
@@ -525,7 +539,7 @@ Node ReadString(Reader &reader, bool interpolate = true)
         }
         reader.next();
     }
-    Fail(reader, "unterminated string");
+    Fail(reader, opener, "unterminated string");
 }
 
 Node ReadPrimary(Reader &reader)
@@ -552,11 +566,6 @@ Node ReadPrimary(Reader &reader)
             reader.next(2);
             return Atom(Type::Symbol, "&^");
         }
-    }
-    if (reader.chr() == '\\' && Peek(reader, 1) == '|')
-    {
-        reader.next(2);
-        return Atom(Type::Symbol, "\\|");
     }
     if (reader.allowBlockTypes && reader.chr() == '-' && Peek(reader, 1) == '>' &&
         !IsSymbolChar(Peek(reader, 2)))
@@ -592,13 +601,13 @@ Node ReadPrimary(Reader &reader)
     }
     if (reader.chr() == '#' && Peek(reader, 1) == '"')
     {
+        const auto start = reader.index;
         reader.next();
         auto literal = ReadString(reader, false);
-        if (literal.lexeme.empty())
-            Fail(reader, "Char literal expects one Unicode scalar value");
-        const auto rune = maindo::utf8::decode(literal.lexeme);
+        const auto rune = literal.lexeme.empty() ? maindo::utf8::Rune{0, 0, false}
+                                                 : maindo::utf8::decode(literal.lexeme);
         if (!rune.valid || rune.size != literal.lexeme.size())
-            Fail(reader, "Char literal expects one Unicode scalar value");
+            Fail(reader, start, "Char literal expects one Unicode scalar value");
         literal.type = Type::Char;
         return literal;
     }
@@ -613,8 +622,9 @@ Node ReadPrimary(Reader &reader)
     {
         const bool list = reader.chr() == '[';
         Capture group(reader, list ? "list" : "block");
+        const auto opener = reader.index;
         reader.next();
-        auto result = ReadSequence(reader, list ? ']' : '}', list);
+        auto result = ReadSequence(reader, list ? ']' : '}', list, opener);
         group.finish();
         return result;
     }
@@ -661,8 +671,7 @@ Node ReadTerm(Reader &reader)
     const auto next = Peek(reader, 1);
     const bool leadingDot = reader.chr() == '.' && IsSymbolChar(next) && !IsDigit(next);
     if (!IsSymbolChar(reader.chr()) &&
-        !std::string_view("([{\"'`~").contains(reader.chr()) && !leadingDot &&
-        !(reader.chr() == '\\' && next == '|'))
+        !std::string_view("([{\"'`~").contains(reader.chr()) && !leadingDot)
         Fail(reader, "expected an expression");
     const auto start = static_cast<std::uint32_t>(reader.index);
     Capture term(reader, "term");
@@ -684,8 +693,9 @@ Node ReadTerm(Reader &reader)
         if (Peek(reader, 1) == '[')
         {
             Capture index(reader, "index");
+            const auto opener = reader.index + 1;
             reader.next(2);
-            operands.push_back(ReadDelimitedExpression(reader, ']'));
+            operands.push_back(ReadGroup(reader, opener, ']', false));
             expression = Form("[]", std::move(operands));
             index.finish();
         }
@@ -741,13 +751,11 @@ Node ReadList(Reader &reader)
     if (reader.chr() != '(')
         Fail(reader, "expected '('");
     Capture group(reader, "parens");
+    const auto opener = reader.index;
     reader.next();
-    auto terms = ReadTerms(reader, ')', true);
-    if (reader.atEof())
-        Fail(reader, "expected ')'");
-    reader.next();
+    auto list = ReadGroup(reader, opener, ')', true);
     group.finish();
-    return Combine(reader, std::move(terms), true);
+    return list;
 }
 
 Node ReadNumber(Reader &reader)
@@ -789,6 +797,9 @@ Node Read(Reader &reader)
 {
     if (reader.source.size() >= maindo::no_offset)
         throw std::runtime_error("source exceeds the 32-bit location range");
+    // Skip a UTF-8 byte order mark.
+    if (reader.index == 0 && reader.source.starts_with("\xEF\xBB\xBF"))
+        reader.index = 3;
     // Discover file-scope declarations before grouping expressions, including
     // uses in earlier forms and inside command bodies.
     auto parser = reader;

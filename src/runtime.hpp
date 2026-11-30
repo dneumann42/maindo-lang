@@ -60,6 +60,8 @@ bool is_symbol_type(const Type &type);
 void declare_class(const ClassRef &klass);
 ClassRef declared_class(std::string_view name);
 bool is_subtype(const Type &actual, const Type &expected);
+// Replaces every Self in a generic signature type with the bound type.
+Type replace_self(Type type, const Type &self);
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method);
 bool check_field(const Class &klass, const Object &key, const Object &value);
 // Preparing a dispatch selects the method and checks the argument contract.
@@ -181,19 +183,17 @@ inline std::string syntax_text(const Node &node, bool source = false)
     if (node.type != Node::Type::List)
         return node.lexeme;
     const auto &parts = node.children;
-    if (source && !parts.empty() && parts.front().type == Node::Type::Symbol)
+    const bool list = is_list_form(node);
+    if (source && (list || (!parts.empty() && parts.front().type == Node::Type::Symbol &&
+                            parts.front().lexeme == "do")))
     {
-        const auto &op = parts.front().lexeme;
-        if (op == "list" || op == "do")
+        std::string text = list ? "[" : "{";
+        for (std::size_t i = 1; i < parts.size(); ++i)
         {
-            std::string text = op == "list" ? "[" : "{";
-            for (std::size_t i = 1; i < parts.size(); ++i)
-            {
-                if (i > 1) text += ", ";
-                text += syntax_text(parts[i], true);
-            }
-            return text + (op == "list" ? ']' : '}');
+            if (i > 1) text += ", ";
+            text += syntax_text(parts[i], true);
         }
+        return text + (list ? ']' : '}');
     }
     if (source && parts.size() == 3 && parts[0].type == Node::Type::Symbol)
     {
@@ -341,36 +341,6 @@ inline Object move_from(Object &value)
     Object result = std::move(value);
     value = Nothing{};
     return result;
-}
-
-// Positional arguments occupy the leading parameter slots. Named arguments
-// can fill any other slot, regardless of their order at the call site.
-inline std::vector<std::optional<std::size_t>>
-bind_arguments(const std::vector<std::string_view> &parameters,
-               const std::vector<std::string_view> &labels)
-{
-    std::vector<std::optional<std::size_t>> bound(parameters.size());
-    std::size_t positional = 0;
-    for (std::size_t i = 0; i < labels.size(); ++i)
-    {
-        std::size_t index;
-        if (labels[i].empty())
-        {
-            index = positional++;
-            if (index >= bound.size()) throw std::runtime_error("wrong function argument count");
-        }
-        else
-        {
-            const auto parameter = std::ranges::find(parameters, labels[i]);
-            if (parameter == parameters.end())
-                throw std::runtime_error("unknown named argument: " + std::string(labels[i]));
-            index = parameter - parameters.begin();
-        }
-        if (bound[index])
-            throw std::runtime_error("duplicate argument: " + std::string(parameters[index]));
-        bound[index] = i;
-    }
-    return bound;
 }
 
 // The name of a parameter in an encoded signature: a Symbol is required, a

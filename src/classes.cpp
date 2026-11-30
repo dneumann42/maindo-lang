@@ -109,12 +109,17 @@ Type value_type(const Object &value)
     return {std::move(name), {}};
 }
 
+}
+
 Type replace_self(Type type, const Type &self)
 {
     if (type.name == "Self") return self;
     for (auto &argument : type.subclass) argument = replace_self(std::move(argument), self);
     return type;
 }
+
+namespace
+{
 
 bool matches_contract(const Object &value, const Type &type, const std::optional<Type> &self)
 {
@@ -430,9 +435,6 @@ bool has_type(const Object &value, const Type &type)
             })));
     }
     if (!type.subclass.empty()) return false;
-    if (type.name == "Int") return value.get_if<Int>();
-    if (type.name == "Real") return value.get_if<Real>();
-    if (type.name == "Number") return is_number(value);
     if (is_number(value) && class_named(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {

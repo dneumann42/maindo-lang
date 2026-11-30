@@ -30,44 +30,9 @@ public:
         void *(*entry)(void *);
     };
 
-    Image get(const char *library, std::size_t length, std::size_t active, std::string_view source, bool syntax,
-              const Bindings &bindings, const Bindings *environment, auto compile)
-    {
-        const auto same_names = [](const auto &names, const Bindings &slots) {
-            return std::ranges::equal(names, slots, std::equal_to<>{},
-                                      std::identity{}, &Bindings::value_type::first);
-        };
-        for (auto it = entries.begin(); it != entries.end(); ++it)
-        {
-            if (it->library != library || it->length != length || it->active != active ||
-                it->source != source || it->syntax != syntax ||
-                !same_names(it->bindings, bindings) ||
-                it->environment.has_value() != (environment != nullptr) ||
-                (environment && !same_names(*it->environment, *environment)))
-                continue;
-            entries.splice(entries.begin(), entries, it);
-            return entries.front().image;
-        }
-
-        auto image = compile();
-        Entry entry{library, length, active, std::string(source), syntax, {}, std::nullopt, image};
-        for (const auto &[name, slot] : bindings) entry.bindings.push_back(name);
-        if (environment)
-        {
-            entry.environment.emplace();
-            for (const auto &[name, slot] : *environment) entry.environment->push_back(name);
-        }
-        entries.push_front(std::move(entry));
-        if (entries.size() > capacity) entries.pop_back();
-        return image;
-    }
-
-private:
-    static constexpr std::size_t capacity = 16;
-
     // Generated library addresses stay valid for this execution. Cache only
     // code and binding layouts, never values, slots, or environments.
-    struct Entry
+    struct Key
     {
         const char *library;
         std::size_t length;
@@ -76,9 +41,26 @@ private:
         bool syntax;
         std::vector<std::string> bindings;
         std::optional<std::vector<std::string>> environment;
-        Image image;
+        bool operator==(const Key &) const = default;
     };
-    std::list<Entry> entries;
+
+    Image get(Key key, auto compile)
+    {
+        for (auto it = entries.begin(); it != entries.end(); ++it)
+        {
+            if (it->first != key) continue;
+            entries.splice(entries.begin(), entries, it);
+            return entries.front().second;
+        }
+        auto image = compile();
+        entries.emplace_front(std::move(key), image);
+        if (entries.size() > capacity) entries.pop_back();
+        return image;
+    }
+
+private:
+    static constexpr std::size_t capacity = 16;
+    std::list<std::pair<Key, Image>> entries;
 };
 
 namespace
@@ -96,6 +78,24 @@ std::filesystem::path project_cache(const std::filesystem::path &source)
     }
     const auto relative = start.lexically_relative(cwd);
     return (!relative.empty() && *relative.begin() != ".." ? cwd : start) / ".maindocache";
+}
+
+bool project_cache_default = false;
+
+// Where eval and command libraries are built: the cache of the compiler that
+// launched this program with -r, the project cache inside the compiler, or
+// else the user's cache, since a standalone program cannot expect to write to
+// the directory it runs in.
+std::filesystem::path eval_cache()
+{
+    namespace fs = std::filesystem;
+    if (const auto *run = std::getenv("MAINDO_RUN_CACHE"); run && *run) return run;
+    if (project_cache_default) return project_cache({});
+    if (const auto *xdg = std::getenv("XDG_CACHE_HOME"); xdg && fs::path(xdg).is_absolute())
+        return fs::path(xdg) / "maindo";
+    if (const auto *home = std::getenv("HOME"); home && fs::path(home).is_absolute())
+        return fs::path(home) / ".cache" / "maindo";
+    return fs::temp_directory_path() / "maindo";
 }
 
 class BuildDirectory
@@ -137,9 +137,9 @@ public:
 void write_ir(const std::filesystem::path &path, std::string_view text)
 {
     std::ofstream out(path, std::ios::binary);
-    out.exceptions(std::ios::badbit | std::ios::failbit);
     out << text;
     out.close();
+    if (!out) throw std::system_error(errno, std::generic_category(), "cannot write " + path.string());
 }
 
 int execute(std::vector<std::string> command,
@@ -242,7 +242,7 @@ int finish_build(std::string_view text, const std::filesystem::path &source,
 
     const bool link = launch || !binary_output.empty();
     if (!ir_output.empty() && ir_output != "-")
-        fs::copy_file(ir, ir_output, fs::copy_options::overwrite_existing);
+        write_ir(ir_output, text);
     else if (!link)
         std::cout << text;
 
@@ -297,26 +297,36 @@ bool keep_eval_ir()
     return keep && std::string_view(keep) == "1";
 }
 
+// Compiles IR into a shared library in the scratch directory.
+std::filesystem::path build_shared(const BuildDirectory &scratch, std::string_view ir, const std::string &stem)
+{
+    const auto source = scratch.path / (stem + ".ll");
+    const auto library = scratch.path / (stem + ".so");
+    write_ir(source, ir);
+    if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC", "-Wl,-Bsymbolic",
+                 source.string(), "-o", library.string()},
+                {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
+        throw std::runtime_error("Clang failed to compile " + stem);
+    return library;
+}
+
+// Loads a generated library. Command closures run for the whole process, so
+// their libraries are never unloaded.
+EvalCache::Image open_entry(const std::filesystem::path &path, bool unload)
+{
+    void *handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!handle) throw std::runtime_error(dlerror());
+    std::shared_ptr<void> library(handle, [unload](void *loaded) { if (unload) dlclose(loaded); });
+    auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(handle, "maindo_entry"));
+    if (!entry) throw std::runtime_error(path.string() + " has no entry point");
+    return {std::move(library), entry};
+}
+
 EvalCache::Image compile_eval_image(const std::string &text)
 {
-    const auto *cache = std::getenv("MAINDO_RUN_CACHE");
-    BuildDirectory scratch(cache && *cache ? std::filesystem::path(cache) : project_cache({}));
-    auto ir = scratch.path / "eval.ll";
-    auto library = scratch.path / "eval.so";
-    write_ir(ir, text);
+    BuildDirectory scratch(eval_cache());
     scratch.keep_ir = keep_eval_ir();
-    if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC",
-                 "-Wl,-Bsymbolic", ir.string(), "-o", library.string()},
-                {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
-        throw std::runtime_error("Clang failed to compile eval");
-
-    void *handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!handle) throw std::runtime_error(dlerror());
-    auto close = [](void *library) { dlclose(library); };
-    std::shared_ptr<void> loaded(handle, close);
-    auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(loaded.get(), "maindo_entry"));
-    if (!entry) throw std::runtime_error("eval library has no entry point");
-    return {std::move(loaded), entry};
+    return open_entry(build_shared(scratch, text, "eval"), true);
 }
 
 Object run_eval(EvalCache::Image image, Bindings &bindings, bool preserve_native = false)
@@ -391,7 +401,7 @@ std::string eval_ir(const Object &value, const Bindings &bindings, const SourceL
 
 Object eval_value(Object value, Bindings bindings, const char *library = nullptr,
                   std::size_t length = 0, std::size_t active = 0,
-                  const Bindings *environment = nullptr, const SourceLibrary *decoded = nullptr)
+                  const Bindings *environment = nullptr)
 {
     const auto *source = value.get_if<String>();
     const bool syntax = value.get_if<Node>();
@@ -405,7 +415,7 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
             std::istringstream input(std::string(library, length));
             modules = unpack_library(decode(input), active);
         }
-        return compile_eval_image(eval_ir(value, bindings, modules ? &*modules : decoded, environment));
+        return compile_eval_image(eval_ir(value, bindings, modules ? &*modules : nullptr, environment));
     };
     try
     {
@@ -413,17 +423,23 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
         {
             auto &cache = execution_eval_cache();
             if (!cache) cache = std::make_shared<EvalCache>();
-            std::string encoded;
-            if (syntax)
+            EvalCache::Key key{library, length, active, {}, syntax, {}, std::nullopt};
+            if (source) key.source = source->text;
+            else
             {
                 // Node equality ignores offsets. Keep offsets and the source
                 // document in the key so cache hits preserve stack traces.
                 std::ostringstream output;
                 encode(output, value);
-                encoded = std::move(output).str();
+                key.source = std::move(output).str();
             }
-            const std::string_view key = source ? source->text : encoded;
-            return run_eval(cache->get(library, length, active, key, syntax, bindings, environment, compile), bindings);
+            for (const auto &[name, slot] : bindings) key.bindings.push_back(name);
+            if (environment)
+            {
+                key.environment.emplace();
+                for (const auto &[name, slot] : *environment) key.environment->push_back(name);
+            }
+            return run_eval(cache->get(std::move(key), compile), bindings);
         }
         return run_eval(compile(), bindings);
     }
@@ -443,8 +459,7 @@ std::filesystem::path command_library(const std::string &key, const std::functio
 {
     namespace fs = std::filesystem;
     const auto name = key + ".so";
-    const auto *run_cache = std::getenv("MAINDO_RUN_CACHE");
-    const auto project = (run_cache && *run_cache ? fs::path(run_cache) : project_cache({})) / "commands";
+    const auto project = eval_cache() / "commands";
 #ifdef MAINDO_BUILD_DIR
     // `make` compiles the built-in commands once, next to the compiler's objects.
     if (const auto shipped = fs::path(MAINDO_BUILD_DIR) / "commands" / name; fs::exists(shipped)) return shipped;
@@ -453,17 +468,9 @@ std::filesystem::path command_library(const std::string &key, const std::functio
 
     const auto *target = std::getenv("MAINDO_COMMAND_CACHE");
     const auto directory = target && *target ? fs::path(target) : project;
-    fs::create_directories(directory);
     BuildDirectory scratch(directory);
-    const auto source = scratch.path / "commands.ll";
-    const auto library = scratch.path / "commands.so";
-    write_ir(source, ir());
-    if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                 source.string(), "-o", library.string()},
-                {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
-        throw std::runtime_error("Clang failed to compile commands");
     // Renaming within one directory is atomic, so parallel compilers can share the cache.
-    fs::rename(library, directory / name);
+    fs::rename(build_shared(scratch, ir(), "commands"), directory / name);
     return directory / name;
 }
 
@@ -480,12 +487,7 @@ Object load_commands(const std::string &key, const std::function<std::string()> 
 {
     auto &loaded = loaded_commands();
     if (const auto found = loaded.find(key); found != loaded.end()) return found->second;
-    const auto path = command_library(key, ir);
-    void *handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!handle) throw std::runtime_error(dlerror());
-    std::shared_ptr<void> code(handle, [](void *) {});
-    auto entry = reinterpret_cast<void *(*)(void *)>(dlsym(handle, "maindo_entry"));
-    if (!entry) throw std::runtime_error("command library has no entry point");
+    auto [code, entry] = open_entry(command_library(key, ir), false);
     Bindings bindings;
     auto value = md_run_eval(entry, bindings, std::move(code));
     return loaded.emplace(key, std::move(value)).first->second;
@@ -497,6 +499,8 @@ Object eval_library(const SourceLibrary &library)
 }
 
 Object eval(std::string_view source) { return run_source_ir(compile_source(source, "<input>")); }
+
+void use_project_cache() { project_cache_default = true; }
 
 Object eval(const Object &value) { return eval_value(value, {}); }
 }
@@ -546,24 +550,13 @@ extern "C" void *md_eval_source(void *entry, void *context, const char *library,
         });
 }
 
-// Previously emitted IR passes a boxed copy of the library.
-extern "C" void *md_eval(void *entry, void *context, void *library, std::uint64_t active,
-                         void *environment)
-{
-    auto code = md_take(entry);
-    auto bindings = md_bindings(context);
-    const auto modules = maindo::unpack_library(md_take(library), active);
-    return eval_with_bindings(std::move(code), std::move(bindings), environment,
-        [&](Object value, maindo::Bindings slots, const maindo::Bindings *imports) {
-            return maindo::eval_value(std::move(value), std::move(slots), nullptr, 0, 0, imports, &modules);
-        });
-}
-
-extern "C" void *md_read(void *entry)
+extern "C" void *md_read(void *entry, const char *library, std::uint64_t length, std::uint64_t active)
 {
     auto text = md_take(entry);
     auto document = std::make_shared<const maindo::SourceText>(
         maindo::SourceText{"<read>", maindo::as<String>(text).text});
-    auto syntax = maindo::read_eval_syntax(*document);
+    std::istringstream input(std::string(library, length));
+    const auto modules = maindo::unpack_library(maindo::decode(input), active);
+    auto syntax = maindo::read_eval_syntax(*document, &modules);
     return md_box(Object(std::move(syntax), std::move(document)));
 }

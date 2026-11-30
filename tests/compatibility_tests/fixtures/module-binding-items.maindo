@@ -1,0 +1,3 @@
+export [items count-items]
+items := [1 2 3]
+fun count-items { length items }

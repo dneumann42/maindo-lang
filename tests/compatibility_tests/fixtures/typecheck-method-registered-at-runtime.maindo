@@ -1,0 +1,7 @@
+generic area Self -> Number
+method area self Number -> Number { self }
+fun install {
+  method area self String -> Number { 3 }
+}
+(install)
+print (area "x")

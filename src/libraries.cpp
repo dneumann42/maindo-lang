@@ -51,6 +51,25 @@ std::string_view name_of(const Node &node)
     return {};
 }
 
+struct Require
+{
+    std::string_view library; // empty when the form does not name one
+    std::string_view alias;   // empty when the form is malformed
+};
+
+// `require name` or `require name as alias`.
+std::optional<Require> require_form(const Node &form)
+{
+    if (head_of(form) != "require") return std::nullopt;
+    const auto &p = form.children;
+    Require result;
+    if (p.size() >= 2 && (p[1].type == Node::Type::Symbol || p[1].type == Node::Type::String))
+        result.library = p[1].lexeme;
+    if (p.size() == 2) result.alias = result.library;
+    if (p.size() == 4) result.alias = symbol_of(p[3]);
+    return result;
+}
+
 std::set<std::string> declared_postfix(const SourceModule &module)
 {
     std::vector<std::string_view> names;
@@ -72,13 +91,9 @@ public:
         auto names = declared_postfix(module);
         std::map<std::string, std::string, std::less<>> foreign{{"maindo", "maindo"}};
         for (const auto &form : module.program.children)
-        {
-            const auto &p = form.children;
-            if (head_of(form) != "require" || (p.size() != 2 && p.size() != 4)) continue;
-            const auto library_name = name_of(p[1]);
-            const auto alias = p.size() == 4 ? symbol_of(p[3]) : library_name;
-            if (!library_name.empty() && !alias.empty()) foreign.emplace(alias, library_name);
-        }
+            if (const auto required = require_form(form); required && !required->library.empty() &&
+                !required->alias.empty())
+                foreign.emplace(required->alias, required->library);
         for (const auto &form : module.program.children)
         {
             const auto kind = head_of(form);
@@ -96,7 +111,7 @@ public:
             if (!target) continue;
             const auto option = p.size() == 4 ? symbol_of(p[2]) : std::string_view{};
             if (kind == "import" && option.empty()) merge(names, exported(target));
-            if (kind == "use" && option == "import" && head_of(p[3]) == "list")
+            if (kind == "use" && option == "import" && is_list_form(p[3]))
             {
                 const auto available = exported(target);
                 for (std::size_t i = 1; i < p[3].children.size(); ++i)
@@ -136,7 +151,7 @@ private:
             const auto &p = form.children;
             if (head_of(form) == "include" && p.size() == 2)
                 merge(names, exported(find(module->library, name_of(p[1]))));
-            if (head_of(form) == "export" && p.size() == 2 && head_of(p[1]) == "list")
+            if (head_of(form) == "export" && p.size() == 2 && is_list_form(p[1]))
             {
                 if (!listed) listed.emplace();
                 for (std::size_t i = 1; i < p[1].children.size(); ++i)
@@ -185,9 +200,9 @@ public:
     {
         const auto path = fs::absolute(entry).lexically_normal();
         const auto root = path.parent_path();
-        auto name = root.filename().string();
-        if (name.empty()) name = "Main";
-        if (name == "maindo" || name == "std") name.insert(0, "@");
+        // `require` cannot spell a name starting with @, so the entry library
+        // never hides an installed or built-in library of the same name.
+        const auto name = "@" + (root.filename().empty() ? std::string("Main") : root.filename().string());
         libraries.insert(name);
         result.entry = add(path, name);
         directory(root, name);
@@ -215,15 +230,12 @@ private:
 
         for (const auto &form : program.children)
         {
-            const auto &parts = form.children;
-            if (form.type != Node::Type::List || parts.empty() ||
-                parts[0].type != Node::Type::Symbol || parts[0].lexeme != "require") continue;
+            const auto required = require_form(form);
+            if (!required) continue;
             try
             {
-                if (parts.size() < 2 ||
-                    (parts[1].type != Node::Type::Symbol && parts[1].type != Node::Type::String))
-                    throw std::runtime_error("require expects a library name");
-                require(parts[1].lexeme);
+                if (required->library.empty()) throw std::runtime_error("require expects a library name");
+                require(std::string(required->library));
             }
             catch (const std::exception &error)
             {
@@ -251,7 +263,7 @@ private:
     void require(const std::string &name)
     {
         const fs::path component(name);
-        if (name.empty() || name.find('\0') != name.npos ||
+        if (name.empty() || name.front() == '@' || name.find('\0') != name.npos ||
             name == "." || name == ".." || component.filename() != component)
             throw std::runtime_error("invalid library name " + name);
         if (name == "maindo" || name == "std" || libraries.contains(name)) return;

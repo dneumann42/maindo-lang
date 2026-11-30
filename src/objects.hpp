@@ -323,7 +323,9 @@ struct Object
     ListStorage &writable_list()
     {
         auto &storage = std::get<std::shared_ptr<ListStorage>>(value);
-        if (!storage.unique()) storage = std::make_shared<ListStorage>(*storage);
+        // A count of one is stable: only this Object owns the storage, so no
+        // other thread can add an owner without racing on this Object.
+        if (storage.use_count() != 1) storage = std::make_shared<ListStorage>(*storage);
         return *storage;
     }
 

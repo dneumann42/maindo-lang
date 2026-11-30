@@ -1,0 +1,39 @@
+require std
+use maindo.Html
+use std.Term import [key-name]
+import std.Cligen
+
+; HTML children after a nothing child are kept.
+echo (Html.div { (if false "hidden"), "visible" })
+echo (Html.fragment { p { "a" }, (if false "x"), p { "b" } })
+
+; hidden is a boolean attribute.
+echo (Html.div { hidden = true, "a" })
+echo (Html.div { hidden = false, "b" })
+
+; Ctrl-Space sends a NUL byte; only an empty read is end of input.
+echo (key-name (byte 0))
+echo (key-name "")
+
+; command-line rejects two specs with the same key.
+echo (try {
+    command-line {
+        flag "src" ["-s"] "flag"
+        operand "src" "PATH" "Source"
+    }
+    "accepted"
+} catch error { "duplicate rejected" })
+
+; insert-at and replace-at reject indices outside the list.
+echo (insert-at [1 2] 2 3) (replace-at [1 2] 1 5)
+echo (try { insert-at [1 2] 3 9 } catch error { "insert rejected" })
+echo (try { insert-at [1 2] -1 9 } catch error { "insert rejected" })
+echo (try { replace-at [1 2] 2 9 } catch error { "replace rejected" })
+
+; else if chains.
+fun sign n Number -> String {
+    if (< n 0) { "negative" } else if (== n 0) { "zero" } else if (< n 10) { "small" } else { "large" }
+}
+echo (sign -3) " " (sign 0) " " (sign 4) " " (sign 40)
+fun maybe n Number { if (< n 0) "negative" else if (== n 0) "zero" }
+echo (to-source (maybe 1))
