@@ -21,4 +21,8 @@ std::span<const Primitive> primitives();
 const Primitive *find_primitive(std::string_view name);
 Object execute_primitive(std::uint32_t id, std::span<Object *const> args);
 std::optional<int> primitive_arity(std::string_view name);
+// Sets the number the next fresh name takes on this thread and returns the
+// previous one. Each compilation starts at zero, so its output is the same
+// every time; nested compilations restore the outer count when they finish.
+std::uint64_t exchange_fresh_names(std::uint64_t next);
 }

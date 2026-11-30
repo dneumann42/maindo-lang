@@ -20,7 +20,7 @@ command generic forms... {
     count := length forms
     declared := and (< 3 count) (== (length forms.[number-subtract count 2]) 0) \
         (== (syntax-atom-text forms.[number-subtract count 2]) "->")
-    unless declared { ^ `(make-generic ~@forms) }
+    unless declared { ^ `(maindo.Core.make-generic ~@forms) }
     operation := forms.[0]
     types := []
     index := 1
@@ -28,14 +28,14 @@ command generic forms... {
         types := append (move types) forms.[index]
         index := number-add index 1
     }
-    `(~operation := declare-generic ~(syntax-symbol-name operation) (list ~@types) ~(forms.[number-subtract count 1]))
+    `($bind ~operation (maindo.Core.declare-generic ~(syntax-symbol-name operation) (list ~@types) ~(forms.[number-subtract count 1])))
 }
 
 ; struct and class declare a named type at file scope, or build a value
 ; from a class and record when the program runs.
 command struct forms... {
     declarations := struct-declarations forms
-    when (== declarations nothing) { ^ `(make-struct ~(forms.[0]) ~(forms.[1])) }
+    when (== declarations nothing) { ^ `(maindo.Core.make-struct ~(forms.[0]) ~(forms.[1])) }
     `{ ~@declarations }
 }
 
@@ -45,15 +45,15 @@ command class forms... {
     fields := []
     index := 1
     while (< index (length forms.[2])) {
-        fields := append (move fields) `(field-specification '~(forms.[2].[index]))
+        fields := append (move fields) `(maindo.Core.field-specification '~(forms.[2].[index]))
         index := number-add index 1
     }
-    `(make-field-class ~(syntax-symbol-name forms.[0]) ~(forms.[1]) [~@fields])
+    `(maindo.Core.make-field-class ~(syntax-symbol-name forms.[0]) ~(forms.[1]) [~@fields])
 }
 
 command method forms... {
     when (typed-method-syntax forms) {
-        ^ `(register-typed-method ~(forms.[0]) [~@(method-types forms)] ~(typed-method-lambda forms))
+        ^ `(maindo.Core.register-typed-method ~(forms.[0]) [~@(method-types forms)] ~(typed-method-lambda forms))
     }
     parameters := []
     index := 2
@@ -61,7 +61,7 @@ command method forms... {
         parameters := append (move parameters) forms.[index]
         index := number-add index 1
     }
-    `(register-method ~(forms.[1]) ~(forms.[0]) (lambda ~@parameters))
+    `(maindo.Core.register-method ~(forms.[1]) ~(forms.[0]) (lambda ~@parameters))
 }
 
 fun not value -> Boolean {

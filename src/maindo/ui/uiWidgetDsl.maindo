@@ -61,25 +61,25 @@ fun widget-code name direction block {
         size := length form
         statement := cond {
             (and (== size 3) (== form.[0] '=)) = {
-                `(~result := maindo.UiWidgetDsl.widget-property ~result ~(syntax-symbol-name form.[1]) ~(form.[2]))
+                `($bind ~result (maindo.UiWidgetDsl.widget-property ~result ~(syntax-symbol-name form.[1]) ~(form.[2])))
             }
             (and (== size 4) (== form.[0] 'event)) = {
-                `(~handlers := append (move ~handlers) (maindo.UiEvents.on ~(form.[1]) (lambda ~(form.[2]) ~(form.[3]))))
+                `($bind ~handlers (maindo.Core.append (move ~handlers) (maindo.UiEvents.on ~(form.[1]) (lambda ~(form.[2]) ~(form.[3])))))
             }
             (and (== size 2) (== form.[0] 'emits)) = {
-                `(~declared := append (move ~declared) ~(form.[1]))
+                `($bind ~declared (maindo.Core.append (move ~declared) ~(form.[1])))
             }
             (and (== size 4) (== form.[0] 'after-layout)) = {
-                `(~result.after-layout := lambda ~(form.[1]) ~(form.[2]) ~(form.[3]))
+                `($set-field ~result.after-layout (lambda ~(form.[1]) ~(form.[2]) ~(form.[3])))
             }
             true = {
                 value := fresh-name 'value
                 `{
-                    ~value := ~form
+                    $bind ~value ~form
                     $if (maindo.UiWidgetDsl.event-handler? ~value) {
-                        ~handlers := append (move ~handlers) ~value
+                        $bind ~handlers (maindo.Core.append (move ~handlers) ~value)
                     } {
-                        ~children := maindo.UiWidgetDsl.add-widget (move ~children) ~value
+                        $bind ~children (maindo.UiWidgetDsl.add-widget (move ~children) ~value)
                     }
                 }
             }
@@ -88,14 +88,14 @@ fun widget-code name direction block {
         index := number-add index 1
     }
     `{
-        ~result := maindo.UiWidgetDsl.widget-base ~name ~direction
-        ~children := ~result.children
-        ~handlers := ~result.handlers
-        ~declared := ~result.emits
+        $bind ~result (maindo.UiWidgetDsl.widget-base ~name ~direction)
+        $bind ~children ~result.children
+        $bind ~handlers ~result.handlers
+        $bind ~declared ~result.emits
         ~@statements
-        ~result.children := move ~children
-        ~result.handlers := move ~handlers
-        ~result.emits := move ~declared
+        $set-field ~result.children (move ~children)
+        $set-field ~result.handlers (move ~handlers)
+        $set-field ~result.emits (move ~declared)
         ~result
     }
 }

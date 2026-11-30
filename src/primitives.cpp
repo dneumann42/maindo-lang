@@ -40,6 +40,9 @@ namespace
 {
 using SyntaxType = Node::Type;
 
+// fresh-name numbers names per compilation; see exchange_fresh_names.
+thread_local std::uint64_t fresh_names = 0;
+
 Node syntax_atom(SyntaxType type, std::string_view name)
 {
     return {type, std::string(name), {}};
@@ -48,6 +51,18 @@ Node syntax_atom(SyntaxType type, std::string_view name)
 Node syntax_form(std::string_view name, std::vector<Node> args = {})
 {
     args.insert(args.begin(), syntax_atom(SyntaxType::Symbol, name));
+    return {SyntaxType::List, {}, std::move(args)};
+}
+
+// A call to maindo.Core.name: generated declarations reach Core's primitives
+// and commands by their full name, so no definition at the use site replaces
+// them.
+Node core_form(std::string_view name, std::vector<Node> args = {})
+{
+    Node path = syntax_form(".", {syntax_form(".", {syntax_atom(SyntaxType::Symbol, "maindo"),
+                                                    syntax_atom(SyntaxType::Symbol, "Core")}),
+                                  syntax_atom(SyntaxType::Symbol, name)});
+    args.insert(args.begin(), std::move(path));
     return {SyntaxType::List, {}, std::move(args)};
 }
 
@@ -85,7 +100,7 @@ Node type_declaration(const Node &name, const Node &definition)
     if (!is_type_node(name) || !name.annotation->subclass.empty() || !is_type_node(definition))
         throw std::runtime_error("type expects a name and a type definition");
     auto binding = syntax_atom(SyntaxType::Symbol, "$type-" + name.annotation->name);
-    return syntax_form(":=", {std::move(binding), syntax_form("declare-type", {name, definition})});
+    return syntax_form("$bind", {std::move(binding), core_form("declare-type", {name, definition})});
 }
 
 Object enum_declarations(const List &args)
@@ -116,7 +131,7 @@ Object enum_declarations(const List &args)
     // A one-member enum still has its own type object and dispatch identity.
     result.items.emplace_back(type_declaration(name, syntax_type(std::move(members))));
     const auto values = syntax_atom(SyntaxType::Symbol, "$enum-" + name.annotation->name);
-    result.items.emplace_back(syntax_form(":=", {values, list}));
+    result.items.emplace_back(syntax_form("$bind", {values, list}));
 
     const auto argument = syntax_atom(SyntaxType::Symbol, "member");
     const auto meta = syntax_type({"Type", {*name.annotation}});
@@ -128,7 +143,7 @@ Object enum_declarations(const List &args)
     const auto add_method = [&](Node generic, const Node &domain, Node expression, const Node &returns) {
         auto body = syntax_form("do", {std::move(expression)});
         body.annotation = returns.annotation;
-        result.items.emplace_back(syntax_form("method", {
+        result.items.emplace_back(core_form("method", {
             std::move(generic),
             argument, domain, std::move(body)}));
     };
@@ -137,7 +152,7 @@ Object enum_declarations(const List &args)
     const auto iterate = operation("Iterators", "items");
     add_method(iterate, meta, Node{SyntaxType::List, {}, {iterate, values}}, syntax_type({"Callable", {}}));
     for (const auto op : {"next", "prev", "ord"})
-        add_method(operation("Core", op), name, syntax_form("$enum-member", {values, argument, syntax_atom(SyntaxType::String, op)}),
+        add_method(operation("Core", op), name, core_form("$enum-member", {values, argument, syntax_atom(SyntaxType::String, op)}),
                    op == std::string_view("ord") ? syntax_type({"Int", {}}) : name);
     return result;
 }
@@ -212,15 +227,15 @@ Object class_declarations(const List &args, bool constructor)
     }
 
     auto binding = syntax_atom(SyntaxType::Symbol, "$class-" + name->name);
-    auto declaration = syntax_form(":=", {binding, syntax_form("declare-class", {
+    auto declaration = syntax_form("$bind", {binding, core_form("declare-class", {
         name_node, syntax_form("list", std::move(requirements)), syntax_form("list", std::move(fields))
     })});
     List result{{std::move(declaration)}};
     if (constructor)
     {
         parameters.insert(parameters.begin(), syntax_atom(SyntaxType::Symbol, name->name));
-        auto body = syntax_form("make-struct", {binding,
-            syntax_form("record", {syntax_form("list", std::move(entries))})});
+        auto body = core_form("make-struct", {binding,
+            core_form("record", {syntax_form("list", std::move(entries))})});
         body.annotation = name_node.annotation;
         parameters.push_back(std::move(body));
         result.items.emplace_back(syntax_form("fun", std::move(parameters)));
@@ -231,7 +246,7 @@ Object class_declarations(const List &args, bool constructor)
         auto collection = syntax_form(".", {std::move(module), syntax_atom(SyntaxType::Symbol, "collection-text")});
         Node call{SyntaxType::List, {}, {std::move(collection), tostring, self}};
         auto formatter = syntax_form("lambda", {self, std::move(call)});
-        result.items.emplace_back(syntax_form("register-method", {binding, tostring, std::move(formatter)}));
+        result.items.emplace_back(core_form("register-method", {binding, tostring, std::move(formatter)}));
     }
     return result;
 }
@@ -1556,18 +1571,19 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::FreshName:
     {
         // The reader splits names at '.', so no source text can spell these.
-        static std::atomic<std::uint64_t> next{0};
         std::string prefix;
         if (const auto *node = args[0].get_if<Node>(); node && node->type == Node::Type::Symbol) prefix = node->lexeme;
         else if (const auto *symbol = args[0].get_if<Symbol>()) prefix = symbol->name;
         else prefix = as<String>(args[0]).text;
-        return Node{Node::Type::Symbol, prefix + "." + std::to_string(next++), {}};
+        return Node{Node::Type::Symbol, prefix + "." + std::to_string(fresh_names++), {}};
     }
     case Opcode::List:
         break;
     }
     throw std::runtime_error("unknown primitive");
 }
+
+std::uint64_t exchange_fresh_names(std::uint64_t next) { return std::exchange(fresh_names, next); }
 
 Object builtin(std::string_view name, std::vector<Object> args)
 {

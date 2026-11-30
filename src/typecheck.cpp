@@ -1,6 +1,7 @@
 #include "typecheck.hpp"
 #include "ast.hpp"
 #include "diagnostics.hpp"
+#include "primitives.hpp"
 #include "runtime.hpp"
 
 #include <limits>
@@ -48,8 +49,10 @@ std::string_view symbol(const Node &node)
     return node.type == Node::Type::Symbol ? std::string_view(node.lexeme) : std::string_view{};
 }
 
+// A call's head. A primitive reached as maindo.Core.name checks as itself.
 std::string_view head(const Node &node)
 {
+    if (const auto name = core_member(node); !name.empty() && find_primitive(name)) return name;
     return node.type == Node::Type::List && !node.children.empty() ? symbol(node.children.front()) : "";
 }
 

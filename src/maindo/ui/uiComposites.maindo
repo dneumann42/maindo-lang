@@ -23,7 +23,7 @@ fun card-panel title String body Callable (actions (| Callable Nothing) = nothin
 command card title body {
     content := fresh-name 'content
     `{
-        ~content := ~(maindo.UiWidgetDsl.widget-code "card-body" 'maindo.LayoutModel.layout-y body)
+        $bind ~content ~(maindo.UiWidgetDsl.widget-code "card-body" 'maindo.LayoutModel.layout-y body)
         maindo.UiComposites.card-panel ~title (lambda { ~content })
     }
 }
@@ -63,17 +63,17 @@ command labeled title control {
 command list-row id body {
     result := fresh-name 'row
     `{
-        ~result := ~(maindo.UiWidgetDsl.widget-code "list-row" 'maindo.LayoutModel.layout-x body)
-        ~result.id := ~id
+        $bind ~result ~(maindo.UiWidgetDsl.widget-code "list-row" 'maindo.LayoutModel.layout-x body)
+        $set-field ~result.id ~id
         maindo.UiWidgetDsl.widget-property ~result "padding" 1
     }
 }
 command list-card id body {
     result := fresh-name 'card
     `{
-        ~result := ~(maindo.UiWidgetDsl.widget-code "list-card" 'maindo.LayoutModel.layout-y body)
-        ~result.id := ~id
-        ~result.role := maindo.UiModel.panel-role
+        $bind ~result ~(maindo.UiWidgetDsl.widget-code "list-card" 'maindo.LayoutModel.layout-y body)
+        $set-field ~result.id ~id
+        $set-field ~result.role maindo.UiModel.panel-role
         maindo.UiWidgetDsl.widget-property ~result "padding" 1
     }
 }
@@ -166,8 +166,8 @@ fun menu-code id title state body {
     model := fresh-name 'model
     content := fresh-name 'content
     `{
-        ~model := ~state
-        ~content := when (@ ~model.open) { ~(maindo.UiWidgetDsl.widget-code "menu-items" 'maindo.LayoutModel.layout-y body) }
+        $bind ~model ~state
+        $bind ~content ($if (@ ~model.open) ~(maindo.UiWidgetDsl.widget-code "menu-items" 'maindo.LayoutModel.layout-y body))
         maindo.UiComposites.menu-control ~id ~title ~model ~content
     }
 }
@@ -178,9 +178,9 @@ command sub-menu id title state body { menu-code id title state body }
 command tool-bar block {
     result := fresh-name 'bar
     `{
-        ~result := ~(maindo.UiWidgetDsl.widget-code "tool-bar" 'maindo.LayoutModel.layout-x block)
-        ~result.role := maindo.UiModel.bar-role
-        ~result := maindo.UiWidgetDsl.widget-property ~result "width" (maindo.Layout.grow)
+        $bind ~result ~(maindo.UiWidgetDsl.widget-code "tool-bar" 'maindo.LayoutModel.layout-x block)
+        $set-field ~result.role maindo.UiModel.bar-role
+        $bind ~result (maindo.UiWidgetDsl.widget-property ~result "width" (maindo.Layout.grow))
         maindo.UiWidgetDsl.widget-property ~result "gap" 1
     }
 }

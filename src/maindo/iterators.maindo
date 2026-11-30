@@ -32,12 +32,12 @@ command for binding iterator body {
     cursor := fresh-name 'cursor
     item := fresh-name 'item
     `{
-        ~cursor Callable := ~iterator
-        ~item := (~cursor)
-        while (not (== ~item nothing)) {
+        $bind ~(syntax-annotate cursor 'Callable) ~iterator
+        $bind ~item (~cursor)
+        $while (maindo.Core.not (maindo.Core.== ~item nothing)) {
             $local ~binding ~item
             ~body
-            ~item := (~cursor)
+            $bind ~item (~cursor)
         }
     }
 }
@@ -51,12 +51,12 @@ command into-list iterator {
     values := fresh-name 'values
     value := fresh-name 'value
     `{
-        ~next := ~iterator
-        ~values := []
-        ~value := (~next)
-        while (not (== ~value nothing)) {
-            ~values := append (move ~values) (move ~value)
-            ~value := (~next)
+        $bind ~next ~iterator
+        $bind ~values []
+        $bind ~value (~next)
+        $while (maindo.Core.not (maindo.Core.== ~value nothing)) {
+            $bind ~values (maindo.Core.append (move ~values) (move ~value))
+            $bind ~value (~next)
         }
         move ~values
     }

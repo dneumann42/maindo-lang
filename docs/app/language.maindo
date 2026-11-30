@@ -740,6 +740,22 @@ when-not false { echo (sum value 1 1) }  ; 42
         }
 
         p {
+            "Names in a template are looked up where the command is used, so a "
+            "definition there can replace them. When a command depends on a "
+            "particular function, write its full name, such as "
+            code { "maindo.Tostring.tostring" }
+            ". Primitives are reached through Core, as in "
+            code { "maindo.Core.append" }
+            ", and the compiler's own forms, such as "
+            code { "$bind" }
+            ", "
+            code { "$if" }
+            ", and "
+            code { "$while" }
+            ", cannot be replaced at all."
+        }
+
+        p {
             "A command that takes no arguments can be called by naming it alone on a "
             "line, without parentheses."
         }

@@ -19,7 +19,7 @@ fun rule-code selector block {
         index := number-add index 1
     }
     parts := append (move parts) "}\n"
-    `(interpolate ~@parts)
+    `(maindo.Io.interpolate ~@parts)
 }
 
 fun media-text condition String stylesheet String -> String {
@@ -47,7 +47,7 @@ fun rules-code block {
         parts := append (move parts) (entry-code block.[index])
         index := number-add index 1
     }
-    `(interpolate ~@parts)
+    `(maindo.Io.interpolate ~@parts)
 }
 
 command css block { rules-code block }

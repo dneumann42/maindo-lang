@@ -43,7 +43,7 @@ command and forms... {
     while (< 0 index) {
         index := number-subtract index 1
         value := fresh-name 'value
-        result := `{ ~value := ~(forms.[index]), $if ~value ~result ~value }
+        result := `{ $bind ~value ~(forms.[index]), $if ~value ~result ~value }
     }
     result
 }
@@ -56,7 +56,7 @@ command or forms... {
     while (< 0 index) {
         index := number-subtract index 1
         value := fresh-name 'value
-        result := `{ ~value := ~(forms.[index]), $if ~value ~value ~result }
+        result := `{ $bind ~value ~(forms.[index]), $if ~value ~value ~result }
     }
     result
 }

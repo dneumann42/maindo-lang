@@ -223,6 +223,13 @@ public:
 
         // Commands run while expanding, so a program state stays active.
         ProgramScope program_scope;
+        // Fresh names count from zero in every compilation, so the same program
+        // compiles to the same IR; a nested compilation restores the outer count.
+        struct FreshNames
+        {
+            std::uint64_t outer = exchange_fresh_names(0);
+            ~FreshNames() { exchange_fresh_names(outer); }
+        } fresh_names;
         link(true);
         if (compile_time)
         {
@@ -265,6 +272,7 @@ public:
             Scope scope;
             scope.space = &space;
             check_types(program, document, [&](const Node &callee) -> const Node * {
+                if (!core_primitive(scope, callee).empty()) return nullptr;
                 const auto name = symbol(callee);
                 const auto *entry = name.empty() ? member(scope, callee) : resolve(scope, name);
                 return entry ? entry->form : nullptr;
@@ -716,6 +724,19 @@ private:
         check(entry != space->exports.end(), "module " + space->key + " does not export " + std::string(name));
         if (owner) *owner = space;
         return entry->second;
+    }
+
+    // Core is where primitives live: maindo.Core.name reaches the primitive
+    // when Core defines nothing by that name. Commands spell primitives this
+    // way so that no definition at the call site can replace them.
+    std::string_view core_primitive(const Scope &scope, const Node &callee) const
+    {
+        if (head(callee) != "." || callee.children.size() != 3) return {};
+        const auto name = symbol(callee.children[2]);
+        if (name.empty() || !find_primitive(name)) return {};
+        const auto *space = module_ref(scope, callee.children[1]);
+        if (!space || space != find_module("maindo", "Core") || space->entries.contains(name)) return {};
+        return name;
     }
 
     static std::string_view name_of(const Node &node)
@@ -1316,6 +1337,16 @@ private:
             for (std::size_t i = 1; i < node.children.size(); ++i)
                 node.children[i] = statement(space, std::move(node.children[i]));
         for (auto &child : node.children) child = expand(space, std::move(child), document, depth);
+        // maindo.Core.name for a primitive becomes the plain name wherever no
+        // definition here takes the name; locals never replace a primitive.
+        if (core_member(node).empty()) return node;
+        Scope scope;
+        scope.space = &space;
+        if (const auto name = core_primitive(scope, node.children.front()); !name.empty() && !resolve(scope, name))
+        {
+            const auto offset = node.children.front().offset;
+            node.children.front() = Node{Node::Type::Symbol, std::string(name), {}, offset};
+        }
         return node;
     }
 
@@ -2326,7 +2357,12 @@ private:
         }
         if (op == "fun" || is_command_declaration(op))
             throw std::runtime_error("definitions belong at program scope");
-        auto *target = op.empty() ? member(scope, p.front(), &owner) : resolve(scope, op);
+        const Entry *target = nullptr;
+        if (const auto primitive = op.empty() ? core_primitive(scope, p.front()) : std::string_view{};
+            !primitive.empty())
+            op = primitive;
+        else
+            target = op.empty() ? member(scope, p.front(), &owner) : resolve(scope, op);
         // Expansion replaced every command call before lowering began.
         check(!target || !target->is_command(), "command " + std::string(op) + " was not expanded");
 
@@ -2383,7 +2419,14 @@ private:
         }
         auto args = runtime(code, "md_args");
         auto callable = null();
-        if (head(p.front()) == "." && p.front().children.size() == 3)
+        if (target && op.empty())
+        {
+            // A module member, such as maindo.Core.+: load it directly rather
+            // than building the module's record to look it up.
+            if (owner && owner != target->space) ensure(code, scope, *owner);
+            callable = entry_value(code, scope, *target);
+        }
+        else if (head(p.front()) == "." && p.front().children.size() == 3)
         {
             const auto &member = p.front().children;
             auto receiver = expression(code, scope, member[1]);

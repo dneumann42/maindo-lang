@@ -31,6 +31,21 @@ std::string_view head(const Node &node)
                                                                  : std::string_view{};
 }
 
+// A call's operator: a plain name, or the name in maindo.Core.name, which
+// always means Core's own (core is then set).
+std::string_view callee(const Node &node, bool &core)
+{
+    const auto qualified = core_member(node);
+    core = !qualified.empty();
+    return core ? qualified : head(node);
+}
+
+std::string_view callee(const Node &node)
+{
+    bool core = false;
+    return callee(node, core);
+}
+
 std::optional<IntPredicate> comparison(std::string_view name)
 {
     if (name == "<") return IntPredicate::Slt;
@@ -59,17 +74,19 @@ struct Analysis
             return integer_spelling(node.lexeme) && parse_numeric<std::int64_t>(node.lexeme).has_value();
         if (node.type == Node::Type::Symbol) return names.contains(symbol(node));
 
-        const auto op = head(node);
+        bool core = false;
+        const auto op = callee(node, core);
         const auto &parts = node.children;
-        if (op.empty() || names.contains(op) || !node.lexeme.empty()) return false;
+        if (op.empty() || (!core && names.contains(op)) || !node.lexeme.empty()) return false;
         if (auto arithmetic = integer_operator(op))
         {
             const bool generic = op == integer_generic(*arithmetic);
             if (parts.size() != 3 ||
-                !available(op, generic ? IntegerBinding::Generic : IntegerBinding::Primitive)) return false;
+                !(core || available(op, generic ? IntegerBinding::Generic : IntegerBinding::Primitive)))
+                return false;
             if (generic) plan.operators |= 1u << static_cast<unsigned>(*arithmetic);
         }
-        else if (const auto *target = resolve(op, parts.size() - 1))
+        else if (const auto *target = core ? nullptr : resolve(op, parts.size() - 1))
             plan.calls.emplace(&node, target);
         else
             return false;
@@ -80,10 +97,11 @@ struct Analysis
 
     bool condition(const Node &node, const LocalNames &names)
     {
-        const auto op = head(node);
+        bool core = false;
+        const auto op = callee(node, core);
         const auto &parts = node.children;
         return !node.annotation && node.lexeme.empty() && parts.size() == 3 &&
-               comparison(op) && !names.contains(op) && available(op, IntegerBinding::Primitive) &&
+               comparison(op) && (core || (!names.contains(op) && available(op, IntegerBinding::Primitive))) &&
                value(parts[1], names) && value(parts[2], names);
     }
 
@@ -168,7 +186,7 @@ struct Emit
         }
         auto lhs = value(parts[1], locals);
         auto rhs = value(parts[2], locals);
-        return arithmetic(*integer_operator(head(node)), lhs, rhs);
+        return arithmetic(*integer_operator(callee(node)), lhs, rhs);
     }
 
     Value arithmetic(IntegerOperator op, const Value &lhs, const Value &rhs)
@@ -208,7 +226,7 @@ struct Emit
     {
         auto lhs = value(node.children[1], locals);
         auto rhs = value(node.children[2], locals);
-        return block->compare(*comparison(head(node)), lhs, rhs);
+        return block->compare(*comparison(callee(node)), lhs, rhs);
     }
 
     void statement(const Node &node, Locals &locals, bool result)

@@ -125,3 +125,24 @@ inline bool is_command_declaration(std::string_view name)
 {
     return name == "command" || name == "postfix-command";
 }
+
+// The name a call reaches through maindo.Core.name, or nothing. Core holds the
+// primitives and core generics; commands spell them this way so that no
+// definition where the command is used can replace them. Module names read
+// as type literals, and generated code may spell them as symbols.
+inline std::string_view core_member(const Node &call)
+{
+    const auto named = [](const Node &node, std::string_view name) {
+        return (node.type == Node::Type::Symbol && node.lexeme == name) ||
+               (node.type == Node::Type::TypeLiteral && node.annotation && node.annotation->name == name);
+    };
+    const auto dotted = [&](const Node &node) {
+        return node.type == Node::Type::List && node.children.size() == 3 && named(node.children[0], ".");
+    };
+    if (call.type != Node::Type::List || call.children.empty()) return {};
+    const auto &path = call.children.front();
+    if (!dotted(path) || !dotted(path.children[1]) || !named(path.children[1].children[1], "maindo") ||
+        !named(path.children[1].children[2], "Core") || path.children[2].type != Node::Type::Symbol)
+        return {};
+    return path.children[2].lexeme;
+}
