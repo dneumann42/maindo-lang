@@ -88,3 +88,18 @@ The engine resolves units, fits and distributes widths, fits and distributes
 heights, then places children. Layout is single-line per container. Fixed
 sizes and minimum-content floors can leave a container overflowing. Run
 `Layout.layout` again with the same tree when the viewport or text size changes.
+
+## Source modules
+
+The layout library turns a declarative node tree into a tree of rectangles. It separates authoring, constraint resolution, sizing, and placement so the same model can be used by widgets or by code that only needs geometry.
+
+| File | Responsibility |
+| --- | --- |
+| `layout.maindo` | Exports the public layout API and runs the layout passes. It tries the native primitive and uses the Maindo passes when that primitive declines the input. |
+| `layoutModel.maindo` | Defines axes, units, sizes, edges, nodes, and placement records, along with the measurement contract. |
+| `layoutDsl.maindo` | Expands `row`, `column`, and `box` commands into node construction and property updates. |
+| `layoutResolve.maindo` | Resolves lengths, constraints, and padding against the viewport, producing the working tree used by sizing and placement. |
+| `layoutSize.maindo` | Fits content and distributes space among children on each axis, accounting for growth, shrinkage, and size bounds. |
+| `layoutPlace.maindo` | Packs aligned and justified children and converts the working tree into absolute placement rectangles. |
+
+The layout DSL runs during compilation. At runtime the resulting nodes feed the resolver, then the sizing and placement passes. The public entry point also connects to the [native fast path](../../ui/README.md). For how widgets use the resulting geometry, see [UI](../ui/README.md).
