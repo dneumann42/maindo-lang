@@ -117,22 +117,12 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     }
     const auto object = output.parent_path() / "program.o";
     emit_native_object(ir, object, optimize);
-    std::vector<std::string> command{
-        object.string(),
-        (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
-        (objects / "reader.o").string(), (objects / "diagnostics.o").string(),
-        (objects / "primitives.o").string(), (objects / "classes.o").string(),
-        (objects / "native_layout.o").string(),
-        (objects / "serialization.o").string(), (objects / "typecheck.o").string()
-    };
+    std::vector<std::string> command{object.string()};
+    for (const auto *name : {MAINDO_RUNTIME_OBJECTS}) command.push_back((objects / name).string());
     if (enable_eval)
     {
-        command.insert(command.end(), {
-            (objects / "evaluator.o").string(), (objects / "lowering.o").string(),
-            (objects / "compiler.o").string(), (objects / "native_int.o").string(),
-            (objects / "libraries.o").string(), (objects / "native_jit.o").string(),
-            MAINDO_LLVM_LIBRARY, "-rdynamic", "-ldl"
-        });
+        for (const auto *name : {MAINDO_EVAL_OBJECTS}) command.push_back((objects / name).string());
+        command.insert(command.end(), {MAINDO_LLVM_LIBRARY, "-rdynamic", "-ldl"});
     }
     command.insert(command.end(), {"-o", output.string()});
     link_native_executable(command);

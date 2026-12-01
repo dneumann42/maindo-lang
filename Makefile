@@ -14,12 +14,16 @@ CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 
 SOURCES := $(sort $(shell find src -type f -name '*.cpp'))
 OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES))
-CORE_OBJECTS := $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
+CLI_DRIVER_OBJECTS := $(addprefix $(BUILD_DIR)/,main.o cli_request.o)
+CORE_OBJECTS := $(filter-out $(CLI_DRIVER_OBJECTS),$(OBJECTS))
 PROGRAM_ENTRY := $(BUILD_DIR)/program_entry.o
-# Objects linked into executables by src/native_build.cpp.
-RUNTIME_OBJECTS := $(PROGRAM_ENTRY) $(addprefix $(BUILD_DIR)/, \
-  runtime.o reader.o diagnostics.o primitives.o classes.o native_layout.o \
-  serialization.o typecheck.o evaluator.o lowering.o compiler.o native_int.o libraries.o native_jit.o)
+# Keep the native link and install lists in sync.
+NATIVE_RUNTIME := program_entry.o reader.o diagnostics.o primitives.o classes.o native_layout.o \
+  serialization.o typecheck.o $(patsubst src/%.cpp,%.o,$(filter src/runtime/%,$(SOURCES)))
+NATIVE_EVAL := evaluator.o compiler.o native_int.o libraries.o native_jit.o \
+  $(patsubst src/%.cpp,%.o,$(filter src/lowering/%,$(SOURCES)))
+NATIVE_OBJECTS := $(NATIVE_RUNTIME) $(NATIVE_EVAL)
+RUNTIME_OBJECTS := $(addprefix $(BUILD_DIR)/,$(NATIVE_OBJECTS))
 CLI_OBJECTS := $(OBJECTS) $(CLI_DIR)/entry.o
 DEPS := $(OBJECTS:.o=.d) $(PROGRAM_ENTRY:.o=.d)
 
@@ -37,7 +41,8 @@ DOCS_APP := $(sort $(wildcard docs/app/*.maindo docs/app/*.js))
 
 export NAME
 
-SOURCE_HASH := $(shell cat $(sort $(wildcard src/*.cpp src/*.hpp)) | sha256sum | cut -c1-16)
+SOURCE_FILES := $(sort $(shell find src -type f \( -name '*.cpp' -o -name '*.hpp' \)))
+SOURCE_HASH := $(shell cat $(SOURCE_FILES) | sha256sum | cut -c1-16)
 
 .PHONY: all install clean run test format gen_test gen_test_suite docs docs-check
 
@@ -46,7 +51,9 @@ all: $(TARGET) $(COMMANDS_DIR)/.ready
 install: $(TARGET) $(RUNTIME_OBJECTS)
 	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/libexec/maindo"
 	install -m 755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/maindo"
-	install -m 644 $(foreach object,$(RUNTIME_OBJECTS),"$(object)") "$(DESTDIR)$(PREFIX)/libexec/maindo"
+	@set -e; for object in $(NATIVE_OBJECTS); do \
+	  install -D -m 644 "$(BUILD_DIR)/$$object" "$(DESTDIR)$(PREFIX)/libexec/maindo/$$object"; \
+	done
 
 $(COMMANDS_DIR)/.ready: $(TARGET)
 	@mkdir -p "$(@D)"
@@ -74,15 +81,18 @@ $(PROGRAM_ENTRY) $(OBJECTS):
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
 $(BUILD_DIR)/native_build.o $(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
+$(BUILD_DIR)/native_build.o $(BUILD_DIR)/lowering/commands.o: src/lowering src/runtime
 $(BUILD_DIR)/native_build.o: CPPFLAGS += \
   -DMAINDO_CLANG_DRIVER='"$(shell $(LLVM_CONFIG) --bindir)/clang++"' \
   -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"' \
+  -DMAINDO_RUNTIME_OBJECTS='$(foreach object,$(NATIVE_RUNTIME),"$(object)",)' \
+  -DMAINDO_EVAL_OBJECTS='$(foreach object,$(NATIVE_EVAL),"$(object)",)' \
   -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_COMMAND_DIR='"$(abspath $(COMMANDS_DIR))"'
-$(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell $(LLVM_CONFIG) --version)-$(shell $(LLVM_CONFIG) --host-target)"'
-$(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
-$(BUILD_DIR)/lowering.o: $(sort $(wildcard src/*.cpp src/*.hpp))
+$(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell $(LLVM_CONFIG) --version)-$(shell $(LLVM_CONFIG) --host-target)"'
+$(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
+$(BUILD_DIR)/lowering/commands.o: $(SOURCE_FILES)
 $(BUILD_DIR)/libraries.o $(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
 $(BUILD_DIR)/libraries.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
 $(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc

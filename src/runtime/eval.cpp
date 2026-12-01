@@ -1,0 +1,133 @@
+#include "state.hpp"
+#include "../envs.hpp"
+
+using namespace maindo;
+using namespace maindo::runtime_detail;
+
+extern "C" Box *md_context()
+{
+    auto *context = box(Nothing{});
+    context->bindings = std::make_unique<maindo::Bindings>();
+    return context;
+}
+extern "C" void md_bind(Box *context, const char *name, Box *slot)
+{
+    context->bindings->emplace_back(name, slot);
+}
+extern "C" void *md_import(const maindo::Bindings *bindings, std::uint64_t index)
+{
+    return bindings->at(index).second;
+}
+
+Type maindo::binding_type(void *slot, bool preserve_callable_signature)
+{
+    Object scratch;
+    const auto &value = inspect(static_cast<Box *>(slot), scratch);
+    if (preserve_callable_signature)
+        if (const auto *function = value.get_if<Callable>(); function &&
+            function->signature && function->signature->name == "Function" &&
+            !function->signature->subclass.empty())
+            return *function->signature;
+    return type_of_value(value);
+}
+
+maindo::Bindings md_bindings(void *value)
+{
+    auto *context = static_cast<Box *>(value);
+    auto bindings = std::move(*context->bindings);
+    md_drop(context);
+    return bindings;
+}
+
+namespace
+{
+// Imported values use ordinary slots so the eval body can borrow and
+// rebind them. Keep active copies coherent when a named function writes.
+struct EvalFrame
+{
+    std::shared_ptr<Environment> environment;
+    std::map<std::string, Box *, std::less<>> slots;
+};
+thread_local std::vector<EvalFrame> eval_environments;
+}
+
+void push_eval_environment(std::shared_ptr<Environment> scope)
+{
+    eval_environments.push_back({std::move(scope), {}});
+}
+
+void pop_eval_environment() { eval_environments.pop_back(); }
+
+void maindo::save_eval_type_scope(std::uint64_t id, std::shared_ptr<const EvalTypeScope> scope)
+{
+    modules->eval_type_scopes.emplace(id, std::move(scope));
+}
+
+std::shared_ptr<const maindo::EvalTypeScope> maindo::saved_eval_type_scope(std::uint64_t id)
+{
+    if (const auto found = modules->eval_type_scopes.find(id); found != modules->eval_type_scopes.end())
+        return found->second;
+    return {};
+}
+
+void maindo::save_eval_command(std::uint64_t id, Object command)
+{
+    modules->eval_commands.emplace(id, std::move(command));
+}
+
+Object maindo::saved_eval_command(std::uint64_t id)
+{
+    return modules->eval_commands.at(id);
+}
+
+extern "C" void md_save_eval_function(std::uint64_t id, Box *value)
+{
+    modules->eval_functions.insert_or_assign(id, ModuleState::EvalFunction{take(value), eval_environments.back().environment});
+}
+
+extern "C" Box *md_saved_eval_function(std::uint64_t id)
+{
+    return box(modules->eval_functions.at(id).callable);
+}
+
+extern "C" Box *md_eval_env()
+{
+    if (eval_environments.empty())
+        throw std::runtime_error("eval environment is not available");
+    return box(Object{eval_environments.back().environment});
+}
+
+extern "C" void md_track_eval_binding(const char *name, Box *slot)
+{
+    eval_environments.back().slots.insert_or_assign(name, slot);
+}
+
+extern "C" void md_env_define(void *environment, const char *name, Box *value)
+{
+    auto *holder = environment
+        ? static_cast<Box *>(environment)->value.get_if<std::shared_ptr<Environment>>() : nullptr;
+    if (!holder || !*holder || !name)
+        throw std::runtime_error("eval environment is not available");
+    if (value->value.get_if<UniqueRef>())
+        throw std::runtime_error("unique references cannot be stored in an environment");
+    (*holder)->assign(Symbol{name}, value->value);
+    for (auto &frame : eval_environments)
+        if (frame.environment == *holder)
+            if (const auto slot = frame.slots.find(name); slot != frame.slots.end() && slot->second != value)
+                assign(*slot->second, box(value->value));
+}
+
+extern "C" Box *md_eval_global(std::uint64_t id, const char *name, Box *expected)
+{
+    const auto &environment = modules->eval_functions.at(id).environment;
+    auto type = take(expected);
+    auto value = environment->find(Symbol{name});
+    if (!value || !maindo::has_type(*value, maindo::as<Type>(type)))
+        throw std::runtime_error("environment binding has changed type: " + std::string(name));
+    return box(std::move(*value));
+}
+
+extern "C" void md_write_eval_global(std::uint64_t id, const char *name, Box *value)
+{
+    md_env_define(box(modules->eval_functions.at(id).environment), name, value);
+}

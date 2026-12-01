@@ -1,0 +1,200 @@
+#include "lowering.hpp"
+
+namespace maindo::lowering_detail
+{
+Definition Lowering::define(const std::vector<Node> &parts, std::size_t first,
+                            bool allow_defaults)
+{
+    check(parts.size() > first, "missing procedure body");
+    Definition result{&parts.back(), {}};
+    for (std::size_t i = first; i + 1 < parts.size(); ++i)
+    {
+        const auto &parameter = parts[i];
+        const bool optional = pair_form(parameter);
+        check(!optional || allow_defaults, "command parameters cannot have defaults");
+        auto name = symbol(optional ? parameter.children[1] : parameter);
+        check(!name.empty(), "parameter must be a symbol");
+        const bool rest = name.size() > 3 && name.ends_with("...");
+        if (rest)
+        {
+            check(i + 2 == parts.size() || (i + 3 == parts.size() && is_type_node(parts[i + 1])),
+                  "only the last parameter can collect the remaining arguments");
+            check(!optional, "a parameter that collects the remaining arguments cannot have a default");
+            name.remove_suffix(3);
+        }
+        check_bindable(name);
+        for (const auto &previous : result.parameters)
+            check(previous.name != name, "duplicate parameter");
+        const auto &binding = optional ? parameter.children[1] : parameter;
+        auto annotation = binding.annotation;
+        // A following type term annotates the parameter, as in `self Vec3`.
+        if (!annotation && i + 2 < parts.size() && is_type_node(parts[i + 1]))
+        {
+            auto type = type_from_node(parts[i + 1]);
+            check(type.has_value(), "invalid type application for parameter " + std::string(name));
+            annotation = std::make_shared<const Type>(std::move(*type));
+            ++i;
+        }
+        // The type of a rest parameter is that of each argument it collects.
+        if (rest && annotation) annotation = std::make_shared<const Type>(Type{"List", {*annotation}});
+        result.parameters.push_back({std::string(name), optional ? &parameter.children[2] : nullptr,
+                                     std::move(annotation), rest});
+    }
+    return result;
+}
+
+void Lowering::procedure(Function &function, const Definition &definition, const std::vector<std::string> &captures,
+                         std::string_view name,
+                         const std::map<std::string, Type, std::less<>> *captured_types)
+{
+    Code code{function, &function.add_block(), {}};
+    Scope scope;
+    scope.space = definition.space;
+    scope.defining_environment = definition.defining_environment;
+    scope.document = definition.document;
+    code.document = definition.document;
+    code.offset = definition.body->offset;
+    code.function_name = name;
+    Function::SourceScope source(function, native_emission ? ir_source_note(code.document, *definition.body) : "");
+    trace_enter(code, code.function_name, code.document);
+    trace_site(code);
+    auto args = function.parameter(0);
+    List signature;
+    const bool rest = !definition.parameters.empty() && definition.parameters.back().rest;
+    for (const auto &parameter : definition.parameters)
+    {
+        if (parameter.rest) signature.items.emplace_back(List{{Symbol{parameter.name}}});
+        else if (parameter.fallback) signature.items.emplace_back(String{parameter.name});
+        else signature.items.emplace_back(Symbol{parameter.name});
+    }
+    std::ostringstream encoded_signature;
+    encode(encoded_signature, signature);
+    const auto serialized = encoded_signature.str();
+    args = runtime(code, rest ? "md_bind_rest" : "md_bind_procedure",
+                   {args, size(definition.parameters.size()), literal_bytes(serialized), size(serialized.size())});
+    for (std::size_t i = 0; i < captures.size(); ++i)
+    {
+        auto slot = runtime(code, "md_pop", {function.parameter(1), size(i)});
+        scope.slots.emplace(captures[i], slot);
+        if (captured_types)
+            if (const auto type = captured_types->find(captures[i]); type != captured_types->end())
+                scope.annotations.emplace(type->first, type->second);
+        code.locals.push_back(slot);
+    }
+    for (std::size_t i = 0; i < definition.parameters.size(); ++i)
+    {
+        const auto &parameter = definition.parameters[i];
+        auto slot = runtime(code, "md_pop_argument", {args, size(i)});
+        if (parameter.fallback)
+        {
+            auto storage = code.block->stack_slot(ptr());
+            code.block->store(slot, storage);
+            auto &use_default = function.add_block();
+            auto &ready = function.add_block();
+            auto missing = code.block->compare(llvm_ir::IntPredicate::Eq, slot, null());
+            code.block->branch(missing, use_default, ready);
+            code.block = &use_default;
+            auto value = runtime(code, "md_slot", {scoped(code, scope, *parameter.fallback)});
+            code.block->store(value, storage);
+            code.block->jump(ready);
+            code.block = &ready;
+            slot = ready.load(storage);
+        }
+        if (parameter.annotation) scope.annotations.insert_or_assign(parameter.name, *parameter.annotation);
+        scope.slots.insert_or_assign(parameter.name, slot);
+        code.locals.push_back(slot);
+    }
+    effect(code, "md_drop", {args});
+    if (!captures.empty()) effect(code, "md_drop", {function.parameter(1)});
+    native_integer_entry(code, scope);
+    auto result = runtime(code, "md_empty_slot");
+    auto &end = function.add_block();
+    Target target{end, result, 0};
+    scope.target = &target;
+    auto value = expression(code, scope, *definition.body);
+    effect(code, "md_assign", {result, value});
+    cleanup(code, 0);
+    code.block->jump(end);
+    code.block = &end;
+    trace_leave(*code.block);
+    code.block->ret(result);
+}
+
+bool Lowering::mentions(const Node &node, std::string_view name)
+{
+    if (symbol(node) == name) return true;
+    if (head(node) == "quote") return false;
+    for (const auto &child : node.children)
+        if (mentions(child, name)) return true;
+    return false;
+}
+
+Type Lowering::procedure_signature(const Definition &definition, const Node &form)
+{
+    if (const auto inferred = inferred_types.find(&form);
+        inferred != inferred_types.end() && inferred->second.name == "Function")
+        return inferred->second;
+    Type signature{"Function", {}};
+    for (const auto &parameter : definition.parameters)
+        signature.subclass.push_back(parameter.annotation ? *parameter.annotation : Type{"Object", {}});
+    signature.subclass.push_back(definition.body->annotation ? *definition.body->annotation : Type{"Object", {}});
+    return signature;
+}
+
+Value Lowering::closure_source(Code &code, const Node &lambda, const std::vector<std::string> &parameters)
+{
+    List metadata{{String{syntax_text(lambda, true)}}};
+    for (const auto &parameter : parameters) metadata.items.emplace_back(String{parameter});
+    return constant(code, metadata);
+}
+
+Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
+                        const std::optional<GenericBinding> &method)
+{
+    const auto definition = define(lambda.children, 1);
+    std::vector<std::string> names;
+    for (const auto &[name, slot] : scope.slots)
+    {
+        bool used_in_default = false;
+        bool shadowed = false;
+        for (const auto &parameter : definition.parameters)
+        {
+            if (parameter.fallback && mentions(*parameter.fallback, name))
+                used_in_default = true;
+            if (parameter.name == name)
+            {
+                shadowed = true;
+                break;
+            }
+        }
+        if (used_in_default || (!shadowed && mentions(*definition.body, name)))
+            names.push_back(name);
+    }
+    auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
+    if (native_emission) function.make_local();
+    if (method && names.empty())
+    {
+        MethodCandidate candidate{&function, {}};
+        for (const auto &parameter : definition.parameters)
+            candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Object", {}});
+        method_candidates[*method].push_back(std::move(candidate));
+        record_numeric_method(code, *method, scope, definition, function);
+    }
+    auto local = definition;
+    local.space = scope.space;
+    local.document = scope.document;
+    local.defining_environment = scope.defining_environment;
+    procedure(function, local, names, "<lambda>", &scope.annotations);
+    auto captures = names.empty() ? null() : runtime(code, "md_args");
+    std::vector<std::string> parameters;
+    for (const auto &name : names)
+    {
+        effect(code, "md_push", {captures, runtime(code, "md_copy", {scope.slots.at(name)})});
+        auto annotation = scope.annotations.find(name);
+        parameters.push_back(annotation == scope.annotations.end() ? name :
+                             name + " " + type_text(annotation->second));
+    }
+    return runtime(code, "md_closure", {function.address(), captures,
+        constant(code, procedure_signature(definition, lambda)), closure_source(code, lambda, parameters)});
+}
+}

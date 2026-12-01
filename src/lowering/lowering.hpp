@@ -1,0 +1,515 @@
+#pragma once
+
+#include "../eval_internal.hpp"
+
+#include "../compiler.hpp"
+#include "../runtime.hpp"
+#include "../reader.hpp"
+#include "../typecheck.hpp"
+#include "../primitives.hpp"
+#include "../native_int.hpp"
+#include "../value_abi.hpp"
+
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <map>
+#include <set>
+#include <sstream>
+
+namespace maindo::lowering_detail
+{
+using llvm_ir::Block;
+using llvm_ir::Function;
+using llvm_ir::Value;
+using IRType = llvm_ir::Type;
+
+inline std::string_view symbol(const Node &node)
+{
+    return node.type == Node::Type::Symbol ? std::string_view(node.lexeme) : std::string_view{};
+}
+
+inline std::string_view head(const Node &node)
+{
+    return node.type == Node::Type::List && !node.children.empty() ? symbol(node.children.front())
+                                                                 : std::string_view{};
+}
+
+// The entry library's name starts with @ so require cannot spell it.
+// Diagnostics show the name the user wrote.
+inline std::string shown(std::string_view key)
+{
+    return std::string(key.starts_with('@') ? key.substr(1) : key);
+}
+
+// A capitalized name reads as a type literal, so capitalized module and
+// class names come from its annotation.
+inline std::string_view term_name(const Node &node)
+{
+    if (node.type == Node::Type::TypeLiteral && node.annotation) return node.annotation->name;
+    return symbol(node);
+}
+
+// A module or library name, which may also be spelled as text.
+inline std::string_view name_of(const Node &node)
+{
+    return node.type == Node::Type::String ? std::string_view(node.lexeme) : term_name(node);
+}
+
+inline void check(bool condition, std::string_view message)
+{
+    if (!condition)
+        throw std::runtime_error(std::string(message));
+}
+
+inline bool pair_form(const Node &node)
+{
+    return node.type == Node::Type::List && node.lexeme == "=" &&
+           node.children.size() == 3 && head(node) == "=";
+}
+
+struct Scope;
+struct Space;
+struct Target
+{
+    Block &block;
+    Value result;
+    std::size_t depth;
+    bool explicit_return = false;
+};
+
+struct Scope
+{
+    std::map<std::string, Value, std::less<>> slots;
+    std::map<std::string, Type, std::less<>> annotations;
+    std::set<std::string, std::less<>> definitions;
+    bool top_level = false;
+    Target *target = nullptr;
+    const Space *space = nullptr;
+    const SourceText *document = nullptr;
+    // Present when the program runs with an eval environment. Top-level
+    // bindings are written back to it, and environment_names lists which
+    // slots were imported from it.
+    std::optional<Value> environment;
+    std::uint64_t defining_environment = 0;
+    std::set<std::string, std::less<>> environment_names;
+};
+
+struct Parameter
+{
+    std::string name;
+    const Node *fallback = nullptr;
+    std::shared_ptr<const Type> annotation;
+    // A command's last parameter may end in ... to collect the remaining forms.
+    bool rest = false;
+};
+
+struct Definition
+{
+    const Node *body;
+    std::vector<Parameter> parameters;
+    const Space *space = nullptr;
+    const SourceText *document = nullptr;
+    std::uint64_t defining_environment = 0;
+};
+
+struct Entry
+{
+    const Space *space;
+    std::string name;
+    const Node *form;
+    std::optional<Definition> definition;
+    Function *function = nullptr;
+
+    std::uint64_t native_id = 0;
+
+    bool is_command() const { return definition && is_command_declaration(head(*form)); }
+    bool is_value() const { return !definition; }
+};
+
+struct Space
+{
+    const SourceModule *source = nullptr;
+    Node program;
+    std::string key;
+    std::string storage_key;
+    std::string linkage_key;
+    bool already_linked = false;
+    const NativeEmission::Module *native = nullptr;
+    std::map<std::string, Entry, std::less<>> entries;
+    std::map<std::string, const Entry *, std::less<>> imports;
+    std::map<std::string, const Space *, std::less<>> aliases;
+    std::map<std::string, std::string, std::less<>> foreign;
+    std::map<std::string, const Entry *, std::less<>> exports;
+    std::vector<const Space *> dependencies;
+    Function *initialize = nullptr;
+};
+
+using GenericBinding = std::pair<const Space *, std::string>;
+
+struct MethodCandidate
+{
+    Function *function;
+    std::vector<Type> parameters;
+};
+
+struct IntegerFunction
+{
+    const Definition *definition;
+    IntPlan::Names names;
+    IntPlan plan;
+    Function *native = nullptr;
+};
+
+struct DispatchSite
+{
+    GenericBinding binding;
+    std::vector<Type> arguments;
+    Function *wrapper;
+};
+
+struct Code
+{
+    Function &function;
+    Block *block;
+    std::vector<Value> locals;
+    bool returned = false;
+    Block *unwind = nullptr;
+    const SourceText *document = nullptr;
+    std::uint32_t offset = no_offset;
+    std::string_view function_name{};
+};
+
+class Lowering
+{
+public:
+    // A compile-time Lowering builds a library of commands. It compiles only
+    // the functions those commands reach and never runs a module's top-level
+    // code unless a command reads one of its values.
+    enum class Mode { Program, CommandLibrary };
+
+    explicit Lowering(bool enable_eval, Mode mode = Mode::Program)
+        : eval_enabled(enable_eval), compile_time(mode == Mode::CommandLibrary) {}
+
+    std::string compile(const SourceLibrary &library, const Bindings &bindings, const Node *overlay,
+                        const SourceText *overlay_source, const Bindings *environment = nullptr,
+                        SourceDeclarations *declarations = nullptr, const NativeEmission *emission = nullptr,
+                        List *module_exports = nullptr);
+
+private:
+    enum class LinkPhase { BeforeExpansion, AfterExpansion };
+
+    void prepare_modules(const SourceLibrary &library);
+    void link_modules(Space &active, LinkPhase phase);
+    void expand_modules(const Space &active, Node &overlay);
+    void warm_command_cache();
+    void stage_eval_declarations(const Space &active, SourceDeclarations &declarations);
+    void collect_generic_bindings(const Space &active, const Node *overlay);
+    void lower_entry(const Space &active, const Bindings &bindings, const Bindings *environment);
+    void lower_reachable_definitions();
+
+    void version_nominal_types(Node *overlay);
+
+    // Checks the program and every module it reaches, including the
+    // built-in ones, before any code is emitted.
+    void inspect_exports(const Space &active, List &exports);
+
+    void check_program(const Space &active, const Node *overlay, const Bindings &bindings,
+                       const SourceText *overlay_source, const Bindings *environment,
+                       std::span<const Node *const> definitions = {}, std::vector<std::string> *types = nullptr);
+
+    static IRType ptr() { return IRType::pointer(); }
+    static IRType i64() { return IRType::integer(64); }
+    static Value size(std::size_t n) { return Value::unsigned_int(i64(), n); }
+    static Value null() { return Value::null_pointer(); }
+
+    void program_body(Function &function, const Space &space, const Node &program,
+                      const Bindings &bindings, const SourceText *document,
+                      const Bindings *environment = nullptr, bool module_body = false);
+
+    static bool directive(std::string_view name);
+
+    template<class Operation>
+    static void at_form(const SourceText *document, const Node &form, std::string_view stage,
+                        Operation &&operation)
+    {
+        try { operation(); }
+        catch (const Diagnostic &) { throw; }
+        catch (const std::exception &error)
+        {
+            if (!document || document->name.empty()) throw;
+            throw Diagnostic(error.what(), source_trace(*document, form.offset, stage),
+                             std::current_exception());
+        }
+    }
+
+    void register_definitions(Space &space, const Node &program, bool overlay);
+
+    static bool integer_signature(const Entry *entry);
+
+    // These forms are lowered before ordinary name resolution, so a
+    // definition by one of their names could never be called.
+    static bool compiler_form(std::string_view name);
+
+    static bool native_call_name(std::string_view name) { return !compiler_form(name); }
+
+    void prepare_integer_functions();
+
+    void finish_integer_functions();
+
+    void native_integer_entry(Code &code, const Scope &scope);
+
+    void compile_procedures(const Space &space);
+
+    const Entry *own(const Space &space, std::string_view name) const;
+
+    const Entry *resolve(const Scope &scope, std::string_view name) const;
+
+    const Entry *find_entry(const Scope &scope, std::string_view name) const;
+
+    Space *find_module(std::string_view library, std::string_view name, const Space *caller = nullptr);
+
+    const Space *find_module(std::string_view library, std::string_view name, const Space *caller = nullptr) const;
+
+    // A name bound in scope or in its module, which then cannot name a
+    // module or library.
+    bool bound(const Scope &scope, std::string_view name) const;
+
+    std::string_view foreign(const Scope &scope, const Node &node) const;
+
+    const Space *module_ref(const Scope &scope, const Node &node) const;
+
+    const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr,
+                        bool preliminary = false) const;
+
+    // Core is where primitives live: maindo.Core.name reaches the primitive
+    // when Core defines nothing by that name. Commands spell primitives this
+    // way so that no definition at the call site can replace them.
+    std::string_view core_primitive(const Scope &scope, const Node &callee) const;
+
+    // The names that declare name: the name itself and its class and type
+    // companions, as far as names has them.
+    static std::vector<std::string> declared_names(const std::map<std::string, const Entry *, std::less<>> &names,
+                                                   std::string_view name);
+
+    void link_exports(Space &space, bool preliminary);
+
+    void link_directives(Space &space, const Node &program, bool preliminary);
+
+    // nothing, true and false always read as literals, so binding them
+    // would have no effect.
+    static void check_bindable(std::string_view name);
+
+    static Definition define(const std::vector<Node> &parts, std::size_t first,
+                             bool allow_defaults = true);
+
+    std::optional<Value> emit_call(Code &code, const Function &function, const std::vector<Value> &args);
+
+    std::optional<Value> call(Code &code, std::string_view name, IRType type, std::vector<Value> args);
+
+    const std::vector<Value> &document_args(const SourceText *document);
+
+    void trace_enter(Code &code, std::string_view name, const SourceText *document);
+
+    void trace_site(Code &code);
+
+    void trace_leave(Block &end);
+
+    Value runtime(Code &code, std::string_view name, std::vector<Value> args = {});
+
+    void effect(Code &code, std::string_view name, std::vector<Value> args);
+
+    Value boolean(Code &code, Value value);
+
+    Value literal_bytes(std::string_view text);
+
+    static bool can_share_constant(const Object &value);
+
+    Value constant(Code &code, const Object &value);
+
+    Function *integer_primitive(const Primitive &primitive);
+
+    Value primitive_call(Code &code, const Primitive &primitive, const std::vector<Value> &operands);
+
+    void cleanup(Code &code, std::size_t depth);
+
+    Value sequence(Code &code, Scope scope, const std::vector<Node> &parts, bool top,
+                   const Node **result_form = nullptr);
+
+    // The value a literal node stands for: a number, text, a character, a
+    // type, or one of the names nothing, true and false.
+    static std::optional<Object> literal(const Node &node);
+
+    // Lowers node in a copy of scope: the names it binds end with it.
+    Value scoped(Code &code, Scope scope, const Node &node);
+
+    // ($if condition then else), with else optional: the only branch.
+    Value branch(Code &code, const Scope &scope, const Node &condition, const Node &then,
+                 const Node *otherwise);
+
+    Value catch_raised(Code &code, const Scope &scope, const std::vector<Node> &parts);
+
+    // ---------------------------------------------------------------------
+    // Expansion. A command is compiled like any other code and runs while the
+    // program compiles: it receives its arguments as syntax and returns the
+    // syntax that replaces the call. Expansion finishes before type checking.
+
+    // The command a form calls: one defined in or imported into the space, or
+    // Base's. Local bindings never shadow a command.
+    const Entry *command_entry(const Space &space, const Node &form) const;
+
+    // A command that takes no arguments, named alone on a line, is a call.
+    // Only such commands: a value with a command's name stays a value.
+    Node statement(const Space &space, Node node) const;
+
+    Node expand(const Space &space, Node node, const SourceText *document, unsigned depth = 0);
+
+    // At file scope a command may return a block of declarations; its forms
+    // join the file instead of opening a scope.
+    void expand_top(const Space &space, Node form, const SourceText *document, std::vector<Node> &out,
+                    unsigned depth = 0);
+
+    Node expand_program(const Space &space, const Node &program, const SourceText *document);
+
+    // Syntax a command built has no location of its own; it reports at the call.
+    static void locate(Node &node, std::uint32_t offset);
+
+    Node run_command(const Entry &entry, const Node &form, const SourceText *document, unsigned depth);
+
+    void expand_call(const Entry &entry, const Node &form, unsigned depth, Node &result);
+
+    // The commands a body runs while compiling: calls outside quoted syntax.
+    static void compile_time_calls(const Node &node, std::set<std::string_view> &names);
+
+    // Commands of one module compile together, in as few JIT images as their
+    // uses of each other allow: a command whose body runs another command of
+    // the same module waits for that command's batch.
+    std::vector<const Entry *> command_batch(const Entry &command);
+
+    // The loader renames user libraries called maindo or std, so only the
+    // compiled-in modules carry these names.
+    static bool builtin_library(std::string_view name) { return name == "maindo" || name == "std"; }
+
+    bool hidden(const Entry &entry) const { return base && &entry == own(*base, "="); }
+
+    Object command_closure(const Entry &entry);
+
+    static std::string stable_hash(std::string_view text);
+
+    static std::string_view compiler_identity();
+
+    static const std::string &builtin_identity();
+
+    void procedure(Function &function, const Definition &definition, const std::vector<std::string> &captures,
+                   std::string_view name,
+                   const std::map<std::string, Type, std::less<>> *captured_types = nullptr);
+
+    static bool mentions(const Node &node, std::string_view name);
+
+    // A procedure's runtime type: its declared types, with the result the
+    // type checker found for an undeclared one.
+    Type procedure_signature(const Definition &definition, const Node &form);
+
+    Value closure_source(Code &code, const Node &lambda, const std::vector<std::string> &parameters = {});
+
+    std::optional<GenericBinding> generic_binding(const Scope &scope, const Node &callee,
+                                                  const Entry *entry);
+
+    // Hints rank native candidates. Runtime dispatch remains authoritative,
+    // including for structural types, imported code, and redefined methods.
+    static bool dispatch_subtype(const Type &actual, const Type &expected);
+
+    Function *dispatch_site(const Scope &scope, const std::vector<Node> &parts, const Entry *entry);
+
+    void optimize_dispatch();
+
+    void record_numeric_method(Code &code, const GenericBinding &binding, const Scope &scope,
+                               const Definition &definition, Function &function);
+
+    Value closure(Code &code, const Scope &scope, const Node &lambda,
+                  const std::optional<GenericBinding> &method = {});
+
+    const std::pair<Value, Value> &eval_source();
+
+    // A call reaches a function. A command library compiles each function it
+    // reaches; a program compiles every function of each module it uses.
+    void reach(Code &code, const Scope &scope, const Entry &entry);
+
+    void compile_function(const Entry &entry);
+
+    void use_space(const Space &space);
+
+    void ensure(Code &code, const Scope &scope, const Space &space);
+
+    Value global_slot(Code &code, const Scope &scope, const Entry &entry);
+
+    // A value of the current module, which only its own code may rebind,
+    // move or borrow.
+    const Entry *module_binding(const Scope &scope, std::string_view name) const;
+
+    // The slot of a local or of a value of the current module.
+    std::optional<Value> binding_slot(Code &code, const Scope &scope, std::string_view name);
+
+    std::optional<Value> environment_slot(Code &code, const Scope &scope, std::string_view name);
+
+    void write_environment_slot(Code &code, const Scope &scope, std::string_view name, Value slot);
+
+    Value entry_value(Code &code, const Scope &scope, const Entry &entry);
+
+    Value module_value(Code &code, const Scope &scope, const Space &space);
+
+    Value library_value(Code &code, const Scope &scope, std::string_view name);
+
+    // The method command registers a lambda for a generic. Lowering the lambda
+    // as that generic's method lets dispatch call it directly.
+    Value primitive_argument(Code &code, Scope &scope, const std::vector<Node> &parts, std::size_t index);
+
+    void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts,
+                        std::string_view push = "md_push");
+
+    Value direct_arguments(Code &code, Scope &scope, const std::vector<Node> &parts,
+                           std::size_t arity);
+
+    Value expression(Code &code, Scope &scope, const Node &node);
+
+    Value lower_expression(Code &code, Scope &scope, const Node &node);
+
+    std::map<std::string, Value, std::less<>> literal_data;
+    std::map<const Node *, Type> inferred_types;
+    std::map<std::uint32_t, Function *> integer_primitives;
+    std::set<GenericBinding> generic_bindings;
+    std::map<GenericBinding, std::vector<MethodCandidate>> method_candidates;
+    std::vector<DispatchSite> dispatch_sites;
+    std::map<std::pair<GenericBinding, std::vector<std::string>>, Function *> dispatch_wrappers;
+
+    llvm_ir::Module module;
+    bool eval_enabled;
+    bool numeric_aliases_possible = false;
+    const SourceLibrary *source = nullptr;
+    const NativeEmission *native_emission = nullptr;
+    Function *native_entry = nullptr;
+    const Node *eval_overlay = nullptr;
+    const SourceDeclarations *staged_declarations = nullptr;
+    std::map<std::string, Type, std::less<>> environment_types;
+    const SourceText *eval_document = nullptr;
+    std::map<const SourceText *, std::vector<Value>> documents;
+    std::optional<std::pair<Value, Value>> packed_source;
+    const Space *base = nullptr;
+    const Space *core = nullptr;
+    std::map<const Function *, IntegerFunction> integer_functions;
+    std::map<unsigned, Function *> integer_guards;
+    std::array<Function *, static_cast<unsigned>(IntegerOperator::Count)> integer_methods{};
+    std::size_t next_integer_function = 0;
+    std::set<const Space *> linking, linked;
+    std::vector<Space> spaces;
+    std::set<const Space *> queued_modules;
+    std::vector<const Space *> pending_modules;
+    bool compile_time;
+    std::map<const Entry *, Object> command_closures;
+    std::set<const Entry *> compiling_commands;
+    std::deque<Node> expanded_definitions;
+    std::vector<const Entry *> pending_functions;
+    std::set<const Entry *> queued_functions;
+    std::size_t next_lambda = 0;
+};
+}
