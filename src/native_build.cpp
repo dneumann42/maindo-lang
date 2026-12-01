@@ -111,10 +111,15 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     std::error_code error;
     const auto executable = fs::read_symlink("/proc/self/exe", error);
     auto objects = fs::path(MAINDO_BUILD_DIR);
+    auto llvm = fs::path(MAINDO_LLVM_DIR);
     if (!error)
     {
         const auto installed = executable.parent_path().parent_path() / "libexec" / "maindo";
-        if (fs::is_regular_file(installed / "program_entry.o", error)) objects = installed;
+        if (fs::is_regular_file(installed / "program_entry.o", error))
+        {
+            objects = installed;
+            llvm = installed / "llvm";
+        }
     }
     const auto object = output.parent_path() / "program.o";
     emit_native_object(ir, object, optimize);
@@ -123,7 +128,12 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     if (enable_eval)
     {
         for (const auto *name : {MAINDO_EVAL_OBJECTS}) command.push_back((objects / name).string());
-        command.insert(command.end(), {MAINDO_LLVM_LIBRARY, "-rdynamic", "-ldl"});
+        // LLVM links statically, so the program runs without an LLVM installation.
+        command.push_back("-Wl,--start-group");
+        for (const auto *name : {MAINDO_LLVM_LIBRARIES}) command.push_back((llvm / name).string());
+        command.push_back("-Wl,--end-group");
+        for (const auto *name : {MAINDO_LLVM_SYSTEM_LIBRARIES}) command.push_back(name);
+        command.push_back("-rdynamic");
     }
     command.insert(command.end(), {"-o", output.string()});
     link_native_executable(command);

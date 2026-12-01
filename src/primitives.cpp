@@ -1492,7 +1492,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::ReplModules:
     {
         List modules;
-        for (auto &name : repl_module_names(std::filesystem::current_path()))
+        for (auto &name : repl_module_names(repl_project_root()))
             modules.items.emplace_back(String{std::move(name)});
         return modules;
     }

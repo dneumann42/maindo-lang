@@ -112,6 +112,12 @@ extern "C" [[noreturn]] void md_undefined_function(const char *key)
     throw std::runtime_error("function " + std::string(name) + " is not defined yet");
 }
 
+std::filesystem::path maindo::repl_project_root()
+{
+    if (modules && !modules->project_root.empty()) return modules->project_root;
+    return std::filesystem::current_path();
+}
+
 extern "C" void md_project_root(const char *path)
 {
     if (modules->project_root.empty()) modules->project_root = path;

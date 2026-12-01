@@ -1,4 +1,4 @@
-export [evaluate quit-command line-repl start-http-repl serve-local-repl-over-http connect-remote remote-port repl-title handle-http-input]
+export [evaluate quit-command line-repl start-http-repl serve-local-repl-over-http connect-remote remote-port repl-title handle-http-input repl-modules repl-module-exports]
 
 banner := "Maindo repl (0.0.0)"
 environment := (make-environment)
@@ -16,6 +16,44 @@ environment-define environment "help" help
 fun connect-remote port Int -> Nothing { remote @= port }
 
 fun remote-port -> (| Int Nothing) { @ remote }
+
+; The project modules of the connected program, or of this REPL's project.
+fun repl-modules -> (List String) {
+    port := @ remote
+    unless (is port Int) { ^ ($repl-modules) }
+    names (List String) := []
+    try {
+        reply := $repl-remote-eval port "join-with ($repl-modules) \"\\n\""
+        when reply.ok { names @= lines reply.text }
+    } catch error { nothing }
+    names
+}
+
+; A module's exports with their types, or why they are unavailable.
+fun repl-module-exports name String -> (| (List (List String)) String) {
+    port := @ remote
+    unless (is port Int) { ^ $repl-module-exports name }
+    ; The program answers one export per line as name, a tab and its type.
+    ; A line that starts with ! reports an error instead.
+    source := interpolate \
+        "exports := $repl-module-exports \"" name "\"\n" \
+        "if (is exports String) (join-text \"!\" exports) else {\n" \
+        "    rows := []\n" \
+        "    for entry (items exports) { rows @= append rows (join-with entry \"\\t\") }\n" \
+        "    join-with rows \"\\n\"\n" \
+        "}"
+    try {
+        reply := $repl-remote-eval port source
+        unless reply.ok { ^ reply.text }
+        text := trim-line-ending reply.text
+        when (starts-with text "!") { ^ slice-text text 1 (length text) }
+        rows (List (List String)) := []
+        for line (items (lines text)) { rows @= append rows (split-text line "\t") }
+        rows
+    } catch error {
+        tostring error
+    }
+}
 
 fun repl-title -> String {
     port := @ remote

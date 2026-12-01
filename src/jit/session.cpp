@@ -74,9 +74,12 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
             candidate_emission = session.emission;
             candidate_directives = session.directives;
         }
-        // Blank the in-module line so positions in the rest stay the same.
+        // Blank in-module Name, and a comma after it, so that a single line
+        // can hold definitions too and positions in the rest stay the same.
         const auto start = parts[1].offset;
-        const auto end = std::min(source.find('\n', start), source.size());
+        auto end = std::min<std::size_t>(source.find_first_of(" \t\r\n,", parts[1].children[1].offset), source.size());
+        const auto next = source.find_first_not_of(" \t", end);
+        if (next != std::string::npos && source[next] == ',') end = next + 1;
         std::fill(source.begin() + start, source.begin() + end, ' ');
     }
     if (reload)

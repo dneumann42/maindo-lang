@@ -18,6 +18,9 @@ struct Raised final : std::runtime_error
 class EvalCache;
 std::shared_ptr<EvalCache> &execution_eval_cache();
 void publish_repl_ir(std::shared_ptr<const std::string> ir);
+// Where the active program's REPL finds project modules: the directory of
+// the program's entry module, or else the working directory.
+std::filesystem::path repl_project_root();
 std::string repl_module_argument(std::string_view name);
 List inspect_repl_module(const std::filesystem::path &root, std::string_view name);
 std::string ir_source_note(const SourceText *document, const Node &node);

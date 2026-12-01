@@ -67,7 +67,7 @@ extern "C" void *md_repl_input(void *entry, void *environment)
                 {
                     cache->repl = std::make_unique<maindo::EvalCache::ReplSession>();
                     // A program's REPL loads the program's own project modules.
-                    if (const auto &root = maindo::runtime_detail::modules->project_root; !root.empty()) cache->repl->root = root;
+                    cache->repl->root = maindo::repl_project_root();
                 }
                 struct PublishInspection
                 {
@@ -88,11 +88,7 @@ extern "C" void *md_repl_module_exports(void *entry)
     auto name = md_take(entry);
     try
     {
-        // A program's REPL browses the program's own project.
-        const auto &root = maindo::runtime_detail::modules->project_root;
-        return md_box(maindo::inspect_repl_module(root.empty() ? std::filesystem::current_path()
-                                                               : std::filesystem::path(root),
-                                                  maindo::string_bytes(name)));
+        return md_box(maindo::inspect_repl_module(maindo::repl_project_root(), maindo::string_bytes(name)));
     }
     catch (const std::exception &error)
     {

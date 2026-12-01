@@ -5,7 +5,7 @@ use maindo.Tui import [TerminalDriver TerminalTheme]
 use maindo.Ui as ui
 use maindo.Ui import [present]
 use maindo.LayoutResolve import [larger smaller]
-use maindo.ReplEval import [evaluate quit-command remote-port handle-http-input]
+use maindo.ReplEval import [evaluate quit-command remote-port handle-http-input repl-modules repl-module-exports]
 use maindo.ReplWidgets import [show-footer frame-input transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen ModuleExpansion module-tree module-panel card-lines card-width card-inset panel-edge]
 
 export [terminal-repl repl-theme]
@@ -81,7 +81,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
     ir-offset := &+ 0
     wrapped-ir-width := &+ 0
     ir-lines := &+ ($terminal-lines "" 1)
-    modules := &+ ($repl-modules)
+    modules := &+ (repl-modules)
     module-name := &+ (if (> (length (@ modules)) 0) (check-type (@ modules).[0] String) else "")
     expanded-modules (&+ (List ModuleExpansion)) := &+ []
     module-offset := &+ 0
@@ -165,7 +165,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
             }
         }
         unless existing {
-            expanded @= append (move expanded) (ModuleExpansion name ($repl-module-exports name))
+            expanded @= append (move expanded) (ModuleExpansion name (repl-module-exports name))
         }
         expanded-modules @= (move expanded)
         module-name @= name
@@ -173,11 +173,11 @@ fun terminal-repl driver TerminalDriver -> Nothing {
         nothing
     }
     refresh-modules := lambda -> Nothing {
-        names := ($repl-modules)
+        names := (repl-modules)
         expanded (List ModuleExpansion) := []
         for entry (items (@ expanded-modules)) {
             when (one-of entry.name names) {
-                expanded @= append (move expanded) (ModuleExpansion entry.name ($repl-module-exports entry.name))
+                expanded @= append (move expanded) (ModuleExpansion entry.name (repl-module-exports entry.name))
             }
         }
         expanded-modules @= (move expanded)

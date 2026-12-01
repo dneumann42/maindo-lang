@@ -8,10 +8,16 @@ Run `make docs-check` with Python 3 to build the site and run its examples.
 
 Run `make format` to format the repository's Maindo source files in place.
 
-Building Maindo requires a C++23 compiler and LLVM 23, Clang, and LLD
-development libraries. Set `LLVM_CONFIG` when `llvm-config` is outside your
-path. Maindo generates and links native code in-process. Standalone programs
-with `eval` embed the Maindo compiler and use the LLVM runtime library.
+Building Maindo requires Linux, a C++23 compiler, `curl`, and `zstd`. The
+first `make` downloads the official LLVM 23 release, about 1.2 GB, into
+`.maindocache/deps/`. It verifies the archive's checksum and keeps only
+`llvm-config`, the headers, and the static libraries. Maindo links LLVM, Clang,
+and LLD statically, so the build is the same on every distribution and needs
+no installed LLVM. `make clean` keeps the download. Set `LLVM_CONFIG` to use
+another LLVM 23 installation with static libraries.
+
+Maindo generates and links native code in-process. Standalone programs with
+`eval` embed the Maindo compiler and link the LLVM libraries their JIT needs.
 
 Run `make` and then `bin/maindo -r examples/tui-demo.maindo` to try Maindo UI
 in a terminal. The demo uses typed components, slots, and event handlers.
@@ -208,3 +214,108 @@ Code from a file is sent with `in-module` and the module named after the
 file, so `C-c C-c` on a `fun`, value, `struct`, or `method` replaces that
 definition in the running program. See
 [the project manager example](examples/project-manager/README.md).
+
+### Walkthrough: change the project manager while it runs
+
+This walkthrough uses [the project manager example](examples/project-manager/README.md),
+a terminal UI that creates small Maindo projects. You run the program in one
+terminal and the REPL in another, then change the program's code while it runs.
+
+1. Build Maindo with `make`.
+2. In the first terminal, start the program from its directory. The status line
+   at the bottom reads `REPL on 127.0.0.1:8787`.
+
+   ```sh
+   cd examples/project-manager
+   ../../bin/maindo --run main.maindo
+   ```
+
+3. In a second terminal, start a REPL connected to it from the repository root.
+   The REPL's header reads `Maindo REPL → 127.0.0.1:8787`. The REPL also listens
+   on port `8788` for Emacs.
+
+   ```sh
+   bin/maindo --connect 8787 --repl-port 8788
+   ```
+
+4. Enter these lines in the REPL one at a time and watch the first terminal.
+   Each line starts with `in-module`, followed by the module whose code it
+   changes and a comma. `Main` is `main.maindo` and `Templates` is
+   `templates.maindo`. The sidebar lists both modules, and **▸** shows each
+   one's definitions. Every line answers `nothing` when it succeeds.
+
+   Change a value. The heading becomes **Live projects**:
+
+   ```maindo
+   in-module Main, title := "Live projects"
+   ```
+
+   Change interface state. The status line at the bottom changes:
+
+   ```maindo
+   in-module Main, status @= "Hello from the REPL"
+   ```
+
+   Call the program's own function. The program creates `workspace/demo`, lists
+   **• demo ◂**, and shows its source:
+
+   ```maindo
+   in-module Main, name @= "demo", (create-project)
+   ```
+
+   Redefine a function. The list now shows **→ DEMO ◂**:
+
+   ```maindo
+   in-module Main, fun project-label project String -> String { interpolate "→ " (uppercase project) }
+   ```
+
+   Replace a value in another module. The **Template** menu now offers only
+   **empty**, described as *An empty project*:
+
+   ```maindo
+   in-module Templates, templates := [(record [name = "empty", summary = "An empty project", source = "; NAME\n"])]
+   ```
+
+   Redefine a function in another module, then create a project with it. The
+   new project's source starts with `; created live`:
+
+   ```maindo
+   in-module Templates, fun template-source index Number project String -> String { interpolate "; created live\n" (replace-text templates.[index].source "NAME" project) }
+   in-module Main, name @= "live", (create-project)
+   ```
+
+   Make a mistake. The REPL reports that `42` is not a `String`, and the
+   program keeps the previous definition:
+
+   ```maindo
+   in-module Main, fun project-label project String -> String { 42 }
+   ```
+
+5. Reload a module from its file. In `examples/project-manager/templates.maindo`,
+   change `name    = "hello"` to `name    = "greeter"`. Then enter:
+
+   ```maindo
+   reload Templates
+   ```
+
+   The `Templates` module runs again from its file. Its templates return, and
+   the first one is now named **greeter**. `reload Main` is refused because
+   `Main` is still running its UI loop. Use `in-module Main` for its
+   definitions.
+6. Replace the whole screen. The UI loop holds `view` as a function value, so it
+   draws the new definition on the next frame:
+
+   ```maindo
+   in-module Main, fun view -> Object { ui.column { padding = 1, ui.heading "A new view", ui.card "Projects" { (project-list) }, ui.caption (@ status) } }
+   ```
+
+7. To do the same from Emacs, load `maindo-mode.el` and open
+   `examples/project-manager/main.maindo`. Press `C-c C-c` inside `fun view` to
+   put the original screen back. Edit any definition and press `C-c C-c` again
+   to send it. Emacs sends `in-module Main` for you, and the input appears in
+   the REPL's transcript. In `templates.maindo`, `C-c C-k` saves the file and
+   reloads the module.
+8. Press **Ctrl+Q** in the program and **Ctrl+D** in the REPL to quit. Delete
+   `examples/project-manager/workspace/` to remove the generated projects; Git
+   ignores that directory. Run `git checkout examples/project-manager/templates.maindo`
+   to undo step 5.
