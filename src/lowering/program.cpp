@@ -35,6 +35,16 @@ void Lowering::program_body(Function &function, const Space &space, const Node &
             if (!candidate.already_linked && candidate.initialize &&
                 native_emission->modules.contains({candidate.source->library, candidate.source->name}))
                 ensure(code, scope, candidate);
+    // Publish definitions before the dependencies run, which may call back.
+    if (module_body) define_live_functions(code, space);
+    // An eval or in-module overlay publishes the functions it defines.
+    if (&program == eval_overlay)
+    {
+        std::set<std::string, std::less<>> defined;
+        for (const auto &[name, entry] : space.entries)
+            if (entry.overlay) defined.insert(name);
+        define_live_functions(code, space, &defined);
+    }
     if (module_body)
         for (const auto *dependency : space.dependencies)
             ensure(code, scope, *dependency);
@@ -70,6 +80,10 @@ void Lowering::lower_entry(const Space &active, const Bindings &bindings, const 
     if (active.initialize && !overlay)
     {
         Code code{entry, &entry.add_block(), {}};
+        // A REPL in a project's program loads modules from the entry's directory.
+        if (live_mode() && !native_emission && active.source->library.starts_with('@'))
+            effect(code, "md_project_root",
+                   {literal_bytes(std::filesystem::path(active.source->source.name).parent_path().string())});
         ensure(code, Scope{}, *base);
         code.block->ret(runtime(code, "md_start", {literal_bytes(active.storage_key), active.initialize->address()}));
     }

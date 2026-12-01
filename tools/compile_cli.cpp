@@ -1,6 +1,6 @@
 #include "../src/eval_internal.hpp"
 #include "../src/reader.hpp"
-#include "../src/native_jit.hpp"
+#include "../src/jit/native.hpp"
 
 #include <fstream>
 #include <iostream>

@@ -44,6 +44,9 @@ struct TypeModule
     // An eval program cannot change the types of the module bindings the
     // compiled program relies on.
     bool eval = false;
+    // Checked before the other modules. An overlay that replaces a module's
+    // definitions reads the module's values, so the module comes first.
+    bool first = false;
     bool environment = false;
     std::vector<Binding> environment_bindings{};
     std::function<bool(const Node &)> environment_procedure{};

@@ -19,6 +19,22 @@ extern "C" void *md_import(const maindo::Bindings *bindings, std::uint64_t index
     return bindings->at(index).second;
 }
 
+namespace
+{
+// The runtime keeps no declared type for a reference, so describe its
+// contents the way the checker types an unannotated literal: a string as
+// String rather than NativeString, and an integer or real as Number.
+void widen_reference_contents(Type &type)
+{
+    if (type.subclass.empty())
+    {
+        if (type.name == "NativeString") type.name = "String";
+        else if (type.name == "Int" || type.name == "Real") type.name = "Number";
+    }
+    for (auto &argument : type.subclass) widen_reference_contents(argument);
+}
+}
+
 Type maindo::binding_type(void *slot, bool preserve_callable_signature)
 {
     Object scratch;
@@ -39,7 +55,9 @@ Type maindo::binding_type(void *slot, bool preserve_callable_signature)
             if (const auto *type = signature(*target)) return {"SharedRef", {*type}};
         }
     }
-    return type_of_value(value);
+    auto type = type_of_value(value);
+    if (value.get_if<SharedRef>()) widen_reference_contents(type);
+    return type;
 }
 
 maindo::Bindings md_bindings(void *value)

@@ -1,5 +1,8 @@
 #include "http_repl.hpp"
 #include "state.hpp"
+#include "../eval_internal.hpp"
+#include "../primitives.hpp"
+#include "../runtime.hpp"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -17,6 +20,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <optional>
+#include <sstream>
 #include <string_view>
 #include <system_error>
 
@@ -68,6 +72,17 @@ std::string generate_token()
     return token;
 }
 
+std::string credential_directory() { return "/tmp/maindo-repl-" + std::to_string(geteuid()); }
+
+unsigned port_number(const Object &value)
+{
+    const auto *integer = value.get_if<Int>();
+    if (!integer) throw std::runtime_error("HTTP REPL port must be an integer");
+    if (integer->value < 0 || integer->value > 65535)
+        throw std::runtime_error("HTTP REPL port must be between 0 and 65535");
+    return static_cast<unsigned>(integer->value);
+}
+
 struct Credentials
 {
     std::string token = generate_token();
@@ -78,7 +93,7 @@ struct Credentials
     void publish(unsigned port)
     {
         const auto owner = geteuid();
-        const auto path = "/tmp/maindo-repl-" + std::to_string(owner);
+        const auto path = credential_directory();
         if (mkdir(path.c_str(), 0700) < 0 && errno != EEXIST)
             socket_error("create HTTP REPL credential directory");
         directory.fd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -312,6 +327,7 @@ struct HttpRepl::State
         changed.notify_one();
         remote_evaluation = true;
         struct Restore { ~Restore() { remote_evaluation = false; } } restore;
+        const TraceBoundary boundary;
         auto response = evaluate(std::move(*source));
         {
             std::lock_guard lock(mutex);
@@ -328,6 +344,126 @@ HttpRepl::HttpRepl(unsigned port, Evaluate evaluate)
 HttpRepl::~HttpRepl() = default;
 unsigned HttpRepl::port() const { return state->port; }
 bool HttpRepl::poll() { return state->poll(); }
+
+unsigned start_http_repl(const Object &port, std::function<bool(std::string)> action)
+{
+    const auto requested = port_number(port);
+    if (!modules) throw std::runtime_error("HTTP REPL requires an active program");
+    if (modules->http_repl) throw std::runtime_error("the program already has an HTTP REPL");
+    auto *program = modules;
+    modules->http_repl = std::make_unique<HttpRepl>(requested,
+        [program, action = std::move(action)](std::string source) -> HttpReplResult {
+            Boxes values;
+            Installed installed(program, &values);
+            std::ostringstream output;
+            auto success = true;
+            try
+            {
+                maindo::with_captured_output(output, [&] { success = action(std::move(source)); });
+            }
+            catch (const maindo::Raised &error)
+            {
+                success = false;
+                output << error.what() << '\n' << error.details;
+            }
+            catch (const std::exception &error)
+            {
+                success = false;
+                maindo::print_error(output, error);
+            }
+            return {success, std::move(output).str()};
+        });
+    return modules->http_repl->port();
+}
+
+HttpReplResult remote_http_eval(const Object &port_value, std::string_view source)
+{
+    const auto port = port_number(port_value);
+    if (port == 0) throw std::runtime_error("connect to an HTTP REPL with its bound port, not 0");
+    if (source.size() > max_body) throw std::runtime_error("HTTP REPL input is too large");
+    const auto unavailable = [&](std::string_view reason) {
+        return std::runtime_error("cannot connect to the HTTP REPL on 127.0.0.1:" + std::to_string(port) +
+                                  ": " + std::string(reason));
+    };
+
+    // Trust only credentials in this user's private directory.
+    const auto path = credential_directory();
+    const FileDescriptor directory(open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    struct stat info{};
+    if (directory.fd < 0 || fstat(directory.fd, &info) < 0 || info.st_uid != geteuid() ||
+        (info.st_mode & 0777) != 0700)
+        throw unavailable("no credentials; is a program serving it?");
+    const auto name = std::to_string(port) + ".authorization";
+    const FileDescriptor file(openat(directory.fd, name.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+    if (file.fd < 0 || fstat(file.fd, &info) < 0 || info.st_uid != geteuid() || (info.st_mode & 0077))
+        throw unavailable("no credentials; is a program serving it?");
+    std::string header;
+    char buffer[4096];
+    for (;;)
+    {
+        const auto count = read(file.fd, buffer, sizeof(buffer));
+        if (count > 0) header.append(buffer, count);
+        else if (count == 0) break;
+        else if (errno != EINTR) socket_error("read HTTP REPL credentials");
+        if (header.size() > 1024) throw unavailable("malformed credentials");
+    }
+    while (!header.empty() && (header.back() == '\n' || header.back() == '\r')) header.pop_back();
+    if (!header.starts_with("Authorization: Bearer ") || header.find_first_of("\r\n") != std::string::npos)
+        throw unavailable("malformed credentials");
+
+    const FileDescriptor connection(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
+    if (connection.fd < 0) socket_error("create HTTP REPL client socket");
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(connection.fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0)
+    {
+        if (errno != EINPROGRESS) throw unavailable(std::generic_category().message(errno));
+        if (!ready(connection.fd, POLLOUT, Clock::now() + 2s)) throw unavailable("connection timed out");
+        int error = 0;
+        socklen_t size = sizeof(error);
+        if (getsockopt(connection.fd, SOL_SOCKET, SO_ERROR, &error, &size) < 0) error = errno;
+        if (error) throw unavailable(std::generic_category().message(error));
+    }
+
+    const auto request = "POST /eval HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n" + header +
+                         "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " +
+                         std::to_string(source.size()) + "\r\nConnection: close\r\n\r\n";
+    auto deadline = Clock::now() + 5s;
+    for (auto part : {std::string_view(request), source})
+        while (!part.empty())
+        {
+            if (!ready(connection.fd, POLLOUT, deadline)) throw unavailable("request timed out");
+            const auto written = send(connection.fd, part.data(), part.size(), MSG_NOSIGNAL);
+            if (written > 0) part.remove_prefix(written);
+            else if (written < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
+                throw unavailable(std::generic_category().message(errno));
+        }
+
+    // Compiling the input can take a while, so wait longer for the reply.
+    deadline = Clock::now() + 120s;
+    std::string reply;
+    for (;;)
+    {
+        if (!ready(connection.fd, POLLIN, deadline)) throw unavailable("no reply from the program");
+        const auto length = recv(connection.fd, buffer, sizeof(buffer), 0);
+        if (length > 0) reply.append(buffer, length);
+        else if (length == 0) break;
+        else if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
+            throw unavailable(std::generic_category().message(errno));
+        if (reply.size() > max_body * 64) throw unavailable("reply is too large");
+    }
+    const auto end = reply.find("\r\n\r\n");
+    const auto status_line = std::string_view(reply).substr(0, reply.find("\r\n"));
+    if (end == std::string::npos || !status_line.starts_with("HTTP/1.") || status_line.size() < 12)
+        throw unavailable("malformed reply");
+    const auto status = status_line.substr(9, 3);
+    auto body = reply.substr(end + 4);
+    if (status == "200") return {true, std::move(body)};
+    if (status == "422") return {false, std::move(body)};
+    return {false, "HTTP REPL replied " + std::string(status_line.substr(9)) + ": " + body};
+}
 
 DeferHttpRepl::DeferHttpRepl() { ++deferred; }
 DeferHttpRepl::~DeferHttpRepl() { --deferred; }

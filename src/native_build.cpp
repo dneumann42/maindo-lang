@@ -1,6 +1,6 @@
-#include "native_jit.hpp"
+#include "jit/native.hpp"
 #include "build_cache.hpp"
-#include "evaluator.hpp"
+#include "jit/jit.hpp"
 #include "runtime.hpp"
 
 #include <clang/Basic/Diagnostic.h>

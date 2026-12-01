@@ -20,8 +20,8 @@ PROGRAM_ENTRY := $(BUILD_DIR)/program_entry.o
 # Keep the native link and install lists in sync.
 NATIVE_RUNTIME := program_entry.o reader.o diagnostics.o primitives.o serialization.o \
   $(patsubst src/%.cpp,%.o,$(filter src/classes/% src/runtime/% src/typecheck/% src/ui/%,$(SOURCES)))
-NATIVE_EVAL := evaluator.o compiler.o native_int.o libraries.o native_jit.o \
-  $(patsubst src/%.cpp,%.o,$(filter src/lowering/%,$(SOURCES)))
+NATIVE_EVAL := compiler.o native_int.o libraries.o \
+  $(patsubst src/%.cpp,%.o,$(filter src/jit/% src/lowering/%,$(SOURCES)))
 NATIVE_OBJECTS := $(NATIVE_RUNTIME) $(NATIVE_EVAL)
 RUNTIME_OBJECTS := $(addprefix $(BUILD_DIR)/,$(NATIVE_OBJECTS))
 CLI_OBJECTS := $(OBJECTS) $(CLI_DIR)/entry.o
@@ -80,8 +80,8 @@ $(PROGRAM_ENTRY) $(OBJECTS):
 	@mkdir -p "$(@D)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
-$(BUILD_DIR)/native_build.o $(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
-$(BUILD_DIR)/native_build.o $(BUILD_DIR)/lowering/commands.o: src/classes src/lowering src/runtime src/typecheck src/ui
+$(BUILD_DIR)/native_build.o $(BUILD_DIR)/jit/native.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
+$(BUILD_DIR)/native_build.o $(BUILD_DIR)/lowering/commands.o: src/classes src/jit src/lowering src/runtime src/typecheck src/ui
 $(BUILD_DIR)/native_build.o: CPPFLAGS += \
   -DMAINDO_CLANG_DRIVER='"$(shell $(LLVM_CONFIG) --bindir)/clang++"' \
   -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"' \
@@ -89,7 +89,7 @@ $(BUILD_DIR)/native_build.o: CPPFLAGS += \
   -DMAINDO_EVAL_OBJECTS='$(foreach object,$(NATIVE_EVAL),"$(object)",)' \
   -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
-$(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_COMMAND_DIR='"$(abspath $(COMMANDS_DIR))"'
+$(BUILD_DIR)/jit/commands.o: CPPFLAGS += -DMAINDO_COMMAND_DIR='"$(abspath $(COMMANDS_DIR))"'
 $(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell $(LLVM_CONFIG) --version)-$(shell $(LLVM_CONFIG) --host-target)"'
 $(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
 $(BUILD_DIR)/lowering/commands.o: $(SOURCE_FILES)

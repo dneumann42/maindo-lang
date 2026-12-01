@@ -90,6 +90,33 @@ extern "C" void md_global_set(const char *name, Box *value)
         }
 }
 
+extern "C" FunctionCell *md_function_cell(const char *key)
+{
+    auto &cell = modules->function_cells[key];
+    if (!cell) cell = std::make_unique<FunctionCell>();
+    return cell.get();
+}
+
+extern "C" void md_define_function(const char *key, NativeProcedure procedure)
+{
+    auto *cell = md_function_cell(key);
+    if (maindo::reload_transaction_active())
+        maindo::record_reload_undo([cell, previous = cell->procedure] { cell->procedure = previous; });
+    cell->procedure = procedure;
+}
+
+extern "C" [[noreturn]] void md_undefined_function(const char *key)
+{
+    std::string_view name(key);
+    if (const auto colon = name.find(':'); colon != name.npos) name.remove_prefix(colon + 1);
+    throw std::runtime_error("function " + std::string(name) + " is not defined yet");
+}
+
+extern "C" void md_project_root(const char *path)
+{
+    if (modules->project_root.empty()) modules->project_root = path;
+}
+
 extern "C" Box *md_start(const char *name, Box *(*initialize)())
 {
     if (!modules->initialized.emplace(name).second) return box(Nothing{});
@@ -99,12 +126,11 @@ extern "C" Box *md_start(const char *name, Box *(*initialize)())
         ~RegistrationScope() { modules->registration_owner = previous; }
     } registration{modules->registration_owner};
     modules->registration_owner = {};
-    if (maindo::reload_transaction_active())
-    {
-        std::string_view key(name);
-        if (const auto generation = key.rfind('#'); generation != key.npos)
-            modules->registration_owner = key.substr(0, generation);
-    }
+    // A project module owns its generics and methods, so reloading it
+    // replaces them. Built-in modules cannot be reloaded.
+    std::string_view key(name);
+    if (maindo::reload_transaction_active() || !(key.starts_with("maindo:") || key.starts_with("std:")))
+        modules->registration_owner = key.substr(0, key.rfind('#'));
     try
     {
         auto *result = initialize();
@@ -178,8 +204,9 @@ void maindo::record_reload_removal(std::function<void()> remove)
     modules->reload_removals[std::string(modules->registration_owner)].push_back(std::move(remove));
 }
 
-Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
-                                     const std::function<Object()> &initialize)
+Object maindo::run_reload_transaction(const std::function<Object()> &initialize,
+                                     const std::vector<std::string> &reinitialize,
+                                     const std::vector<std::string> &dependents)
 {
     ExecutionLock execution(modules);
     if (modules->reload_undo) return initialize();
@@ -193,18 +220,35 @@ Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
     const auto integer_operators = modules->integer_operators;
     auto initialized = modules->initialized;
     auto initialized_fast = modules->initialized_fast;
-    std::set<std::string, std::less<>> slots;
-    for (const auto &[key, value] : modules->slots) slots.insert(key);
+    std::map<std::string, Object, std::less<>> slots;
+    for (const auto &[key, slot] : modules->slots) slots.emplace(key, slot.value);
     std::vector<std::function<void()>> undo;
     modules->reload_undo = &undo;
     try
     {
-        for (const auto &owner : owners)
-            if (auto found = modules->reload_removals.find(owner); found != modules->reload_removals.end())
+        // Generations share their module's state, so a module's methods go
+        // only when its top level runs again to register their replacements.
+        const auto rerun = [](const std::string &name, bool required) {
+            const auto finished = std::ranges::any_of(modules->initialized_fast, [&](const char *key) {
+                return name == key;
+            });
+            if (modules->initialized.contains(name) && !finished)
+            {
+                if (!required) return;
+                const auto shown = name.substr(name.find(':') + 1);
+                throw std::runtime_error("module " + shown + " is still running its top level; "
+                                         "evaluate its definitions with in-module " + shown + " instead");
+            }
+            modules->initialized.erase(name);
+            std::erase_if(modules->initialized_fast, [&](const char *key) { return name == key; });
+            if (auto found = modules->reload_removals.find(name); found != modules->reload_removals.end())
             {
                 for (const auto &remove : found->second) remove();
                 modules->reload_removals.erase(found);
             }
+        };
+        for (const auto &name : reinitialize) rerun(name, true);
+        for (const auto &name : dependents) rerun(name, false);
         auto result = initialize();
         modules->reload_undo = nullptr;
         return result;
@@ -227,6 +271,8 @@ Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
         modules->initialized_fast.swap(initialized_fast);
         modules->globals_fast.clear();
         std::erase_if(modules->slots, [&](const auto &slot) { return !slots.contains(slot.first); });
+        // A module that ran its top level again may have rebound its values.
+        for (auto &[key, slot] : modules->slots) slot.value = std::move(slots.at(key));
         invalidate_dispatch_cache();
         throw;
     }

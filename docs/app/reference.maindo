@@ -819,7 +819,7 @@ assert (and (is details String) (is bad-index String) (starts-with details bad-i
 
         p {
             "Include "
-            code { "evaluator.hpp" }
+            code { "jit/jit.hpp" }
             " to evaluate source, a parsed "
             code { "Node" }
             ", or an "
@@ -844,7 +844,7 @@ assert (and (is details String) (is bad-index String) (starts-with details bad-i
             "."
         }
 
-        Handbook.snippet "cpp" "#include \"evaluator.hpp\"
+        Handbook.snippet "cpp" "#include \"jit/jit.hpp\"
 #include \"reader.hpp\"
 
 #include <iostream>

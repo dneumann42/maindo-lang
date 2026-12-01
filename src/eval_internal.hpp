@@ -1,6 +1,6 @@
 #pragma once
 
-#include "evaluator.hpp"
+#include "jit/jit.hpp"
 #include "libraries.hpp"
 
 #include <functional>
@@ -47,6 +47,11 @@ struct NativeEmission
     std::size_t saved_directive_bytes = 0;
     std::map<ModuleKey, Node> *expanded_modules = nullptr;
     std::map<std::string, std::uint64_t, std::less<>> *nominal_identities = nullptr;
+    // The overlay evaluates inside the entry module, which is already linked:
+    // its definitions replace the module's own. module_update receives the
+    // module's expanded program with those replacements.
+    bool in_module = false;
+    Node *module_update = nullptr;
 };
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
                        const Node *overlay = nullptr, const SourceText *overlay_source = nullptr,
@@ -54,8 +59,12 @@ std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bin
                        SourceDeclarations *declarations = nullptr,
                        const NativeEmission *emission = nullptr);
 Object eval_library(const SourceLibrary &library);
-Object run_reload_transaction(const std::vector<std::string> &owners,
-                              const std::function<Object()> &initialize);
+// Runs initialize so that a failure restores the program. Each module in
+// reinitialize runs its top level again when initialize reaches it, and so
+// does each dependent unless its top level is still running.
+Object run_reload_transaction(const std::function<Object()> &initialize,
+                              const std::vector<std::string> &reinitialize = {},
+                              const std::vector<std::string> &dependents = {});
 std::string_view reload_registration_owner();
 void record_reload_removal(std::function<void()> remove);
 bool reload_transaction_active();

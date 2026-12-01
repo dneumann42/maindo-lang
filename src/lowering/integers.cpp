@@ -22,9 +22,13 @@ void Lowering::prepare_integer_functions()
     {
         Scope scope;
         scope.space = &space;
+        const Entry *caller = nullptr;
+        // A redefinition replaces a live function's cell, so native code may
+        // call directly only into the function itself.
         const auto resolve_call = [&](std::string_view name, std::size_t arity) -> const Function * {
             const auto *callee = resolve(scope, name);
             return native_call_name(name) && integer_signature(callee) && callee->space == &space &&
+                (!live(*callee) || callee == caller) &&
                 callee->definition->parameters.size() == arity ? callee->function : nullptr;
         };
         const auto available = [&](std::string_view name, IntegerBinding binding) {
@@ -35,6 +39,7 @@ void Lowering::prepare_integer_functions()
         for (const auto &[name, entry] : space.entries)
         {
             if (space.already_linked || !integer_signature(&entry)) continue;
+            caller = &entry;
             IntPlan::Names parameters;
             for (const auto &parameter : entry.definition->parameters)
                 parameters.push_back(parameter.name);

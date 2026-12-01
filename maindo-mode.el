@@ -2,11 +2,21 @@
 
 ;;; Commentary:
 
-;; Editing support for Maindo source files.
+;; Editing support for Maindo source files, and live evaluation in a
+;; running program through its HTTP REPL. Code from a module's file is
+;; evaluated in that module, so a definition replaces the module's own:
+;;
+;;   C-c C-c, C-M-x  evaluate the top-level form at point
+;;   C-c C-r         evaluate the region
+;;   C-c C-k         save the file and reload its module
+;;   C-c :           evaluate code read from the minibuffer in the module
+;;   C-c C-p         choose the REPL port (`maindo-repl-port')
+;;   C-c C-z         show the log of evaluations
 
 ;;; Code:
 
 (require 'prog-mode)
+(require 'pulse)
 (require 'subr-x)
 
 (defgroup maindo nil
@@ -162,6 +172,214 @@ When nil, look next to this mode, then on `exec-path'."
     (indent-line-to indentation)
     (when (> point-offset 0)
       (move-to-column (+ indentation point-offset)))))
+
+;;; Live evaluation
+
+;; Send code to the HTTP REPL of a running Maindo program. Start the
+;; program with a listener (see `start-http-repl'), then start a terminal
+;; REPL that evaluates in it and listens for Emacs:
+;;
+;;   maindo --connect PROGRAM-PORT --repl-port 8788
+;;
+;; Input from Emacs appears in that REPL's transcript.  Setting
+;; `maindo-repl-port' to the program's own port also works.
+;;
+;; A definition evaluated from a module's file replaces that module's
+;; definition in the running program: calls, saved function values and
+;; methods all use the new one.
+
+(defcustom maindo-repl-port 8788
+  "Loopback port of the Maindo HTTP REPL that receives evaluated code."
+  :type 'natnum)
+
+(defconst maindo--eval-buffer-name "*maindo-eval*")
+
+(defun maindo-buffer-module ()
+  "Return the module name of the current buffer's file, or nil."
+  (when buffer-file-name
+    (let ((base (file-name-base buffer-file-name)))
+      (unless (string-empty-p base)
+        (concat (upcase (substring base 0 1)) (substring base 1))))))
+
+(defun maindo--credential-file (port)
+  (format "/tmp/maindo-repl-%d/%d.authorization" (user-uid) port))
+
+(defun maindo--authorization (port)
+  "Return the Authorization header line published for PORT."
+  (let ((file (maindo--credential-file port)))
+    (unless (file-readable-p file)
+      (user-error "No Maindo REPL on port %d; start one with `maindo --connect PORT --repl-port %d'"
+                  port port))
+    (with-temp-buffer
+      (insert-file-contents file)
+      (let ((line (string-trim (buffer-string))))
+        (unless (string-prefix-p "Authorization: Bearer " line)
+          (user-error "Malformed Maindo REPL credentials in %s" file))
+        line))))
+
+(defun maindo--log (source text success)
+  "Record SOURCE and its result TEXT in the evaluation buffer."
+  (let ((buffer (get-buffer-create maindo--eval-buffer-name)))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (goto-char (point-max))
+        (unless (bobp) (insert "\n"))
+        (insert (propertize (concat ">> " (string-trim-right source) "\n")
+                            'face 'font-lock-comment-face))
+        (insert (if success text (propertize text 'face 'error)))
+        (unless (string-suffix-p "\n" text) (insert "\n")))
+      (special-mode)
+      (goto-char (point-max)))
+    (dolist (window (get-buffer-window-list buffer nil t))
+      (set-window-point window (point-max)))
+    buffer))
+
+(defun maindo--report (source status body)
+  (let* ((success (= status 200))
+         (text (string-trim-right body))
+         (buffer (maindo--log source body success)))
+    (cond
+     ((not success)
+      (display-buffer buffer)
+      (message "Maindo: %s" (car (split-string text "\n"))))
+     ((string-match-p "\n" text)
+      (display-buffer buffer)
+      (message "=> %s" (car (last (split-string text "\n")))))
+     (t (message "=> %s" text)))))
+
+(defun maindo--finish (process)
+  (let ((source (process-get process 'maindo-source)))
+    (with-current-buffer (process-buffer process)
+      (goto-char (point-min))
+      (if (not (looking-at "HTTP/1\\.[01] \\([0-9]+\\)"))
+          (message "Maindo: no reply from the REPL on port %s"
+                   (process-get process 'maindo-port))
+        (let ((status (string-to-number (match-string 1))))
+          (when (search-forward "\r\n\r\n" nil t)
+            (let ((body (decode-coding-string
+                         (buffer-substring-no-properties (point) (point-max)) 'utf-8)))
+              (maindo--report source status body))))))
+    (kill-buffer (process-buffer process))))
+
+(defun maindo--sentinel (process _event)
+  (unless (process-live-p process)
+    (when (buffer-live-p (process-buffer process))
+      (maindo--finish process))))
+
+(defun maindo-eval-string (source)
+  "Send SOURCE to the Maindo REPL on `maindo-repl-port'."
+  (let* ((port maindo-repl-port)
+         (authorization (maindo--authorization port))
+         (body (encode-coding-string source 'utf-8))
+         (process
+          (condition-case err
+              (make-network-process
+               :name "maindo-eval" :host "127.0.0.1" :service port
+               :buffer (generate-new-buffer " *maindo-eval-reply*")
+               :coding 'binary :noquery t
+               :sentinel #'maindo--sentinel)
+            (file-error
+             (user-error "Cannot connect to the Maindo REPL on port %d: %s"
+                         port (error-message-string err))))))
+    (process-put process 'maindo-source source)
+    (process-put process 'maindo-port port)
+    (process-send-string
+     process
+     (concat "POST /eval HTTP/1.1\r\n"
+             (format "Host: 127.0.0.1:%d\r\n" port)
+             authorization "\r\n"
+             "Content-Type: text/plain; charset=utf-8\r\n"
+             (format "Content-Length: %d\r\n" (string-bytes body))
+             "Connection: close\r\n\r\n"
+             body))
+    process))
+
+(defun maindo--top-level-start-p ()
+  "Return non-nil when the line at point begins a top-level form."
+  (save-excursion
+    (beginning-of-line)
+    (and (looking-at-p "[^ \t\n;)}]")
+         (let ((state (syntax-ppss)))
+           (and (= (car state) 0) (not (nth 3 state)) (not (nth 4 state))))
+         (or (bobp)
+             (progn (forward-line -1)
+                    (end-of-line)
+                    (not (eq (char-before) ?\\)))))))
+
+(defun maindo-top-level-bounds ()
+  "Return the bounds of the top-level form at or before point."
+  (save-excursion
+    (beginning-of-line)
+    (while (and (not (bobp)) (not (maindo--top-level-start-p)))
+      (forward-line -1))
+    (unless (maindo--top-level-start-p)
+      (user-error "No top-level form at point"))
+    (let ((start (point)))
+      (forward-line 1)
+      (while (and (not (eobp)) (not (maindo--top-level-start-p)))
+        (forward-line 1))
+      (while (and (> (point) start)
+                  (save-excursion
+                    (forward-line -1)
+                    (looking-at-p "[ \t]*\\(?:;.*\\)?$")))
+        (forward-line -1))
+      (skip-chars-backward " \t\n")
+      (cons start (max start (point))))))
+
+(defun maindo--eval-region (start end)
+  "Evaluate the text from START to END in the buffer's module."
+  (pulse-momentary-highlight-region start end)
+  (let ((source (buffer-substring-no-properties start end))
+        (module (maindo-buffer-module)))
+    (maindo-eval-string (if module (concat "in-module " module "\n" source) source))))
+
+(defun maindo-eval-top-level-form ()
+  "Evaluate the top-level form at point in the buffer's module.
+A definition replaces the module's definition in the running program."
+  (interactive)
+  (let ((bounds (maindo-top-level-bounds)))
+    (maindo--eval-region (car bounds) (cdr bounds))))
+
+(defun maindo-eval-region (start end)
+  "Evaluate the region from START to END in the buffer's module."
+  (interactive "r")
+  (maindo--eval-region start end))
+
+(defun maindo-eval-expression (source)
+  "Read SOURCE in the minibuffer and evaluate it in the buffer's module."
+  (interactive (list (read-string (format "Eval in %s: " (or (maindo-buffer-module) "the REPL")))))
+  (let ((module (maindo-buffer-module)))
+    (maindo-eval-string (if module (concat "in-module " module "\n" source) source))))
+
+(defun maindo-reload-module ()
+  "Save the buffer and reload its module in the running program.
+The module's top level runs again, so its values start over."
+  (interactive)
+  (let ((module (or (maindo-buffer-module) (user-error "This buffer has no module file"))))
+    (save-buffer)
+    (maindo-eval-string (concat "reload " module))))
+
+(defun maindo-connect (port)
+  "Send evaluations to the Maindo HTTP REPL on loopback PORT."
+  (interactive
+   (list (read-number "Maindo REPL port: " maindo-repl-port)))
+  (setq maindo-repl-port port)
+  (maindo--authorization port)
+  (message "Maindo evaluation goes to 127.0.0.1:%d" port))
+
+(defun maindo-show-eval-buffer ()
+  "Show the log of evaluated code and results."
+  (interactive)
+  (display-buffer (get-buffer-create maindo--eval-buffer-name)))
+
+(defvar-keymap maindo-mode-map
+  "C-c C-c" #'maindo-eval-top-level-form
+  "C-M-x" #'maindo-eval-top-level-form
+  "C-c C-r" #'maindo-eval-region
+  "C-c C-k" #'maindo-reload-module
+  "C-c :" #'maindo-eval-expression
+  "C-c C-p" #'maindo-connect
+  "C-c C-z" #'maindo-show-eval-buffer)
 
 ;;;###autoload
 (define-derived-mode maindo-mode prog-mode "Maindo"

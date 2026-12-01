@@ -1,6 +1,6 @@
-#include "evaluator.hpp"
+#include "jit/jit.hpp"
 #include "eval_internal.hpp"
-#include "native_jit.hpp"
+#include "jit/native.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
 
@@ -984,7 +984,7 @@ TEST_CASE("Native images link directly to retained images and release rejected s
     CHECK(reinterpret_cast<std::int64_t (*)(std::int64_t)>(first.entry)(1) == 3);
 }
 
-TEST_CASE("Separate module emission leaves published functions as direct references")
+TEST_CASE("Separate module emission calls published functions through their cells")
 {
     const maindo::SourceLibrary library{{
         {"project", "Caller", Read("use Leaf\nfun compute x Int -> Int { Leaf.compute x }\n")},
@@ -997,6 +997,8 @@ TEST_CASE("Separate module emission leaves published functions as direct referen
     const auto ir = maindo::compile_ir(library, true, {}, nullptr, nullptr, nullptr, nullptr, &emission);
     CHECK(ir.find("declare ptr @\"maindo.fun.project:Leaf#1.compute\"") != std::string::npos);
     CHECK(ir.find("define ptr @\"maindo.fun.project:Leaf#1.compute\"") == std::string::npos);
-    CHECK(ir.find("ptr @\"maindo.fun.project:Leaf#1.compute\"(ptr %") != std::string::npos);
+    CHECK(ir.find("ptr @\"maindo.fun.project:Leaf#1.compute\"(ptr %") == std::string::npos);
+    CHECK(ir.find("call ptr @\"maindo.live.project:Leaf.compute\"(ptr %") != std::string::npos);
+    CHECK(ir.find("@\"maindo.cell.project:Leaf.compute\" = internal global ptr null") != std::string::npos);
     CHECK(ir.find(", ptr @\"maindo.init.project:Leaf#1\"") == std::string::npos);
 }

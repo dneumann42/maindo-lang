@@ -24,6 +24,8 @@ void Checker::run()
             module.state = Module::Unchecked;
             module.environment_globals.clear();
         }
+        for (std::size_t m = 0; m < modules.size(); ++m)
+            if (modules[m].source.first) check_module(m);
         for (std::size_t m = 0; m < modules.size(); ++m) check_module(m);
         if (!restart) break;
         if (pass == 4)

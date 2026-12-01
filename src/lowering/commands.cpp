@@ -304,6 +304,42 @@ void Lowering::expand_modules(const Space &active, Node &overlay)
         expanded.push_back(std::move(program));
     }
     auto next_overlay = eval_overlay ? expand_program(active, *eval_overlay, eval_document) : Node{};
+    if (in_module_overlay())
+    {
+        // The overlay's definitions replace the module's.
+        const auto defined = [](const Node &form) -> std::string_view {
+            const auto kind = head(form);
+            if (form.children.size() < 3) return {};
+            if (kind == "fun" || kind == "$bind" || kind == ":=" || is_command_declaration(kind))
+                return symbol(form.children[1]);
+            return {};
+        };
+        const auto registers_method = [](const Node &form) {
+            if (form.type != Node::Type::List || form.children.empty()) return false;
+            const auto &callee = form.children.front();
+            const auto name = head(callee) == "." && callee.children.size() == 3
+                ? symbol(callee.children[2]) : symbol(callee);
+            return name == "register-typed-method" || name == "register-method";
+        };
+        auto &program = expanded.at(static_cast<std::size_t>(&active - spaces.data()));
+        auto update = program;
+        for (std::size_t i = 1; i < next_overlay.children.size(); ++i)
+        {
+            const auto &form = next_overlay.children[i];
+            const auto name = defined(form);
+            if (!name.empty()) overlay_definitions.emplace(name);
+            if (name.empty() && !registers_method(form)) continue;
+            // Later inputs check against the module's newest definitions.
+            const auto existing = name.empty() ? update.children.end()
+                : std::ranges::find_if(update.children, [&](const Node &other) { return defined(other) == name; });
+            if (existing == update.children.end()) update.children.push_back(form);
+            else *existing = form;
+        }
+        std::erase_if(program.children, [&](const Node &form) {
+            return overlay_definitions.contains(defined(form));
+        });
+        if (native_emission->module_update) *native_emission->module_update = std::move(update);
+    }
     linked.clear();
     for (std::size_t i = 0; i < spaces.size(); ++i)
     {

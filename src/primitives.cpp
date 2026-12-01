@@ -185,7 +185,8 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
     List fields;
     fields.items.reserve(record.values.size());
     for (const auto &[key, item] : record.values) fields.items.emplace_back(pair(key, item));
-    if (instance) return List{{String{"struct"}, String{instance->klass->name}, std::move(fields)}};
+    if (instance)
+        return List{{String{"struct"}, String{std::string(public_nominal_name(instance->klass->name))}, std::move(fields)}};
     return List{{String{"record"}, Boolean{false}, std::move(fields)}};
 }
 
@@ -295,7 +296,9 @@ namespace
     X(ReplMappedIr, "$repl-mapped-ir", 1, "String -> String") \
     X(As, "as", 2, "") \
     X(UnsafeAs, "unsafe-as", 2, "") \
-    X(PollHttpRepl, "repl-poll", 0, "-> Boolean")
+    X(PollHttpRepl, "repl-poll", 0, "-> Boolean") \
+    X(ServeHttpRepl, "$serve-http-repl", 2, "Int (String -> Boolean) -> Int") \
+    X(RemoteHttpRepl, "$repl-remote-eval", 2, "Int String -> (Record .ok Boolean .text String)")
 
 enum class Opcode : std::uint32_t
 {
@@ -1468,6 +1471,24 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return String{terminal_text(string_bytes(args[0]))};
     case Opcode::PollHttpRepl:
         return Boolean{runtime_detail::poll_http_repl()};
+    case Opcode::ServeHttpRepl:
+    {
+        auto handler = args[1];
+        return Int{runtime_detail::start_http_repl(args[0], [handler](std::string source) {
+            const auto result = invoke(handler, {String{std::move(source)}});
+            const auto *success = result.template get_if<Boolean>();
+            if (!success) throw std::runtime_error("HTTP REPL handler must return a Boolean");
+            return success->truthy;
+        })};
+    }
+    case Opcode::RemoteHttpRepl:
+    {
+        auto reply = runtime_detail::remote_http_eval(args[0], string_bytes(args[1]));
+        Record result;
+        result.values.emplace(Symbol{"ok"}, Boolean{reply.success});
+        result.values.emplace(Symbol{"text"}, String{std::move(reply.text)});
+        return result;
+    }
     case Opcode::ReplModules:
     {
         List modules;

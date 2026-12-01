@@ -111,7 +111,8 @@ with tempfile.TemporaryDirectory(prefix="maindo-reload-") as directory:
             )
             expect(process, "reload Shape", "nothing")
             expect(process, "Shape.amount (ShapeValue \"new\" 7)", "8")
-            expect(process, "old-amount old-value", "7")
+            # A saved function value calls the current definition.
+            expect(process, "old-amount old-value", "8")
             expect(process, "is old-value ShapeValue", "false")
 
             expect(process, "use Left", "nothing")
@@ -218,6 +219,117 @@ def check_program_http(process, port, token):
     assert response(process) == "6"
 
 
+def check_connected_http(executable, folder, program, program_port):
+    """A REPL started with --connect evaluates in the program and serves editors."""
+    with subprocess.Popen(
+        [executable, "--connect", str(program_port), "--repl-port", "0"],
+        cwd=folder,
+        env={**os.environ, "MAINDO_RUN_CACHE": str(folder / "cache")},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    ) as repl:
+        try:
+            banner = response(repl)
+            assert f"Evaluating in the program at 127.0.0.1:{program_port}" in banner, banner
+            prefix = "HTTP REPL listening on 127.0.0.1:"
+            port = int(next(line[len(prefix):] for line in banner.splitlines()
+                            if line.startswith(prefix)))
+            header = (Path(f"/tmp/maindo-repl-{os.geteuid()}") / f"{port}.authorization").read_text()
+            token = header.removeprefix("Authorization: Bearer ").strip()
+
+            # Typed input runs in the program, which reads the reference.
+            expect(repl, "counter @= 7", "nothing")
+            expect(program, "", "7")
+            # References that hold strings and integers accept new literals.
+            expect(repl, 'label @= "total"', "nothing")
+            expect(repl, "@ label", "total")
+            # Editor input reaches the program through the REPL.
+            assert http_eval(port, "counter @= 5\n@ counter", token) == (200, "5")
+            expect(program, "", "5")
+            # Several directives in one input stay in effect.
+            assert http_eval(port, "use maindo.Text as tx\nuse maindo.Core as cr", token) == (200, "nothing")
+            assert http_eval(port, 'tx.uppercase "ok"', token) == (200, "OK")
+            # Errors are reported without the program's own frames.
+            status, diagnostic = http_eval(port, "missing-name", token)
+            assert status == 422 and "unknown name: missing-name" in diagnostic, diagnostic
+            assert "live.maindo" not in diagnostic, diagnostic
+            repl.stdin.close()
+            assert repl.wait(timeout=10) == 0
+        finally:
+            if repl.poll() is None:
+                repl.kill()
+
+    # A REPL with no program behind its port reports the failure.
+    with subprocess.Popen([executable, "--connect", "1"], cwd=folder, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as missing:
+        try:
+            response(missing)
+            assert "cannot connect to the HTTP REPL on 127.0.0.1:1" in enter(missing, "1")
+            missing.stdin.close()
+            assert missing.wait(timeout=10) == 0
+        finally:
+            if missing.poll() is None:
+                missing.kill()
+
+
+def check_live_definitions(folder):
+    """Definitions from a client replace a running program's own."""
+    def check(process, port, token):
+        expect(process, "", "n=1 d2 6")
+        # A redefinition reaches direct calls and saved function values.
+        assert http_eval(port, 'in-module Main\nfun label n Number -> String { interpolate "N" n }',
+                         token) == (200, "nothing")
+        expect(process, "", "N1 d2 6")
+        assert http_eval(port, "in-module Helper\nmethod area s Shape -> Int { + s.width s.height }",
+                         token) == (200, "nothing")
+        expect(process, "", "N1 d2 5")
+        # Reloading runs the module again from its file, replacing its methods.
+        (folder / "helper.maindo").write_text(HELPER.replace('"d"', '"D"'))
+        assert http_eval(port, "reload Helper", token) == (200, "nothing")
+        expect(process, "", "N1 D2 6")
+        # The running entry module accepts definitions but not a reload.
+        status, message = http_eval(port, "reload Main", token)
+        assert status == 422 and "still running" in message, message
+        # An unchanged struct keeps its class across the reload.
+        assert http_eval(port, "in-module Main\nshape := Shape 4 5", token) == (200, "nothing")
+        expect(process, "", "N1 D2 20")
+        status, message = http_eval(port, "in-module Main\nfun label n Number -> String { missing }", token)
+        assert status == 422 and "unknown name: missing" in message, message
+        expect(process, "", "N1 D2 20")
+    exercise_http(executable, folder, ["--run", str(folder / "main.maindo")], check)
+
+
+HELPER = (
+    "export [describe Shape area]\n"
+    "struct Shape width Int height Int\n"
+    "generic area Object -> Int\n"
+    "method area s Shape -> Int { * s.width s.height }\n"
+    'fun describe n Number -> String { interpolate "d" n }\n'
+)
+
+
+with tempfile.TemporaryDirectory(prefix="maindo-live-") as directory:
+    folder = Path(directory)
+    executable = str(Path(sys.argv[1]).resolve())
+    (folder / "helper.maindo").write_text(HELPER)
+    (folder / "main.maindo").write_text(
+        "use maindo.ReplEval import [start-http-repl]\n"
+        "use Helper import [describe Shape area]\n"
+        'fun label n Number -> String { interpolate "n=" n }\n'
+        "saved := label\n"
+        "port := start-http-repl 0 (make-environment)\n"
+        'echo "HTTP REPL listening on 127.0.0.1:" port\n'
+        "shape := Shape 2 3\n"
+        "while true {\n"
+        '    line := read-line ">> "\n'
+        "    when (== line nothing) { ^ nothing }\n"
+        '    echo (saved 1) " " (describe 2) " " (area shape)\n'
+        "}\n"
+    )
+    check_live_definitions(folder)
+
+
 with tempfile.TemporaryDirectory(prefix="maindo-http-repl-") as directory:
     folder = Path(directory)
     executable = str(Path(sys.argv[1]).resolve())
@@ -230,8 +342,10 @@ with tempfile.TemporaryDirectory(prefix="maindo-http-repl-") as directory:
         'counter := &+ 0\n'
         'fun identity x Number -> Number { x }\n'
         'behavior := &+ identity\n'
+        'label := &+ "count"\n'
         'environment-define scope "counter" counter\n'
         'environment-define scope "behavior" behavior\n'
+        'environment-define scope "label" label\n'
         'port := start-http-repl 0 scope\n'
         'echo "HTTP REPL listening on 127.0.0.1:" port\n'
         'while true {\n'
@@ -247,3 +361,5 @@ with tempfile.TemporaryDirectory(prefix="maindo-http-repl-") as directory:
     )
     second_token = exercise_http(executable, folder, ["--run", str(program)], check_program_http)
     assert first_token != second_token
+    exercise_http(executable, folder, ["--run", str(program)],
+                  lambda process, port, token: check_connected_http(executable, folder, process, port))

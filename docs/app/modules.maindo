@@ -322,7 +322,7 @@ assert (== lines.[0] \"Hello\")
                     }
                     tr {
                         td { code { "maindo.Repl" } }
-                        td { code { "start-repl" }, ", the interactive evaluator" }
+                        td { code { "start-repl" }, ", the interactive REPL" }
                     }
                     tr {
                         td { code { "std.Cligen" } }

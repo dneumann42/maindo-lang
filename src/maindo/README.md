@@ -27,6 +27,6 @@ This directory contains the language-level libraries that ship with Maindo. The 
 | --- | --- |
 | `layout/` | Defines layout nodes and a portable layout engine that produces rectangles. [Guide](layout/README.md) |
 | `ui/` | Defines widgets, events, input routing, scene assembly, and reusable controls. [Guide](ui/README.md) |
-| `repl/` | Presents the native evaluator as a line-oriented or terminal REPL. [Guide](repl/README.md) |
+| `repl/` | Presents run-time compilation as a line-oriented or terminal REPL. [Guide](repl/README.md) |
 
 Commands in these modules run during expansion. Their generated forms then go through the same checking and lowering as the surrounding program. Ordinary library functions run as compiled code and call C++ primitives when they need host services. See the [compiler and runtime guide](../README.md).

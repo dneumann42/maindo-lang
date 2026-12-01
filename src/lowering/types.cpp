@@ -6,17 +6,57 @@ void Lowering::version_nominal_types(Node *overlay)
 {
     using Declarations = std::map<std::string, const Node *, std::less<>>;
     std::map<const Space *, Declarations> declarations;
+    // REPL modules version their types, and so does a program that can
+    // evaluate code, so that its REPL can reload the same declarations.
+    const auto versioned = [&](const Space &space) {
+        return space.native || (!native_emission && live_mode() && space.source && !space.key.empty() &&
+                                !builtin_library(space.source->library));
+    };
+    // A struct has a constructor function of the same name. Other classes
+    // are structural, so they keep their names.
+    const auto collect = [](Declarations &local, const Node &program, const Node *more = nullptr) {
+        std::set<std::string_view> constructors;
+        for (const auto *forms : {&program, more})
+            if (forms)
+                for (const auto &form : forms->children)
+                    if (head(form) == "fun" && form.children.size() > 1) constructors.insert(symbol(form.children[1]));
+        for (const auto *forms : {&program, more})
+            if (forms)
+                for (const auto &form : forms->children)
+                {
+                    if (head(form) != "$bind" || form.children.size() != 3) continue;
+                    const auto name = symbol(form.children[1]);
+                    if (name.starts_with("$type-")) local.emplace(name.substr(6), &form);
+                    if (name.starts_with("$class-") && constructors.contains(name.substr(7)))
+                        local.emplace(name.substr(7), &form);
+                }
+    };
     for (const auto &space : spaces)
+        if (versioned(space))
+            // An in-module overlay declares types of the module it replaces.
+            collect(declarations[&space], space.program,
+                    overlay && in_module_overlay() && &space == &spaces.at(source->entry) ? overlay : nullptr);
+    // A symbol type's name is also its value, so it keeps that name. It is
+    // declared as Symbol or as another symbol type.
+    std::set<std::string, std::less<>> symbolic{"Symbol"};
+    for (bool changed = true; changed;)
     {
-        if (!space.native) continue;
-        auto &local = declarations[&space];
-        for (const auto &form : space.program.children)
-        {
-            if (head(form) != "$bind" || form.children.size() != 3) continue;
-            const auto name = symbol(form.children[1]);
-            if (name.starts_with("$type-")) local.emplace(name.substr(6), &form);
-            if (name.starts_with("$class-")) local.emplace(name.substr(7), &form);
-        }
+        changed = false;
+        for (auto &[space, local] : declarations)
+            for (auto it = local.begin(); it != local.end();)
+            {
+                const auto &value = it->second->children[2];
+                const auto *definition = value.children.size() == 3 ? &value.children.back() : nullptr;
+                if (symbol(it->second->children[1]).starts_with("$type-") && definition &&
+                    definition->annotation && definition->annotation->subclass.empty() &&
+                    symbolic.contains(public_nominal_name(definition->annotation->name)))
+                {
+                    symbolic.insert(it->first);
+                    it = local.erase(it);
+                    changed = true;
+                }
+                else ++it;
+            }
     }
 
     const auto declaration = [&](const Space &scope, std::string_view name) -> const Space * {
@@ -56,9 +96,9 @@ void Lowering::version_nominal_types(Node *overlay)
                 visit(visit, form);
             };
             describe(describe, *space, *definition);
-            auto &identities = *native_emission->nominal_identities;
-            const auto identity = identities.try_emplace(std::move(shape), identities.size() + 1).first->second;
-            names.emplace(std::pair{space, name}, name + "#maindo-" + std::to_string(identity));
+            // The identity depends only on the declaration and those it
+            // refers to, so an unchanged declaration keeps its class.
+            names.emplace(std::pair{space, name}, name + "#maindo-" + stable_hash(shape));
         }
 
     const auto rewrite = [&](const auto &self, const Space &scope, Node &node) -> void {
@@ -77,7 +117,7 @@ void Lowering::version_nominal_types(Node *overlay)
         for (auto &child : node.children) self(self, scope, child);
     };
     for (auto &space : spaces)
-        if (space.native) rewrite(rewrite, space, space.program);
+        if (versioned(space)) rewrite(rewrite, space, space.program);
     if (overlay) rewrite(rewrite, spaces.at(source->entry), *overlay);
 }
 
@@ -176,7 +216,8 @@ void Lowering::check_program(const Space &active, const Node *overlay, const Bin
     for (const auto &[name, slot] : bindings)
         entry.bindings.push_back({name, binding_type(slot, native_emission != nullptr),
             !environment || std::ranges::find(*environment, std::pair{name, slot}) == environment->end()});
-    entry.eval = overlay != nullptr;
+    // An in-module overlay declares module values like the module's own source.
+    entry.eval = overlay != nullptr && !in_module_overlay();
     entry.environment = environment != nullptr;
     modules.push_back(std::move(entry));
     for (const auto *space : reached)
@@ -188,6 +229,7 @@ void Lowering::check_program(const Space &active, const Node *overlay, const Bin
         for (const auto *candidate : reached)
             if (&candidate->program == module.program) space = candidate;
         module.space = space;
+        module.first = in_module_overlay() && module.program == &active.program;
         if (native_emission)
             module.resolve_saved = [this, &resolver](std::uint64_t context, const Node &callee) -> const Node * {
                 const auto found = native_emission->saved_contexts.find(context);
@@ -202,9 +244,10 @@ void Lowering::check_program(const Space &active, const Node *overlay, const Bin
         {
             for (const auto &[name, type] : environment_types)
                 module.environment_bindings.push_back({name, type, true});
+            // An in-module overlay's functions are the module's own.
             module.environment_procedure = [this, &active](const Node &form) {
                 const auto *entry = own(active, symbol(form.children[1]));
-                return entry && entry->form == &form && entry->definition && !entry->is_command() &&
+                return !in_module_overlay() && entry && entry->form == &form && entry->definition && !entry->is_command() &&
                     (entry->native_id || entry->definition->document == eval_document);
             };
         }

@@ -12,11 +12,11 @@ This directory implements the runtime services that LLVM-generated Maindo code c
 | `calls.cpp` | Creates native closures, restores their owning program when called, executes primitives, and invokes callables or selected methods. |
 | `fields.cpp` | Implements member access, record and struct field updates, and reads and writes through references. |
 | `modules.cpp` | Manages module globals and initialization, runtime class and type declarations, integer fast-path state, and rollback of module reload bookkeeping. |
-| `eval.cpp` | Bridges compiled code and the evaluator through imported slots, tracked environment bindings, and saved eval functions, commands, and type scopes. |
+| `eval.cpp` | Bridges compiled code and code compiled at run time through imported slots, tracked environment bindings, and saved eval functions, commands, and type scopes. |
 | `errors.cpp` | Raises Maindo values and translates exceptions and traces for generated catch handlers. |
 | `process.cpp` | Spawns and waits for external processes and captures their output for the Maindo `exec` operation. |
 | `streams.cpp` | Exposes synchronized read and write callables backed by files or in-memory streams. |
-| `http_repl.cpp` | Manages per-listener credentials, serves loopback HTTP requests on a transport thread, and hands source to the program thread at evaluation checkpoints. |
+| `http_repl.cpp` | Manages per-listener credentials, serves loopback HTTP requests on a transport thread, and hands source to the program thread at evaluation checkpoints. Also sends input to another program's listener. |
 | `terminal.cpp` | Provides terminal dimensions, input waits, byte and paste reading, prompt output, and signal handling for console input. |
 
 Program entry installs state, then generated code creates and passes values through the ABI. Calls may consult the [method registry](../classes/README.md) or invoke [the compiler](../README.md) again via eval. I/O crosses into the host through the process, stream, and terminal files.

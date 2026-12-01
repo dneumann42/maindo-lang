@@ -2,6 +2,7 @@ use maindo.Ui as ui
 use maindo.Ui import [Widget WidgetRole EditorState EventAction]
 use maindo.Layout import [grow Edges px]
 use maindo.LayoutResolve import [larger smaller]
+use maindo.ReplEval import [repl-title]
 
 export [show-footer frame-input transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen ModuleExpansion ModuleRow module-tree module-panel card-lines card-width card-inset panel-edge]
 
@@ -427,7 +428,7 @@ ui.widget repl-screen model ReplScreen -> Widget {
         when model.header {
             ui.row {
                 height = 1
-                repl-heading "Maindo REPL"
+                repl-heading (repl-title)
                 ui.button "toggle-modules" (if model.modules-only "Transcript" else "Modules") model.toggle-modules
             }
         }

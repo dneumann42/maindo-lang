@@ -115,6 +115,8 @@ public:
 
   // Void calls return std::nullopt.
   std::optional<Value> call(const Function &callee, const std::vector<Value> &args = {});
+  // Calls the function at an address computed at run time.
+  Value call_pointer(const Value &callee, Type result, const std::vector<Value> &args);
   std::optional<Value> invoke(const Function &callee, const std::vector<Value> &args,
                               const Block &normal, const Block &unwind);
   Value caught_exception();
@@ -209,6 +211,8 @@ public:
                     std::vector<Type> parameters = {}, bool variadic = false);
 
   Value bytes(std::string_view data);
+  // A mutable pointer global private to this module, initially null.
+  Value pointer_global(std::string_view name);
 
   // A rejected operation throws std::invalid_argument for invalid operands
   // or std::logic_error for an invalid construction state.
@@ -219,6 +223,7 @@ public:
 private:
   std::vector<std::unique_ptr<Function>> functions_;
   std::vector<std::string> constants_;
+  std::set<std::string> pointer_globals_;
   std::set<std::string> checked_intrinsics_;
   friend class Block;
 };

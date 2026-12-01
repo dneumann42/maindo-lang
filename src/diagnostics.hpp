@@ -32,6 +32,20 @@ std::size_t trace_depth() noexcept;
 void trace_offset(std::uint32_t offset) noexcept;
 void restore_trace(std::size_t depth) noexcept;
 
+// Stack traces omit the frames active when a boundary begins, such as the
+// program code that is waiting while a REPL client's input runs.
+class TraceBoundary
+{
+public:
+    TraceBoundary() noexcept;
+    ~TraceBoundary();
+    TraceBoundary(const TraceBoundary &) = delete;
+    TraceBoundary &operator=(const TraceBoundary &) = delete;
+
+private:
+    std::size_t previous;
+};
+
 class Diagnostic : public std::runtime_error
 {
 public:

@@ -30,6 +30,13 @@ struct NameHash
     std::size_t operator()(std::string_view name) const { return std::hash<std::string_view>{}(name); }
 };
 
+// A module function's current definition. Calls and function values go
+// through the cell, so redefining the function updates every caller.
+struct FunctionCell
+{
+    NativeProcedure procedure = nullptr;
+};
+
 // Closures hold a weak reference so they can reinstall their program's
 // state when called outside it, without keeping finished programs alive.
 struct ModuleState : std::enable_shared_from_this<ModuleState>
@@ -50,6 +57,9 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
     std::shared_ptr<maindo::EvalCache> eval_cache;
     std::shared_ptr<Code> code;
     std::map<std::string, Box, std::less<>> slots;
+    std::unordered_map<std::string, std::unique_ptr<FunctionCell>, NameHash, std::equal_to<>> function_cells;
+    // The directory of the program's entry module, where its REPL finds project modules.
+    std::string project_root;
     struct EvalFunction
     {
         Object callable;

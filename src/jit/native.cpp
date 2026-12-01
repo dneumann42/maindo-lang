@@ -1,4 +1,4 @@
-#include "native_jit.hpp"
+#include "native.hpp"
 
 #include <llvm-c/Analysis.h>
 #include <llvm-c/Core.h>

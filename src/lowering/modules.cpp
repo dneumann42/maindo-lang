@@ -35,7 +35,9 @@ void Lowering::register_definitions(Space &space, const Node &program, bool over
             const bool class_binding = kind == ":=" && form.children.size() == 3 &&
                                        symbol(form.children[1]).starts_with("$class-") &&
                                        head(form.children[2]) == "declare-class";
-            const bool value = kind == ":=" && ((!space.key.empty() && !overlay) || class_binding || type_binding);
+            // An in-module overlay defines the module's own values.
+            const bool value = kind == ":=" &&
+                ((!space.key.empty() && (!overlay || in_module_overlay())) || class_binding || type_binding);
             if (!procedure && !value) return;
             const auto &parts = form.children;
             check(parts.size() >= 3 && !symbol(parts[1]).empty(), "invalid module definition");
@@ -47,6 +49,7 @@ void Lowering::register_definitions(Space &space, const Node &program, bool over
             check(seen.insert(name).second && (overlay || existing == space.entries.end()),
                   "duplicate definition: " + name);
             Entry entry{&space, name, &form, {}, nullptr};
+            entry.overlay = overlay;
             if (procedure)
             {
                 entry.definition = define(parts, 2, kind == "fun");
@@ -61,10 +64,15 @@ void Lowering::register_definitions(Space &space, const Node &program, bool over
                 {
                     if (!entry.native_id)
                     {
+                        // A replacement in an already linked module needs a
+                        // symbol of its own. Callers reach it through its cell.
+                        const bool replacement = overlay && in_module_overlay();
                         auto linkage = space.key.empty()
                             ? (native_emission ? native_emission->entry_symbol + "." + name : name)
+                            : replacement ? native_emission->entry_symbol + "." + space.key + "." + name
                             : space.linkage_key + "." + name;
                         entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
+                        if (replacement) entry.function->make_local();
                     }
                 }
             }
@@ -378,8 +386,9 @@ void Lowering::prepare_modules(const SourceLibrary &library)
                 space.linkage_key += "#" + native_emission->entry_symbol;
                 if (space.native)
                 {
-                    space.storage_key += "#" + std::to_string(space.native->generation);
-                    space.linkage_key = space.storage_key;
+                    // Every generation of a module shares the program's
+                    // values, so a reload updates the running program.
+                    space.linkage_key = space.key + "#" + std::to_string(space.native->generation);
                     space.already_linked = space.native->already_linked;
                 }
                 else if (auto builtin = native_emission->linked_builtins.find({space.source->library, space.source->name});

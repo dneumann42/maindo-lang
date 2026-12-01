@@ -41,7 +41,7 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
     else
     {
         expand_modules(active, expanded_overlay);
-        if (emission && emission->nominal_identities)
+        if ((emission && emission->nominal_identities) || (!emission && live_mode()))
             version_nominal_types(overlay ? &expanded_overlay : nullptr);
         link_modules(active, LinkPhase::AfterExpansion);
         warm_command_cache();
@@ -64,6 +64,11 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
     }
 
     lower_entry(active, bindings, environment);
+    // The active module is already linked, so compile only its replacements.
+    if (in_module_overlay())
+        for (const auto &name : overlay_definitions)
+            if (const auto *entry = own(active, name); entry && entry->function)
+                procedure(*entry->function, *entry->definition, {}, name);
     lower_reachable_definitions();
     optimize_dispatch();
     finish_integer_functions();

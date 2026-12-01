@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <ostream>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 namespace maindo
@@ -47,7 +48,11 @@ struct Frame
 };
 
 thread_local std::vector<Frame> frames;
+thread_local std::size_t trace_floor = 0;
 }
+
+TraceBoundary::TraceBoundary() noexcept : previous(std::exchange(trace_floor, frames.size())) {}
+TraceBoundary::~TraceBoundary() { trace_floor = previous; }
 
 std::string source_position(std::string_view text, std::uint32_t offset)
 {
@@ -115,18 +120,21 @@ std::string source_trace(const SourceText &source, std::uint32_t offset, std::st
 
 std::string stack_trace()
 {
-    if (frames.empty()) return {};
+    const auto floor = std::min(trace_floor, frames.size());
+    if (frames.size() == floor) return {};
     std::ostringstream out;
-    auto origin = std::find_if(frames.rbegin(), frames.rend(), [](const Frame &frame) {
+    const auto end = frames.rend() - static_cast<std::ptrdiff_t>(floor);
+    auto origin = std::find_if(frames.rbegin(), end, [](const Frame &frame) {
         return frame.offset != no_offset && !std::string_view(frame.file).starts_with("<builtin>/maindo/");
     });
-    if (origin == frames.rend())
-        origin = std::find_if(frames.rbegin(), frames.rend(), [](const Frame &frame) {
+    // Inside a boundary, library frames alone do not locate the error.
+    if (origin == end && floor == 0)
+        origin = std::find_if(frames.rbegin(), end, [](const Frame &frame) {
             return frame.offset != no_offset;
         });
-    if (origin != frames.rend()) out << source_window(origin->file, origin->text, origin->offset);
+    if (origin != end) out << source_window(origin->file, origin->text, origin->offset);
     out << "Stack trace (most recent call first)\n";
-    for (auto it = frames.rbegin(); it != frames.rend(); ++it)
+    for (auto it = frames.rbegin(); it != end; ++it)
     {
         out << "  at " << it->name << " (" << it->file;
         if (it->offset != no_offset) out << ':' << source_position(it->text, it->offset);

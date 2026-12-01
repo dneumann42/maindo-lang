@@ -368,6 +368,21 @@ std::optional<Value> Block::call(const Function &callee, const std::vector<Value
   return std::nullopt;
 }
 
+Value Block::call_pointer(const Value &callee, Type result, const std::vector<Value> &args)
+{
+  require_open();
+  require(callee.type() == Type::pointer(), "indirect callee must be a pointer");
+  require(!result.is_void(), "indirect call requires a result");
+  std::string instruction = "call " + result.str() + ' ' + operand(callee) + '(';
+  for (std::size_t i = 0; i < args.size(); ++i)
+  {
+    if (i != 0)
+      instruction += ", ";
+    instruction += typed(args[i]);
+  }
+  return emit_value(result, instruction + ')');
+}
+
 std::optional<Value> Block::invoke(const Function &callee, const std::vector<Value> &args,
                                    const Block &normal, const Block &unwind)
 {
@@ -517,6 +532,14 @@ Value Module::bytes(std::string_view data)
   constants_.push_back(name + " = private unnamed_addr constant [" +
                        std::to_string(data.size() + 1) + " x i8] c\"" + escaped + "\\00\"");
   return Value(Type::pointer(), name, nullptr, this);
+}
+
+Value Module::pointer_global(std::string_view name)
+{
+  const auto symbol = global_name(name);
+  if (pointer_globals_.insert(symbol).second)
+    constants_.push_back(symbol + " = internal global ptr null");
+  return Value(Type::pointer(), symbol, nullptr, this);
 }
 
 void Module::write(std::ostream &out) const

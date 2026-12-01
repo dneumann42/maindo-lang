@@ -1,5 +1,5 @@
 #include "diagnostics.hpp"
-#include "evaluator.hpp"
+#include "jit/jit.hpp"
 #include "reader.hpp"
 
 #include <doctest/doctest.h>

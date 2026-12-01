@@ -58,7 +58,7 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
         // The compiler's own forms take a fixed number of operands.
         static const std::map<std::string_view, std::pair<std::size_t, std::size_t>> forms{
             {"quote", {1, 1}}, {"read", {1, 1}}, {"eval", {1, 2}}, {"$repl-input", {2, 2}},
-            {"$start-http-repl", {2, 2}}, {"$repl-module-exports", {1, 1}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
+            {"$repl-module-exports", {1, 1}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
             {"$set", {2, 2}}, {"$rebind", {2, 2}}, {"$local", {2, 2}}, {"return", {1, 1}}, {"$if", {2, 3}}, {"$while", {2, 2}}, {"catch-raised", {3, 3}},
             {"move", {1, 1}}, {"ref", {1, 1}}, {"&", {1, 1}}, {"read-ref", {1, 1}}, {"@", {1, 1}},
             {"write-ref", {2, 2}}, {"@=", {2, 2}}};
@@ -101,12 +101,6 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
         if (op == "$if" && (p.size() == 3 || p.size() == 4)) return choose(node, scope, expected);
         if (op == "lambda" && p.size() >= 2) return lambda(node, scope);
         if (op == "catch-raised" && p.size() == 4) return catch_raised(p, scope);
-        if (op == "$start-http-repl")
-        {
-            require(expression(p[1], scope), named("Int"), p[1]);
-            require(expression(p[2], scope), named("Environment"), p[2]);
-            return named("Int");
-        }
         if (op == "$repl-module-exports")
         {
             require(expression(p[1], scope), text, p[1]);

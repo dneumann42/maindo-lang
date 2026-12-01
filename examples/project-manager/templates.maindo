@@ -1,0 +1,34 @@
+; Project templates. Each template's source becomes the project's
+; main.maindo, with each NAME replaced by the project name.
+
+export [templates template-source]
+
+templates := [
+    (
+        record [
+            name    = "hello"
+            summary = "Prints a greeting"
+            source  = "echo \"Hello from NAME\"\n"
+        ]
+    )
+    (
+        record [
+            name    = "counter"
+            summary = "Counts in a loop"
+            source  = \
+                "count := &+ 0\nwhile (< (@ count) 3) {\n    count @= (+ (@ count) 1)\n    echo \"NAME counted \" (@ count)\n}\n"
+        ]
+    )
+    (
+        record [
+            name    = "tui"
+            summary = "A terminal UI"
+            source  = \
+                "use maindo.Ui as ui\nuse maindo.Tui as tui\n\ntui.run-terminal (lambda { ui.heading \"NAME\" }) \"ctrl-q\"\n"
+        ]
+    )
+]
+
+fun template-source index Number project String -> String {
+    replace-text templates.[index].source "NAME" project
+}

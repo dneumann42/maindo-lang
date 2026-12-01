@@ -82,11 +82,25 @@ source expression.
 **Full IR** shows the entire generated LLVM module. Scroll with the mouse wheel
 or **Page Up** and **Page Down**.
 
-New input sees the published exports. Previously compiled functions and saved
-closures keep their direct calls and module globals. Dispatch through a
-compatible generic sees updated methods. A compilation or initialization
-failure keeps the previous module active. Output and other external effects
-from a failed initializer may persist.
+A reload runs the module's top level again, along with the modules that use
+it. Every caller then uses the new definitions, including code compiled
+earlier, saved function values, and generic dispatch. Module values start over
+from their new initializers. A struct keeps its class when its declaration is
+unchanged. A changed declaration creates a new class, and existing values keep
+the old one. A compilation or initialization failure restores the previous
+definitions and values. Output and other external effects from a failed
+initializer may persist.
+
+To replace individual definitions without running the module again, start the
+input with an `in-module` line:
+
+```maindo
+in-module Counter
+fun number -> Int { 43 }
+```
+
+The definitions after that line replace the module's own, as if they were in
+its file. Values are rebound, and methods are registered for the module.
 
 ### Attach to a running program over HTTP
 
@@ -119,31 +133,39 @@ Each listener generates a fresh token. Maindo removes its credential file on
 clean exit. After an abrupt stop, a stale file can remain. Starting a listener
 on the same port replaces it with a fresh credential.
 
-A compiled program can expose its own environment, including references to
-live state. For example, run this source with `bin/maindo --run PATH`:
+A compiled program serves its own modules. For example, save this source as
+`main.maindo` in an empty directory and run `bin/maindo --run main.maindo`:
 
 ```maindo
 use maindo.ReplEval import [start-http-repl]
 
-scope := (make-environment)
+fun describe count Number -> String { interpolate "count: " count }
 counter := &+ 0
-fun identity x Number -> Number { x }
-behavior := &+ identity
-environment-define scope "counter" counter
-environment-define scope "behavior" behavior
-start-http-repl 8787 scope
+start-http-repl 8787 (make-environment)
 while true {
     line := read-line "Press Enter to show the count> "
     when (== line nothing) { ^ nothing }
-    operation := @ behavior
-    echo (operation (@ counter))
+    echo (describe (@ counter))
 }
 ```
 
-Send `counter @= 42` and press Enter to see the program print `42`. Send
-`behavior @= (lambda x Number -> Number { * x 2 })` and press Enter again to
-see `84`. The running loop reads the function reference on each iteration.
-Direct compiled calls keep their existing targets.
+Send `in-module Main` and `counter @= 42` on separate lines, then press Enter
+to see `count: 42`. Send the following input, then press Enter again to see
+`total: 42`:
+
+```maindo
+in-module Main
+fun describe count Number -> String { interpolate "total: " count }
+```
+
+A program built with evaluation enabled calls its project functions through
+cells that redefinition updates. Functions stored as values call the new
+definitions too. A REPL in the program loads modules from the directory of the
+program's entry module. It shares the program's module values, so `reload` and
+`in-module` change the running program. A module whose top level is still
+running, such as one in its main loop, cannot be reloaded. Use `in-module` to
+replace its definitions instead. Programs built with `--no-eval` call functions
+directly.
 
 The HTTP thread handles the connection. Evaluation runs under the existing
 program lock while waiting for terminal input or when your event loop calls
@@ -151,3 +173,38 @@ program lock while waiting for terminal input or when your event loop calls
 503. Terminal input is unavailable inside HTTP evaluations. Use port `0`
 to let the operating system assign a port. `start-http-repl` returns the
 bound port, and the listener closes when the program exits.
+
+A terminal UI redraws after each HTTP evaluation, so changes appear without a
+key press. Error reports leave out the program frames that were waiting at the
+checkpoint.
+
+### Drive a running program from the terminal REPL and Emacs
+
+`--connect PORT` starts the REPL against a program's listener instead of a
+local environment. Add `--repl-port` so an editor can send code through the
+same REPL, where each input joins the transcript.
+
+```sh
+bin/maindo --run examples/project-manager/main.maindo   # serves port 8787
+bin/maindo --connect 8787 --repl-port 8788              # in another terminal
+```
+
+`maindo-mode.el` sends code to `maindo-repl-port` (default `8788`):
+
+| Key | Command |
+| --- | --- |
+| `C-c C-c`, `C-M-x` | Evaluate the top-level form at point in the file's module |
+| `C-c C-r` | Evaluate the region in the file's module |
+| `C-c C-k` | Save the file and reload its module |
+| `C-c :` | Evaluate code from the minibuffer in the file's module |
+| `C-c C-p` | Choose the REPL port |
+| `C-c C-z` | Show the evaluation log |
+
+Results appear in the echo area. Errors and multiline output open
+`*maindo-eval*`. Input that contains only `use` and `import` lines stays in
+effect for later input.
+
+Code from a file is sent with `in-module` and the module named after the
+file, so `C-c C-c` on a `fun`, value, `struct`, or `method` replaces that
+definition in the running program. See
+[the project manager example](examples/project-manager/README.md).

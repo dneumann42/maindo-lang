@@ -1,5 +1,5 @@
 #include "diagnostics.hpp"
-#include "evaluator.hpp"
+#include "jit/jit.hpp"
 #include "primitives.hpp"
 #include "runtime.hpp"
 

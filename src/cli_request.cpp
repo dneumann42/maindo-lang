@@ -1,6 +1,6 @@
 #include "cli_request.hpp"
 
-#include "evaluator.hpp"
+#include "jit/jit.hpp"
 #include "libraries.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"

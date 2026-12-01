@@ -318,7 +318,7 @@ Type Checker::make_struct(const std::vector<Node> &p, Scope &scope)
         for (const auto &[name, field] : *fields)
         {
             const auto found = declared_fields.find(name);
-            if (found == declared_fields.end()) fail(p[2], "undeclared field in class " + klass->name + ": " + name);
+            if (found == declared_fields.end()) fail(p[2], "undeclared field in class " + std::string(public_nominal_name(klass->name)) + ": " + name);
             require(field, found->second, p[2]);
         }
         for (const auto &[name, field] : declared_fields)

@@ -5,7 +5,7 @@ use maindo.Tui import [TerminalDriver TerminalTheme]
 use maindo.Ui as ui
 use maindo.Ui import [present]
 use maindo.LayoutResolve import [larger smaller]
-use maindo.ReplEval import [evaluate quit-command]
+use maindo.ReplEval import [evaluate quit-command remote-port handle-http-input]
 use maindo.ReplWidgets import [show-footer frame-input transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen ModuleExpansion module-tree module-panel card-lines card-width card-inset panel-edge]
 
 export [terminal-repl repl-theme]
@@ -90,16 +90,14 @@ fun terminal-repl driver TerminalDriver -> Nothing {
     dirty := &+ false
     done := &+ false
 
-    run-line := lambda line String {
-        when (quit-command line) { done @= true, ^ nothing }
-        when (== line "") { ^ nothing }
-        history @= append (@ history) line
-        history-index @= (length (@ history))
-        draft @= ""
-        printed := $capture-output (lambda { evaluate line }) (lambda prompt output {
+    ; Evaluate input and add its card. Return its output and whether it succeeded.
+    run-input := lambda line String {
+        ok := &+ true
+        printed := $capture-output (lambda { ok @= (evaluate line), nothing }) (lambda prompt output {
             read-terminal-line driver prompt (interpolate (@ transcript) ">> " line "\n" output)
         })
-        ir := ($repl-ir)
+        ; A connected program compiles the input, so there is no local IR.
+        ir := if (== (remote-port) nothing) ($repl-ir) else ""
         reveal @= (length (@ results))
         results @= append (@ results) (ReplResult line printed ir)
         transcript @= (interpolate (@ transcript) ">> " line "\n" printed)
@@ -109,8 +107,24 @@ fun terminal-repl driver TerminalDriver -> Nothing {
         narrow-modules @= false
         ui.blur app
         dirty @= true
+        record [ok = (@ ok), printed = printed]
+    }
+    run-line := lambda line String {
+        when (quit-command line) { done @= true, ^ nothing }
+        when (== line "") { ^ nothing }
+        history @= append (@ history) line
+        history-index @= (length (@ history))
+        draft @= ""
+        run-input line
         nothing
     }
+    ; Input from HTTP clients, such as an editor, joins the transcript.
+    ; The input wait then reports a resize so the loop redraws.
+    handle-http-input (lambda source String -> Boolean {
+        outcome := run-input source
+        print outcome.printed
+        outcome.ok
+    })
     submit := lambda delivery {
         line := check-type (@ input) String
         when (== line "") { ^ nothing }

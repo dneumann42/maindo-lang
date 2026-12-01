@@ -1,11 +1,11 @@
-export [evaluate quit-command line-repl start-http-repl serve-local-repl-over-http]
+export [evaluate quit-command line-repl start-http-repl serve-local-repl-over-http connect-remote remote-port repl-title handle-http-input]
 
 banner := "Maindo repl (0.0.0)"
 environment := (make-environment)
 
-fun start-http-repl port Int scope Environment -> Int { $start-http-repl port scope }
-
-fun serve-local-repl-over-http port Int -> Int { start-http-repl port environment }
+; The port of a running program whose HTTP REPL evaluates input instead of
+; the local environment.
+remote (&+ (| Int Nothing)) := &+ nothing
 
 fun help {
     echo "Enter Maindo code to evaluate it. Type q or quit to exit."
@@ -13,21 +13,64 @@ fun help {
 
 environment-define environment "help" help
 
-fun evaluate line String -> Nothing {
+fun connect-remote port Int -> Nothing { remote @= port }
+
+fun remote-port -> (| Int Nothing) { @ remote }
+
+fun repl-title -> String {
+    port := @ remote
+    if (is port Int) (interpolate "Maindo REPL → 127.0.0.1:" port) else "Maindo REPL"
+}
+
+; Print the result or error of evaluating input in scope. Report whether it succeeded.
+fun evaluate-in scope Environment line String -> Boolean {
     try {
-        result := $repl-input line environment
+        result := $repl-input line scope
         echo result
+        true
     } catch error {
         details := error-details error
         if details { print details } else { echo error }
+        false
     }
-    nothing
+}
+
+; Evaluate in the connected program, or locally when there is none.
+fun evaluate line String -> Boolean {
+    port := @ remote
+    unless (is port Int) { ^ evaluate-in environment line }
+    try {
+        reply := $repl-remote-eval port line
+        print reply.text
+        reply.ok
+    } catch error {
+        echo error
+        false
+    }
+}
+
+; Serve scope to HTTP clients. Requests run when the program reaches a
+; checkpoint, such as waiting for terminal input or calling repl-poll.
+fun start-http-repl port Int scope Environment -> Int {
+    $serve-http-repl port (lambda source String -> Boolean { evaluate-in scope source })
+}
+
+; HTTP clients evaluate through this handler. The terminal REPL replaces it
+; so their input appears in its transcript.
+http-handler (&+ (String -> Boolean)) := &+ evaluate
+
+fun handle-http-input handler (String -> Boolean) -> Nothing { http-handler @= handler }
+
+fun serve-local-repl-over-http port Int -> Int {
+    $serve-http-repl port (lambda source String -> Boolean { (@ http-handler) source })
 }
 
 fun quit-command line String -> Boolean { one-of line ["q" "quit"] }
 
 fun line-repl {
     echo banner
+    port := @ remote
+    when (is port Int) { echo "Evaluating in the program at 127.0.0.1:" port }
     while true {
         line := read-line ">> "
         when (or (== line nothing) (quit-command line)) { ^ nothing }

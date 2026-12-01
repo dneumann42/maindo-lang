@@ -5,6 +5,7 @@ use maindo.Format import [format-source]
 parser := command-line {
     flag "repl" ["--repl" "-i"] "Start an interactive REPL"
     option "repl-port" ["--repl-port"] "PORT" "Serve the interactive REPL over HTTP on loopback"
+    option "connect" ["--connect" "-c"] "PORT" "Start a REPL that evaluates in the program serving PORT"
     flag "run" ["--run" "-r"] "Compile and run the source"
     flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
     flag "format" ["--format"] "Format source and write it to stdout"
@@ -28,8 +29,9 @@ fun dispatch parsed {
         print (usage parser "maindo [OPTIONS] [PATH] [-- ARGS...]")
         ^ nothing
     }
+    repl-mode := or options.repl options.connect
     actions := 0
-    when options.repl { actions @= + actions 1 }
+    when repl-mode { actions @= + actions 1 }
     when options.run { actions @= + actions 1 }
     when options.build { actions @= + actions 1 }
     when options.ast { actions @= + actions 1 }
@@ -50,12 +52,18 @@ fun dispatch parsed {
         write (format-source (read-source-file path) name)
         ^ nothing
     }
-    when (and options.repl-port (not options.repl)) {
-        fail "--repl-port requires --repl"
+    when (and options.repl-port (not repl-mode)) {
+        fail "--repl-port requires --repl or --connect"
     }
-    when options.repl {
+    when repl-mode {
         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {
             fail "--repl does not accept a source path or build options"
+        }
+        target := options.connect
+        when (is target String) {
+            remote := number target
+            unless (and (is remote Int) (> remote 0)) { fail "--connect requires a port number" }
+            maindo.ReplEval.connect-remote remote
         }
         port-option := options.repl-port
         when (is port-option String) {

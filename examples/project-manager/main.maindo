@@ -1,0 +1,168 @@
+; Maindo project manager. Creates small Maindo projects from templates and
+; lists the projects in ./workspace. It serves an HTTP REPL so you can
+; redefine any of its functions and values while it runs. See README.md.
+
+use maindo.Ui as ui
+use maindo.Ui import [Disclosure EditorState]
+use maindo.Tui as tui
+use maindo.Layout import [grow]
+use maindo.ReplEval import [start-http-repl]
+use Templates import [templates template-source]
+
+workspace := "workspace"
+title     := "Maindo projects"
+
+; Interface state.
+projects (&+ (List String)) := &+ []
+selected        := &+ -1
+name            := &+ ""
+name-editor     := (EditorState)
+template-index  := &+ 0
+template-picker := (Disclosure)
+status          := &+ "Ready"
+
+fun project-path project String -> String { interpolate workspace "/" project }
+
+fun project-label project String -> String { interpolate "• " project }
+
+fun refresh-projects -> Nothing {
+    exec-words ["mkdir" "-p" workspace]
+    listing := exec-words ["ls" "-1" workspace]
+    found (List String) := []
+    for entry (items (lines listing)) {
+        when (not (== entry "")) { found @= append (move found) entry }
+    }
+    projects @= move found
+    when (>= (@ selected) (length (@ projects))) { selected @= -1 }
+    nothing
+}
+
+fun valid-name text String -> Boolean {
+    and (not (== text "")) (not (contains-text text "/")) \
+        (not (starts-with text "."))
+}
+
+fun find-index values (List String) value String -> Number {
+    index := 0
+    while (< index (length values)) {
+        when (== values.[index] value) { ^ index }
+        index += 1
+    }
+    -1
+}
+
+fun create-project -> Nothing {
+    project := trim-text (@ name)
+    cond {
+        (not (valid-name project)) = {
+            status @= "Enter a project name without slashes."
+        }
+        (one-of project (@ projects)) = {
+            status @= interpolate project " already exists."
+        }
+        (not (< (@ template-index) (length templates))) = {
+            status @= "Choose a template."
+        }
+        true = {
+            exec-words ["mkdir" "-p" (project-path project)]
+            output := open-file-stream \
+                (interpolate (project-path project) "/main.maindo") "w"
+            stream-write output (template-source (@ template-index) project)
+            (refresh-projects)
+            selected @= find-index (@ projects) project
+            name @= ""
+            ui.select-text name-editor 0 0
+            status @= interpolate "Created " project " from " \
+                templates.[(@ template-index)].name "."
+        }
+    }
+    nothing
+}
+
+fun project-details -> Object {
+    index := @ selected
+    when (or (< index 0) (>= index (length (@ projects)))) {
+        ^ ui.caption "Select a project to see its source."
+    }
+    project := (@ projects).[index]
+    source  := read-source-file \
+        (interpolate (project-path project) "/main.maindo")
+    ui.column {
+        ui.label (interpolate (project-path project) "/main.maindo")
+        do {
+            rows := []
+            for line (items (lines source)) {
+                rows @= append (move rows) (ui.caption line)
+            }
+            move rows
+        }
+    }
+}
+
+fun project-list -> Object {
+    when (== (length (@ projects)) 0) { ^ ui.caption "No projects yet." }
+    ui.column {
+        do {
+            buttons := []
+            for row (range 0 (length (@ projects))) {
+                project := (@ projects).[row]
+                text    := if (== row (@ selected)) \
+                    (interpolate (project-label project) " ◂") else \
+                    (project-label project)
+                button  := ui.button (interpolate "project-" row) text \
+                    (lambda delivery { selected @= row })
+                buttons @= append (move buttons) button
+            }
+            move buttons
+        }
+    }
+}
+
+fun new-project-form -> Object {
+    names (List String) := []
+    for template (items templates) {
+        names @= append (move names) template.name
+    }
+    ui.column {
+        ui.labeled "Name" {
+            ui.text-field "name" name 24 (placeholder = "my-project") \
+                (state = name-editor)
+        }
+        ui.labeled "Template" {
+            ui.combo-box "template" names template-index template-picker
+        }
+        when (< (@ template-index) (length templates)) {
+            ui.caption templates.[(@ template-index)].summary
+        }
+        ui.button "create" "Create" (lambda delivery { (create-project) })
+    }
+}
+
+fun view -> Object {
+    ui.column {
+        padding = 1
+        gap     = 1
+        ui.heading title
+        ui.row {
+            gap   = 2
+            width = (grow)
+            ui.card "Projects" { (project-list) }
+            ui.column {
+                gap   = 1
+                width = (grow)
+                ui.card "New project" { (new-project-form) }
+                ui.card "Source" { (project-details) }
+            }
+        }
+        ui.caption (@ status)
+    }
+}
+
+arguments := (program-arguments)
+requested := if (> (length arguments) 0) (number arguments.[0]) else 8787
+port      := start-http-repl (check-type requested Int) (make-environment)
+status @= interpolate "REPL on 127.0.0.1:" port ". Ctrl+Q quits."
+(refresh-projects)
+; The view is a function value, so a new definition of view takes effect
+; on the next frame.
+tui.run-terminal view "ctrl-q"

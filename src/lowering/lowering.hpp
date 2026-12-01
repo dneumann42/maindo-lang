@@ -122,6 +122,8 @@ struct Entry
     Function *function = nullptr;
 
     std::uint64_t native_id = 0;
+    // Defined by eval or REPL input rather than by the module's source.
+    bool overlay = false;
 
     bool is_command() const { return definition && is_command_declaration(head(*form)); }
     bool is_value() const { return !definition; }
@@ -304,6 +306,19 @@ private:
                              bool allow_defaults = true);
 
     std::optional<Value> emit_call(Code &code, const Function &function, const std::vector<Value> &args);
+
+    // A program that can evaluate code calls a project module's functions
+    // through cells that redefinition updates. Built-in modules and command
+    // libraries call their functions directly.
+    bool live_mode() const { return eval_enabled && !compile_time; }
+    bool live(const Entry &entry) const;
+    static std::string live_key(const Entry &entry) { return entry.space->key + "." + entry.name; }
+    // The function that calls entry's current definition.
+    Function &live_trampoline(const Entry &entry);
+    // Publishes the definitions of names, or of every function in space's source.
+    void define_live_functions(Code &code, const Space &space,
+                               const std::set<std::string, std::less<>> *names = nullptr);
+    bool in_module_overlay() const { return native_emission && native_emission->in_module && eval_overlay; }
 
     std::optional<Value> call(Code &code, std::string_view name, IRType type, std::vector<Value> args);
 
@@ -511,5 +526,8 @@ private:
     std::vector<const Entry *> pending_functions;
     std::set<const Entry *> queued_functions;
     std::size_t next_lambda = 0;
+    std::map<std::string, Function *, std::less<>> live_trampolines;
+    // The names an in-module overlay defines.
+    std::set<std::string, std::less<>> overlay_definitions;
 };
 }

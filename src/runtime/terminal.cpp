@@ -131,7 +131,8 @@ bool wait_terminal_input(std::int64_t columns, std::int64_t rows)
     {
         const auto size = terminal_dimensions();
         if (size.ws_col && (size.ws_col != columns || size.ws_row != rows)) return false;
-        runtime_detail::poll_http_repl();
+        // A remote evaluation may have changed what the screen shows.
+        if (runtime_detail::poll_http_repl()) return false;
         const auto timeout = size.ws_col ? 75 : -1;
         const auto ready = poll(&input, 1, runtime_detail::has_http_repl() ? 50 : timeout);
         if (ready > 0) return true;

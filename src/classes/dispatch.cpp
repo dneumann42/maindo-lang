@@ -147,12 +147,12 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
         for (std::size_t i = 0; i < args.size(); ++i)
         {
             if (i) message += ", ";
-            message += class_of(args[i])->name;
+            message += public_nominal_name(class_of(args[i])->name);
         }
         throw std::runtime_error(message + ")");
     }
     throw std::runtime_error("no method for " + generic->name +
-                             (args.empty() ? "" : " on class " + class_of(args.front())->name));
+                             (args.empty() ? "" : " on class " + std::string(public_nominal_name(class_of(args.front())->name))));
 }
 
 Object dispatch(const GenericRef &generic, std::vector<Object> args)
