@@ -184,7 +184,7 @@ print custom
             " returns executable syntax, while "
             code { "source-parts text name" }
             " preserves layout information such as comments and nested groups for "
-            "tools. A source-part record carries its kind, original text, multiline "
+            "tools. A source-part record has its kind, original text, multiline "
             "flag, and children. "
             code { "name" }
             " labels diagnostics. Use "
@@ -212,13 +212,13 @@ assert (== (text-column \"abc\" 4) 7)
             code { "syntax-kind" }
             " names a node's kind: list, pair, postfix, symbol, type, string, number, or char. "
             code { "syntax-type" }
-            " returns a node's type annotation or nothing, "
+            " returns a node's class annotation or nothing, "
             code { "make-type name parameters" }
-            " builds a type, and "
+            " builds a class expression, and "
             code { "syntax-at value node" }
             " makes syntax that reports errors at node's location. "
             code { "field-specification" }
-            " splits a field declaration into its symbol and optional type. "
+            " splits a field declaration into its name and optional class. "
             code { "pair" }
             " builds the same two-element tuple used for record entries and raised "
             "errors."
@@ -352,9 +352,9 @@ assert (== (record [entry]).amount 42)
                         }
                     }
                     tr {
-                        td { "Type checks" }
+                        td { "Class checks" }
                         td {
-                            code { "check-type value Type" }
+                            code { "check-type value ClassName" }
                             " returns the value if it matches and reports a runtime error otherwise"
                         }
                     }
@@ -362,14 +362,14 @@ assert (== (record [entry]).amount 42)
                         td { "Generic declarations" }
                         td {
                             code { "declare-generic" }
-                            " builds a typed generic from a name, parameter types, and result type"
+                            " defines a generic from its name, parameter classes, and result class"
                         }
                     }
                     tr {
                         td { "Class declarations" }
                         td {
                             code { "declare-class" }
-                            " registers a type with required generics and fields, and "
+                            " registers a class with required generics and fields, and "
                             code { "make-field-class" }
                             " constructs an explicit class with bases and fields"
                         }
@@ -384,7 +384,7 @@ assert (== (record [entry]).amount 42)
                             code { "typed-method-lambda" }
                             " inspect method forms. "
                             code { "register-typed-method" }
-                            " installs an implementation for a generic and a list of argument types"
+                            " installs an implementation for a generic and a list of argument classes"
                         }
                     }
                 }
@@ -402,7 +402,7 @@ assert (== (try { raise-value 42 } catch value { value }) 42)
 
     (Handbook.chapter "text" "Text" (Html.fragment {
         p {
-            "Strings hold UTF-8 text, and "
+            "Strings use UTF-8 encoding, and "
             code { "maindo.Text" }
             " treats them as sequences of Unicode characters. The prelude includes it, "
             "so its functions need no import. Positions count characters, not bytes. "
@@ -538,18 +538,17 @@ assert (== (concat-text [\"a\" #\"é\" \"!\"]) \"aé!\")
 
     (Handbook.chapter "evaluation" "How evaluation works" (Html.fragment {
         p {
-            "A command returns the code it builds as syntax, so it never needs "
             code { "eval" }
-            ". A running program uses "
-            code { "eval" }
-            " to parse or execute code that becomes available at runtime."
+            " runs code supplied at runtime. Commands already return syntax for the "
+            "compiler to process at the call site."
         }
 
         Handbook.subheading "evaluation-evaluating-a-command-argument" "Evaluating a command argument"
 
         p {
-            "A command receives argument syntax during compilation and returns syntax."
-            " In this example, "
+            "In "
+            code { "evaluate-first (+ base 2)" }
+            ", "
             code { "arguments.[0]" }
             " is the syntax for "
             code { "+ base 2" }
@@ -654,7 +653,7 @@ assert (== (update 40) 42)
 
         p {
             code { "eval" }
-            " accepts an optional second argument: an environment holding extra name "
+            " accepts an optional second argument: an environment with additional name "
             "bindings. Create one with "
             code { "make-environment" }
             ", add entries with "
@@ -862,11 +861,13 @@ int main()
         }
     }))
 
-    (Handbook.chapter "types-and-dispatch" "Types, classes, and generics" (Html.fragment {
+    (Handbook.chapter "types-and-dispatch" "Classifications and method selection" (Html.fragment {
         p {
-            "Type names start with a capital letter. A binding, parameter, or field can"
-            " carry a type after its name. A type on the first line of a block declares"
-            " the block's result."
+            "Use a class annotation after a binding, parameter, or field name to specify "
+            "what it accepts. To specify the result of a block, put "
+            code { "-> ClassName" }
+            " before its opening brace. Class names are capitalized, and class expressions "
+            "can also describe collections, references, and function signatures."
         }
 
         div {
@@ -889,11 +890,11 @@ int main()
                     }
                     tr {
                         td { code { "(& A B)" } }
-                        td { "Values that satisfy both types" }
+                        td { "Values that satisfy both classes" }
                     }
                     tr {
                         td { code { "(| A B)" } }
-                        td { "Values that satisfy either type" }
+                        td { "Values that satisfy either class" }
                     }
                     tr {
                         td { code { "(Number String -> Boolean)" } }
@@ -908,11 +909,12 @@ int main()
         }
 
         p {
-            "Union and intersection take their operands after the operator, inside parentheses. In a function "
-            "type, the arrow comes after all the parameters. Use parentheses to nest "
-            "another function type. "
+            "Put the classes after the operator when you write a union or intersection. "
+            "In a function signature, list the parameter classes before the arrow and "
+            "the result class after it. Use parentheses when a parameter or result is "
+            "itself a function signature. "
             code { "Bool" }
-            " is an alias for "
+            " is another name for "
             code { "Boolean" }
             "."
         }
@@ -942,17 +944,22 @@ assert (is (&+ 1) OwningReference)
         Handbook.subheading "types-and-dispatch-records-and-structural-classes" "Records and structural classes"
 
         p {
-            code { "struct Vec3 x Number y Number z Number" }
-            " declares a structural class and a constructor named "
+            "The declaration defines a class with three fields and a constructor "
+            "named "
             code { "Vec3" }
-            ". Constructor arguments can be positional or named. Field types are "
-            "optional. Use a regular "
+            ". You can supply constructor arguments by position or by name. Field "
+            "annotations are optional, and you can write a regular "
             code { "fun" }
-            " with default arguments if you want a custom constructor. A standalone "
+            " with default arguments for a custom constructor."
+        }
+
+        p {
+            "Use "
             code { "class Point Self.x Number Self.y Number" }
-            " specifies the shape without generating a constructor. A record or another"
-            " struct satisfies that shape if the required fields are present and their "
-            "values have the declared types."
+            " when you only want to describe the fields. Any record or struct with numeric "
+            "values in both fields satisfies "
+            code { "Point" }
+            "."
         }
 
         Handbook.example "struct Vec3 x Number y Number z Number
@@ -992,22 +999,25 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
 "
 
         p {
-            "A capability class lists the operations its members must support. "
+            "A classification can require fields and generic methods. For example, "
             code { "String" }
             " requires "
             code { "characters" }
-            " to return its Unicode characters in order and "
+            " to return Unicode characters in order and "
             code { "size" }
-            " to return their count. A capability class can "
-            "also include "
-            code { "Self.field Type" }
-            " requirements. "
-            code { "is value Type" }
-            " checks membership, while "
-            code { "is Type OtherType" }
-            " checks subtyping. For a field requirement, the second form uses the "
-            "declared field types. The value form checks actual fields, including on "
-            "plain records."
+            " to return their count. Write a field requirement as "
+            code { "Self.field ClassName" }
+            "."
+        }
+
+        p {
+            "Use "
+            code { "is value ClassName" }
+            " to check a value, including the actual contents of any required fields. "
+            "With two classes, as in "
+            code { "is Vec3 Point" }
+            ", Maindo checks whether the first satisfies the second using the declared "
+            "field classes."
         }
 
         p {
@@ -1078,7 +1088,7 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
             code { "Exponentiable" }
             " ("
             code { "**" }
-            "). Native types such as "
+            "). Built-in class names such as "
             code { "Int" }
             ", "
             code { "Real" }
@@ -1090,7 +1100,7 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
             code { "List" }
             ", and "
             code { "Record" }
-            " are available directly as type literals."
+            " can be used directly in class expressions."
         }
 
         Handbook.subheading "types-and-dispatch-passing-functions" "Passing functions"
@@ -1112,35 +1122,35 @@ assert (== (render label 42) \"42\")
         ol {
             li {
                 strong { "Read declarations." }
-                " The reader folds compound type terms and expands program-scope "
+                " The reader assembles class expressions and expands top-level "
                 code { "generic" }
                 ", "
                 code { "class" }
                 ", and "
                 code { "struct" }
-                " declarations into bindings. A type stores a name and ordered child types."
-                " In a function type the last child is the result. A closure's runtime "
-                "signature has its declared parameter types, or Object, and the result "
-                "type the checker found for its body."
+                " declarations into bindings. A class expression stores a name and any "
+                "class arguments. In a function signature the result comes last. A "
+                "closure's signature uses its declared parameter classes (or Object "
+                "if omitted) and the class the checker infers for its result."
             }
             li {
                 strong { "Collect and infer." }
                 " The checker collects every module's declarations and top-level methods, "
-                "then walks expressions, tracking each binding's type at each point. It "
-                "checks a function body for each combination of argument types it "
+                "then follows the expressions to track each binding's class as it changes. It "
+                "checks a function body for each combination of argument classes it "
                 "receives, iterating recursive calls until their result settles. When "
-                "branches yield different types the checker joins them into a union, "
+                "branches yield different classes, the checker combines them into a union, "
                 "dropping members other members include. Conditions narrow the bindings "
                 "they test."
             }
             li {
-                strong { "Compare types." }
+                strong { "Compare classes." }
                 " An actual union must have every member accepted by the target. An "
                 "expected union accepts any matching alternative. An expected intersection "
                 "requires every component. An actual intersection can establish a subtype "
-                "through any component. Lists and records compare corresponding type "
-                "arguments covariantly. Functions compare parameters in reverse order and "
-                "results in the ordinary direction. For example, a function accepting "
+                "through any component. Lists and records can use more specific class "
+                "arguments than expected. A function can accept broader parameter "
+                "classes and return a more specific class. For example, a function accepting "
                 code { "Object" }
                 " and returning "
                 code { "String" }
@@ -1156,34 +1166,34 @@ assert (== (render label 42) \"42\")
                 code { "Self" }
                 " from the first parameter declared as "
                 code { "Self" }
-                " or from the type object passed to a "
+                " or from the class passed to a "
                 code { "(type Self)" }
-                " parameter. The checker substitutes that type throughout the signature and "
+                " parameter. The checker substitutes that class throughout the signature and "
                 "checks each argument. A method's result must satisfy the signature. "
                 "Nothing checks arguments or results while the program runs."
             }
             li {
-                strong { "Prove capability membership." }
+                strong { "Check class requirements." }
                 " Check required record fields and look for a method for each required "
-                "operation. Each method must accept the entire required argument tuple for "
-                "the prospective member. In that tuple, "
+                "operation. Each method must accept the full list of arguments required for "
+                "the class being checked. In that list, "
                 code { "Self" }
                 " and unrestricted "
                 code { "Object" }
-                " positions represent the prospective member. Fixed types remain fixed. An "
-                "in-progress query cannot prove itself, so a method specialized on a "
-                "capability cannot establish that same capability without independent "
-                "evidence."
+                " positions use the class being checked. Other positions keep their "
+                "declared classes. A method that already requires membership in a "
+                "class needs independent evidence to establish that same membership."
             }
             li {
                 strong { "Dispatch." }
-                " Filter the method table by all argument types. Method A dominates B when "
-                "every A parameter is a subtype of its B counterpart and at least one is "
-                "strictly narrower. Invoke the unique undominated method. Incomparable "
-                "matches report ambiguity. Missing matches report a dispatch error. "
+                " Compare all arguments against the available methods. A method is more "
+                "specific if every parameter is at least as specific as the "
+                "corresponding parameter of another method and at least one is narrower. "
+                "Maindo calls the single most specific match and reports an error if "
+                "there is no match or no single best match. "
                 "Registering the same signature again replaces its implementation. The "
-                "checker splits union arguments into cases and requires a method for each; "
-                "the call's type joins the results of the selected method and of any "
+                "checker splits union arguments into cases and requires a method for each, "
+                "the call's inferred class combines the results of the selected method and of any "
                 "narrower one the values may reach. The runtime performs the selection, so "
                 "a value of a class built while the program runs reaches its methods "
                 "through a generic passed as a value."
@@ -1191,10 +1201,9 @@ assert (== (render label 42) \"42\")
         }
 
         p {
-            "Existing explicit class values and receiver methods continue to work. A "
-            "legacy receiver method is considered after typed dispatch finds no "
-            "applicable method. Named structural classes are looked up in the current "
-            "program's class registry."
+            "If no method signature matches, Maindo tries a method registered on the "
+            "first argument's class. Named structural classes are looked up among the "
+            "classes registered in the current program."
         }
 
         Handbook.subheading "types-and-dispatch-explicit-class-values-and-receiver-methods" "Explicit class values and receiver methods"
@@ -1206,7 +1215,7 @@ assert (== (render label 42) \"42\")
             code { "struct class-value field-record" }
             " creates an instance. "
             code { "generic \"label\" arity" }
-            " creates a generic value without a typed declaration. A receiver method "
+            " creates a generic by naming it and giving its argument count. A receiver method "
             "can target the base class or the derived class. "
             code { "supports" }
             " checks whether an operation can be used on a value, and "
@@ -1259,7 +1268,7 @@ echo (measure sample)
 meter := make-class \"Meter\" [] [
     (method-entry measure (lambda self { (check-type self Record).value }))
 ]
-; The values of a class built while the program runs have type Object, so
+; The compiler knows values of classes built at runtime only as Object, so
 ; calls reach its methods through the generic as a value.
 fun send operation Generic value { operation value }
 sample := struct meter (record [value = 40])
@@ -1271,10 +1280,10 @@ assert (== (send measure sample) 42)
         Handbook.subheading "types-and-dispatch-choosing-among-overloaded-methods" "Choosing among overloaded methods"
 
         p {
-            "Every argument participates in typed dispatch. You can use a concrete "
-            "type, a compound type such as "
+            "You can mix specific classes, expressions such as "
             code { "(List Number)" }
-            ", or an unconstrained argument in the same method table."
+            ", and unannotated parameters in methods for the same generic. Maindo "
+            "compares the classes of all arguments to find the most specific match."
         }
 
         Handbook.example "generic summarize Object Object -> String
@@ -1340,7 +1349,7 @@ python3 tests/compatibility_tests/run.py bin/maindo --case 'diagnostic-*' --case
             code { "Int" }
             " and "
             code { "Real" }
-            " types. Normal runs compare against it and exit nonzero on a mismatch. "
+            " classes. Normal runs compare against it and exit nonzero on a mismatch. "
             "When behavior changes intentionally or the fixture inventory grows, review"
             " every snapshot change against the expected result."
         }
@@ -1406,7 +1415,7 @@ python3 tests/compatibility_tests/run.py bin/maindo --case 'diagnostic-*' --case
                     tr {
                         td { code { "docs-*" } }
                         td {
-                            "Published examples for language syntax, evaluation, types, classes, "
+                            "Published examples for language syntax, evaluation, classes, "
                             "control flow, functions, commands, iterators, references, I/O, libraries, "
                             "and CLI generation"
                         }
@@ -1515,17 +1524,17 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    A dot immediately followed by a digit after the integer part starts a
    decimal fraction. Suffixes attach directly to the preceding primary or
    suffix with no spacing around the dot. Quotation takes a full term.
-   A capitalized term is a type literal. Parenthesized type constructors
-   apply type parameters, as in (List Number) and (Record Symbol String).
-   Reference types put their operator before the element, as in &Reader,
+   A capitalized term can name a class. Pass class arguments inside
+   parentheses, as in (List Number) and (Record Symbol String).
+   Reference classes put their operator before the element, as in &Reader,
    &+Number, or &^(List Number). Parentheses around an operator alone
    name the reference kind without an element constraint.
    Commands, functions, bindings, and parameters start with a lowercase
    letter. Capitalized names can also name constructors in call position.
-   Arrow types are parenthesized
-   and list their parameter types before the arrow.
+   Function signatures go in parentheses with the parameter classes before
+   the arrow and the result class after it.
 
-   line_spacing keeps a form on the same logical line. A comment ends at
+   line_spacing excludes unescaped newlines. A comment ends at
    the next newline. A backslash followed by a newline continues the line.
    spacing also accepts unescaped newlines. It is used between forms and
    inside parentheses, index expressions, and string interpolations.
@@ -1544,9 +1553,9 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    is recognized inside parentheses and retains its postfix origin.
    A leading ^ wraps the remaining form as (return ...).
 
-   A type term directly before := or = annotates the binding, as in
-   (:= x (List Number) value). An arrow and type before the opening brace
-   annotate the block's return type, as in fun greet -> String { ^ \"Hello\" }.
+   A class expression directly before := or = annotates the binding, as in
+   (:= x (List Number) value). Write an arrow and a class before the opening
+   brace to annotate the result, as in fun greet -> String { ^ \"Hello\" }.
 
    In fun and lambda parameter lists, (name = expression) supplies a
    default. A call can supply (name = expression) to bind a parameter by
@@ -1555,7 +1564,7 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    order in the procedure scope, with earlier parameters already bound.
    = only builds pairs; compare values with (== left right).
    At definition sites, a parameter is a name optionally followed by a
-   type term, as in (fun first values (List Number) body).
+   class expression, as in (fun first values (List Number) body).
 
    Quotation produces (quote term). Indexing produces ([] receiver index),
    and member access produces (. receiver name). An interpolated string

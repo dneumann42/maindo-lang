@@ -6,17 +6,11 @@ use handbook
 chapters := [
     (Handbook.chapter "html-and-css" "Generate HTML and CSS" (Html.fragment {
         p {
-            "Use "
-            code { "maindo.Html" }
-            " and "
-            code { "maindo.Css" }
-            " to generate static pages from Maindo. This documentation site uses both "
-            "modules. The example below writes a complete page to standard output. Save"
-            " it as "
+            "The example renders a complete HTML document to standard output. Save it as "
             code { "page.maindo" }
-            ", then run "
-            code { "bin/maindo -r page.maindo > page.html" }
-            "."
+            " and run "
+            code { "bin/maindo --run page.maindo > page.html" }
+            " to write the page to a file."
         }
 
         Handbook.example "use maindo.Html import [doctype]
@@ -41,43 +35,45 @@ echo (doctype) (Html.html {
         Handbook.subheading "html-and-css-elements-and-attributes" "Elements and attributes"
 
         p {
-            code { "Html.html { ... }" }
-            " builds the root element. "
-            code { "Html.fragment { ... }" }
-            " builds siblings without a root. Inside either declarative block, a bare "
-            "tag name plus a block produces a child element. For a computed tag name or"
-            " a standalone element, use "
-            code { "Html.tag name { ... }" }
-            ", which evaluates its children as ordinary Maindo forms. "
-            code { "Html.div" }
-            ", "
-            code { "Html.h1" }
-            ", and "
+            "Start a document with "
+            code { "Html.html" }
+            ", or use "
+            code { "Html.fragment" }
+            " for several elements without a shared root. Inside either block, a tag "
+            "name followed by braces creates a child element. Use "
+            code { "Html.tag" }
+            " to build a standalone element or to supply a tag name computed by your "
+            "program. Helpers such as "
             code { "Html.p" }
-            " provide the same explicit style for common tags."
+            ", "
+            code { "Html.div" }
+            ", and "
+            code { "Html.h1" }
+            " also build standalone elements."
         }
 
         p {
             "Write attributes as "
             code { "name = value" }
-            ". "
+            ". A value of "
             code { "nothing" }
-            " omits an attribute. For HTML boolean attributes such as "
-            code { "checked" }
-            ", "
+            " leaves the attribute out. For a boolean attribute such as "
+            code { "disabled" }
+            ", use "
             code { "true" }
-            " emits a bare attribute and "
+            " to include it or "
             code { "false" }
-            " omits it. Other attributes stringify their value. Lists of children "
-            "flatten recursively. A child that evaluates to "
+            " to leave it out. Other attribute values are converted to text."
+        }
+
+        p {
+            "You can pass lists of children, including nested lists. A child that returns "
             code { "nothing" }
-            ", such as "
-            code { "(if false \"hidden\")" }
-            ", contributes no markup. Void tags such as "
-            code { "input" }
+            " contributes no markup. Elements such as "
+            code { "br" }
             " and "
             code { "img" }
-            " reject children."
+            " cannot have children."
         }
 
         p {

@@ -63,19 +63,28 @@ echo (doctype) "\n" (Html.html {
         meta { name = "description", content = "Learn Maindo and look up its syntax, compiler, and bundled libraries." }
         title { "Maindo Documentation" }
         style { Theme.styles }
+        script { read-source-file "docs/app/theme.js" }
     }
     body {
         a { class = "skip", href = "#main", "Skip to content" }
         header {
             class = "site-header"
-            a { href = "#main", class = "brand", "Maindo" }
-            span { class = "site-label", "Documentation" }
             div {
-                class = "search"
-                hidden = true
-                label { for = "search", class = "sr-only", "Search documentation" }
-                input { id = "search", type = "search", placeholder = "Search documentation…", autocomplete = "off", aria-controls = "results" }
-                kbd { "/" }
+                class = "header-inner"
+                a { href = "#main", class = "brand", "Maindo docs" }
+                div {
+                    class = "search"
+                    hidden = true
+                    label { for = "search", class = "sr-only", "Search documentation" }
+                    input { id = "search", type = "search", placeholder = "Search documentation…", autocomplete = "off", aria-controls = "results" }
+                    kbd { "/" }
+                }
+                label {
+                    class = "theme-switch"
+                    hidden = true
+                    input { id = "dark-mode", type = "checkbox", role = "switch" }
+                    "Dark mode"
+                }
             }
         }
         div {
@@ -97,12 +106,10 @@ echo (doctype) "\n" (Html.html {
                 div {
                     id = "handbook"
                     div {
-                        class = "hero"
-                        h1 { "Maindo\nDocumentation" }
-                        p { "Learn the language, build native programs, and look up the tools and modules that ship with Maindo." }
+                        h1 { "Maindo documentation" }
                         div {
                             class = "actions"
-                            a { class = "primary", href = "#build-and-run-your-first-program", "Write your first program" }
+                            a { href = "#build-and-run-your-first-program", "Write your first program" }
                             a { href = "#quick-reference", "Quick reference" }
                         }
                     }

@@ -6,47 +6,48 @@ use handbook
 chapters := [
     (Handbook.chapter "calls-values-and-bindings" "Calls, values, and bindings" (Html.fragment {
         p {
-            "Write the command or function name first, followed by space-separated "
-            "arguments. A line normally ends the call. Parenthesize a call to use its "
-            "result as an argument. For a zero-argument call used as an expression, "
-            "write "
-            code { "(name)" }
-            ". A bare name fetches a value. Bare function names can be passed as "
-            "values. For example, "
-            code { "callback := read-line" }
-            " stores the function and "
-            code { "(callback)" }
-            " calls it. A path works the same way: "
-            code { "m.name" }
-            " fetches a value and "
-            code { "(m.name)" }
-            " calls it."
+            "A call such as "
+            code { "echo \"Total: \" total" }
+            " takes space-separated arguments and normally ends at the newline. "
+            "Parentheses mark a nested call. In "
+            code { "echo (+ 20 22)" }
+            ", the result of the addition becomes one argument to "
+            code { "echo" }
+            "."
         }
 
         p {
-            "Numbers, double-quoted strings, "
-            code { "true" }
-            ", "
-            code { "false" }
-            ", and "
-            code { "nothing" }
-            " are values. Only "
+            "A zero-argument function call needs parentheses. For example, "
+            code { "callback := read-line" }
+            " stores the function itself, while "
+            code { "(callback)" }
+            " reads a line by calling it."
+        }
+
+        p {
+            "In a condition, only "
             code { "false" }
             " and "
             code { "nothing" }
-            " are false in conditions. A semicolon starts a comment. A backslash "
-            "immediately before a newline continues the line. Commas can separate forms"
-            " on the same line. Braces group forms into a block that returns its last "
-            "value. An empty block returns "
-            code { "nothing" }
-            ". Use "
+            " count as false."
+        }
+
+        p {
+            "Use "
             code { "name := expression" }
-            " to define a binding in the current scope. Use "
+            " to introduce a binding in the current scope and "
             code { "name @= expression" }
-            " to update an existing binding. An assignment "
-            "returns "
+            " to update it. Assignments return "
             code { "nothing" }
-            ". A new local binding inside a block is visible within that block."
+            ". A name introduced inside a block stays local to that block, and the block "
+            "returns the value of its last expression, or "
+            code { "nothing" }
+            " if empty."
+        }
+
+        p {
+            "Use a comma to separate expressions on one line or a backslash immediately "
+            "before a newline to continue an expression. A semicolon starts a comment."
         }
 
         Handbook.example "total := + 40 1
@@ -62,14 +63,15 @@ assert (== nothing nothing)
 "
 
         p {
-            "Use the arithmetic and comparison operators in prefix position. "
-            code { "==" }
-            " compares two values. "
+            "Arithmetic and comparisons use the same call syntax. Write "
+            code { "+ 20 22" }
+            " for addition and "
+            code { "== total 42" }
+            " to compare values. The separate "
             code { "=" }
-            " never compares: written between a key and a value, as in "
+            " syntax builds a pair, as in "
             code { "(name = value)" }
-            ", it builds a pair, which also marks named arguments and defaults in "
-            "function signatures and calls."
+            ", which also represents named arguments and parameter defaults."
         }
 
         Handbook.example "assert (== (+ 20 22) 42)
@@ -102,33 +104,44 @@ assert (not false)
             code { "!=" }
             " are generics. Add a "
             code { "method" }
-            " to define their behavior for your own types."
+            " to define how they work with a class you add."
         }
     }))
 
     (Handbook.chapter "lists-records-and-text" "Lists, records, and text" (Html.fragment {
         p {
-            "Square brackets and "
+            "Use square brackets or "
             code { "list" }
-            " both construct lists. Indices start at zero. "
+            " to build a list. Indices start at zero, so "
+            code { "values.[0]" }
+            " reads the first item. "
             code { "append" }
-            " returns a list with one extra item, and "
+            " returns a list with one extra item. "
             code { "length" }
-            " counts list items, Unicode scalar values in a string, or the children of "
-            "a syntax form. Out-of-range indices and missing record keys raise errors. "
-            "A record takes a list of entries. Each "
-            code { "key = value" }
-            " is a two-element tuple. A bare name on the left becomes a symbol key. To "
-            "compute a key from a binding, use an expression such as "
-            code { "(symbol name)" }
-            ". Unpaired entries use their zero-based position in the input list as the "
-            "key. If a key occurs more than once, the last entry wins."
+            " counts items in a list, Unicode scalar values in a string, or children "
+            "in a syntax form."
         }
 
         p {
-            "The dot form uses a literal symbol key. The bracket form evaluates its "
-            "index or key expression. A string, a symbol with the same text, and quoted"
-            " syntax are distinct values."
+            "To build a record, pass "
+            code { "record" }
+            " a list of entries. Each "
+            code { "key = value" }
+            " is a pair, and a bare name on the left becomes a symbol key. To compute a "
+            "key from a binding, use an expression such as "
+            code { "(symbol name)" }
+            ". Maindo uses the entry's zero-based position as the key for an item without "
+            "an explicit pair. If you supply a key more than once, the last entry wins."
+        }
+
+        p {
+            "Use "
+            code { "entry.name" }
+            " to read a field by its literal symbol key, or "
+            code { "entry.[key]" }
+            " to evaluate an expression for the key. A string, a symbol with the same "
+            "spelling, and quoted syntax are distinct values. Reading a missing key or "
+            "an index outside the list raises an error."
         }
 
         Handbook.example "numbers := list 20 21
@@ -237,7 +250,7 @@ echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
         p {
             "A "
             code { "Char" }
-            " holds one Unicode scalar value. Write it with "
+            " represents one Unicode scalar value. Write it with "
             code { "#\"…\"" }
             " or construct it with "
             code { "char" }
@@ -298,23 +311,37 @@ assert (== (replace-text \"a-b-c\" \"-\" \", \") \"a, b, c\")
 assert (== (lines \"one\\ntwo\\n\") [\"one\" \"two\"])
 shouted := []
 for character (items \"héllo\") {
-    shouted := append (move shouted) (if (== character #\"l\") #\"L\" else character)
+    shouted @= append (move shouted) (if (== character #\"l\") #\"L\" else character)
 }
 assert (== (concat-text shouted) \"héLLo\")
 assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
 "
     }))
 
-    (Handbook.chapter "types-and-inference" "Types and inference" (Html.fragment {
+    (Handbook.chapter "types-and-inference" "Classifications and inference" (Html.fragment {
         p {
-            "Every expression has a static type, and the compiler checks the whole "
-            "program, with the modules it uses, before it emits any code. Types come "
-            "from literals, bindings, procedure bodies, and calls. A function whose "
-            "parameters are not all declared is checked for each combination of "
-            "argument types it is called with, so a procedure that returns its argument "
-            "can be called at different types, and its result has the argument's type. "
-            "A declared result bounds a function's result; the call still has the more "
-            "precise type its body produces."
+            "A classification can require fields or generic methods. "
+            code { "class HasAmount Self.amount Number" }
+            " requires an "
+            code { "amount" }
+            " field of classification "
+            code { "Number" }
+            ". The record "
+            code { "record [amount = 42]" }
+            " satisfies "
+            code { "HasAmount" }
+            "."
+        }
+
+        p {
+            "The compiler works out which class describes each expression as it checks "
+            "the program and the modules it uses. If you leave a parameter unannotated, "
+            "the compiler can check the function with the argument classes it sees at "
+            "each call. In the example below, "
+            code { "identity" }
+            " returns a string when given a string and a number when given a number. "
+            "Annotating the result sets a requirement for what the function can return, "
+            "and the compiler can still infer a more specific result for a particular call."
         }
 
         Handbook.example "fun identity value { value }
@@ -326,20 +353,22 @@ assert (== (decrement (apply-one identity 43)) 42)
 " "{\"no_eval\": true}"
 
         p {
-            "A type is written with a capitalized name. "
+            "Class names start with a capital letter. You can use "
             code { "Number" }
-            " is a type value and "
+            " on its own, or give a class an argument, as in "
             code { "(List Number)" }
-            " describes a list of numbers. Nest type applications as in "
+            ". Nest these expressions to describe values such as "
             code { "(List (List Number))" }
-            ". Write a tag as a separate term right after a binding or parameter name, "
-            "as in "
-            code { "values (List Number)" }
-            ". Write "
-            code { "-> Type" }
-            " before a block's opening brace to constrain its return value, including "
-            "explicit returns. A tagged binding keeps its declared type across "
-            "assignments."
+            "."
+        }
+
+        p {
+            "Put a class after the name of a binding, parameter, or field to specify what "
+            "it accepts. Put "
+            code { "-> ClassName" }
+            " before the opening brace of a block to specify what it returns, including "
+            "values returned early. Assignments to an annotated binding must satisfy "
+            "its declared classification."
         }
 
         Handbook.example "fun first values (List Number) -> Number {
@@ -352,95 +381,105 @@ assert (== (to-text (List Number)) \"(List Number)\")
 " "{\"no_eval\": true}"
 
         p {
-            "Because a capitalized name is a type, commands and functions always start "
-            "with a lowercase letter."
+            "Choose lowercase names for functions and commands so that Maindo reads them "
+            "as callable names. Capitalized names denote classes or symbol values."
         }
 
         p {
-            "Annotations are checked when the program compiles. Nothing checks them "
-            "while it runs: a program tests a value's type only when it asks, with "
+            "The compiler checks annotations as part of compilation. To test a value "
+            "explicitly, use "
             code { "is" }
             ", "
             code { "check-type" }
             ", or "
             code { "supports" }
-            ". "
+            ", depending on whether you want to test class membership, require it, or "
+            "check for a particular operation."
+        }
+
+        p {
+            "Every value satisfies "
             code { "Object" }
-            " is the type of every value. Any value can be passed where an "
+            ". If the compiler only knows a value as "
             code { "Object" }
-            " is expected, but a value of type "
-            code { "Object" }
-            " must be narrowed before it is used as anything narrower. The results of "
+            ", as with the result of "
             code { "eval" }
-            " and caught errors have type "
-            code { "Object" }
-            ". "
+            " or a caught error, check its class before using it in a more specific way. "
+            "A plain "
             code { "List" }
-            " without an element type is a list of objects, and "
+            " allows any element class, and "
             code { "Never" }
-            " has no values. A class type uses the class's declared name, and a "
-            "derived class also satisfies its capability types."
+            " describes a class with no values."
         }
 
         Handbook.subheading "types-and-inference-unions-and-narrowing" "Unions and narrowing"
 
         p {
+            "Use "
             code { "(| A B)" }
-            " holds a value of either type, and "
+            " to accept a value that satisfies either class and "
             code { "(& A B)" }
-            " a value of both. A list's type is a list of the union of its items' types:"
-            " "
+            " to require both. The first is a union and the second is an intersection. "
+            "The compiler describes a mixed list such as "
             code { "[1 \"a\"]" }
-            " is a "
+            " as "
             code { "(List (| Int String))" }
-            ", and an empty list is a "
+            ", and an empty list as "
             code { "(List Never)" }
-            ". Lists are values, so a list of a narrower type can be used as a list of "
-            "a wider one. A reference cell is shared, so its type must match exactly; a "
-            "cell made without a declared type holds any value of its initial value's "
-            "general type, such as any number for "
-            code { "&+ 0" }
             "."
         }
 
         p {
-            "A binding has the type of the value last assigned to it. Where branches "
-            "join, as after "
+            "You can pass a list with a more specific element class where a broader one "
+            "is expected. A reference cell needs an exact match for its element class "
+            "because another reference can write to it. If you leave out the class when "
+            "creating a cell, the compiler uses the general class of its initial value. "
+            "For example, the cell created by "
+            code { "&+ 0" }
+            " accepts any number."
+        }
+
+        p {
+            "The compiler follows assignments, so an unannotated binding can have a "
+            "different class after an update. At a point where several paths meet, such "
+            "as after an "
             code { "if" }
-            " or around a loop, it has the union of their types. A declared binding "
-            "accepts only values of its type. A condition narrows the bindings it tests: "
-            code { "is x T" }
-            " gives "
+            " or a loop, the compiler keeps the union of the possible classes. An "
+            "annotated binding accepts only values that satisfy its declared class."
+        }
+
+        p {
+            "A test can give the compiler more information inside a branch. After "
+            code { "is x Int" }
+            ", the true branch can use "
             code { "x" }
-            " the type "
-            code { "T" }
-            " where it is true and removes "
-            code { "T" }
-            " where it is false, comparing with "
+            " as an integer, and the false branch can rule out integers from its known "
+            "alternatives. This is called narrowing. Comparing with "
             code { "nothing" }
             " tests for "
             code { "Nothing" }
-            ", and a binding used as a condition is not "
+            ", and a binding used as a condition excludes "
             code { "nothing" }
-            " where it is true. Narrowing follows "
-            code { "if" }
-            ", "
+            " in the true branch."
+        }
+
+        p {
+            "The same rules apply in "
             code { "when" }
             ", "
             code { "unless" }
             ", "
             code { "cond" }
-            ", "
+            ", and the logical operators "
             code { "and" }
             ", "
             code { "or" }
             ", and "
             code { "not" }
-            ", since they are all built from the same branch, and applies to fields of "
-            "a binding, as in "
+            ". You can also narrow a field with a check such as "
             code { "is entry.value Int" }
-            ". A module binding that a function assigns is not narrowed; copy it into a "
-            "local binding first."
+            ". If a function can assign to a module binding, copy it into a local "
+            "binding before narrowing it."
         }
 
         Handbook.example "values := [1 2.0]
@@ -464,39 +503,49 @@ assert (== (sum 20 22) 42)
 " "{\"no_eval\": true}"
 
         p {
-            "A last parameter written "
+            "Write "
             code { "name..." }
-            " receives the remaining arguments as a list. A type after it is the type "
-            "each of those arguments must have. A record literal of "
-            code { "name = value" }
-            " entries has those fields, and reading a field it does not have is an "
-            "error; a computed key reads the union of its fields' types. A method must "
-            "be registered at the top level of a module, where the compiler sees it. "
-            "When a type cannot be inferred, as for functions that call each other "
-            "without declared results, the compiler asks for an annotation."
+            " as the last parameter to collect the remaining arguments in a list. "
+            "An annotation on that parameter applies to each argument in the list."
         }
 
-        Handbook.subheading "types-and-inference-using-capability-types" "Using capability types"
+        p {
+            "For a record literal, the compiler tracks each field from its "
+            code { "name = value" }
+            " entries and rejects a read of a missing field. If the key is computed, the "
+            "result can belong to any of the record's field classes."
+        }
 
         p {
-            "Capability types describe operations that a value supports. "
+            "Register methods at the top level of a module so the compiler can find "
+            "them. If the compiler cannot infer a result, as can happen when functions "
+            "call each other, give the result a class annotation."
+        }
+
+        Handbook.subheading "types-and-inference-using-capability-types" "Requiring a method"
+
+        p {
+            "A parameter annotated with "
             code { "Sized" }
-            " supports "
+            " accepts values with an applicable "
             code { "size" }
-            ", "
+            " method. The example calls that method on a string and a list. "
             code { "Ordered" }
-            " supports "
+            " requires "
             code { "less-than" }
             ", and "
             code { "Stringable" }
-            " supports "
+            " requires "
             code { "tostring" }
-            ". Use them in signatures to accept different value types through the same "
-            "interface. Use "
-            code { "is value Type" }
-            " to test membership and "
-            code { "is Actual Expected" }
-            " to test subtyping."
+            "."
+        }
+
+        p {
+            "Use "
+            code { "is value ClassName" }
+            " to test a value. You can also pass two classes, as in "
+            code { "is String Sized" }
+            ", to ask whether values described by the first class satisfy the second."
         }
 
         Handbook.example "fun count value Sized -> Number {
@@ -512,7 +561,7 @@ assert (is true Bool)
 " "{\"no_eval\": true}"
 
         p {
-            "Other built-in types include "
+            "Other built-in classes include "
             code { "Nothing" }
             ", "
             code { "Symbol" }
@@ -544,11 +593,11 @@ assert (is true Bool)
 
     (Handbook.chapter "structs-classes-and-generic-calls" "Structs, classes, and generic calls" (Html.fragment {
         p {
-            "A "
+            "Use "
             code { "struct" }
-            " declaration gives a type named fields and creates a constructor with the "
-            "same name. Put each field's optional type after its name. Pass constructor "
-            "arguments by position or by name, and read fields with dot access."
+            " to declare named fields and create a constructor under the same name. Each "
+            "field can have a class annotation. You can pass constructor arguments by "
+            "position or by name and use a dot to read a field."
         }
 
         Handbook.example "struct Quantity amount Number unit String
@@ -562,26 +611,27 @@ assert (is (record [amount = 42]) HasAmount)
 " "{\"no_eval\": true}"
 
         p {
-            "A "
+            "Use "
             code { "class" }
-            " declaration describes what a value must provide. "
+            " to declare a classification. In the example, "
+            code { "Quantity" }
+            " and the record both satisfy "
             code { "HasAmount" }
-            " requires a numeric field named "
+            " through their "
             code { "amount" }
-            ". A struct or record with that field satisfies the class. A class can "
-            "also require generic operations, as "
+            " field. The next example uses "
             code { "Measurable" }
-            " does below."
+            " to require a method."
         }
 
         p {
             "Declare a generic with "
-            code { "generic name ArgumentType ... -> ResultType" }
-            ". The types go in argument order. Name the arguments in each "
+            code { "generic name ArgumentClass ... -> ResultClass" }
+            ". List the classes in argument order, then give the arguments names in each "
             code { "method" }
-            ", where their types determine when that implementation applies. "
+            ", where the parameter classes tell Maindo when it can use that implementation. "
             code { "Self" }
-            " ties a generic signature to the type of its receiver."
+            " ties the signature to the class supplied by an argument."
         }
 
         Handbook.example "struct Quantity amount Number
@@ -603,20 +653,76 @@ assert (== (combine value 2) \"unsupported\")
 " "{\"no_eval\": true}"
 
         p {
-            "Typed dispatch considers all argument positions. When several methods apply, "
-            "the winner must be at least as specific as every other match in every "
-            "position and more specific in at least one. Incomparable best matches are "
-            "ambiguous."
+            "Maindo considers every argument when choosing a method. To prefer one method "
+            "over another, each of its parameter classes must be at least as specific "
+            "as the corresponding class in the other method, and at least one must be "
+            "more specific. Discard any match with a more specific match. If more than "
+            "one match remains, the call is ambiguous. Generic calls take positional arguments."
+        }
+
+        Handbook.subheading "structs-classes-and-generic-calls-unions-and-intersections" "Combining classifications with | and &"
+
+        p {
+            code { "(| A B)" }
+            " is a union. A value can satisfy either classification. "
+            code { "(& A B)" }
+            " is an intersection. A value must satisfy both. Both forms put the "
+            "operator inside the parentheses and can combine more than two classifications."
         }
 
         p {
-            "A generic can also take a type object. In a signature such as "
+            "You can name the result with "
+            code { "class" }
+            " or write the expression directly in an annotation. Here "
+            code { "AmountInput" }
+            " accepts a number or a value with an "
+            code { "amount" }
+            " field. The "
+            code { "describe-amount" }
+            " method requires both an "
+            code { "amount" }
+            " field of classification "
+            code { "Number" }
+            " and a "
+            code { "unit" }
+            " field of classification "
+            code { "String" }
+            "."
+        }
+
+        Handbook.example "struct Quantity amount Number unit String
+class HasAmount Self.amount Number
+class HasUnit Self.unit String
+
+class AmountInput (| Number HasAmount)
+fun amount-of value AmountInput -> Number {
+    if (is value Number) value else value.amount
+}
+
+generic describe-amount (& HasAmount HasUnit) -> String
+method describe-amount value (& HasAmount HasUnit) -> String {
+    interpolate value.amount \" \" value.unit
+}
+
+plain := record [amount = 42]
+measured := Quantity 42 \"items\"
+assert (== (amount-of 42) 42)
+assert (== (amount-of plain) 42)
+assert (== (amount-of measured) 42)
+assert (not (is \"42\" AmountInput))
+assert (not (is plain (& HasAmount HasUnit)))
+assert (is measured (& HasAmount HasUnit))
+assert (== (describe-amount measured) \"42 items\")
+" "{\"no_eval\": true}"
+
+        p {
+            "A generic can also receive a class as an argument. In a signature such as "
             code { "generic low (type Self) -> Self" }
-            ", the argument supplies the type and the result is a value of that type. "
+            ", the argument supplies the class and the result must satisfy that class. "
             code { "enum" }
             " defines a named union of symbol values and installs the methods for the "
             code { "Enum" }
-            " class. Use the enum's type with "
+            " class. Use the enum name with "
             code { "low" }
             " and "
             code { "high" }
@@ -793,12 +899,11 @@ assert (not (or))
 
     (Handbook.chapter "functions-and-closures" "Functions and closures" (Html.fragment {
         p {
-            "Define a named function with "
             code { "fun" }
-            " at file scope. Its arguments are evaluated once, from left to right. The "
-            "body returns its last value or an explicit "
+            " declares a function at file scope. A call evaluates arguments once, from "
+            "left to right. The body returns its last value unless you return early with "
             code { "^ expression" }
-            ", which is shorthand for "
+            ", which is short for "
             code { "return expression" }
             "."
         }
@@ -831,11 +936,9 @@ assert (== (add-two 40) 42)
 
         p {
             code { "lambda" }
-            " creates a callable and captures used local values by value. Capturing a "
-            "shared reference copies its handle, so the closure can observe later "
-            "updates to the same cell. Named functions receive local inputs through "
-            "their parameters and can also refer to file-level bindings. A lambda "
-            "captures enclosing local names used in its code. A local name appearing "
+            " captures the enclosing local bindings it uses by copying their values. "
+            "If a captured value is a shared reference, the copy still points to the "
+            "same cell, so the closure can see later writes. A local name appearing "
             "only inside a string passed to "
             code { "eval" }
             " does not cause a capture."
@@ -844,13 +947,11 @@ assert (== (add-two 40) 42)
 
     (Handbook.chapter "commands-and-syntax" "Commands and syntax" (Html.fragment {
         p {
-            "Every call names a command. A function is a command whose arguments are "
-            "evaluated before it runs and which closes over the names around it. A "
+            "Use "
             code { "command" }
-            " definition makes the other kind: it receives its arguments as syntax, "
-            "runs while the program compiles, and returns the syntax that replaces the"
-            " call. The returned syntax is compiled where the call was, so its names "
-            "resolve there."
+            " to work with argument expressions during compilation. The command returns "
+            "syntax to replace the call, and the compiler resolves names in that "
+            "replacement in the caller's scope."
         }
 
         p {
@@ -1062,7 +1163,7 @@ assert (== total 42)
 let answer 42
 assert (== answer 42)
 
-command reset-counter { '(count @= 0) }
+command reset-counter { '(count := 0) }
 (reset-counter)
 count += 1
 assert (== count 1)
@@ -1083,7 +1184,7 @@ assert (== temporary \"unchanged\")
             code { "nothing" }
             " ends iteration. "
             code { "items" }
-            " reads from a list. Pass an enum type, as in "
+            " reads from a list. Pass an enum name, as in "
             code { "items Justify" }
             ", to visit its members in declaration order. "
             code { "range start end" }
@@ -1093,12 +1194,10 @@ assert (== temporary \"unchanged\")
             code { "for item iterator { ... }" }
             " binds each item in the block and stops when the iterator returns nothing. "
             code { "into-list iterator" }
-            " consumes the remaining items and returns them in order. Because "
+            " returns the remaining items in order. "
             code { "nothing" }
-            " ends iteration, a list cannot hold it: a list literal or "
+            " ends iteration. Using it as a list element in a literal or with "
             code { "append" }
-            " given "
-            code { "nothing" }
             " raises an error. Use "
             code { "false" }
             " for an absent value."
@@ -1157,7 +1256,7 @@ assert (== (into-list (countdown 3)) [3 2 1 0])
             code { "& binding" }
             " to borrow an existing binding. A parameter declared "
             code { "&T" }
-            " accepts a borrowed reference to a value of type "
+            " accepts a borrowed reference to a value that satisfies "
             code { "T" }
             ". Use "
             code { "@" }
@@ -1167,8 +1266,8 @@ assert (== (into-list (countdown 3)) [3 2 1 0])
             "a borrowed reference operate on the original binding. Inside a branch that "
             "narrows a binding with "
             code { "is" }
-            ", assignments to the binding must fit the narrowed type. A borrow taken "
-            "there uses that type, which also constrains later writes while the borrow "
+            ", assignments to the binding must fit the narrower class. A borrow taken "
+            "there uses that class, which also constrains later writes while the borrow "
             "may still be live."
         }
 
@@ -1196,7 +1295,7 @@ assert (== reader.index 1)
             code { "&^T" }
             " and weak observers with "
             code { "&!T" }
-            ". The element type describes the value in the cell. Locking a weak "
+            ". The element class describes what the cell can hold. Locking a weak "
             "observer can return "
             code { "nothing" }
             " when the cell expires."
@@ -1213,7 +1312,7 @@ assert (== reader.index 1)
             code { "ref @@= other" }
             " to replace the stored reference, or assign "
             code { "nothing" }
-            " with that operator to clear the slot when its type permits it."
+            " with that operator to clear the slot when its class accepts it."
         }
 
         p {
@@ -1365,10 +1464,10 @@ assert (== (stream-read buffer) nothing)
 
 output := open-file-stream \"tutorial-output.txt\" \"w\"
 output.write \"first\\n\"
-output := nothing
-output := open-file-stream \"tutorial-output.txt\" \"a\"
+output @= nothing
+output @= open-file-stream \"tutorial-output.txt\" \"a\"
 stream-write output \"second\\n\"
-output := nothing
+output @= nothing
 input := open-file-stream \"tutorial-output.txt\" \"r\"
 assert (== (stream-read input) \"first\")
 assert (== (stream-read input) \"second\")
@@ -1424,21 +1523,24 @@ print \"Ready\"
 
     (Handbook.chapter "modules-and-libraries" "Modules and libraries" (Html.fragment {
         p {
-            "The "
+            "Maindo treats the "
             code { ".maindo" }
-            " files in the same directory as the compiled file are the modules of its "
-            "library. A module's name comes from its filename stem. An initial "
-            "lowercase ASCII letter is capitalized. Maindo builds only the modules the "
-            "compiled file reaches: each module a reached module names in its code, and "
-            "every module of a library it requires. "
-            "Other files in the directory are not read, so an unfinished file next to "
-            "the program does not break its build. "
+            " files in the entry file's directory as modules of the same library. The "
+            "module name comes from the filename without its extension, with an initial "
+            "lowercase ASCII letter capitalized. Maindo follows module references from "
+            "the entry file and builds every module in any library it requires. An "
+            "unrelated file in the entry directory can stay unfinished without breaking "
+            "the build."
+        }
+
+        p {
+            "Use "
             code { "export" }
-            " selects public definitions. Without an export list, all top-level "
+            " to choose which names other modules can see. By default, all top-level "
             "definitions and bindings are public. "
             code { "include module" }
-            " makes a sibling module's public names available in the including module "
-            "and re-exports them. An explicit export list can select among local and "
+            " brings a sibling module's public names into the current module and "
+            "re-exports them. An explicit export list can include both local and "
             "included names."
         }
 
@@ -1684,11 +1786,13 @@ assert (== failure \"process exited with status 7\")
 
     (Handbook.chapter "put-it-together" "Put it together" (Html.fragment {
         p {
-            "Save this as "
+            "Save this example as "
             code { "sum.maindo" }
-            ". It parses every command-line argument as a number, accumulates the sum in"
-            " the loop, and reports invalid input with "
-            "the original argument text."
+            ". Command-line arguments arrive as strings, so the program uses "
+            code { "number" }
+            " to parse them. It returns "
+            code { "nothing" }
+            " for invalid input, which lets the program report the original argument."
         }
 
         Handbook.example "total := 0

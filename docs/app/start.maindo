@@ -6,49 +6,42 @@ use handbook
 chapters := [
     (Handbook.chapter "overview" "Overview" (Html.fragment {
         p {
-            "Maindo uses prefix calls such as "
-            code { "+ 20 22" }
-            " and groups statements with braces. Functions and closures run at runtime."
-            " Commands receive source forms at compile time, and generic functions "
-            "choose implementations by argument type. The compiler emits LLVM IR and "
-            "uses Clang to produce native executables."
+            "A value satisfies a classification when it meets its requirements. "
+            "For example, both a string and a list satisfy "
+            code { "Sized" }
+            " because each has an applicable "
+            code { "size" }
+            " method."
         }
 
         p {
-            "Start with "
-            a { href = "#build-and-run-your-first-program", "your first program" }
-            ", then work through values, types, control flow, and modules. Each Maindo "
-            "code block is a separate program unless it names files that go together."
+            "Maindo can transform code during compilation. A "
+            a { href = "#commands-and-syntax", "command" }
+            " can take its arguments as source expressions and return syntax that "
+            "replaces the call."
         }
 
         p {
-            "Use the "
-            a { href = "#quick-reference", "quick reference" }
-            " for everyday syntax, "
-            a { href = "#bundled-modules", "bundled modules" }
-            " for library entry points, and "
-            a { href = "#evaluation", "evaluation" }
-            " or "
-            a { href = "#types-and-dispatch", "types and dispatch" }
-            " for the underlying rules."
+            "Each runnable example is a separate program unless it names files that "
+            "belong together."
         }
     }))
 
     (Handbook.chapter "build-and-run-your-first-program" "Build and run your first program" (Html.fragment {
         p {
-            "Build with "
+            "From the repository root, run "
             code { "make" }
-            " from the repository root. The build needs a C++23 compiler and Make. The "
-            "build also uses "
-            code { "clang++" }
-            ". Set "
+            " with a C++23 compiler and Clang installed. Set "
             code { "CLANGXX" }
-            " to select another build-time Clang, or "
+            " to choose the Clang used during the build, or "
             code { "MAINDO_CLANG" }
-            " to select Clang when the resulting compiler builds a Maindo program. Save"
-            " the following example as "
+            " to choose the Clang that compiles your Maindo programs."
+        }
+
+        p {
+            "Save the following program as "
             code { "hello.maindo" }
-            "."
+            ", then run it with the command below."
         }
 
         Handbook.example "name := \"Ada\"
@@ -60,33 +53,39 @@ echo \"Hello, \" name \"!\"
 "
 
         p {
-            "Maindo emits LLVM IR and uses Clang to build the executable. "
+            "With "
             code { "--run" }
-            " builds and launches it. Add "
-            code { "--keep-ir" }
-            " to retain the generated IR in "
-            code { ".maindocache" }
-            ". Use "
+            ", Maindo generates LLVM IR, builds an executable with Clang, and runs it. "
+            "Use "
             code { "-o hello" }
-            " to export the executable, "
+            " to save the executable, "
             code { "--emit-ir hello.ll" }
-            " to export the program IR, or "
+            " to save the IR, or "
+            code { "--keep-ir" }
+            " to keep the generated IR under "
+            code { ".maindocache" }
+            ". To inspect the parsed program, use "
             code { "--ast" }
-            " to print the parsed program. Add "
-            code { "--no-eval" }
-            " to build without the compiler components used by dynamic "
-            code { "read" }
-            " and "
-            code { "eval" }
-            ". With no "
+            "."
+        }
+
+        p {
+            "If you leave off "
             code { "--run" }
             ", "
             code { "-o" }
-            ", or "
+            ", and "
             code { "--emit-ir" }
-            ", the CLI writes LLVM IR to standard output. Use "
+            ", the compiler writes LLVM IR to standard output. You can pass "
             code { "-" }
-            " as the input filename to read source from standard input."
+            " as the filename to read Maindo source from standard input. For a build "
+            "without the compiler components used by dynamic "
+            code { "read" }
+            " and "
+            code { "eval" }
+            ", add "
+            code { "--no-eval" }
+            "."
         }
 
         p {
@@ -113,7 +112,7 @@ echo \"Hello, \" name \"!\"
                 }
                 tbody {
                     tr {
-                        td { "Call a function" }
+                        td { "Add two numbers" }
                         td { code { "+ 20 22" } }
                     }
                     tr {
@@ -126,7 +125,7 @@ echo \"Hello, \" name \"!\"
                     }
                     tr {
                         td { "Bind or update a name" }
-                        td { code { "total := 42" }, ", then ", code { "total := + total 1" } }
+                        td { code { "total := 42" }, ", then ", code { "total @= + total 1" } }
                     }
                     tr {
                         td { "Read a list element" }
@@ -154,7 +153,7 @@ echo \"Hello, \" name \"!\"
                     }
                     tr {
                         td { "Borrow and dereference" }
-                        td { code { "alias := ref total" }, ", then ", code { "@ alias" } }
+                        td { code { "alias := & total" }, ", then ", code { "@ alias" } }
                     }
                     tr {
                         td { "Write through a reference" }
