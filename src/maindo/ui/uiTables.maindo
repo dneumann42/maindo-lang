@@ -60,14 +60,14 @@ fun fit-table-text text String width Number -> String {
 fun table-text text Object width Number -> Widget {
     full := tostring text
     shown := fit-table-text full width
-    widget (label shown) {
+    item (label shown) {
         wrap = false
         tooltip = (if (== shown full) "" else full)
     }
 }
 
 fun table-tooltip id String text Object width Number -> Widget {
-    widget (table-text text width) { id = id }
+    item (table-text text width) { id = id }
 }
 
 fun table-cell spec TableColumn child Object -> Widget {
@@ -102,7 +102,7 @@ fun table-body id String count Number offset &+Number row-view (Number -> Object
 }
 
 fun table-row id String content Callable (select (| EventAction Nothing) = nothing) (selected Boolean = false) -> Widget {
-    widget "table-row" {
+    item "table-row" {
         id = id
         gap = 1
         focusable = (not (== select nothing))

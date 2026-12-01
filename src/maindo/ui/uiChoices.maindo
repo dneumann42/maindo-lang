@@ -30,7 +30,7 @@ fun change-choice delivery EventDelivery id String value &+Number next Number {
 }
 
 fun tab-strip id String labels (List String) selected &+Number (tab-index Number = 0) -> Widget {
-    widget "tab-strip" {
+    item "tab-strip" {
         id = id
         width = (grow)
         role = bar-role
@@ -51,7 +51,7 @@ fun tab-strip id String labels (List String) selected &+Number (tab-index Number
                     set-focus delivery.app (parent-key delivery)
                 }) -1
                 ; The strip owns focus and event delivery. Tabs still accept clicks.
-                item := widget tab {
+                item := maindo.UiWidgetDsl.item tab {
                     role = (if active selected-role else tab-role)
                     wrap = false
                     emits changed
@@ -81,7 +81,7 @@ struct Disclosure [
 fun disclosure title String id String state Disclosure options List option (Number -> String) \
     choose (EventDelivery Number -> Object) (tab-index Number = 0) -> Widget {
     count := length options
-    anchor := widget "disclosure" {
+    anchor := item "disclosure" {
         id = id
         text = (interpolate title (if (@ state.open) " ▴" else " ▾"))
         role = field-role
@@ -95,7 +95,7 @@ fun disclosure title String id String state Disclosure options List option (Numb
                 if (not (@ state.open)) {
                     state.open @= true
                 } else {
-                    if (and (is input Input) (== input.kind.name pointer-up.name)) {
+                    if (and (is input Input) (== input.kind.identity pointer-up.identity)) {
                         state.open @= false
                     } else { choose delivery (choice-index (@ state.cursor) count) }
                 }
@@ -141,7 +141,7 @@ fun disclosure title String id String state Disclosure options List option (Numb
                     owner := top-overlay delivery.app
                     when (not (== owner nothing)) { set-focus delivery.app owner.owner }
                 }) -1
-                row := widget item {
+                row := maindo.UiWidgetDsl.item item {
                     width = (grow)
                     height = 1
                     wrap = false

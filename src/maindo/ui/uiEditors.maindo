@@ -164,7 +164,7 @@ fun editor-face text String state EditorState width Number rows Number active Bo
 }
 
 fun editor-widget name String id String value &+String state EditorState width Number rows Number tab-index Number placeholder String read-only Boolean -> Widget {
-    widget name {
+    item name {
         id = id
         width = width
         height = rows
@@ -314,7 +314,7 @@ fun rope-sync source Rope before String after String {
 fun rope-editor id String source Rope state EditorState (width Number = 40) (rows Number = 8) (read-only Boolean = false) -> Widget {
     snapshot := rope-text source
     value := &+ snapshot
-    widget "rope-editor" {
+    item "rope-editor" {
         id = id
         event changed delivery {
             text := (change-payload delivery).value

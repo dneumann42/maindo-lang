@@ -106,7 +106,7 @@ ui.widget gallery-section title String content Callable -> Widget {
         padding = 1
         gap = 1
         role = ui.panel-role
-        ui.widget "section-title" {
+        ui.item "section-title" {
             width = (grow)
             role = ui.bar-role
             ui.heading (interpolate " " title)
@@ -203,7 +203,7 @@ ui.widget controls model Gallery -> Widget {
             }
         })
         gallery-section "Dropdowns" (lambda {
-            ui.widget "dropdowns" {
+            ui.item "dropdowns" {
                 direction = (if narrow Layout.layout-y else Layout.layout-x)
                 gap = (if narrow 0 else 2)
                 ui.labeled "Renderer backend" {
@@ -275,7 +275,7 @@ ui.widget scrolling model Gallery -> Widget {
                 ui.list-row (tostring index) { ui.label (interpolate "Module entry " (+ index 1)) }
             }) 5
             ui.label "Horizontal strip"
-            ui.widget "strip" {
+            ui.item "strip" {
                 focusable = true
                 gap = 1
                 event ui.key-event delivery {
@@ -607,7 +607,7 @@ ui.widget main-page model Gallery -> Widget {
                 true = (dialogs model)
             }
         })
-        ui.widget "status" {
+        ui.item "status" {
             width = (grow)
             role = ui.bar-role
             gap = 1
@@ -637,13 +637,13 @@ method build-view view GalleryView app Ui -> Widget {
                 true = (ui.reemit delivery)
             }
         }
-        ui.widget "gallery-title" {
+        ui.item "gallery-title" {
             width = (grow)
             role = ui.title-role
             gap = 2
             ui.heading " Widget Gallery"
             when (> (gallery-width) 55) {
-                ui.widget "help" {
+                ui.item "help" {
                     text = "Tab · arrows · Ctrl+Q exits "
                     justify-self = end
                     wrap = false

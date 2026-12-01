@@ -128,7 +128,7 @@ fun menu-key delivery EventDelivery state Disclosure {
 
 fun menu-control id String title String state Disclosure content (| Widget Nothing) -> Widget {
     when (not (@ state.open)) { state.offset @= 0 }
-    anchor := widget "menu" {
+    anchor := item "menu" {
         id = id
         direction = Layout.layout-y
         role = panel-role

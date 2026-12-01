@@ -58,7 +58,7 @@ fun number-edit delivery EventDelivery id String value &+Number state NumberStat
 
 fun numeric-field id String value &+Number step Number minimum Number maximum Number width Number tab-index Number state (| NumberState Nothing) whole Boolean -> Widget {
     model := if (== state nothing) (NumberState) else state
-    widget "number-field" {
+    item "number-field" {
         id = id
         width = width
         height = 1

@@ -18,6 +18,7 @@ selected-role WidgetRole := next tab-role
 struct EventKind [
     name String
     validate (| (Object -> Object) Nothing) = nothing
+    identity &+Nothing = (&+ nothing)
 ]
 struct EventState payload Object bubble Boolean
 class Change Self.id String Self.value Object

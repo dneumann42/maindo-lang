@@ -32,7 +32,7 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
         position := if (== rows 1) 0 else (// (+ 0.5 (/ (* (- y 0.5) limit) (- rows 1))) 1)
         set-scroll-position offset position count rows
     }
-    widget "scroll-track" {
+    item "scroll-track" {
         width = 1
         height = rows
         text = face
@@ -51,10 +51,11 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
 fun scrollbar id String offset &+Number count Number rows Number -> Widget {
     limit := scroll-limit count rows
     when (or (<= rows 0) (== limit 0)) { ^ box { id = id } }
-    widget (scroll-track offset count rows) { id = id }
+    item (scroll-track offset count rows) { id = id }
 }
 
 fun scroll-panel id String count Number offset &+Number item (Number -> Object) (rows Number = 6) -> Widget {
+    render-item := item
     rows := LayoutResolve.larger 1 (// rows 1)
     start := choice-index (@ offset) (+ 1 (scroll-limit count rows))
     row {
@@ -81,7 +82,7 @@ fun scroll-panel id String count Number offset &+Number item (Number -> Object) 
             do {
                 children := []
                 for index (range start (LayoutResolve.smaller count (+ start rows))) {
-                    children @= add-widget (move children) (item index)
+                    children @= add-widget (move children) (render-item index)
                 }
                 move children
             }

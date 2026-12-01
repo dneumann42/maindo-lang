@@ -35,7 +35,7 @@ report := view-ui.define-event "Report" (lambda value { is value Number })
 translated := view-ui.define-event "Translated"
 lost := view-ui.define-event "NobodyListening"
 body := view-ui.slot (with value {
-    view-ui.widget "leaf" {
+    view-ui.item "leaf" {
         id = "stable"
         emits report
         after-layout model node {
@@ -50,7 +50,7 @@ body := view-ui.slot (with value {
 tree := view-ui.handle-events {
     view-ui.on translated (Sink values)
     view-ui.on report (Sink values)
-    view-ui.widget "middle" {
+    view-ui.item "middle" {
         emits translated
         event report delivery {
             view-ui.set-payload delivery 42
@@ -80,7 +80,7 @@ make-tree := lambda prepend {
     view-ui.column {
         if prepend (view-ui.label "extra")
         view-ui.label "implicit"
-        view-ui.widget "keyed" { id = "same" }
+        view-ui.item "keyed" { id = "same" }
     }
 }
 first := view-ui.render-frame (Headless shows) app (make-tree false)
@@ -167,7 +167,7 @@ assert (== (view-ui.focused-key app) "")
 
 ; Named components can take typed slots and decorate an existing widget.
 view-ui.widget settings id String body Callable -> Widget {
-    view-ui.widget (view-ui.card-panel "Settings" body) {
+    view-ui.item (view-ui.card-panel "Settings" body) {
         id = id
     }
 }
@@ -319,8 +319,11 @@ picked := &+ 0
 modal := &+ false
 opened := &+ 0
 reported-choice := &+ -1
+modal-event := view-ui.define-event "ModalEvent"
+modal-delivered := &+ false
 overlay-view := lambda {
     page := view-ui.column {
+        event modal-event { fail "A nested modal event reached the background" }
         event view-ui.changed delivery {
             choice := (view-ui.change-payload delivery).value
             when (is choice Number) { reported-choice @= choice }
@@ -333,7 +336,13 @@ overlay-view := lambda {
     }
     if (@ modal) (view-ui.dialog page "confirm" 16 5 (lambda { modal @= false }) (lambda columns rows {
         view-ui.column {
-            view-ui.button "first" "Confirm" (lambda delivery { modal @= false })
+            event modal-event delivery {
+                modal-delivered @= true
+                view-ui.reemit delivery
+            }
+            view-ui.item (view-ui.button "first" "Confirm" (lambda delivery {
+                assert (not (view-ui.emit-from delivery.app delivery.current modal-event nothing))
+            })) { emits modal-event }
             view-ui.button "last" "Cancel" (lambda delivery { modal @= false })
             view-ui.label "UnbreakableAndWiderThanDialog"
         }
@@ -374,6 +383,8 @@ last := body.children.[1]
 right := - (+ popup.bounds.x popup.bounds.width) 1
 assert (== (term.virtual-snapshot overlay-buffer).[(- (+ popup.bounds.y popup.bounds.height) 2)].[right].text "│")
 assert (== (view-ui.focused-key overlay-app) first.key)
+view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
+assert (@ modal-delivered)
 view-ui.dispatch-input overlay-app (view-ui.key-input "shift-tab")
 assert (== (view-ui.focused-key overlay-app) last.key)
 view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-down 0.5 0.5)
@@ -385,3 +396,47 @@ view-ui.dispatch-input overlay-app (view-ui.key-input "escape")
 view-ui.draw overlay-driver overlay-app (overlay-view)
 assert (not (@ modal))
 assert (== (view-ui.focused-key overlay-app) trigger.key)
+
+; Component event sections apply to the mounted root and can capture parameters.
+view-ui.widget report-source amount Number -> Widget {
+    emits WidgetReport [amount Number]
+    view-ui.box {
+        id = "report-source"
+        after-layout model entry {
+            assert (view-ui.emit-from model entry.key event-WidgetReport (WidgetReport amount))
+        }
+    }
+}
+
+other-report := view-ui.define-event "WidgetReport"
+view-ui.widget report-parent source Widget received &+Number -> Widget {
+    event other-report { fail "Dispatched a different event with the same name" }
+    event event-WidgetReport delivery {
+        report := check-type (view-ui.payload delivery) WidgetReport
+        received @= report.amount
+        view-ui.set-payload delivery (WidgetReport (+ report.amount 1))
+        view-ui.reemit delivery
+    }
+    view-ui.column { source }
+}
+
+received := &+ 0
+view-ui.widget report-root source Widget delivered &+Number -> Widget {
+    event event-WidgetReport delivery {
+        report := check-type (view-ui.payload delivery) WidgetReport
+        delivered @= report.amount
+    }
+    view-ui.column { source }
+}
+
+delivered := &+ 0
+report-tree := view-ui.render-frame (Headless shows) app \
+    (report-root (report-parent (report-source 7) received) delivered)
+assert (== (@ received) 7)
+assert (== (@ delivered) 8)
+source-key := report-tree.children.[0].children.[0].key
+assert (not (view-ui.emit app source-key (view-ui.define-event "WidgetReport") nothing))
+invalid := false
+try { view-ui.emit-from app source-key event-WidgetReport 7 } catch error { invalid @= true }
+assert invalid
+assert (== (view-ui.event-depth app) 0)

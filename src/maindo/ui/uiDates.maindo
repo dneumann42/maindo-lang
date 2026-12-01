@@ -118,7 +118,7 @@ fun calendar-week value CalendarDate first Number days Number week Number tab-in
                             notify-change delivery "day" day
                         }
                     }) tab-index
-                    cell @= calendar-cell (widget control { emits changed })
+                    cell @= calendar-cell (item control { emits changed })
                 }
                 widgets @= append (move widgets) cell
             }

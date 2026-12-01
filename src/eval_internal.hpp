@@ -19,6 +19,7 @@ class EvalCache;
 std::shared_ptr<EvalCache> &execution_eval_cache();
 void publish_repl_ir(std::shared_ptr<const std::string> ir);
 std::string repl_module_argument(std::string_view name);
+List inspect_repl_module(const std::filesystem::path &root, std::string_view name);
 std::string ir_source_note(const SourceText *document, const Node &node);
 
 using Bindings = std::vector<std::pair<std::string, void *>>;

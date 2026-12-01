@@ -114,7 +114,7 @@ fun line-chart id String series (List ChartLine) (width Number = 32) (height Num
                 for index (range 0 (length series)) {
                     line := series.[index]
                     control := checkbox (tostring index) line.label line.visible
-                    item := widget control {
+                    item := maindo.UiWidgetDsl.item control {
                         text = (chart-legend-text line unit -1 bounds.count)
                         face = (lambda app entry {
                             path := widget-path (scene app) entry.key

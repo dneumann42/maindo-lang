@@ -340,6 +340,27 @@ public:
         }
     }
 
+    std::string describe_definition(const Node &form)
+    {
+        const Switch in(*this, owner(form));
+        if (head(form) == "fun")
+        {
+            Type signature{"Function", {}};
+            const auto &params = parameters(form, 2);
+            for (const auto &param : params)
+                signature.subclass.push_back(param.annotation ? *param.annotation : object);
+            const auto inferred = results.find(&form);
+            const auto &declared = form.children.back().annotation;
+            signature.subclass.push_back(declared ? *declared : inferred != results.end() &&
+                std::ranges::all_of(params, [](const Parameter &param) { return bool(param.annotation); })
+                    ? inferred->second : object);
+            return show(signature, true);
+        }
+        if (const auto *operation = generic(form.children[1]); operation && operation->generic->signature)
+            return show(*operation->generic->signature, true);
+        return show(definition_type(form, form), true);
+    }
+
 private:
     RecordExpressionType record_type;
     std::vector<Module> modules;
@@ -382,19 +403,19 @@ private:
         throw Failure(std::move(message));
     }
 
-    std::string show(const Type &type) const
+    std::string show(const Type &type, bool summarize_closures = false) const
     {
-        if (closure_type(type)) return closures[std::stoul(type.name.substr(3))].label;
+        if (closure_type(type)) return summarize_closures ? "Callable" : closures[std::stoul(type.name.substr(3))].label;
         if (type.subclass.empty()) return std::string(public_nominal_name(type.name));
         if (field_record(type))
         {
             std::string result = "(Record";
             for (const auto &field : type.subclass)
-                result += " " + field.name.substr(1) + " " + show(field.subclass.front());
+                result += " " + field.name.substr(1) + " " + show(field.subclass.front(), summarize_closures);
             return result + ")";
         }
         Type shown = type;
-        for (auto &parameter : shown.subclass) parameter = named(show(parameter));
+        for (auto &parameter : shown.subclass) parameter = named(show(parameter, summarize_closures));
         return type_text(shown);
     }
 
@@ -1313,7 +1334,8 @@ private:
         {
             // The compiler's own forms take a fixed number of operands.
             static const std::map<std::string_view, std::pair<std::size_t, std::size_t>> forms{
-                {"quote", {1, 1}}, {"read", {1, 1}}, {"eval", {1, 2}}, {"$repl-input", {2, 2}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
+                {"quote", {1, 1}}, {"read", {1, 1}}, {"eval", {1, 2}}, {"$repl-input", {2, 2}},
+                {"$repl-module-exports", {1, 1}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
                 {"$set", {2, 2}}, {"$rebind", {2, 2}}, {"$local", {2, 2}}, {"return", {1, 1}}, {"$if", {2, 3}}, {"$while", {2, 2}}, {"catch-raised", {3, 3}},
                 {"move", {1, 1}}, {"ref", {1, 1}}, {"&", {1, 1}}, {"read-ref", {1, 1}}, {"@", {1, 1}},
                 {"write-ref", {2, 2}}, {"@=", {2, 2}}};
@@ -1356,6 +1378,11 @@ private:
             if (op == "$if" && (p.size() == 3 || p.size() == 4)) return choose(node, scope, expected);
             if (op == "lambda" && p.size() >= 2) return lambda(node, scope);
             if (op == "catch-raised" && p.size() == 4) return catch_raised(p, scope);
+            if (op == "$repl-module-exports")
+            {
+                require(expression(p[1], scope), text, p[1]);
+                return unite({named("List", {named("List", {text})}), text});
+            }
             if (op == "eval" || op == "$repl-input")
             {
                 // Evaluated code receives the local bindings; it may assign
@@ -2639,4 +2666,15 @@ void check_types(const std::vector<TypeModule> &modules, RecordExpressionType re
 {
     Checker(modules, std::move(record)).run();
 }
+std::vector<std::string> describe_definition_types(const std::vector<TypeModule> &modules,
+                                                   std::span<const Node *const> definitions)
+{
+    Checker checker(modules, {});
+    checker.run();
+    std::vector<std::string> types;
+    types.reserve(definitions.size());
+    for (const auto *form : definitions) types.push_back(checker.describe_definition(*form));
+    return types;
+}
+
 }

@@ -45,6 +45,20 @@ view := lambda {
 }
 ```
 
+Use `ui.widget name parameters { ... }` to declare a component. Its body
+builds a root widget. Inside a view, use `ui.item "name" { ... }` to create a
+layout node or `ui.item existing-widget { ... }` to set properties on an
+existing node.
+
+Put `emits` and `event` sections directly in a component declaration.
+`emits Selection [index Number]` declares a typed payload and the event kind
+`event-Selection`. `emits existing-kind` reuses an existing event kind.
+Use `event event-Selection delivery { ... }` to register a handler.
+A handler consumes the event by default. Call `ui.reemit delivery` to continue
+to the parent with the current payload, including changes made by
+`ui.set-payload`. Use `ui.emit-from` with the mounted source key to emit a
+declared event. An emission from a handler starts at its parent.
+
 Keep editable values in `&+` references. Stateful controls such as dropdowns
 and editors take a model that you create once and reuse each frame.
 

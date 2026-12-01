@@ -2,6 +2,7 @@ use maindo.Html import [doctype]
 use start
 use language
 use modules
+use interface
 use reference
 use theme
 
@@ -52,6 +53,7 @@ groups := [
     (record [title = "Start here", entries = Start.chapters])
     (record [title = "Language guide", entries = Language.chapters])
     (record [title = "Libraries", entries = Modules.chapters])
+    (record [title = "User interfaces", entries = Interface.chapters])
     (record [title = "Reference", entries = Reference.chapters])
 ]
 

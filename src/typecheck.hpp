@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -54,4 +55,6 @@ struct TypeModule
 // others are every module the entry reaches. Every expression the checker
 // types is reported to record.
 void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record = {});
+std::vector<std::string> describe_definition_types(const std::vector<TypeModule> &modules,
+                                                   std::span<const Node *const> definitions);
 }

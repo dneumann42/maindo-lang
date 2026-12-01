@@ -130,10 +130,18 @@ fun pointer-input kind EventKind x Number y Number (button Number = 0) (delta Nu
 
 fun send-input app Ui key String kind EventKind value overlay -> Boolean {
     when (== overlay nothing) { ^ send-to app key kind value }
-    boundary := if overlay.spec.modal overlay.key else overlay.owner
     route := widget-path (scene app) key
+    unless overlay.spec.modal {
+        for entry (items route) {
+            when (== entry.key overlay.owner) { ^ dispatch-route app (move route) key kind value overlay.owner }
+        }
+        ^ false
+    }
+    ; Limit the inherited route as well, so nested emissions stay in the modal.
+    scoped := []
     for entry (items route) {
-        when (== entry.key boundary) { ^ dispatch-route app (move route) key kind value boundary }
+        scoped @= append (move scoped) entry
+        when (== entry.key overlay.key) { ^ dispatch-route app (move scoped) key kind value }
     }
     false
 }
@@ -188,12 +196,12 @@ fun owner-surface app Ui owner String {
 }
 
 fun dispatch-input app Ui input Input -> Boolean {
-    when (== input.kind.name key-event.name) { ^ dispatch-key app input }
+    when (== input.kind.identity key-event.identity) { ^ dispatch-key app input }
     root := scene app
     when (== root nothing) { ^ false }
     app.pointer @= input
     overlay := top-overlay app
-    primary-down := and (== input.kind.name pointer-down.name) (== input.button 0)
+    primary-down := and (== input.kind.identity pointer-down.identity) (== input.button 0)
     boundary := ""
     target := nothing
     if (== overlay nothing) {
@@ -219,7 +227,7 @@ fun dispatch-input app Ui input Input -> Boolean {
     }
     key := if (== target nothing) "" else target.key
     app.hover @= key
-    releasing := and (== input.kind.name pointer-up.name) (== input.button 0)
+    releasing := and (== input.kind.identity pointer-up.identity) (== input.button 0)
     candidate := if (or primary-down releasing) (input-focus (widget-path root key) boundary) else ""
     when primary-down {
         app.pressed @= candidate
@@ -229,7 +237,7 @@ fun dispatch-input app Ui input Input -> Boolean {
     }
     captured := @ app.pressed
     when releasing { app.pressed @= "" }
-    recipient := if (and (not (== captured "")) (one-of input.kind.name [pointer-up.name pointer-move.name])) captured else key
+    recipient := if (and (not (== captured "")) (one-of input.kind.identity [pointer-up.identity pointer-move.identity])) captured else key
     handled := false
     when (not (== recipient "")) { handled @= send-input app recipient input.kind input overlay }
     when (and releasing (not (== captured "")) (== captured candidate)) {

@@ -718,6 +718,19 @@ extern "C" void *md_repl_input(void *entry, void *environment)
         });
 }
 
+extern "C" void *md_repl_module_exports(void *entry)
+{
+    auto name = md_take(entry);
+    try
+    {
+        return md_box(maindo::inspect_repl_module(std::filesystem::current_path(), maindo::string_bytes(name)));
+    }
+    catch (const std::exception &error)
+    {
+        return md_box(String{error.what()});
+    }
+}
+
 extern "C" void *md_read(void *entry, const char *library, std::uint64_t length, std::uint64_t active)
 {
     auto text = md_take(entry);

@@ -191,3 +191,30 @@ token
     CHECK_THROWS_WITH(maindo::eval_library(fixture.load()),
                       doctest::Contains("expected Caption, got Int"));
 }
+
+TEST_CASE("The REPL module browser describes public exports without initializing the module")
+{
+    LibraryFixture fixture;
+    fixture.write("app/helpers.maindo", R"maindo(
+export [double]
+fun double x Int { * x 2 }
+)maindo");
+    fixture.write("app/my tools.maindo", R"maindo(
+include Helpers
+export [answer double greeting greet expand lookup]
+answer := 42
+greeting := "hello"
+hidden := false
+fun greet name String -> String { name }
+command expand form { form }
+generic lookup String -> Int
+fail "inspecting exports must not run this initializer"
+)maindo");
+    const auto exports = maindo::inspect_repl_module(fixture.path("app"), "My tools");
+    const auto row = [](std::string name, std::string type) {
+        return Object{List{{String{std::move(name)}, String{std::move(type)}}}};
+    };
+    CHECK(exports.items == std::vector<Object>{row("answer", "Int"), row("double", "(Int -> Int)"),
+        row("expand", "Command"), row("greet", "(String -> String)"), row("greeting", "String"),
+        row("lookup", "(String -> Int)")});
+}

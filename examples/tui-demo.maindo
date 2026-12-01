@@ -7,7 +7,7 @@ use maindo.Layout import [grow end]
 
 ; Define a typed component with a body slot and compose existing widgets.
 ui.widget settings-card title String body Callable {
-    ui.widget (ui.card-panel title body) {
+    ui.item (ui.card-panel title body) {
         width = (grow)
     }
 }

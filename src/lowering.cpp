@@ -205,7 +205,8 @@ public:
 
     std::string compile(const SourceLibrary &library, const Bindings &bindings, const Node *overlay,
                         const SourceText *overlay_source, const Bindings *environment = nullptr,
-                        SourceDeclarations *declarations = nullptr, const NativeEmission *emission = nullptr)
+                        SourceDeclarations *declarations = nullptr, const NativeEmission *emission = nullptr,
+                        List *module_exports = nullptr)
     {
         source = &library;
         native_emission = emission;
@@ -327,6 +328,11 @@ public:
                             if (entry.is_command() && !hidden(entry)) command_closure(entry);
         }
         overlay = eval_overlay;
+        if (module_exports)
+        {
+            inspect_exports(active, *module_exports);
+            return {};
+        }
         if (!compile_time) check_program(active, overlay, bindings, overlay_source, environment);
         if (overlay && declarations)
         {
@@ -499,8 +505,35 @@ private:
 
     // Checks the program and every module it reaches, including the
     // built-in ones, before any code is emitted.
+    void inspect_exports(const Space &active, List &exports)
+    {
+        const auto &target = *active.aliases.at("browser-module");
+        std::map<std::string, std::string, std::less<>> descriptions;
+        std::vector<std::string> values;
+        std::vector<const Node *> forms;
+        for (const auto &[name, entry] : target.exports)
+        {
+            if (name.starts_with("$type-") || name.starts_with("$class-"))
+                descriptions.try_emplace(name.substr(name.find('-') + 1), "Type");
+            else if (entry->is_command())
+                descriptions.insert_or_assign(name, head(*entry->form) == "postfix-command" ? "Postfix command" : "Command");
+            else if (!name.starts_with('$'))
+            {
+                values.push_back(name);
+                forms.push_back(entry->form);
+            }
+        }
+        std::vector<std::string> types;
+        check_program(active, nullptr, {}, nullptr, nullptr, forms, &types);
+        for (std::size_t i = 0; i < values.size(); ++i)
+            descriptions.insert_or_assign(values[i], std::move(types[i]));
+        for (auto &[name, type] : descriptions)
+            exports.items.emplace_back(List{{String{name}, String{std::move(type)}}});
+    }
+
     void check_program(const Space &active, const Node *overlay, const Bindings &bindings,
-                       const SourceText *overlay_source, const Bindings *environment)
+                       const SourceText *overlay_source, const Bindings *environment,
+                       std::span<const Node *const> definitions = {}, std::vector<std::string> *types = nullptr)
     {
         std::vector<const Space *> reached{&active};
         std::set<const Space *> seen{&active};
@@ -621,6 +654,11 @@ private:
                     if (!entry->is_command() && !export_name.starts_with('$')) exports.emplace_back(export_name, entry->form);
                 return exports;
             };
+        }
+        if (types)
+        {
+            *types = describe_definition_types(modules, definitions);
+            return;
         }
         check_types(modules, [&](const Node &expression, const Type &type) {
             inferred_types.insert_or_assign(&expression, type);
@@ -801,7 +839,7 @@ private:
     {
         static constexpr std::string_view forms[]{
             ".", "do", "quote", "read",
-            "eval", "$repl-input", "return", "$if", "$while", "catch-raised",
+            "eval", "$repl-input", "$repl-module-exports", "return", "$if", "$while", "catch-raised",
             "lambda", "read-ref", "@", "write-ref", "ref", "&",
             "move", "fun", "$bind", "$set", "$rebind", "$set-field", "$local"
         };
@@ -2555,6 +2593,12 @@ private:
             const auto &[data, length] = eval_source();
             return runtime(code, "md_read", {text, data, length, size(active)});
         }
+        if (op == "$repl-module-exports")
+        {
+            arity(1);
+            check(!compile_time && eval_enabled, "the REPL compiler is disabled");
+            return runtime(code, "md_repl_module_exports", {expression(code, scope, p[1])});
+        }
         if (op == "$repl-input")
         {
             arity(2);
@@ -2893,6 +2937,15 @@ std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bin
 {
     return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment, declarations,
                                          emission);
+}
+
+List inspect_repl_module(const std::filesystem::path &root, std::string_view name)
+{
+    const auto library = load_repl_library(root, {"<module browser>", "use " + repl_module_argument(name) +
+                                           " as browser-module\n"}, library_home());
+    List exports;
+    Lowering(false).compile(library, {}, nullptr, nullptr, nullptr, nullptr, nullptr, &exports);
+    return exports;
 }
 
 std::string compile_source(std::string_view source, std::string_view filename, bool enable_eval)
