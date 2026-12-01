@@ -1,3 +1,4 @@
+#include "eval_internal.hpp"
 #include "typecheck.hpp"
 #include "diagnostics.hpp"
 #include "primitives.hpp"
@@ -255,6 +256,7 @@ struct Module
     enum State { Unchecked, Checking, Checked } state = Unchecked;
     // Module bindings that some function body assigns.
     std::set<std::string, std::less<>> assigned_in_functions{};
+    Vars environment_globals{};
 };
 
 // A module binding's declared type: its annotation, or the union of every
@@ -313,7 +315,11 @@ public:
             memo.clear();
             subtypes.clear();
             recorded.clear();
-            for (auto &module : modules) module.state = Module::Unchecked;
+            for (auto &module : modules)
+            {
+                module.state = Module::Unchecked;
+                module.environment_globals.clear();
+            }
             for (std::size_t m = 0; m < modules.size(); ++m) check_module(m);
             if (!restart) break;
             if (pass == 4)
@@ -338,6 +344,9 @@ private:
     RecordExpressionType record_type;
     std::vector<Module> modules;
     mutable std::size_t current = 0;
+    const EvalTypeScope *procedure_scope = nullptr;
+    const SourceText *procedure_document = nullptr;
+    std::size_t procedure_module = 0;
     std::map<const Node *, std::size_t> module_of;
     std::map<std::pair<std::size_t, std::string>, Global> globals;
     std::map<std::string, const Node *, std::less<>> global_types;
@@ -365,7 +374,8 @@ private:
 
     [[noreturn]] void fail(const Node &node, std::string message) const
     {
-        const auto *source = modules[current].source.source;
+        const auto *source = current == procedure_module && procedure_document
+            ? procedure_document : modules[current].source.source;
         const auto *where = node.offset != UINT32_MAX ? &node : located;
         if (source && !source->name.empty() && where && where->offset <= source->text.size())
             throw Diagnostic(std::move(message), source_trace(*source, where->offset, "type check"));
@@ -404,6 +414,10 @@ private:
     const Node *definition(const Node &callee) const
     {
         // A name the module cannot reach is reported where it is written.
+        if (procedure_scope && current == procedure_module && callee.type == Node::Type::Symbol)
+            if (const auto found = procedure_scope->functions.find(symbol(callee));
+                found != procedure_scope->functions.end())
+                return &found->second.form;
         try { return modules[current].source.resolve(callee); }
         catch (const Diagnostic &) { throw; }
         catch (const std::exception &error) { fail(callee, error.what()); }
@@ -1020,6 +1034,13 @@ private:
         {
             if (scope.dead) break;
             expression(form, scope);
+            if (module.source.environment && binding_form(form))
+            {
+                const std::string name(symbol(form.children[1]));
+                if (const auto found = scope.vars.find(name); found != scope.vars.end())
+                    module.environment_globals.insert_or_assign(name, Var{found->second.type,
+                        std::make_shared<const Type>(found->second.type)});
+            }
         }
         for (const auto &form : top_forms(m))
             if (const auto method = method_form(form)) check_method(*method, form, m);
@@ -1901,6 +1922,9 @@ private:
         const auto &body = definition.children.back();
         for (const auto &arg : args)
             if (arg && *arg == never) return never;
+        const auto &saved = modules[module].source.saved_procedure_scope;
+        if (first == 2 && body.annotation && saved && saved(definition))
+            return *body.annotation;
         const auto key = key_of(definition, closure, args);
         if (const auto found = memo.find(key); found != memo.end()) return found->second;
         if (const auto active = std::ranges::find(frames, key, &Frame::key); active != frames.end())
@@ -1948,6 +1972,42 @@ private:
         scope.returns = &returns;
         scope.result = body.annotation.get();
         if (closure) scope.vars = closures[closure].captured;
+        const auto &owner = modules[module];
+        const auto &lookup_scope = owner.source.saved_procedure_scope;
+        const auto *saved_scope = first == 2 && lookup_scope ? lookup_scope(definition) : nullptr;
+        struct RestoreScope
+        {
+            Checker &checker;
+            const EvalTypeScope *scope;
+            const SourceText *document;
+            std::size_t module;
+            ~RestoreScope()
+            {
+                checker.procedure_scope = scope;
+                checker.procedure_document = document;
+                checker.procedure_module = module;
+            }
+        } restore{*this, procedure_scope, procedure_document, procedure_module};
+        if (!closure)
+        {
+            procedure_scope = saved_scope;
+            procedure_module = module;
+            procedure_document = nullptr;
+            if (saved_scope)
+                if (const auto found = saved_scope->functions.find(symbol(definition.children[1]));
+                    found != saved_scope->functions.end())
+                    procedure_document = found->second.document.get();
+        }
+        if (saved_scope)
+            for (const auto &[name, type] : saved_scope->globals)
+                scope.vars.try_emplace(name, Var{type, std::make_shared<const Type>(type)});
+        else if (first == 2 && owner.source.environment_procedure && owner.source.environment_procedure(definition))
+        {
+            scope.vars.insert(owner.environment_globals.begin(), owner.environment_globals.end());
+            for (const auto &binding : owner.source.environment_bindings)
+                scope.vars.try_emplace(binding.name, Var{binding.type,
+                    std::make_shared<const Type>(binding.type)});
+        }
         for (std::size_t i = 0; i < parameters.size(); ++i)
         {
             const auto &parameter = parameters[i];

@@ -389,6 +389,59 @@ grep -q '^>> nothing$' "$repl" &&
     grep -q '^>> 41$' "$repl" ||
     { echo "repl environment test failed"; cat "$repl"; exit 1; }
 
+# Procedures and reader commands survive separate submissions.
+"$maindo" --repl > "$repl" 2>&1 <<'MAINDO'
+fun answer { ^ 100 }
+(answer)
+fun original { ^ (answer) }
+command forty-two { `(+ 40 2) }
+forty-two
+postfix-command plus-by left right { `(+ ~left ~right) }
+40 plus-by 3
+fun answer { ^ 101 }
+(answer)
+(original)
+counter := 50
+fun step { counter @= + counter 1 }
+(step)
+counter
+fun produce input { ^ (+ input 1) }
+fun use-old input { ^ (produce input) }
+fun produce input { ^ "different" }
++ (use-old 50) 1
+MAINDO
+grep -q '^>> 100$' "$repl" &&
+    grep -q '^>> 42$' "$repl" &&
+    grep -q '^>> 43$' "$repl" &&
+    grep -q '^>> 101$' "$repl" &&
+    grep -q '^>> 51$' "$repl" &&
+    grep -q '^>> 52$' "$repl" &&
+    test "$(grep -c '^>> 100$' "$repl")" -eq 2 ||
+    { echo "repl declaration test failed"; cat "$repl"; exit 1; }
+
+# Explicit environments preserve compiled dependencies and live bindings.
+"$maindo" --run - <<'MAINDO'
+scope := (make-environment)
+other := (make-environment)
+assert (== (eval "counter := 40\nfun increment { counter @= + counter 1\n^ counter }\n(increment)\ncounter" scope) 41)
+increment := eval "increment" scope
+environment-define other "increment" increment
+assert (== (eval "(increment)" other) 42)
+assert (== (eval "counter" scope) 42)
+
+eval "fun helper form { `(+ ~form 2) }" scope
+eval "command add-two form { helper form }" scope
+eval "fun helper form { `(+ ~form 3) }" scope
+assert (== (eval "(add-two 40)" scope) 42)
+
+failed := try {
+    eval "fun increment { ^ 99 }\nfail \"stop\"" scope
+    false
+} catch error { true }
+assert failed
+assert (== (eval "(increment)" scope) 43)
+MAINDO
+
 postfix_source="$fixture/postfix/main.maindo"
 mkdir -p "$fixture/postfix"
 cat > "$postfix_source" <<'MAINDO'

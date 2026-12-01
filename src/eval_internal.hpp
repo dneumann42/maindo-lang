@@ -24,7 +24,8 @@ Type binding_type(void *slot);
 std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bindings);
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
                        const Node *overlay = nullptr, const SourceText *overlay_source = nullptr,
-                       const Bindings *environment = nullptr);
+                       const Bindings *environment = nullptr,
+                       SourceDeclarations *declarations = nullptr);
 Object eval_library(const SourceLibrary &library);
 
 // Keeps a program state active while the compiler runs compiled commands.
@@ -46,6 +47,15 @@ private:
 // when no cached library exists. Returns the value the library's entry builds.
 // A key is `what.version`: building one removes the cached libraries of
 // other versions of the same `what`.
+struct EvalTypeScope
+{
+    SourceDeclarations functions;
+    std::map<std::string, Type, std::less<>> globals;
+};
+void save_eval_type_scope(std::uint64_t id, std::shared_ptr<const EvalTypeScope> scope);
+std::shared_ptr<const EvalTypeScope> saved_eval_type_scope(std::uint64_t id);
+void save_eval_command(std::uint64_t id, Object command);
+Object saved_eval_command(std::uint64_t id);
 Object load_commands(const std::string &key, const std::function<std::string()> &ir);
 // What decides a built library besides its IR: which Clang builds it and how.
 // Computed once per process.

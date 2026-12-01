@@ -9,6 +9,15 @@
 
 namespace maindo
 {
+struct SourceDeclaration
+{
+    Node form;
+    std::shared_ptr<const SourceText> document;
+    std::uint64_t native_id = 0;
+};
+
+using SourceDeclarations = std::map<std::string, SourceDeclaration, std::less<>>;
+
 struct SourceModule
 {
     std::string library;
@@ -16,6 +25,7 @@ struct SourceModule
     Node program;
     SourceText source{};
     std::map<std::string, std::shared_ptr<const SourceText>, std::less<>> definition_sources{};
+    std::map<std::string, std::uint64_t, std::less<>> native_declarations{};
 };
 
 struct SourceLibrary

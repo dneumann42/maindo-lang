@@ -29,6 +29,7 @@ public:
     {
         std::shared_ptr<void> library;
         void *(*entry)(void *);
+        SourceDeclarations declarations{};
     };
 
     // Generated library addresses stay valid for this execution. Cache only
@@ -42,6 +43,7 @@ public:
         bool syntax;
         std::vector<std::string> bindings;
         std::optional<std::vector<std::string>> environment;
+        std::shared_ptr<const SourceDeclarations> declarations{};
         bool operator==(const Key &) const = default;
     };
 
@@ -380,7 +382,7 @@ std::string binding_name(const Object &key)
 }
 
 std::string eval_ir(const Object &value, const Bindings &bindings, const SourceLibrary *modules,
-                    const Bindings *environment)
+                    const Bindings *environment, SourceDeclarations *declarations)
 {
     Node expression;
     auto document = value.syntax_source();
@@ -401,14 +403,14 @@ std::string eval_ir(const Object &value, const Bindings &bindings, const SourceL
         expression = Node{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(expression)}};
     if (!document) document = std::make_shared<const SourceText>(generated_source(expression));
     if (modules)
-        return compile_ir(*modules, true, bindings, &expression, document.get(), environment);
+        return compile_ir(*modules, true, bindings, &expression, document.get(), environment, declarations);
     SourceLibrary standalone{{SourceModule{"", "", std::move(expression), *document}}, 0};
     return compile_ir(standalone, true, bindings, nullptr, nullptr, environment);
 }
 
 Object eval_value(Object value, Bindings bindings, const char *library = nullptr,
                   std::size_t length = 0, std::size_t active = 0,
-                  const Bindings *environment = nullptr)
+                  const Bindings *environment = nullptr, Environment *scope = nullptr)
 {
     if (!value.get_if<String>() && has_type(value, {"String", {}})) value = String{string_bytes(value)};
     const auto *source = value.get_if<String>();
@@ -416,14 +418,45 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
     if (!source && !syntax && !value.get_if<Symbol>() && !value.get_if<List>())
         return value;
 
+    const auto saved = scope ? scope->declaration_snapshot() : nullptr;
     const auto compile = [&] {
         std::optional<SourceLibrary> modules;
         if (library)
         {
             std::istringstream input(std::string(library, length));
             modules = unpack_library(decode(input), active);
+            auto &module = modules->modules.at(active);
+            if (saved)
+                for (const auto &[name, declaration] : *saved)
+                {
+                    const auto &[form, document, native_id] = declaration;
+                    std::erase_if(module.program.children, [&](const Node &existing) {
+                        if (existing.children.size() < 2 ||
+                            existing.children[1].type != Node::Type::Symbol ||
+                            existing.children[1].lexeme != name)
+                            return false;
+                        const auto &kind = existing.children.front().lexeme;
+                        return kind == "fun" || is_command_declaration(kind) ||
+                               kind == ":=" || kind == "$bind" || kind == "generic";
+                    });
+                    module.program.children.push_back(form);
+                    module.definition_sources.insert_or_assign(name, document);
+                    if (native_id) module.native_declarations.insert_or_assign(name, native_id);
+                    else module.native_declarations.erase(name);
+                }
         }
-        return compile_eval_image(eval_ir(value, bindings, modules ? &*modules : nullptr, environment));
+        SourceDeclarations additions;
+        auto ir = eval_ir(value, bindings, modules ? &*modules : nullptr, environment,
+                          scope ? &additions : nullptr);
+        auto image = compile_eval_image(ir);
+        image.declarations = std::move(additions);
+        return image;
+    };
+    const auto run = [&](EvalCache::Image image) {
+        auto additions = std::move(image.declarations);
+        auto result = run_eval(std::move(image), bindings);
+        if (scope) scope->publish_declarations(std::move(additions));
+        return result;
     };
     try
     {
@@ -432,6 +465,7 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
             auto &cache = execution_eval_cache();
             if (!cache) cache = std::make_shared<EvalCache>();
             EvalCache::Key key{library, length, active, {}, syntax, {}, std::nullopt};
+            key.declarations = saved;
             if (source) key.source = source->text;
             else
             {
@@ -447,11 +481,13 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
             if (environment)
             {
                 key.environment.emplace();
-                for (const auto &[name, slot] : *environment) key.environment->push_back(name);
+                for (const auto &[name, slot] : *environment)
+                    key.environment->push_back(name + " " + type_text(binding_type(slot)) +
+                        (std::ranges::find(bindings, std::pair{name, slot}) == bindings.end() ? " local" : " imported"));
             }
-            return run_eval(cache->get(std::move(key), compile), bindings);
+            return run(cache->get(std::move(key), compile));
         }
-        return run_eval(compile(), bindings);
+        return run(compile());
     }
     catch (const Raised &) { throw; }
     catch (const Fault &) { throw; }
@@ -547,9 +583,9 @@ Object load_commands(const std::string &key, const std::function<std::string()> 
 {
     auto &loaded = loaded_commands();
     if (const auto found = loaded.find(key); found != loaded.end()) return found->second;
-    auto [code, entry] = open_entry(command_library(key, ir), false);
+    auto image = open_entry(command_library(key, ir), false);
     Bindings bindings;
-    auto value = md_run_eval(entry, bindings, std::move(code));
+    auto value = md_run_eval(image.entry, bindings, std::move(image.library));
     return loaded.emplace(key, std::move(value)).first->second;
 }
 
@@ -587,15 +623,15 @@ void *eval_with_bindings(Object code, maindo::Bindings bindings, void *environme
             for (const auto &[name, slot] : bindings) names.insert(name);
             scope->visit_local([&](const Object &key, const Object &item) {
                 auto name = maindo::binding_name(key);
-                if (!names.insert(name).second) return;
-                bindings.emplace_back(name, md_box(Object{item}));
-                imports.emplace_back(std::move(name), nullptr);
+                auto *slot = md_box(Object{item});
+                if (names.insert(name).second) bindings.emplace_back(name, slot);
+                imports.emplace_back(std::move(name), slot);
             });
         }
     }
     const bool tracked = static_cast<bool>(scope);
-    maindo::EvalEnvironment guard(std::move(scope));
-    return md_box(evaluate(std::move(code), std::move(bindings), tracked ? &imports : nullptr));
+    maindo::EvalEnvironment guard(scope);
+    return md_box(evaluate(std::move(code), std::move(bindings), tracked ? &imports : nullptr, scope.get()));
 }
 }
 
@@ -605,8 +641,8 @@ extern "C" void *md_eval_source(void *entry, void *context, const char *library,
     auto code = md_take(entry);
     auto bindings = md_bindings(context);
     return eval_with_bindings(std::move(code), std::move(bindings), environment,
-        [&](Object value, maindo::Bindings slots, const maindo::Bindings *imports) {
-            return maindo::eval_value(std::move(value), std::move(slots), library, length, active, imports);
+        [&](Object value, maindo::Bindings slots, const maindo::Bindings *imports, Environment *scope) {
+            return maindo::eval_value(std::move(value), std::move(slots), library, length, active, imports, scope);
         });
 }
 

@@ -10,6 +10,7 @@
 namespace maindo
 {
 struct SourceText;
+struct EvalTypeScope;
 using ResolveTypeCall = std::function<const Node *(const Node &callee)>;
 using RecordExpressionType = std::function<void(const Node &, const Type &)>;
 
@@ -41,6 +42,10 @@ struct TypeModule
     // An eval program cannot change the types of the module bindings the
     // compiled program relies on.
     bool eval = false;
+    bool environment = false;
+    std::vector<Binding> environment_bindings{};
+    std::function<bool(const Node &)> environment_procedure{};
+    std::function<const EvalTypeScope *(const Node &)> saved_procedure_scope{};
 };
 
 // Checks the whole program statically. modules.front() is the entry; the

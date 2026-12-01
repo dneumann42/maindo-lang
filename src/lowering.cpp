@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <deque>
 #include <map>
 #include <set>
@@ -86,6 +87,7 @@ struct Scope
     // bindings are written back to it, and environment_names lists which
     // slots were imported from it.
     std::optional<Value> environment;
+    std::uint64_t defining_environment = 0;
     std::set<std::string, std::less<>> environment_names;
 };
 
@@ -110,6 +112,7 @@ struct Definition
     std::vector<Parameter> parameters;
     const Space *space = nullptr;
     const SourceText *document = nullptr;
+    std::uint64_t defining_environment = 0;
 };
 
 struct Entry
@@ -120,7 +123,9 @@ struct Entry
     std::optional<Definition> definition;
     Function *function = nullptr;
 
-    bool is_command() const { return definition && !function; }
+    std::uint64_t native_id = 0;
+
+    bool is_command() const { return definition && is_command_declaration(head(*form)); }
     bool is_value() const { return !definition; }
 };
 
@@ -183,7 +188,8 @@ public:
         : eval_enabled(enable_eval), compile_time(compile_time) {}
 
     std::string compile(const SourceLibrary &library, const Bindings &bindings, const Node *overlay,
-                        const SourceText *overlay_source, const Bindings *environment = nullptr)
+                        const SourceText *overlay_source, const Bindings *environment = nullptr,
+                        SourceDeclarations *declarations = nullptr)
     {
         source = &library;
         numeric_aliases_possible = eval_enabled || !bindings.empty() || environment || overlay;
@@ -270,6 +276,41 @@ public:
         }
         overlay = eval_overlay;
         if (!compile_time) check_program(active, overlay, bindings, overlay_source, environment);
+        if (overlay && declarations)
+        {
+            const auto document = std::make_shared<const SourceText>(*overlay_source);
+            static std::atomic<std::uint64_t> next_native_id{1};
+            for (const auto &form : overlay->children)
+                if (head(form) == "fun" || is_command_declaration(head(form)))
+                {
+                    const auto name = symbol(form.children[1]);
+                    const auto id = next_native_id.fetch_add(1);
+                    if (is_command_declaration(head(form)))
+                        save_eval_command(id, command_closure(active.entries.at(std::string(name))));
+                    auto saved = form;
+                    if (head(form) == "fun" && !saved.children.back().annotation &&
+                        std::ranges::all_of(active.entries.at(std::string(name)).definition->parameters,
+                                            [](const Parameter &parameter) { return bool(parameter.annotation); }))
+                        if (auto type = inferred_types.find(&form); type != inferred_types.end() &&
+                            type->second.name == "Function")
+                            saved.children.back().annotation = std::make_shared<const Type>(type->second.subclass.back());
+                    declarations->emplace(name, SourceDeclaration{std::move(saved), document, id});
+                }
+            staged_declarations = declarations;
+            auto type_scope = std::make_shared<EvalTypeScope>();
+            type_scope->globals = environment_types;
+            for (const auto &[name, entry] : active.entries)
+                if (entry.definition && !entry.is_command())
+                {
+                    if (const auto staged = declarations->find(name); staged != declarations->end())
+                        type_scope->functions.emplace(name, staged->second);
+                    else
+                        type_scope->functions.emplace(name, SourceDeclaration{*entry.form, {}, entry.native_id});
+                }
+            for (const auto &[name, declaration] : *declarations)
+                if (head(declaration.form) == "fun")
+                    save_eval_type_scope(declaration.native_id, type_scope);
+        }
         const auto collect_local_generics = [&](const Space &space, const Node &program) {
             if (head(program) != "do") return;
             for (const auto &form : program.children)
@@ -358,17 +399,36 @@ private:
                 return entry ? entry->form : nullptr;
             };
         };
+        // Type specialization of a saved body uses the same declarations as
+        // its native code, including dependencies that have since been replaced.
+        std::map<const Node *, const EvalTypeScope *> saved_scopes;
+        std::set<const EvalTypeScope *> visited_scopes;
+        const auto visit_scope = [&](const auto &visit_scope, const Node &form, std::uint64_t id) -> void {
+            auto scope = saved_eval_type_scope(id);
+            if (!scope) return;
+            saved_scopes.emplace(&form, scope.get());
+            if (!visited_scopes.insert(scope.get()).second) return;
+            for (const auto &[name, function] : scope->functions)
+                if (function.native_id)
+                    visit_scope(visit_scope, function.form, function.native_id);
+        };
+        for (const auto &[name, entry] : active.entries)
+            if (entry.native_id && !entry.is_command())
+                visit_scope(visit_scope, *entry.form, entry.native_id);
+
         // The entry comes first, with the names an eval program receives.
         std::vector<TypeModule> modules;
         TypeModule entry{overlay ? overlay : &active.program, overlay ? overlay_source : &active.source->source,
                          resolver(active)};
         // Names an explicit environment supplies belong to no other code.
-        std::set<std::string, std::less<>> free;
         if (environment)
-            for (const auto &[name, slot] : *environment) free.insert(name);
+            for (const auto &[name, slot] : *environment)
+                environment_types.emplace(name, binding_type(slot));
         for (const auto &[name, slot] : bindings)
-            entry.bindings.push_back({name, binding_type(slot), !free.contains(name)});
+            entry.bindings.push_back({name, binding_type(slot),
+                !environment || std::ranges::find(*environment, std::pair{name, slot}) == environment->end()});
         entry.eval = overlay != nullptr;
+        entry.environment = environment != nullptr;
         modules.push_back(std::move(entry));
         for (const auto *space : reached)
             if (overlay || space != &active)
@@ -379,6 +439,20 @@ private:
             for (const auto *candidate : reached)
                 if (&candidate->program == module.program) space = candidate;
             module.space = space;
+            module.saved_procedure_scope = [&saved_scopes](const Node &form) -> const EvalTypeScope * {
+                const auto found = saved_scopes.find(&form);
+                return found == saved_scopes.end() ? nullptr : found->second;
+            };
+            if (space == &active)
+            {
+                for (const auto &[name, type] : environment_types)
+                    module.environment_bindings.push_back({name, type, true});
+                module.environment_procedure = [this, &active](const Node &form) {
+                    const auto *entry = own(active, symbol(form.children[1]));
+                    return entry && entry->form == &form && entry->definition && !entry->is_command() &&
+                        (entry->native_id || entry->definition->document == eval_document);
+                };
+            }
             module.module_exports = [this, space](const Node &node) -> std::optional<TypeModule::Exports> {
                 Scope scope;
                 scope.space = space;
@@ -405,6 +479,12 @@ private:
         check_types(modules, [&](const Node &expression, const Type &type) {
             inferred_types.insert_or_assign(&expression, type);
         });
+        if (environment && overlay)
+            for (const auto &form : overlay->children)
+                if (head(form) == "$bind" && form.children.size() == 3)
+                    if (const auto type = inferred_types.find(&form.children[2]); type != inferred_types.end())
+                        environment_types.insert_or_assign(std::string(symbol(form.children[1])),
+                            form.children[1].annotation ? *form.children[1].annotation : type->second);
     }
 
     static IRType ptr() { return IRType::pointer(); }
@@ -426,15 +506,16 @@ private:
         // The eval environment sits at the top of the generated code: every
         // environment binding is imported before the program itself runs.
         if (environment) scope.environment = runtime(code, "md_eval_env");
-        std::set<std::string, std::less<>> imported;
-        if (environment)
-            for (const auto &name : *environment) imported.insert(name.first);
         for (std::size_t i = 0; i < bindings.size(); ++i)
         {
-            scope.slots.emplace(bindings[i].first,
-                                runtime(code, "md_import", {function.parameter(0), size(i)}));
-            if (imported.contains(bindings[i].first))
-                scope.environment_names.insert(bindings[i].first);
+            const auto &[name, slot] = bindings[i];
+            auto value = runtime(code, "md_import", {function.parameter(0), size(i)});
+            scope.slots.emplace(name, value);
+            if (environment && std::ranges::find(*environment, bindings[i]) != environment->end())
+            {
+                scope.environment_names.insert(name);
+                effect(code, "md_track_eval_binding", {module.bytes(name), value});
+            }
         }
         // A command library never runs Base's top level: a command initializes
         // only the modules whose values it reads.
@@ -442,6 +523,11 @@ private:
         if (module_body)
             for (const auto *dependency : space.dependencies)
                 ensure(code, scope, *dependency);
+        if (&program == eval_overlay && staged_declarations)
+            for (const auto &[name, declaration] : *staged_declarations)
+                if (head(declaration.form) == "fun")
+                    effect(code, "md_save_eval_function",
+                           {size(declaration.native_id), entry_value(code, scope, space.entries.at(name))});
         auto result = runtime(code, "md_empty_slot");
         auto &end = function.add_block();
         Target target{end, result, 0};
@@ -519,10 +605,18 @@ private:
                     entry.definition = define(parts, 2, kind == "fun");
                     entry.definition->space = &space;
                     entry.definition->document = document;
+                    if (!overlay)
+                        if (const auto saved = space.source->native_declarations.find(name);
+                            saved != space.source->native_declarations.end() &&
+                            (!compile_time || is_command_declaration(kind)))
+                            entry.native_id = saved->second;
                     if (kind == "fun")
                     {
-                        auto linkage = space.key.empty() ? name : space.key + "." + name;
-                        entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
+                        if (!entry.native_id)
+                        {
+                            auto linkage = space.key.empty() ? name : space.key + "." + name;
+                            entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
+                        }
                     }
                 }
                 space.entries.insert_or_assign(name, std::move(entry));
@@ -699,7 +793,13 @@ private:
     {
         for (const auto &[name, entry] : space.entries)
             if (entry.function)
-                procedure(*entry.function, *entry.definition, {}, name);
+            {
+                auto definition = *entry.definition;
+                if (staged_declarations && definition.document == eval_document)
+                    if (auto found = staged_declarations->find(name); found != staged_declarations->end())
+                        definition.defining_environment = found->second.native_id;
+                procedure(*entry.function, definition, {}, name);
+            }
     }
 
     const Entry *own(const Space &space, std::string_view name) const
@@ -1521,7 +1621,7 @@ private:
         const auto wanted = layer(layer, command);
         std::vector<const Entry *> batch;
         for (const auto &[name, entry] : space.entries)
-            if (entry.is_command() && !hidden(entry) && layer(layer, entry) == wanted) batch.push_back(&entry);
+            if (entry.is_command() && !entry.native_id && !hidden(entry) && layer(layer, entry) == wanted) batch.push_back(&entry);
         return batch;
     }
 
@@ -1533,6 +1633,7 @@ private:
 
     Object command_closure(const Entry &entry)
     {
+        if (entry.native_id) return saved_eval_command(entry.native_id);
         if (const auto found = command_closures.find(&entry); found != command_closures.end())
             return found->second;
         check(!compiling_commands.contains(&entry),
@@ -1562,6 +1663,26 @@ private:
         // text contains. The key names everything the compiled code depends
         // on, so a cached library can be reused without compiling it again.
         const bool builtin = builtin_library(space.source->library);
+        std::optional<SourceModule> overlay_context;
+        if (eval_overlay && &space == &spaces[source->entry] && !compile_time)
+        {
+            overlay_context = *space.source;
+            auto &context = *overlay_context;
+            std::erase_if(context.program.children, [](const Node &form) {
+                return head(form) == "fun" || is_command_declaration(head(form));
+            });
+            const auto document = std::make_shared<const SourceText>(*eval_document);
+            for (const auto &[name, definition] : space.entries)
+                if (definition.definition)
+                {
+                    context.program.children.push_back(*definition.form);
+                    if (definition.definition->document == eval_document)
+                    {
+                        context.definition_sources.insert_or_assign(name, document);
+                        context.native_declarations.erase(name);
+                    }
+                }
+        }
         std::vector<std::size_t> reached;
         if (!builtin)
         {
@@ -1574,6 +1695,7 @@ private:
         for (const auto index : reached)
             if (const auto &module = source->modules[index]; !builtin_library(module.library))
                 description << module.library << ':' << module.name << '\n' << module.source.text << '\n';
+        if (overlay_context) encode(description, pack_library(SourceLibrary{{*overlay_context}, 0}));
         encode(description, overlay);
         // Compiling a batch must never need the same batch again; stop instead of recursing.
         // The file name starts with what the batch is, so a new build replaces an outdated one.
@@ -1601,6 +1723,7 @@ private:
                 context.entry = static_cast<std::size_t>(found - context.modules.begin());
             }
             for (const auto index : reached) context.modules.push_back(source->modules[index]);
+            if (overlay_context) context.modules.at(context.entry) = *overlay_context;
             return Lowering(false, true).compile(context, {}, &overlay, &context.modules[context.entry].source);
         });
         const auto &closures = as<List>(library).items;
@@ -1644,6 +1767,7 @@ private:
         Code code{function, &function.add_block(), {}};
         Scope scope;
         scope.space = definition.space;
+        scope.defining_environment = definition.defining_environment;
         scope.document = definition.document;
         code.document = definition.document;
         code.offset = definition.body->offset;
@@ -1913,6 +2037,7 @@ private:
         auto local = definition;
         local.space = scope.space;
         local.document = scope.document;
+        local.defining_environment = scope.defining_environment;
         procedure(function, local, names, "<lambda>", &scope.annotations);
         auto captures = names.empty() ? null() : runtime(code, "md_args");
         std::vector<std::string> parameters;
@@ -1949,6 +2074,12 @@ private:
                 {
                     if (!entry.definition) continue;
                     program.children.push_back(*entry.form);
+                    auto id = entry.native_id;
+                    if (!id && staged_declarations)
+                        if (const auto staged = staged_declarations->find(name); staged != staged_declarations->end())
+                            id = staged->second.native_id;
+                    if (id) active.native_declarations.insert_or_assign(name, id);
+                    else active.native_declarations.erase(name);
                     const auto *document = entry.definition->document;
                     if (!document || document == &source->modules[context.entry].source)
                     {
@@ -1994,6 +2125,9 @@ private:
         auto definition = define(form.children, 2);
         definition.space = entry.space;
         definition.document = document;
+        if (staged_declarations && document == eval_document)
+            if (auto found = staged_declarations->find(entry.name); found != staged_declarations->end())
+                definition.defining_environment = found->second.native_id;
         procedure(*entry.function, definition, {}, entry.name);
     }
 
@@ -2028,8 +2162,24 @@ private:
     std::optional<Value> binding_slot(Code &code, const Scope &scope, std::string_view name)
     {
         if (const auto local = scope.slots.find(name); local != scope.slots.end()) return local->second;
+        if (auto slot = environment_slot(code, scope, name)) return slot;
         if (const auto *entry = module_binding(scope, name)) return global_slot(code, scope, *entry);
         return std::nullopt;
+    }
+
+    std::optional<Value> environment_slot(Code &code, const Scope &scope, std::string_view name)
+    {
+        if (!scope.defining_environment || scope.slots.contains(name)) return std::nullopt;
+        const auto found = environment_types.find(name);
+        if (found == environment_types.end()) return std::nullopt;
+        return runtime(code, "md_eval_global", {size(scope.defining_environment),
+                       module.bytes(name), constant(code, found->second)});
+    }
+
+    void write_environment_slot(Code &code, const Scope &scope, std::string_view name, Value slot)
+    {
+        if (scope.defining_environment && !scope.slots.contains(name) && environment_types.contains(name))
+            effect(code, "md_write_eval_global", {size(scope.defining_environment), module.bytes(name), slot});
     }
 
     Value entry_value(Code &code, const Scope &scope, const Entry &entry)
@@ -2038,6 +2188,8 @@ private:
             return runtime(code, "md_copy", {global_slot(code, scope, entry)});
         if (entry.is_command())
             return constant(code, *entry.form);
+        if (entry.native_id)
+            return runtime(code, "md_saved_eval_function", {size(entry.native_id)});
         reach(code, scope, entry);
         auto lambda = *entry.form;
         lambda.children.erase(lambda.children.begin() + 1);
@@ -2150,6 +2302,8 @@ private:
             auto name = symbol(node);
             if (auto slot = scope.slots.find(name); slot != scope.slots.end())
                 return runtime(code, "md_copy", {slot->second});
+            if (auto slot = environment_slot(code, scope, name))
+                return runtime(code, "md_copy", {*slot});
             if (is_type_node(node) && node.annotation->subclass.empty())
             {
                 if (auto *entry = resolve(scope, "$type-" + node.annotation->name))
@@ -2264,6 +2418,7 @@ private:
             auto value = expression(code, scope, p[2]);
             const auto mode = op == "$rebind" ? 2 : op == "$set" ? 1 : 0;
             effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value, size(mode)});
+            write_environment_slot(code, scope, name, *slot);
             if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
                 effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
             return constant(code, Nothing{});
@@ -2276,6 +2431,7 @@ private:
             check(slot.has_value(), "unknown assignment target: " + std::string(name));
             auto value = expression(code, scope, p[2]);
             effect(code, op == "$set" ? "md_set" : "md_rebind", {*slot, value});
+            write_environment_slot(code, scope, name, *slot);
             if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
                 effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
             return constant(code, Nothing{});
@@ -2298,7 +2454,13 @@ private:
                 scope.slots.insert_or_assign(std::string(name), value);
                 code.locals.push_back(value);
                 if (scope.environment && scope.top_level)
+                {
                     effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
+                    effect(code, "md_track_eval_binding", {module.bytes(name), value});
+                    scope.environment_names.emplace(name);
+                }
+                else if (!scope.top_level)
+                    scope.environment_names.erase(std::string(name));
             }
             return constant(code, Nothing{});
         }
@@ -2489,6 +2651,8 @@ private:
     bool numeric_aliases_possible = false;
     const SourceLibrary *source = nullptr;
     const Node *eval_overlay = nullptr;
+    const SourceDeclarations *staged_declarations = nullptr;
+    std::map<std::string, Type, std::less<>> environment_types;
     const SourceText *eval_document = nullptr;
     std::map<const SourceText *, std::vector<Value>> documents;
     std::optional<std::pair<Value, Value>> packed_source;
@@ -2527,9 +2691,9 @@ std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bi
 
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
                        const Node *overlay, const SourceText *overlay_source,
-                       const Bindings *environment)
+                       const Bindings *environment, SourceDeclarations *declarations)
 {
-    return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment);
+    return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment, declarations);
 }
 
 std::string compile_source(std::string_view source, std::string_view filename, bool enable_eval)

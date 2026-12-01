@@ -1,6 +1,6 @@
 #pragma once
 
-#include "objects.hpp"
+#include "libraries.hpp"
 
 #include <memory>
 #include <mutex>
@@ -16,6 +16,25 @@ struct Environment
     {
         std::shared_lock lock(other.mutex);
         env = other.env;
+        declarations = other.declarations;
+    }
+
+    using Declarations = maindo::SourceDeclarations;
+
+    std::shared_ptr<const Declarations> declaration_snapshot() const
+    {
+        std::shared_lock lock(mutex);
+        return declarations;
+    }
+
+    void publish_declarations(Declarations additions)
+    {
+        if (additions.empty()) return;
+        std::unique_lock lock(mutex);
+        auto next = std::make_shared<Declarations>(*declarations);
+        for (auto &[name, declaration] : additions)
+            next->insert_or_assign(name, std::move(declaration));
+        declarations = std::move(next);
     }
 
     std::optional<Object> find(const Object &key) const
@@ -62,4 +81,5 @@ private:
     const std::shared_ptr<Environment> parent;
     mutable std::shared_mutex mutex;
     std::unordered_map<Object, Object> env;
+    std::shared_ptr<const Declarations> declarations = std::make_shared<const Declarations>();
 };

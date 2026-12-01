@@ -373,7 +373,9 @@ Object pack_library(const SourceLibrary &library)
     List modules;
     for (const auto &module : library.modules)
     {
-        List documents, definitions;
+        List documents, definitions, native_declarations;
+        for (const auto &[name, id] : module.native_declarations)
+            native_declarations.items.emplace_back(List{{String{name}, Int{static_cast<std::int64_t>(id)}}});
         std::map<const SourceText *, std::size_t> indices;
         for (const auto &[name, source] : module.definition_sources)
         {
@@ -383,7 +385,7 @@ Object pack_library(const SourceLibrary &library)
         }
         modules.items.emplace_back(List{{String{module.library}, String{module.name}, module.program,
                                          String{module.source.name}, String{module.source.text},
-                                         std::move(documents), std::move(definitions)}});
+                                         std::move(documents), std::move(definitions), std::move(native_declarations)}});
     }
     return modules;
 }
@@ -394,7 +396,7 @@ SourceLibrary unpack_library(const Object &value, std::size_t entry)
     for (const auto &item : as<List>(value).items)
     {
         const auto &fields = as<List>(item).items;
-        if (fields.size() != 7) throw std::runtime_error("invalid eval module record");
+        if (fields.size() != 7 && fields.size() != 8) throw std::runtime_error("invalid eval module record");
         SourceModule module{as<String>(fields[0]).text, as<String>(fields[1]).text,
                             as<Node>(fields[2]), {as<String>(fields[3]).text, as<String>(fields[4]).text}};
         std::vector<std::shared_ptr<const SourceText>> documents;
@@ -415,6 +417,15 @@ SourceLibrary unpack_library(const Object &value, std::size_t entry)
             module.definition_sources.emplace(as<String>(definition[0]).text,
                                               documents[static_cast<std::size_t>(index)]);
         }
+        if (fields.size() == 8)
+            for (const auto &item : as<List>(fields[7]).items)
+            {
+                const auto &function = as<List>(item).items;
+                if (function.size() != 2) throw std::runtime_error("invalid eval function record");
+                const auto *id = function[1].get_if<Int>();
+                if (!id || id->value <= 0) throw std::runtime_error("invalid eval function ID");
+                module.native_declarations.emplace(as<String>(function[0]).text, static_cast<std::uint64_t>(id->value));
+            }
         library.modules.push_back(std::move(module));
     }
     if (entry >= library.modules.size()) throw std::runtime_error("invalid eval entry module");
