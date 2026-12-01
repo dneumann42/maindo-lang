@@ -1,0 +1,104 @@
+use maindo.Ui as ui
+use maindo.Ui import [Widget EditorState EventAction]
+use maindo.Layout import [grow Edges px]
+use maindo.LayoutResolve import [larger smaller]
+
+export [show-footer transcript-text read-screen ReplScreen repl-screen]
+
+fun show-footer width Number height Number -> Boolean { and (>= width 34) (>= height 5) }
+
+class TranscriptLine Self.text String
+
+fun transcript-text output (List TranscriptLine) start Number rows Number -> String {
+    parts := []
+    for index (range start (smaller (length output) (+ start rows))) {
+        when (> index start) { parts @= append (move parts) "\n" }
+        parts @= append (move parts) output.[index].text
+    }
+    concat-text parts
+}
+
+ui.widget repl-heading title String -> Widget {
+    ui.box {
+        text = title
+        role = ui.title-role
+        height = 1
+        wrap = false
+    }
+}
+
+ui.widget repl-shortcuts width Number -> Widget {
+    ui.box {
+        text = (if (>= width 47) "↑/↓ History    PgUp/PgDn Scroll    Ctrl+D Exit" \
+            else "↑/↓ Hist   PgUp/PgDn   ^D Exit")
+        role = ui.muted-role
+        height = 1
+        wrap = false
+    }
+}
+
+ui.widget repl-transcript text String rows Number -> Widget {
+    ui.box {
+        width = (grow)
+        height = rows
+        text = text
+        wrap = false
+    }
+}
+
+ui.widget repl-input id String value &+String editor EditorState width Number (prefix String = "") -> Widget {
+    field-width := - width (length prefix)
+    ui.row {
+        when (not (== prefix "")) { ui.label prefix }
+        ui.text-field id value field-width (state = editor)
+    }
+}
+
+ui.widget read-prompt text String -> Widget {
+    ui.box {
+        text = text
+        height = 1
+        wrap = false
+    }
+}
+
+ui.widget read-screen prompt String text String width Number height Number value &+String editor EditorState \
+    submit EventAction -> Widget {
+    ui.column {
+        ui.on ui.committed submit
+        repl-transcript text (larger 0 (- height 2))
+        when (> height 1) { read-prompt prompt }
+        repl-input "read-input" value editor width
+    }
+}
+
+struct ReplScreen [
+    text String
+    rows Number
+    width Number
+    inset Number
+    header Boolean
+    footer Boolean
+    input &+String
+    editor EditorState
+    submit EventAction
+    keys EventAction
+    wheel EventAction
+]
+
+ui.widget repl-screen model ReplScreen -> Widget {
+    ui.column {
+        width = (grow)
+        padding = (Edges (px 0) (px model.inset) (px 0) (px model.inset))
+        ui.on ui.committed model.submit
+        ui.on ui.key-event model.keys
+        when model.header { repl-heading "Maindo REPL" }
+        when (> model.rows 0) {
+            ui.widget (repl-transcript model.text model.rows) {
+                ui.on ui.wheel-event model.wheel
+            }
+        }
+        repl-input "input" model.input model.editor model.width (if (>= model.width 5) ">> " else "")
+        when model.footer { repl-shortcuts model.width }
+    }
+}

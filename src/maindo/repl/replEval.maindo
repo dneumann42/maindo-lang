@@ -1,0 +1,32 @@
+export [evaluate quit-command line-repl]
+
+banner := "Maindo repl (0.0.0)"
+environment := (make-environment)
+
+fun help {
+    echo "Enter Maindo code to evaluate it. Type q or quit to exit."
+}
+
+environment-define environment "help" help
+
+fun evaluate line String -> Nothing {
+    try {
+        result := eval line environment
+        echo result
+    } catch error {
+        details := error-details error
+        if details { print details } else { echo error }
+    }
+    nothing
+}
+
+fun quit-command line String -> Boolean { one-of line ["q" "quit"] }
+
+fun line-repl {
+    echo banner
+    while true {
+        line := read-line ">> "
+        when (or (== line nothing) (quit-command line)) { ^ nothing }
+        when (not (== line "")) { evaluate line }
+    }
+}

@@ -64,8 +64,9 @@ STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
 BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
 LAYOUT_MODULES := $(wildcard src/maindo/layout/*.maindo)
 UI_MODULES := $(wildcard src/maindo/ui/*.maindo)
+REPL_MODULES := $(wildcard src/maindo/repl/*.maindo)
 
-$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(LAYOUT_MODULES) $(UI_MODULES) src/maindo src/maindo/layout src/maindo/ui Makefile
+$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(LAYOUT_MODULES) $(UI_MODULES) $(REPL_MODULES) src/maindo src/maindo/layout src/maindo/ui src/maindo/repl Makefile
 $(BUILD_DIR)/builtin_base.inc: src/maindo/base.maindo Makefile
 
 $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:

@@ -1,0 +1,13 @@
+use maindo.Tui as tui
+use maindo.ReplEval import [line-repl]
+use maindo.ReplTerminal import [terminal-repl repl-theme]
+
+export [start-repl]
+
+fun start-repl {
+    if ($interactive-terminal) {
+        tui.with-terminal-driver terminal-repl repl-theme
+    } else {
+        (line-repl)
+    }
+}
