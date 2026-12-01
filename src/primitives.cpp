@@ -290,7 +290,9 @@ namespace
     X(ReplModules, "$repl-modules", 0, "-> (List String)") \
     X(ReplModuleArgument, "$repl-module-argument", 1, "String -> String") \
     X(ReplIr, "$repl-ir", 0, "-> String") \
-    X(ReplMappedIr, "$repl-mapped-ir", 1, "String -> String")
+    X(ReplMappedIr, "$repl-mapped-ir", 1, "String -> String") \
+    X(As, "as", 2, "") \
+    X(UnsafeAs, "unsafe-as", 2, "")
 
 enum class Opcode : std::uint32_t
 {
@@ -331,6 +333,19 @@ std::optional<int> primitive_arity(std::string_view name)
 
 namespace
 {
+Object parse_number(std::string_view token)
+{
+    // Use the reader's numeric spellings without surrounding whitespace.
+    if (integer_spelling(token))
+    {
+        if (const auto integer = parse_numeric<std::int64_t>(token)) return Int{*integer};
+        return Nothing{};
+    }
+    if (const auto real = parse_numeric<double>(token); real && std::isfinite(*real))
+        return Real{*real};
+    return Nothing{};
+}
+
 template<class Items>
 const auto &item_at(const Items &items, std::size_t index, std::string_view collection)
 {
@@ -994,18 +1009,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return exec_command(std::move(command));
     }
     case Opcode::Number:
-    {
-        // The spellings the reader accepts, without surrounding whitespace.
-        const auto token = string_bytes(args[0]);
-        if (integer_spelling(token))
-        {
-            if (const auto integer = parse_numeric<std::int64_t>(token)) return Int{*integer};
-            return Nothing{};
-        }
-        if (const auto real = parse_numeric<double>(token); real && std::isfinite(*real))
-            return Real{*real};
-        return Nothing{};
-    }
+        return parse_number(string_bytes(args[0]));
     case Opcode::Fail:
         raise_value(String{string_bytes(args[0])});
     case Opcode::RaiseValue:
@@ -1135,6 +1139,35 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             throw std::runtime_error("expected " + type_text(type) + ", got " +
                                      std::string(object_type(args[0])));
         return std::move(args[0]);
+    }
+    case Opcode::As:
+    case Opcode::UnsafeAs:
+    {
+        const auto target = type_argument(args[1]);
+        auto &value = args[0];
+        if (has_type(value, target)) return std::move(value);
+
+        const bool unsafe = op == Opcode::UnsafeAs;
+        const bool to_int = target == Type{"Int", {}};
+        const bool to_real = target == Type{"Real", {}};
+        const auto source = type_text(type_of_value(value));
+        if (unsafe && (to_int || to_real || target == Type{"Number", {}}) &&
+            has_type(value, {"String", {}}))
+        {
+            value = parse_number(string_bytes(value));
+            if (is_number(value) && has_type(value, target)) return std::move(value);
+        }
+        if (const auto *real = value.get_if<Real>(); to_int && real)
+            if (const auto integer = exact_integer(real->value); integer && has_type(Int{*integer}, target))
+                return Int{*integer};
+        if (const auto *integer = value.get_if<Int>(); to_real && integer)
+        {
+            const double real = static_cast<double>(integer->value);
+            if (exact_integer(real) == integer->value && has_type(Real{real}, target))
+                return Real{real};
+        }
+        throw std::runtime_error(std::string(unsafe ? "unsafe-as" : "as") + ": cannot cast " +
+                                 source + " to " + type_text(target));
     }
     case Opcode::MakeEnvironment:
         return std::make_shared<Environment>();

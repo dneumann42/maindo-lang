@@ -381,6 +381,26 @@ assert (== (to-text (List Number)) \"(List Number)\")
 " "{\"no_eval\": true}"
 
         p {
+            code { "as value ClassName" }
+            " changes the classification the compiler uses for the result. The compiler "
+            "accepts casts to a broader classification and lets you cast a Number to Int or Real. "
+            "A conversion to Int or Real must preserve the value exactly. For example, "
+            "casting 42.0 to Int succeeds, while casting 42.5 to Int raises an error."
+        }
+
+        p {
+            code { "unsafe-as value ClassName" }
+            " checks the cast at runtime. It also parses strings for Number, Int, and Real "
+            "targets. Invalid numeric text, inexact conversions, and values that fail the "
+            "target classification raise an error."
+        }
+
+        Handbook.example "assert (== (as 42 Number) 42)
+assert (== (as 42.0 Int) 42)
+assert (== (unsafe-as \"42\" Number) 42)
+"
+
+        p {
             "Choose lowercase names for functions and commands so that Maindo reads them "
             "as callable names. Capitalized names denote classes or symbol values."
         }

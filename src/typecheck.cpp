@@ -2460,6 +2460,28 @@ private:
             note(p[1], expression(p[1], probe));
             return named("Class");
         }
+        if (op == "as" || op == "unsafe-as")
+        {
+            const auto actual = expression(p[1], scope);
+            if (scope.dead) return never;
+            Type target;
+            if (is_type_node(p[2])) target = *p[2].annotation;
+            else
+            {
+                const auto descriptor = expression(p[2], scope);
+                if (scope.dead) return never;
+                require(descriptor, named("Type"), p[2]);
+                if (descriptor.name == "Type" && descriptor.subclass.size() == 1)
+                    target = descriptor.subclass.front();
+                else if (op == "unsafe-as") return object;
+                else fail(p[2], "as requires a statically known target type");
+            }
+            if (op == "as" && !subtype(actual, target) &&
+                !((target == integer || target == real) && subtype(actual, number)))
+                fail(node, "as: cannot safely cast " + show(actual) + " to " + show(target) +
+                           "; use unsafe-as for a runtime cast");
+            return target;
+        }
         if (op == "is" || op == "check-type")
         {
             expression(p[1], scope);

@@ -31,6 +31,34 @@ assert (== (syntax-type (syntax-annotate '(x = 1) Int).[1]) Int)
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
 }
 
+TEST_CASE("Casts check compatibility and preserve numeric values")
+{
+    const auto source = R"maindo(
+fun narrow value Number -> Int { as value Int }
+target := (List Number)
+assert (== (class-name (class-of (as 42 Number))) "Number")
+assert (== (narrow 42) 42)
+assert (== (narrow 42.0) 42)
+assert (is (as 42 Real) Real)
+assert (== (as [42] target) [42])
+assert (== (unsafe-as "42" Number) 42)
+assert (is (unsafe-as "0.5" Number) Real)
+assert (== (unsafe-as "42.0" Int) 42)
+42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Int{42}});
+    CHECK_THROWS_WITH(maindo::compile_source(R"(as "42" Number)", "<cast test>"),
+                      doctest::Contains("as: cannot safely cast String to Number"));
+    CHECK_THROWS_WITH(maindo::builtin("as", {Real{1.5}, Type{"Int", {}}}),
+                      "as: cannot cast Real to Int");
+    CHECK_THROWS_WITH(maindo::builtin("as", {Real{0x1p63}, Type{"Int", {}}}),
+                      "as: cannot cast Real to Int");
+    CHECK_THROWS_WITH(maindo::builtin("as", {Int{9007199254740993}, Type{"Real", {}}}),
+                      "as: cannot cast Int to Real");
+    CHECK_THROWS_WITH(maindo::builtin("unsafe-as", {String{"42x"}, Type{"Number", {}}}),
+                      "unsafe-as: cannot cast NativeString to Number");
+}
+
 TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
 {
     for (const auto &primitive : maindo::primitives())
