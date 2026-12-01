@@ -212,45 +212,11 @@ bool IsMarker(const Node &node, std::string_view name)
            IsNamed(node.children[0], name);
 }
 
-void FoldTypeOperator(std::vector<Node> &terms, std::string_view op, std::string_view name)
-{
-    std::size_t output = 0;
-    for (std::size_t i = 0; i < terms.size();)
-    {
-        const auto first = i++;
-        if (i + 1 < terms.size() && IsNamed(terms[i], op) &&
-            is_type_node(terms[first]) && is_type_node(terms[i + 1]))
-        {
-            ::Type compound{std::string(name), {}};
-            const auto append = [&](const ::Type &operand) {
-                if (operand.name == name)
-                    compound.subclass.insert(compound.subclass.end(), operand.subclass.begin(),
-                                             operand.subclass.end());
-                else
-                    compound.subclass.push_back(operand);
-            };
-            append(*terms[first].annotation);
-            do
-            {
-                append(*terms[i + 1].annotation);
-                i += 2;
-            } while (i + 1 < terms.size() && IsNamed(terms[i], op) && is_type_node(terms[i + 1]));
-            terms[output] = TypeNode(std::move(compound), terms[first].offset);
-        }
-        else if (output != first)
-            terms[output] = std::move(terms[first]);
-        ++output;
-    }
-    terms.resize(output);
-}
-
 Node Combine(Reader &reader, std::vector<Node> terms,
              bool parenthesized = false)
 {
     const Nesting nesting(reader);
     const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
-    FoldTypeOperator(terms, "&", "Intersection");
-    FoldTypeOperator(terms, "|", "Union");
     if (parenthesized && !terms.empty() && terms.front().type == Type::Symbol)
     {
         const auto reference = reference_type_name(terms.front().lexeme);
@@ -268,7 +234,7 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         const bool intersection = terms.size() >= 3 && IsNamed(terms.front(), "&");
         const bool union_type = IsNamed(terms.front(), "|");
         const auto &constructor = terms.front();
-        // (type T) is the metatype of T; (type Name definition) declares a type.
+        // (type T) is the metatype of T.
         const bool metatype = IsNamed(constructor, "type") && terms.size() == 2;
         const bool application = is_type_node(constructor) && constructor.annotation->subclass.empty() &&
             (constructor.annotation->name == "List" || constructor.annotation->name == "Record" ||
@@ -465,11 +431,6 @@ Node ReadSequence(Reader &reader, char closing, bool literalList, std::size_t op
         form.finish();
         if (terms.empty())
             Fail(reader, "expected an expression before ','");
-        if (literalList)
-        {
-            FoldTypeOperator(terms, "&", "Intersection");
-            FoldTypeOperator(terms, "|", "Union");
-        }
         if (literalList && !HasPostfix(reader, terms) && !HasTypedPostfix(reader, terms) &&
             !IsNamed(terms.front(), "^"))
         {

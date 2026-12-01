@@ -73,7 +73,7 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
     const Case cases[]{
         {"to-text", {Callable{}}, "value cannot be printed as Maindo source"},
         {"to-source", {Callable{}}, "value cannot be printed as Maindo source"},
-        {"characters", {Number{2}}, "expected string, got number"},
+        {"native-characters", {Number{2}}, "expected string, got number"},
         {"concat-text", {List{{String{"text"}, Number{2}}}}, "expected string, got number"},
         {"write", {Number{2}}, "expected string, got number"},
         {"read-input-line", {Number{2}}, "expected string, got number"},
@@ -150,11 +150,11 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         ]
         value := struct quantity (record [amount = 40])
         unless (is value Record) { fail "expected a struct" }
-        assert (== (class-of value) quantity)
+        assert (== (value-class value) quantity)
         assert (== (class-name (class-capabilities (class-of 1)).[0]) "Number")
-        assert (== (class-name (class-of (&+ 0))) "shared-reference")
-        assert (== (class-name (class-of (&^ 0))) "unique-reference")
-        assert (== (class-name (class-of (&! nothing))) "weak-reference")
+        assert (== (class-name (value-class (&+ 0))) "shared-reference")
+        assert (== (class-name (value-class (&^ 0))) "unique-reference")
+        assert (== (class-name (value-class (&! nothing))) "weak-reference")
         assert (supports value measure)
         assert (supports value +)
         assert (not (supports 1 measure))
@@ -248,14 +248,14 @@ TEST_CASE("String operations count and index UTF-8 scalars")
     CHECK(builtin("[]", {text, Int{3}}) == Object{Char{U'🙂'}});
     CHECK(builtin("[]", {text, Int{5}}) == Object{Char{U'\u0301'}});
     CHECK_THROWS_WITH(builtin("[]", {text, Int{6}}), "string index 6 out of range (size 6)");
-    CHECK(builtin("characters", {text}) ==
+    CHECK(builtin("native-characters", {text}) ==
           Object{List{{Char{U'A'}, Char{U'é'}, Char{U'界'}, Char{U'🙂'}, Char{U'e'}, Char{U'\u0301'}}}});
     CHECK(builtin("concat-text", {List{{String{"界"}, Char{U'🙂'}, String{"\xff"}}}}) == Object{String{"界🙂\xff"}});
 
     const String malformed{"\xed\xa0\x80"};
     CHECK(builtin("length", {malformed}) == Object{Int{3}});
     CHECK(builtin("[]", {malformed, Int{0}}) == Object{Char{U'\ufffd'}});
-    CHECK(builtin("characters", {malformed}) ==
+    CHECK(builtin("native-characters", {malformed}) ==
           Object{List{{Char{U'\ufffd'}, Char{U'\ufffd'}, Char{U'\ufffd'}}}});
     CHECK_THROWS_WITH(builtin("char", {malformed}),
                       "char expects a string containing one Unicode scalar value");
@@ -287,4 +287,47 @@ rune
     CHECK(value == Object{Char{U'🙂'}});
     CHECK_THROWS(Read(R"(#"ab")"));
     CHECK_THROWS(Read(R"maindo(#"\(1)")maindo"));
+}
+
+TEST_CASE("String membership uses characters and size and lists reflect their elements")
+{
+    CHECK(maindo::eval(R"maindo(
+        struct Glyphs glyphs (List Char)
+        method characters self Glyphs { self.glyphs }
+        method size self Glyphs { length self.glyphs }
+        struct CharactersOnly contents (List Char)
+        method characters self CharactersOnly { self.contents }
+
+        class Label String
+        fun decorate value Label { concat-text [value "!"] }
+        fun first value String -> Char { value.[0] }
+        glyphs := Glyphs [#"é"]
+        assert (is glyphs String)
+        assert (not (is (CharactersOnly [#"é"]) String))
+        assert (== (decorate glyphs) "é!")
+        assert (== (tostring glyphs) "é")
+        assert (== (first glyphs) #"é")
+        assert (== (first "é") #"é")
+        assert (== (class-name (class-of glyphs)) "Glyphs")
+        assert (== (class-name (class-of "s")) "String")
+        assert (== (class-name (class-of [1 "2" 3])) "(List (| Int String))")
+        assert (== (class-of [1 "2"]) (class-of ["2" 1 1]))
+        assert (== (class-name (class-of [1 2])) "(List Int)")
+        assert (== (class-name (class-of [[1 "2"]])) "(List (List (| Int String)))")
+        assert (== (class-name (class-of [])) "(List Never)")
+        xs := [1 "2" 3]
+        fun x { ^ 2 }
+        i := (x)
+        assert (== (class-name (class-of i)) "Int")
+        assert (== (class-name (class-of xs.[- i 1])) "(| Int String)")
+        counter := &+ 0
+        fun change-counter -> Int {
+            write-ref counter 1
+            42
+        }
+        assert (== (class-name (class-of (change-counter))) "Int")
+        assert (== (read-ref counter) 0)
+        assert (== (class-name (class-of (fail "operand ran"))) "Never")
+        true
+    )maindo") == Object{Boolean{true}});
 }

@@ -111,6 +111,7 @@ When nil, look next to this mode, then on `exec-path'."
       (setq found
             (save-match-data
               (let ((start (match-beginning 0))
+                    (arrow (equal (match-string-no-properties 0) "->"))
                     (case-fold-search nil))
                 (and (save-excursion
                        (skip-chars-forward " \t\r\n")
@@ -118,10 +119,12 @@ When nil, look next to this mode, then on `exec-path'."
                      (save-excursion
                        (goto-char start)
                        (skip-chars-backward " \t\r\n")
-                       (or (memq (char-before) '(?\( ?\)))
-                           (progn
-                             (skip-syntax-backward "w_")
-                             (looking-at-p maindo--type-name-regexp)))))))))
+                       (if arrow
+                           (or (memq (char-before) '(?\( ?\)))
+                               (progn
+                                 (skip-syntax-backward "w_")
+                                 (looking-at-p maindo--type-name-regexp)))
+                         (eq (char-before) ?\())))))))
     found))
 
 (defconst maindo--font-lock-keywords

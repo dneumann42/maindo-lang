@@ -2415,6 +2415,16 @@ private:
                 return args;
             }
             arity(static_cast<std::size_t>(primitive->arity));
+            if (op == "class-of")
+            {
+                check(!compile_time, "class-of requires a checked expression");
+                const auto inferred = inferred_types.find(&p[1]);
+                const auto type = inferred == inferred_types.end() ? Type{"Never", {}} : inferred->second;
+                if (type.subclass.empty())
+                    if (const auto *entry = resolve(scope, "$class-" + type.name))
+                        return entry_value(code, scope, *entry);
+                return primitive_call(code, *primitive, {constant(code, type)});
+            }
             if (op == "declare-type")
             {
                 // Direct type literals can only declare their own name. A

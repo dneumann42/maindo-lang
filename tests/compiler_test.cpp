@@ -439,7 +439,7 @@ assert (== (class-name (class-of either)) "Int")
 assert (== (class-name (class-of decimal)) "Real")
 assert (is Int Number)
 assert (is Real Number)
-assert (is Number (Int | Real))
+assert (is Number (| Int Real))
 assert (not (is String Number))
 assert (is Int Algebraic)
 assert (is Int Equatable)
@@ -821,10 +821,10 @@ value Rightward := low Leftward
 TEST_CASE("Named symbol types and metatype dispatch work outside enum declarations")
 {
     const auto source = R"maindo(
-type ShadeSymbol Symbol
-type Light ShadeSymbol
-type Dark ShadeSymbol
-type Shade (| Light Dark)
+class ShadeSymbol Symbol
+class Light ShadeSymbol
+class Dark ShadeSymbol
+class Shade (| Light Dark)
 generic first (type Self) -> Self
 generic successor Self -> Self
 method first kind (type Shade) -> Shade { Light }
@@ -838,7 +838,7 @@ assert (not (is (symbol "other") Shade))
 successor shade
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Symbol{"Dark"}});
-    CHECK_THROWS_WITH(maindo::compile_ir(Read("type Alpha Beta\ntype Beta Alpha"), false),
+    CHECK_THROWS_WITH(maindo::compile_ir(Read("class Alpha Beta\nclass Beta Alpha"), false),
                       doctest::Contains("cyclic type declaration"));
 }
 

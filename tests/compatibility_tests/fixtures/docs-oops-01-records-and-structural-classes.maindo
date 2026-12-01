@@ -18,7 +18,7 @@ method name self Vec3 { "Vec3" }
 method is-character self Vec3 { true }
 
 generic describe Self -> String
-method describe self Algebraic & Character { name self }
+method describe self (& Algebraic Character) { name self }
 
 a := Vec3 10 20 (z = 30)
 b := Vec3 30 20 10

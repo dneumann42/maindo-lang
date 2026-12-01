@@ -374,7 +374,7 @@ private:
 std::string binding_name(const Object &key)
 {
     if (auto *symbol = key.get_if<Symbol>()) return symbol->name;
-    if (auto *text = key.get_if<String>()) return text->text;
+    if (has_type(key, {"String", {}})) return string_bytes(key);
     throw std::runtime_error("environment keys must be symbols or strings");
 }
 }
@@ -410,6 +410,7 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
                   std::size_t length = 0, std::size_t active = 0,
                   const Bindings *environment = nullptr)
 {
+    if (!value.get_if<String>() && has_type(value, {"String", {}})) value = String{string_bytes(value)};
     const auto *source = value.get_if<String>();
     const bool syntax = value.get_if<Node>();
     if (!source && !syntax && !value.get_if<Symbol>() && !value.get_if<List>())
@@ -613,7 +614,7 @@ extern "C" void *md_read(void *entry, const char *library, std::uint64_t length,
 {
     auto text = md_take(entry);
     auto document = std::make_shared<const maindo::SourceText>(
-        maindo::SourceText{"<read>", maindo::as<String>(text).text});
+        maindo::SourceText{"<read>", maindo::string_bytes(text)});
     std::istringstream input(std::string(library, length));
     const auto modules = maindo::unpack_library(maindo::decode(input), active);
     auto syntax = maindo::read_eval_syntax(*document, &modules);

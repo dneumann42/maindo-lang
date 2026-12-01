@@ -888,11 +888,11 @@ int main()
                         td { "A record with symbol keys and string values" }
                     }
                     tr {
-                        td { code { "A & B" }, " or ", code { "(& A B)" } }
+                        td { code { "(& A B)" } }
                         td { "Values that satisfy both types" }
                     }
                     tr {
-                        td { code { "A | B" }, " or ", code { "(| A B)" } }
+                        td { code { "(| A B)" } }
                         td { "Values that satisfy either type" }
                     }
                     tr {
@@ -908,8 +908,7 @@ int main()
         }
 
         p {
-            "Intersection binds more tightly than union. Group a compound type inside a"
-            " larger expression if its boundaries need to be explicit. In a function "
+            "Union and intersection take their operands after the operator, inside parentheses. In a function "
             "type, the arrow comes after all the parameters. Use parentheses to nest "
             "another function type. "
             code { "Bool" }
@@ -920,8 +919,8 @@ int main()
 
         p {
             "Use "
-            code { "type Name Definition" }
-            " to name a type expression. The standard library defines "
+            code { "class Name ClassExpression" }
+            " to name a class expression. The standard library defines "
             code { "Text" }
             " for characters and strings, "
             code { "Scalar" }
@@ -932,7 +931,7 @@ int main()
             " covers shared and unique references."
         }
 
-        Handbook.example "type Caption (| String Char)
+        Handbook.example "class Caption (| String Char)
 fun caption value Caption -> Text { value }
 
 assert (== (caption \"heading\") \"heading\")
@@ -976,7 +975,7 @@ method name self Vec3 { \"Vec3\" }
 method is-character self Vec3 { true }
 
 generic describe Self -> String
-method describe self Algebraic & Character { name self }
+method describe self (& Algebraic Character) { name self }
 
 a := Vec3 10 20 (z = 30)
 b := Vec3 30 20 10
@@ -993,7 +992,13 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
 "
 
         p {
-            "A capability class lists the operations its members must support. It can "
+            "A capability class lists the operations its members must support. "
+            code { "String" }
+            " requires "
+            code { "characters" }
+            " to return its Unicode characters in order and "
+            code { "size" }
+            " to return their count. A capability class can "
             "also include "
             code { "Self.field Type" }
             " requirements. "
@@ -1090,7 +1095,7 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
 
         Handbook.subheading "types-and-dispatch-passing-functions" "Passing functions"
 
-        Handbook.example "fun render operation (Number -> String | Nothing) value Number {
+        Handbook.example "fun render operation (Number -> (| String Nothing)) value Number {
     operation value
 }
 
@@ -1098,7 +1103,7 @@ fun label value Object -> String {
     tostring value
 }
 
-assert (is (Object -> String) (Number -> String | Nothing))
+assert (is (Object -> String) (Number -> (| String Nothing)))
 assert (== (render label 42) \"42\")
 "
 
@@ -1140,7 +1145,7 @@ assert (== (render label 42) \"42\")
                 " and returning "
                 code { "String" }
                 " can be used at "
-                code { "(Number -> String | Nothing)" }
+                code { "(Number -> (| String Nothing))" }
                 "."
             }
             li {
@@ -1210,7 +1215,17 @@ assert (== (render label 42) \"42\")
             code { "class-name" }
             ", and "
             code { "class-capabilities" }
-            " inspect its class."
+            " describe classes. The compiler checks the operand of "
+            code { "class-of" }
+            " without evaluating it. Use "
+            code { "value-class" }
+            " to inspect the class carried by a value at runtime. For a list, "
+            code { "class-of" }
+            " reports the inferred element class as part of the result, for example "
+            code { "(List (| Int String))" }
+            ". An empty list reports "
+            code { "(List Never)" }
+            "."
         }
 
         Handbook.example "base := class Reading [] { value Number }
@@ -1220,7 +1235,7 @@ method measure base self { self.value }
 sample := struct derived (record [value = 40, offset = 2])
 
 assert (supports sample measure)
-assert (== (class-of sample) derived)
+assert (== (value-class sample) derived)
 assert (== (class-name derived) \"Adjusted\")
 assert (== (class-capabilities derived) [base])
 assert (== (measure sample) 40)
@@ -1458,9 +1473,7 @@ reference_operator  = \"&\" | \"&!\" | \"&^\" | \"&+\";
 reference_type      = reference_operator, ( type_capital | \"(\", type_term, \")\" )
                     | \"(\", spacing, reference_operator, [ spacing, type_term ], spacing, \")\" ;
 type_parameters     = type_term, { spacing, type_term } ;
-type_term           = type_intersection, { spacing, \"|\", spacing, type_intersection } ;
-type_intersection   = type_atom, { spacing, \"&\", spacing, type_atom } ;
-type_atom           = type_capital | type_application | reference_type
+type_term           = type_capital | type_application | reference_type
                     | \"(\", spacing, type_term, spacing, \")\"
                     | \"(\", spacing, { type_term, spacing }, \"->\", spacing, type_term, spacing, \")\"
                     | \"(\", spacing, ( \"&\" | \"|\" ), spacing, type_parameters, spacing, \")\" ;
@@ -1509,7 +1522,7 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    name the reference kind without an element constraint.
    Commands, functions, bindings, and parameters start with a lowercase
    letter. Capitalized names can also name constructors in call position.
-   Intersection binds tighter than union. Arrow types are parenthesized
+   Arrow types are parenthesized
    and list their parameter types before the arrow.
 
    line_spacing keeps a form on the same logical line. A comment ends at

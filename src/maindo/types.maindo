@@ -1,4 +1,4 @@
-type Text (| Char String)
-type Scalar (| Boolean Number Symbol Text)
-type OwningReference (| (&+) (&^))
-type Reference (| (&) OwningReference (&!))
+class Text (| Char String)
+class Scalar (| Boolean Number Symbol Text)
+class OwningReference (| (&+) (&^))
+class Reference (| (&) OwningReference (&!))

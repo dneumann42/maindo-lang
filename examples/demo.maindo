@@ -1,0 +1,7 @@
+xs := [1 "2" 3]
+
+fun x { ^ 2 }
+
+i := (x)
+
+echo (class-of xs.[- i 1])

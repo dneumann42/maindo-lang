@@ -12,7 +12,7 @@ namespace
 {
 // The built-in type names, each with the kind of value it holds when that is one kind.
 constexpr std::pair<std::string_view, std::string_view> builtin_types[]{
-    {"Nothing", "nothing"}, {"Boolean", "boolean"}, {"Char", "char"}, {"String", "string"},
+    {"Nothing", "nothing"}, {"Boolean", "boolean"}, {"Char", "char"}, {"NativeString", "string"},
     {"Symbol", "symbol"}, {"Syntax", "syntax"}, {"List", "list"}, {"Record", "record"},
     {"Tuple", "tuple"}, {"Ref", "reference"}, {"SharedRef", "shared reference"},
     {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"}, {"Callable", "callable"},
@@ -26,7 +26,7 @@ const std::unordered_map<std::string_view, ClassRef> &builtin_classes()
     static const auto classes = []
     {
         std::unordered_map<std::string_view, ClassRef> result;
-        for (const auto name : {"nothing", "boolean", "char", "string", "symbol", "syntax", "list",
+        for (const auto name : {"nothing", "boolean", "char", "String", "symbol", "syntax", "List",
                                 "record", "tuple", "reference", "shared-reference", "unique-reference",
                                 "weak-reference", "callable", "type", "environment", "class", "generic"})
             result.emplace(name, std::make_shared<const Class>(Class{name, {}, {}}));
@@ -72,6 +72,8 @@ ClassRef class_of(const Object &value)
 {
     if (const auto *instance = value.get_if<Struct>()) return instance->klass;
     const auto &classes = builtin_classes();
+    if (value.get_if<String>()) return classes.at("String");
+    if (value.get_if<List>()) return classes.at("List");
     if (value.get_if<Int>()) return classes.at("Int");
     if (value.get_if<Real>()) return classes.at("Real");
     if (value.get_if<SharedRef>()) return classes.at("shared-reference");
@@ -140,6 +142,7 @@ Type value_type(const Object &value)
     if (const auto *symbol = value.get_if<Symbol>(); symbol && is_symbol_type({symbol->name, {}}))
         return {symbol->name, {}};
     if (const auto *type = value.get_if<Type>()) return {"Type", {*type}};
+    if (value.get_if<String>()) return {"NativeString", {}};
     if (value.get_if<Int>()) return {"Int", {}};
     if (value.get_if<Real>()) return {"Real", {}};
     const auto kind = object_type(value);
@@ -149,22 +152,40 @@ Type value_type(const Object &value)
 
 }
 
-Type type_of_value(const Object &value)
+namespace
+{
+Type list_class_expression(const List &list, Type (*describe)(const Object &))
 {
     std::vector<Type> members;
-    const auto unite = [&](Type container) {
-        std::ranges::sort(members, {}, [](const Type &type) { return type_text(type); });
-        members.erase(std::unique(members.begin(), members.end()), members.end());
-        if (members.empty()) container.subclass.push_back({"Never", {}});
-        else if (members.size() == 1) container.subclass.push_back(std::move(members.front()));
-        else container.subclass.push_back({"Union", std::move(members)});
-        return container;
-    };
-    if (const auto *list = value.get_if<List>())
+    members.reserve(list.items.size());
+    for (const auto &item : list.items) members.push_back(describe(item));
+    std::ranges::sort(members, {}, [](const Type &type) { return type_text(type); });
+    members.erase(std::unique(members.begin(), members.end()), members.end());
+    if (members.empty()) return {"List", {{"Never", {}}}};
+    if (members.size() == 1) return {"List", std::move(members)};
+    return {"List", {{"Union", std::move(members)}}};
+}
+
+}
+
+ClassRef class_from_expression(const Type &expression)
+{
+    if (expression.subclass.empty())
     {
-        for (const auto &item : list->items) members.push_back(type_of_value(item));
-        return unite({"List", {}});
+        if (auto klass = declared_class(expression.name)) return klass;
+        if (auto klass = builtin_class(expression.name)) return klass;
     }
+    std::vector<ClassRef> bases;
+    if (!expression.subclass.empty())
+        if (auto base = builtin_class(expression.name)) bases.push_back(std::move(base));
+    Class klass{type_text(expression), std::move(bases), {}};
+    klass.expression = expression;
+    return std::make_shared<const Class>(std::move(klass));
+}
+
+Type type_of_value(const Object &value)
+{
+    if (const auto *list = value.get_if<List>()) return list_class_expression(*list, type_of_value);
     if (const auto *record = value.get_if<Record>(); record && !record->namespace_record)
     {
         Type fields{"Record", {}};
@@ -346,6 +367,7 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
     const auto subtype = [&](const Type &left, const Type &right) { return is_subtype(left, right, scope); };
     if (actual == expected || actual.name == "Never" || (expected.name == "Object" && expected.subclass.empty()))
         return true;
+    if (actual == Type{"NativeString", {}} && expected == Type{"String", {}}) return true;
     if (actual.name == "Type" && expected.name == "Type")
         return expected.subclass.empty();
     if (actual.subclass.empty())
@@ -436,7 +458,8 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
             }
         }
         return std::ranges::all_of(target->requirements, [&](const auto &generic) {
-            return conforms(actual, generic, scope);
+            return (source && std::ranges::find(source->requirements, generic) != source->requirements.end()) ||
+                   conforms(actual, generic, scope);
         });
     }
     return source && named_ancestor(*source, expected.name);
@@ -475,7 +498,6 @@ bool has_type(const Object &value, const Type &type)
             case BuiltinCheck::Int: return value.get_if<Int>();
             case BuiltinCheck::Real: return value.get_if<Real>();
             case BuiltinCheck::Number: return is_number(value);
-            case BuiltinCheck::String: return value.get_if<String>();
             case BuiltinCheck::Char: return value.get_if<Char>();
             case BuiltinCheck::Boolean: return value.get_if<Boolean>();
             case BuiltinCheck::Nothing: return value.get_if<Nothing>();
@@ -616,6 +638,7 @@ bool has_type(const Object &value, const Type &type)
             proof = {value.record_storage(), storage, klass.get(), generation};
         return true;
     }
+    if (type.name == "String") return value.get_if<String>();
     for (const auto &[name, kind] : builtin_types)
         if (type.name == name) return object_type(value) == kind;
     return named_ancestor(*class_of(value), type.name);

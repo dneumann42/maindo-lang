@@ -472,7 +472,7 @@ Object native_layout(const Object &root, const Object &viewport, const List &bin
 
 bool native_mounted_has_key(const Object &root, const Object &key)
 {
-    const auto &name = as<String>(key).text;
+    const auto name = string_bytes(key);
     const auto search = [&](const auto &visit, const Object &node) -> bool {
         if (as<String>(field(node, "key")).text == name) return true;
         return std::ranges::any_of(as<List>(field(node, "children")).items, [&](const Object &child) {

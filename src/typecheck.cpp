@@ -220,6 +220,7 @@ struct Scope
 {
     Vars vars;
     bool dead = false;
+    bool unevaluated = false;
     std::uint64_t version = 0;
     Block *block = nullptr;
     std::vector<Type> *returns = nullptr;
@@ -846,14 +847,18 @@ private:
             if (const auto *declared = type_declaration(form))
             {
                 const auto &type_name = declared->children[1].annotation->name;
-                if (builtin_type(type_name)) fail(form, "reserved type name " + type_name);
+                if (builtin_type(type_name) || type_name == "String") fail(form, "reserved type name " + type_name);
                 global_types.try_emplace(type_name, &form);
             }
             if (name.starts_with("$class-") && head(value) == "declare-class")
             {
                 // A type is known by its name, so a class cannot take a built-in one.
-                if (builtin_type(name.substr(7))) fail(form, "reserved type name " + name.substr(7));
-                global_classes.try_emplace(name.substr(7), &form);
+                const auto class_name = name.substr(7);
+                const auto *source = modules[m].source.source;
+                if (builtin_type(class_name) ||
+                    (class_name == "String" && (!source || source->name != "<builtin>/maindo/core.maindo")))
+                    fail(form, "reserved type name " + class_name);
+                global_classes.try_emplace(class_name, &form);
             }
             if (head(value) == "make-field-class" && value.children.size() == 4 &&
                 value.children[1].type == Node::Type::String)
@@ -1069,11 +1074,11 @@ private:
         return global->declared;
     }
 
-    void assign_global(Global &global, const Type &value, const Node &where)
+    void assign_global(Global &global, const Type &value, const Node &where, const Scope &scope)
     {
         if (global.annotation) return require(value, *global.annotation, where);
         if (modules[current].source.eval) return require(value, global.declared, where);
-        if (subtype(value, global.declared)) return;
+        if (scope.unevaluated || subtype(value, global.declared)) return;
         global.declared = join(global.declared, value);
         if (global.read) restart = true;
     }
@@ -1430,7 +1435,7 @@ private:
         else value = expression(p[2], scope, declared.get());
         if (scope.dead) return never;
         if (declared) require(value, *declared, p[2]);
-        if (global) assign_global(*global, value, p[2]);
+        if (global) assign_global(*global, value, p[2], scope);
         ++scope.version;
         trace(scope, name, value);
         for (auto &[other, entry] : scope.vars) entry.facts.reset();
@@ -1514,7 +1519,7 @@ private:
             if (!var->second.pinned) var->second.type = std::move(updated);
             if (var->second.global)
                 if (const auto *found = definition(name); found && binding_form(*found))
-                    if (auto *global = global_of(*found)) assign_global(*global, var->second.type, p[2]);
+                    if (auto *global = global_of(*found)) assign_global(*global, var->second.type, p[2], scope);
             ++scope.version;
             trace(scope, name, var->second.type);
             for (auto &[other, entry] : scope.vars) entry.facts.reset();
@@ -1523,7 +1528,7 @@ private:
         const auto *found = definition(name);
         auto *global = found && own(*found) ? global_of(*found) : nullptr;
         if (!global) fail(p[1], "unknown record binding: " + name);
-        assign_global(*global, with_field(read_global(*found), path, value, p[2]), p[2]);
+        assign_global(*global, with_field(read_global(*found), path, value, p[2]), p[2], scope);
         return none;
     }
 
@@ -1553,14 +1558,14 @@ private:
                 type = *var->second.annotation;
             }
             if (var->second.global && op == "move")
-                if (auto *global = global_of(*definition(target))) assign_global(*global, none, target);
+                if (auto *global = global_of(*definition(target))) assign_global(*global, none, target, scope);
         }
         else
         {
             type = expression(target, scope);
             const auto *found = name.empty() ? nullptr : definition(target);
             auto *global = found && own(*found) ? global_of(*found) : nullptr;
-            if (global && op == "move") assign_global(*global, none, target);
+            if (global && op == "move") assign_global(*global, none, target, scope);
         }
         if (type != never) note(target, type);
         return op == "move" ? type : named("Ref", {type});
@@ -2234,6 +2239,17 @@ private:
         const std::string_view op = primitive.name;
         if (primitive.arity >= 0 && p.size() != static_cast<std::size_t>(primitive.arity) + 1)
             fail(node, "wrong argument count for " + std::string(op));
+        if (op == "class-of")
+        {
+            auto probe = scope;
+            probe.unevaluated = true;
+            probe.block = nullptr;
+            probe.returns = nullptr;
+            probe.result = nullptr;
+            probe.trace = nullptr;
+            note(p[1], expression(p[1], probe));
+            return named("Class");
+        }
         if (op == "is" || op == "check-type")
         {
             expression(p[1], scope);
@@ -2351,6 +2367,7 @@ private:
         if (plain.name == "Union")
             return unite_each(plain.subclass, [&](const Type &member) { return index(member, key, node); });
         if (plain.name == "Ref" && plain.subclass.size() == 1) return index(plain.subclass.front(), key, node);
+        if (is_subtype(key, number, *this) && is_subtype(plain, text, *this)) return named("Char");
         if (plain.name == "Record" && plain.subclass.empty()) return object;
         if (plain.name == "Record" && plain.subclass.size() == 2 && !field_record(plain))
         {

@@ -3005,7 +3005,7 @@
           "--ast",
           "-"
         ],
-        "stdin": "(Record Symbol (List (Number -> String | Nothing)))\n"
+        "stdin": "(Record Symbol (List (Number -> (| String Nothing))))\n"
       }
     ]
   },
@@ -3331,7 +3331,7 @@
           "--run",
           "-"
         ],
-        "stdin": "(type Shade (| Light Dark))\necho Light\ncommand tone name { `(type ~name (| Soft Loud)) }\ntone Tone\necho (is Soft Tone)\necho (quote (type Shade))\n"
+        "stdin": "(class Shade (| Light Dark))\necho Light\ncommand tone name { `(class ~name (| Soft Loud)) }\ntone Tone\necho (is Soft Tone)\necho (quote (type Shade))\n"
       }
     ]
   },
@@ -3343,7 +3343,7 @@
           "--run",
           "-"
         ],
-        "stdin": "x := 1\necho [x, Number | String]\necho [Number & String]\n"
+        "stdin": "x := 1\necho [x, (| Number String)]\necho [(& Number String)]\n"
       }
     ]
   },
@@ -3821,7 +3821,7 @@
           "--run",
           "-"
         ],
-        "stdin": "type Money Number\nm Money := 3\nn := + m 1\nk String := n\n"
+        "stdin": "class Money Number\nm Money := 3\nn := + m 1\nk String := n\n"
       }
     ]
   },

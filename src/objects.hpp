@@ -410,6 +410,7 @@ struct Class
     std::optional<std::vector<FieldSpec>> fields{};
     bool extensible = false;
     std::vector<GenericRef> requirements{};
+    std::optional<Type> expression{};
 };
 
 struct Struct
@@ -466,6 +467,11 @@ inline bool Object::operator==(const Object &other) const
     {
         const auto *other_syntax = other.get_if<Node>();
         return other_syntax && *syntax == *other_syntax;
+    }
+    if (const auto *klass = get_if<ClassRef>(); klass && (*klass)->expression)
+    {
+        const auto *other_class = other.get_if<ClassRef>();
+        return other_class && (*klass)->expression == (*other_class)->expression;
     }
     return value == other.value;
 }
@@ -541,6 +547,8 @@ inline std::size_t Object::hash() const
                                hash_items(entry.arguments));
             else if constexpr (std::is_same_v<T, Type>)
                 return hash_type(entry);
+            else if constexpr (std::is_same_v<T, ClassRef>)
+                return entry && entry->expression ? hash_type(*entry->expression) : std::hash<T>{}(entry);
             else if constexpr (std::is_same_v<T, std::shared_ptr<ListStorage>>)
                 return entry ? hash_items(entry->list.items) : 0;
             else if constexpr (std::is_same_v<T, std::shared_ptr<Environment>>)

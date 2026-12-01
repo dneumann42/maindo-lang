@@ -332,7 +332,7 @@ List stream_operations(std::shared_ptr<std::istream> input,
             if (!output) throw std::runtime_error("stream is read-only");
             // A string stream can receive more text after a read reaches EOF.
             if (output->eof() && !output->bad()) output->clear();
-            *output << as<String>(args[0]).text << std::flush;
+            *output << string_bytes(args[0]) << std::flush;
             if (!*output) throw std::runtime_error("stream write failed");
             return Nothing{};
         });

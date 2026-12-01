@@ -135,7 +135,7 @@ TEST_SUITE("Reader")
         CHECK(type_text(*leading_body.annotation) == "String");
         CHECK(leading_body.children.at(1).children.at(0).lexeme == "return");
 
-        const auto applied = Read("fun first values (List Number) -> Number | Nothing { values.[0] }");
+        const auto applied = Read("fun first values (List Number) -> (| Number Nothing) { values.[0] }");
         const auto &definition = applied.children.at(1).children;
         const auto &applied_body = definition.at(4);
         REQUIRE(applied_body.annotation);
@@ -166,7 +166,7 @@ TEST_SUITE("Reader")
 
     TEST_CASE("shares the compound type reader for nested applications and arrows")
     {
-        const auto ast = Read("(Record Symbol (List (Number -> String | Nothing)))");
+        const auto ast = Read("(Record Symbol (List (Number -> (| String Nothing))))");
         const auto &literal = ast.children.at(1);
         REQUIRE(literal.type == Node::Type::TypeLiteral);
         REQUIRE(literal.annotation);
@@ -174,9 +174,9 @@ TEST_SUITE("Reader")
         CHECK(Read(type_text(*literal.annotation)) == ast);
     }
 
-    TEST_CASE("flattens compound type operators in precedence order")
+    TEST_CASE("reads nested prefix class operators")
     {
-        const auto ast = Read("Int | String & Char & (List Int) | Nothing");
+        const auto ast = Read("(| Int (& String Char (List Int)) Nothing)");
         const auto &literal = ast.children.at(1);
         REQUIRE(literal.annotation);
         CHECK(type_text(*literal.annotation) == "(| Int (& String Char (List Int)) Nothing)");
@@ -259,15 +259,24 @@ TEST_CASE("Reader regressions")
     // [a b] calls maindo.Core.list, so a local list cannot replace it.
     CHECK(core_member(Read("[1 2]").children.at(1)) == "list");
 
-    // (type Name definition) is a declaration; only (type T) is a metatype.
-    const auto declaration = Read("(type Shade (| Light Dark))").children.at(1);
+    // The class alias is a command; (type T) is a metatype.
+    const auto declaration = Read("(class Shade (| Light Dark))").children.at(1);
     CHECK(declaration.type == Node::Type::List);
-    CHECK(declaration.children.at(0).lexeme == "type");
+    CHECK(declaration.children.at(0).lexeme == "class");
     CHECK(type_text(*declaration.children.at(2).annotation) == "(| Light Dark)");
     CHECK(type_text(*Read("(type Shade)").children.at(1).annotation) == "(type Shade)");
 
-    // Type operators fold inside list literals.
-    const auto list = Read("[x, Number | String]").children.at(1);
+    // Bare operators remain ordinary terms.
+    for (const auto *op : {"|", "&"})
+    {
+        const auto expression = Read(std::string("Int ") + op + " String").children.at(1);
+        REQUIRE(expression.children.size() == 3);
+        CHECK(expression.children.at(1).type == Node::Type::Symbol);
+        CHECK(expression.children.at(1).lexeme == op);
+    }
+
+    // Prefix class expressions work inside list literals.
+    const auto list = Read("[x, (| Number String)]").children.at(1);
     REQUIRE(list.children.size() == 3);
     CHECK(type_text(*list.children.at(2).annotation) == "(| Number String)");
 

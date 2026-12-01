@@ -169,8 +169,8 @@ TEST_CASE("Exported type declarations participate in checking and runtime dispat
     LibraryFixture fixture;
     fixture.write("app/kinds.maindo", R"maindo(
 export [Caption Token]
-type Caption (| String Char)
-type Token Symbol
+class Caption (| String Char)
+class Token Symbol
 )maindo");
     fixture.write("app/main.maindo", R"maindo(
 use kinds import [Caption Token]

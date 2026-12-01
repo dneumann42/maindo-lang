@@ -18,7 +18,7 @@ namespace maindo
 {
 enum class BuiltinCheck : unsigned
 {
-    None, Int, Real, Number, String, Char, Boolean, Nothing, List, Record, Symbol, Callable
+    None, Int, Real, Number, Char, Boolean, Nothing, List, Record, Symbol, Callable
 };
 
 inline BuiltinCheck builtin_check(std::string_view name)
@@ -34,7 +34,6 @@ inline BuiltinCheck builtin_check(std::string_view name)
         break;
     case 6:
         if (name == "Number") return Number;
-        if (name == "String") return String;
         if (name == "Record") return Record;
         if (name == "Symbol") return Symbol;
         break;
@@ -50,6 +49,8 @@ inline BuiltinCheck builtin_check(std::string_view name)
 bool builtin_check_unshadowed(BuiltinCheck check) noexcept;
 std::string_view object_type(const Object &value) noexcept;
 ClassRef class_of(const Object &value);
+ClassRef class_from_expression(const Type &expression);
+std::string string_bytes(const Object &value);
 std::optional<Callable> find_method(const Class &klass, const GenericRef &generic);
 void register_method(const Class &klass, const GenericRef &generic, const Callable &method);
 bool has_type(const Object &value, const Type &type);

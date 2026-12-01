@@ -40,6 +40,9 @@ command struct forms... {
 }
 
 command class forms... {
+    when (and (== (length forms) 2) (type-node forms.[1])) {
+        ^ `{ ~@(class-alias-declarations forms) }
+    }
     declarations := class-declarations forms
     when (not (== declarations nothing)) { ^ `{ ~@declarations } }
     fields := []
@@ -137,7 +140,10 @@ class Named name
 class Character name is-character
 
 generic size Self -> Number
-method size self String { length self }
+method size self NativeString { length self }
+generic characters Self -> (List Char)
+method characters self NativeString { native-characters self }
+class String characters size
 method size self List { length self }
 class Sized size
 
@@ -175,8 +181,6 @@ fun number-power left Number right Number -> Number {
     }
     real-power left right
 }
-
-command type forms... { `{ ~@(type-declarations forms) } }
 
 command enum forms... { `{ ~@(enum-declarations forms) } }
 
@@ -224,10 +228,10 @@ fun type-binding label String declared definition {
     `($bind ~(symbol (concat-text ["$type-" label])) (maindo.Core.declare-type ~declared ~definition))
 }
 
-; type Name definition names a type.
-fun type-declarations forms (List Syntax) -> List {
+; class Name expression names a class expression.
+fun class-alias-declarations forms (List Syntax) -> List {
     unless (and (== (length forms) 2) (type-name-node forms.[0]) (type-node forms.[1])) {
-        fail "type expects a name and a type definition"
+        fail "class expects a name and a class expression"
     }
     [(type-binding (syntax-atom-text forms.[0]) forms.[0] forms.[1])]
 }

@@ -37,6 +37,24 @@ std::string_view object_type(const Object &value) noexcept
     return "environment";
 }
 
+std::string string_bytes(const Object &value)
+{
+    if (const auto *native = value.get_if<String>()) return native->text;
+    if (const auto klass = declared_class("String"); klass && has_type(value, {"String", {}}))
+    {
+        for (const auto &operation : klass->requirements)
+        {
+            if (operation->name != "characters") continue;
+            const auto result = dispatch(operation, {value});
+            std::string text;
+            for (const auto &character : as<List>(result).items)
+                text += utf8::encode(as<Char>(character).value);
+            return text;
+        }
+    }
+    return as<String>(value).text;
+}
+
 namespace
 {
 using SyntaxType = Node::Type;
@@ -68,8 +86,7 @@ std::vector<FieldSpec> field_specs(const List &entries)
     {
         const auto &spec = as<List>(entry).items;
         if (spec.size() != 2) throw std::runtime_error("expected a field name and optional type");
-        const auto *text = spec[0].get_if<String>();
-        auto name = text ? Symbol{text->text} : as<Symbol>(spec[0]);
+        auto name = has_type(spec[0], {"String", {}}) ? Symbol{string_bytes(spec[0])} : as<Symbol>(spec[0]);
         if (std::ranges::find(fields, name, &FieldSpec::name) != fields.end())
             throw std::runtime_error("duplicate class field: " + name.name);
         std::optional<Type> type;
@@ -99,7 +116,7 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
             return collection_parts(tostring, item);
         }
         if (item.get_if<Char>()) return String{display(item)};
-        auto text = as<String>(dispatch(tostring, {item})).text;
+        auto text = string_bytes(dispatch(tostring, {item}));
         return String{item.get_if<String>() ? string_literal(text) : std::move(text)};
     };
     const auto pair = [&](const Object &key, const Object &item) {
@@ -144,7 +161,7 @@ namespace
 #define MAINDO_PRIMITIVES(X) \
     X(List, "list", -1, "") \
     X(CollectionParts, "collection-parts", 2, "Generic Object -> Object") \
-    X(Characters, "characters", 1, "String -> (List Char)") \
+    X(Characters, "native-characters", 1, "NativeString -> (List Char)") \
     X(OpaqueText, "opaque-text", 1, "Object -> String") \
     X(ToText, "to-text", 1, "Object -> String") \
     X(ToSource, "to-source", 1, "Object -> String") \
@@ -184,7 +201,8 @@ namespace
     X(MakeClass, "make-class", 3, "String (List Class) List -> Class") \
     X(MakeFieldClass, "make-field-class", 3, "String (List Class) List -> Class") \
     X(RegisterMethod, "register-method", 3, "") \
-    X(ClassOf, "class-of", 1, "Object -> Class") \
+    X(ClassOf, "class-of", 1, "") \
+    X(ValueClass, "value-class", 1, "Object -> Class") \
     X(ClassName, "class-name", 1, "Class -> String") \
     X(ClassCapabilities, "class-capabilities", 1, "Class -> (List Class)") \
     X(Generic, "make-generic", 2, "String Int -> Generic") \
@@ -574,7 +592,7 @@ void raster_surface(std::vector<List> &rows, std::int64_t columns, const Object 
         const auto line = static_cast<std::uint64_t>(y) - static_cast<std::uint64_t>(line_top);
         if (line >= lines.size()) break;
         raster_line(rows[y].items, start, left, glyph_right,
-                    as<String>(surface_field(lines[line], "text")).text, style);
+                    string_bytes(surface_field(lines[line], "text")), style);
     }
     for (const auto &child : as<List>(surface_field(surface, "children")).items)
         raster_surface(rows, columns, child);
@@ -596,7 +614,7 @@ Object terminal_raster(const Object &surface, const Object &viewport, const List
         const auto &style = styles.items[1];
         auto &last = rows.back().items;
         std::ranges::fill(last, terminal_cell(" ", style));
-        raster_line(last, 0, 0, cell_coordinate(width), as<String>(styles.items[2]).text, style);
+        raster_line(last, 0, 0, cell_coordinate(width), string_bytes(styles.items[2]), style);
     }
     List grid;
     grid.items.reserve(rows.size());
@@ -609,7 +627,7 @@ Object terminal_raster(const Object &surface, const Object &viewport, const List
 Object terminal_composite(List grid, const List &layers)
 {
     const auto continuation = [](const Object &cell) {
-        return as<String>(surface_field(cell, "text")).text.empty();
+        return string_bytes(surface_field(cell, "text")).empty();
     };
     const auto blank = [](Object &cell) {
         cell = terminal_cell(" ", surface_field(cell, "style"));
@@ -660,7 +678,7 @@ std::string terminal_grid_diff(const List &grid, const List &previous, const Obj
 
     std::string output;
     const auto append_number = [&](const Object &number) {
-        output += as<String>(invoke(format, {number})).text;
+        output += string_bytes(invoke(format, {number}));
     };
     for (std::size_t y = 0; y < rows.size(); ++y)
     {
@@ -681,7 +699,7 @@ std::string terminal_grid_diff(const List &grid, const List &previous, const Obj
         {
             const auto &cell = cells[x];
             if (old && x < old->size() && cell == (*old)[x]) continue;
-            const auto &text = as<String>(surface_field(cell, "text")).text;
+            const auto &text = string_bytes(surface_field(cell, "text"));
             if (text.empty()) continue;
             if (cursor != x + 1)
             {
@@ -741,7 +759,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     {
     case Opcode::ReadSourceFile:
     {
-        const auto &path = as<String>(args[0]).text;
+        const auto &path = string_bytes(args[0]);
         if (path.find('\0') != std::string::npos)
             throw std::runtime_error("source path contains a null byte");
         std::ifstream file;
@@ -757,9 +775,10 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::SourceParts:
     {
-        const auto &source = as<String>(args[0]).text;
+        const auto &source = string_bytes(args[0]);
         SourcePart root{"root", 0, source.size(), {}};
-        Reader reader{.source = source, .filename = as<String>(args[1]).text, .parts = &root.children};
+        const auto filename = string_bytes(args[1]);
+        Reader reader{.source = source, .filename = filename, .parts = &root.children};
         Read(reader);
         return source_part(root, source);
     }
@@ -767,7 +786,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     {
         try
         {
-            return Boolean{Read(as<String>(args[0]).text) == Read(as<String>(args[1]).text)};
+            return Boolean{Read(string_bytes(args[0])) == Read(string_bytes(args[1]))};
         }
         catch (const Diagnostic &)
         {
@@ -775,12 +794,12 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         }
     }
     case Opcode::TextColumn:
-        return Real{text_column(as<String>(args[0]).text, as_real(args[1]))};
+        return Real{text_column(string_bytes(args[0]), as_real(args[1]))};
 
     case Opcode::FileStreamOperations:
-        return file_stream_operations(as<String>(args[0]).text, as<String>(args[1]).text);
+        return file_stream_operations(string_bytes(args[0]), string_bytes(args[1]));
     case Opcode::StringStreamOperations:
-        return string_stream_operations(as<String>(args[0]).text);
+        return string_stream_operations(string_bytes(args[0]));
     case Opcode::ProgramArguments:
         return program_arguments();
     case Opcode::ErrorDetails:
@@ -795,7 +814,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return collection_parts(as<GenericRef>(args[0]), args[1]);
     case Opcode::Characters:
     {
-        std::string_view text = as<String>(args[0]).text;
+        const auto &native = as<String>(args[0]);
+        std::string_view text = native.text;
         List characters;
         characters.items.reserve(text.size());
         while (!text.empty())
@@ -809,7 +829,11 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::OpaqueText:
     {
         if (args[0].get_if<Callable>()) return String{display(args[0])};
-        if (const auto *klass = args[0].get_if<ClassRef>()) return String{"<class " + (*klass)->name + ">"};
+        if (const auto *klass = args[0].get_if<ClassRef>())
+        {
+            if ((*klass)->expression || (*klass)->name == "String") return String{(*klass)->name};
+            return String{"<class " + (*klass)->name + ">"};
+        }
         if (const auto *generic = args[0].get_if<GenericRef>()) return String{"<generic " + (*generic)->name + ">"};
         return String{"<" + std::string(object_type(args[0])) + ">"};
     }
@@ -818,6 +842,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (const auto *text = args[0].get_if<String>()) return *text;
         if (const auto *character = args[0].get_if<Char>()) return String{utf8::encode(character->value)};
         if (const auto *real = args[0].get_if<Real>()) return String{number_literal(real->value)};
+        if (has_type(args[0], {"String", {}})) return String{string_bytes(args[0])};
         return String{display(args[0])};
     }
     case Opcode::SyntaxSymbolName:
@@ -841,38 +866,38 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return List{{Symbol{field->lexeme}, annotation ? Object{*annotation} : Object{Boolean{false}}}};
     }
     case Opcode::Symbol:
-        return Symbol{as<String>(args[0]).text};
+        return Symbol{string_bytes(args[0])};
     case Opcode::ConcatText:
     {
         std::string text;
         for (const auto &part : as<List>(args[0]).items)
         {
             if (const auto *character = part.get_if<Char>()) text += utf8::encode(character->value);
-            else text += as<String>(part).text;
+            else text += string_bytes(part);
         }
         return String{std::move(text)};
     }
     case Opcode::Write:
     {
-        std::cout << as<String>(args[0]).text;
+        std::cout << string_bytes(args[0]);
         std::cout.flush();
         if (!std::cout) throw std::runtime_error("write to stdout failed");
         return Nothing{};
     }
     case Opcode::ReadInputLine:
-        return read_input_line(as<String>(args[0]).text);
+        return read_input_line(string_bytes(args[0]));
     case Opcode::Exec:
     {
         const auto &words = as<List>(args[0]).items;
         std::vector<std::string> command;
         command.reserve(words.size());
-        for (const auto &word : words) command.push_back(as<String>(word).text);
+        for (const auto &word : words) command.push_back(string_bytes(word));
         return exec_command(std::move(command));
     }
     case Opcode::Number:
     {
         // The spellings the reader accepts, without surrounding whitespace.
-        const std::string_view token = as<String>(args[0]).text;
+        const auto token = string_bytes(args[0]);
         if (integer_spelling(token))
         {
             if (const auto integer = parse_numeric<std::int64_t>(token)) return Int{*integer};
@@ -883,17 +908,18 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return Nothing{};
     }
     case Opcode::Fail:
-        raise_value(as<String>(args[0]));
+        raise_value(String{string_bytes(args[0])});
     case Opcode::RaiseValue:
         raise_value(std::move(args[0]));
     case Opcode::Char:
     {
-        if (const auto *text = args[0].get_if<String>())
+        if (has_type(args[0], {"String", {}}))
         {
-            if (!text->text.empty())
+            const auto text = string_bytes(args[0]);
+            if (!text.empty())
             {
-                const auto rune = utf8::decode(text->text);
-                if (rune.valid && rune.size == text->text.size()) return Char{rune.value};
+                const auto rune = utf8::decode(text);
+                if (rune.valid && rune.size == text.size()) return Char{rune.value};
             }
             throw std::runtime_error("char expects a string containing one Unicode scalar value");
         }
@@ -935,6 +961,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (auto *list = args[0].get_if<List>()) return Int{static_cast<std::int64_t>(list->items.size())};
         if (auto *node = args[0].get_if<Node>()) return Int{static_cast<std::int64_t>(node->children.size())};
         if (auto *text = args[0].get_if<String>()) return Int{static_cast<std::int64_t>(utf8::length(text->text))};
+        if (has_type(args[0], {"String", {}}))
+            return Int{static_cast<std::int64_t>(utf8::length(string_bytes(args[0])))};
         throw std::runtime_error("length expects a string, list, or syntax, got " +
                                  std::string(object_type(args[0])));
     }
@@ -947,6 +975,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return result;
     }
     case Opcode::ClassOf:
+        return class_from_expression(as<Type>(args[0]));
+    case Opcode::ValueClass:
         return class_of(args[0]);
     case Opcode::ClassName:
         return String{as<ClassRef>(args[0])->name};
@@ -957,7 +987,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Generic:
     {
-        const auto &label = as<String>(args[0]).text;
+        const auto &label = string_bytes(args[0]);
         const auto count = as_real(args[1]);
         if (!(count >= 1 && count <= std::numeric_limits<int>::max() && count == std::floor(count)))
             throw std::runtime_error("generic arity must be a positive integer");
@@ -980,7 +1010,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         for (const auto &parameter : as<List>(args[1]).items)
             signature.subclass.push_back(type_argument(parameter));
         signature.subclass.push_back(type_argument(args[2]));
-        return std::make_shared<const Generic>(Generic{as<String>(args[0]).text,
+        return std::make_shared<const Generic>(Generic{string_bytes(args[0]),
                                                        signature.subclass.size() - 1, {},
                                                        std::move(signature)});
     }
@@ -1016,7 +1046,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (!scope) throw std::runtime_error("environment-define expects an environment");
         Object key;
         if (auto *symbol = args[1].get_if<Symbol>()) key = *symbol;
-        else if (auto *text = args[1].get_if<String>()) key = Symbol{text->text};
+        else if (has_type(args[1], {"String", {}})) key = Symbol{string_bytes(args[1])};
         else throw std::runtime_error("environment name must be a symbol or string");
         if (args[2].get_if<UniqueRef>())
             throw std::runtime_error("unique references cannot be stored in an environment");
@@ -1051,7 +1081,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::MakeClass:
     case Opcode::MakeFieldClass:
     {
-        const auto &label = as<String>(args[0]).text;
+        const auto &label = string_bytes(args[0]);
         Node symbol_name{Node::Type::Symbol, label, {}};
         Node type_name{Node::Type::TypeLiteral, {}, {}};
         type_name.annotation = std::make_shared<const Type>(Type{label, {}});
@@ -1142,7 +1172,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             receiver = &live_binding(*borrow)->value;
         const auto *record = receiver->get_if<Record>();
         if (const auto *instance = receiver->get_if<Struct>()) record = &instance->fields;
-        if (record)
+        const bool text_index = record && is_number(args[1]) && has_type(*receiver, {"String", {}});
+        if (record && !text_index)
         {
             const auto field = record->values.find(args[1]);
             if (field == record->values.end()) throw std::out_of_range("record key not found");
@@ -1168,9 +1199,10 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (const auto *tuple = receiver->get_if<Apply>();
             tuple && tuple->ident == "=" && tuple->arguments.size() == 2)
             return item_at(tuple->arguments, offset, "tuple");
-        if (const auto *string = receiver->get_if<String>())
+        if (const auto *string = receiver->get_if<String>(); string || text_index)
         {
-            std::string_view text = string->text;
+            const auto materialized = string ? std::string{} : string_bytes(*receiver);
+            std::string_view text = string ? string->text : materialized;
             std::size_t current = 0;
             while (!text.empty())
             {
@@ -1263,9 +1295,9 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::TerminalRaster:
         return terminal_raster(args[0], args[1], as<List>(args[2]));
     case Opcode::TerminalText:
-        return String{terminal_text(as<String>(args[0]).text)};
+        return String{terminal_text(string_bytes(args[0]))};
     case Opcode::TerminalLines:
-        return terminal_lines(as<String>(args[0]).text, args[1]);
+        return terminal_lines(string_bytes(args[0]), args[1]);
     case Opcode::TerminalComposite:
         return terminal_composite(as<List>(args[0]), as<List>(args[1]));
     case Opcode::TerminalDiff:
@@ -1314,7 +1346,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         std::string prefix;
         if (const auto *node = args[0].get_if<Node>(); node && node->type == Node::Type::Symbol) prefix = node->lexeme;
         else if (const auto *symbol = args[0].get_if<Symbol>()) prefix = symbol->name;
-        else prefix = as<String>(args[0]).text;
+        else prefix = string_bytes(args[0]);
         return Node{Node::Type::Symbol, prefix + "." + std::to_string(fresh_names++), {}};
     }
     case Opcode::SyntaxKind:
@@ -1340,7 +1372,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::MakeType:
     {
-        Type type{as<String>(args[0]).text, {}};
+        Type type{string_bytes(args[0]), {}};
         for (const auto &parameter : as<List>(args[1]).items) type.subclass.push_back(as<Type>(parameter));
         return type;
     }

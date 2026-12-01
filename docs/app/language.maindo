@@ -384,9 +384,7 @@ assert (== (to-text (List Number)) \"(List Number)\")
 
         p {
             code { "(| A B)" }
-            ", also written "
-            code { "A | B" }
-            ", holds a value of either type, and "
+            " holds a value of either type, and "
             code { "(& A B)" }
             " a value of both. A list's type is a list of the union of its items' types:"
             " "
@@ -507,7 +505,7 @@ assert (== (count [10 20]) 2)
 assert (less-than 40 42)
 assert (== (tostring [40 42]) \"[40 42]\")
 assert (is String Sized)
-assert (is 42 (Number | Nothing))
+assert (is 42 (| Number Nothing))
 assert (is true Bool)
 " "{\"no_eval\": true}"
 

@@ -1,6 +1,6 @@
 generic tostring Self -> String
 
-method tostring self String { self }
+method tostring self String { to-text self }
 method tostring self (| Scalar Nothing Syntax Type) { to-text self }
 method tostring self (| Callable Class Generic Environment Reference) {
     opaque-text (move self)
@@ -11,6 +11,7 @@ class Stringable tostring
 
 method tostring self (List ToString) { collection-text tostring (move self) }
 method tostring self (Record ToString ToString) { collection-text tostring self }
+method tostring self (& String (Record ToString ToString)) { to-text self }
 method tostring self Tuple { collection-text tostring (move self) }
 ; Every other value shows its parts, so tostring accepts any value.
 method tostring self Object { collection-text tostring (move self) }
