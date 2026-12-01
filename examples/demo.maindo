@@ -1,7 +1,0 @@
-fun hello r &Int { r @= 32 }
-
-x (| Int String) := 0
-
-when (is x Int) { hello (ref x) }
-
-echo x

@@ -194,15 +194,18 @@ bool IsPostfix(const Reader &reader, const Node &node)
            std::ranges::find(reader.postfixCommands, node.lexeme) != reader.postfixCommands.end();
 }
 
-bool HasPostfix(const Reader &reader, const std::vector<Node> &terms)
-{
-    return terms.size() >= 2 && IsPostfix(reader, terms[1]) &&
-           !(terms.front().type == Type::Symbol && is_command_declaration(terms.front().lexeme));
-}
+enum class Grouping { Plain, Return, Postfix, TypedPostfix };
 
-bool HasTypedPostfix(const Reader &reader, const std::vector<Node> &terms)
+Grouping GroupTerms(const Reader &reader, const std::vector<Node> &terms)
 {
-    return terms.size() >= 3 && is_type_node(terms[1]) && IsPostfix(reader, terms[2]);
+    if (terms.empty()) return Grouping::Plain;
+    if (terms.size() >= 3 && is_type_node(terms[1]) && IsPostfix(reader, terms[2]))
+        return Grouping::TypedPostfix;
+    if (IsNamed(terms.front(), "^")) return Grouping::Return;
+    if (terms.size() >= 2 && IsPostfix(reader, terms[1]) &&
+        !(terms.front().type == Type::Symbol && is_command_declaration(terms.front().lexeme)))
+        return Grouping::Postfix;
+    return Grouping::Plain;
 }
 
 // The reader marks ~x as ($insert x) and ~@xs as ($splice xs).
@@ -213,7 +216,7 @@ bool IsMarker(const Node &node, std::string_view name)
 }
 
 Node Combine(Reader &reader, std::vector<Node> terms,
-             bool parenthesized = false)
+             Grouping grouping, bool parenthesized = false)
 {
     const Nesting nesting(reader);
     const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
@@ -255,24 +258,25 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     }
     // A type term directly before a binding command annotates the binding,
     // as in `x (List Number) := ...` or `(x Number = 5)`.
-    if (HasTypedPostfix(reader, terms))
+    if (grouping == Grouping::TypedPostfix)
     {
         terms[0].annotation = terms[1].annotation;
         terms.erase(terms.begin() + 1);
+        grouping = GroupTerms(reader, terms);
     }
-    if (!terms.empty() && IsNamed(terms.front(), "^"))
+    if (grouping == Grouping::Return)
     {
         if (terms.size() == 1)
             Fail(reader, "expected an expression after '^'");
         terms.erase(terms.begin());
-        auto form = Form("return", {Combine(reader, std::move(terms))});
+        const auto rest = GroupTerms(reader, terms);
+        auto form = Form("return", {Combine(reader, std::move(terms), rest)});
         form.offset = offset;
         return form;
     }
     if (!terms.empty() && (IsNamed(terms.front(), "@=") || IsNamed(terms.front(), "@@=")))
         Fail(reader, "assignment operator requires a left operand");
-    std::string postfix;
-    if (HasPostfix(reader, terms))
+    if (grouping == Grouping::Postfix)
     {
         if (terms.size() == 2)
             Fail(reader,
@@ -280,13 +284,15 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         Node left = std::move(terms[0]);
         Node command = std::move(terms[1]);
         // The marker distinguishes infix pairs from a prefix call to '='.
-        if (IsNamed(command, "=")) postfix = "=";
+        const auto marker = IsNamed(command, "=") ? "=" : "";
         terms.erase(terms.begin(), terms.begin() + 2);
-        Node right = Combine(reader, std::move(terms));
+        const auto rest = GroupTerms(reader, terms);
+        Node right = Combine(reader, std::move(terms), rest);
         terms.clear();
         terms.emplace_back(std::move(command));
         terms.emplace_back(std::move(left));
         terms.emplace_back(std::move(right));
+        return {Type::List, marker, std::move(terms), offset};
     }
     // (~f) calls the inserted value, just as (f) calls f.
     const bool inserted = terms.size() == 1 &&
@@ -296,10 +302,10 @@ Node Combine(Reader &reader, std::vector<Node> terms,
          (terms.front().annotation && terms.front().type == Type::TypeLiteral &&
           !terms.front().annotation->subclass.empty())))
         return std::move(terms.front());
-    return {Type::List, std::move(postfix), std::move(terms), offset};
+    return {Type::List, {}, std::move(terms), offset};
 }
 
-Node ReadTerm(Reader &reader);
+Node ReadTerm(Reader &reader, bool *hasPath = nullptr);
 
 // A ` template reads as ordinary calls that build syntax when they run:
 // literal parts are quoted, ~x inserts a value, ~@xs splices a list.
@@ -349,28 +355,20 @@ Node Template(const Reader &reader, const Node &node)
 std::optional<::Type> ReadBlockType(Reader &reader)
 {
     reader.next(2);
-    std::vector<Node> terms;
-    while (true)
-    {
-        SkipTrivia(reader, false);
-        if (!StartsType(reader) && reader.chr() != '(' && reader.chr() != '&') return std::nullopt;
-        terms.push_back(ReadTerm(reader));
-        if (!is_type_node(terms.back())) return std::nullopt;
-        const auto end = reader.index;
-        SkipTrivia(reader, false);
-        if (reader.chr() == '{')
-        {
-            reader.index = end;
-            return type_from_node(Combine(reader, std::move(terms)));
-        }
-        if ((reader.chr() != '|' && reader.chr() != '&') ||
-            IsSymbolChar(Peek(reader, 1)))
-            return std::nullopt;
-        terms.push_back(ReadSymbol(reader));
-    }
+    SkipTrivia(reader, false);
+    if (!StartsType(reader) && reader.chr() != '(' && reader.chr() != '&')
+        return std::nullopt;
+    auto type = type_from_node(ReadTerm(reader));
+    if (!type) return std::nullopt;
+    const auto end = reader.index;
+    SkipTrivia(reader, false);
+    if (reader.chr() != '{') return std::nullopt;
+    reader.index = end;
+    return type;
 }
 
-std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
+std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline,
+                            bool *hasPath = nullptr)
 {
     std::vector<Node> terms;
     while (true)
@@ -388,7 +386,7 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
             marker.finish();
         }
         else
-            terms.emplace_back(ReadTerm(reader));
+            terms.emplace_back(ReadTerm(reader, hasPath));
     }
 }
 
@@ -396,17 +394,18 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
 // may be empty and read type forms; \( and .[ hold one expression.
 Node ReadGroup(Reader &reader, std::size_t opener, char closing, bool parenthesized)
 {
-    reader.readPath = false;
-    auto terms = ReadTerms(reader, closing, true);
+    bool hasPath = false;
+    auto terms = ReadTerms(reader, closing, true, &hasPath);
     if (reader.atEof())
         Fail(reader, opener, std::string("expected '") + closing + "'");
     if (!parenthesized && terms.empty())
         Fail(reader, "expected an expression");
     // (m.name) calls the value at the path, just as (name) calls name.
-    const bool call_path = parenthesized && terms.size() == 1 && reader.readPath;
+    const bool call_path = parenthesized && terms.size() == 1 && hasPath;
     const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
+    const auto grouping = GroupTerms(reader, terms);
     auto expression = call_path ? Node{Type::List, {}, std::move(terms), offset}
-                                : Combine(reader, std::move(terms), parenthesized);
+                                : Combine(reader, std::move(terms), grouping, parenthesized);
     reader.next();
     return expression;
 }
@@ -433,14 +432,14 @@ Node ReadSequence(Reader &reader, char closing, bool literalList, std::size_t op
         form.finish();
         if (terms.empty())
             Fail(reader, "expected an expression before ','");
-        if (literalList && !HasPostfix(reader, terms) && !HasTypedPostfix(reader, terms) &&
-            !IsNamed(terms.front(), "^"))
+        const auto grouping = GroupTerms(reader, terms);
+        if (literalList && grouping == Grouping::Plain)
         {
             for (auto &term : terms)
                 items.emplace_back(std::move(term));
         }
         else
-            items.push_back(Combine(reader, std::move(terms)));
+            items.push_back(Combine(reader, std::move(terms), grouping));
         if (reader.chr() == ',')
             reader.next();
     }
@@ -636,7 +635,7 @@ Node ReadPrimary(Reader &reader)
     }
 }
 
-Node ReadTerm(Reader &reader)
+Node ReadTerm(Reader &reader, bool *hasPath)
 {
     Nesting nesting(reader);
     const auto next = Peek(reader, 1);
@@ -655,10 +654,9 @@ Node ReadTerm(Reader &reader)
         reader.next(3);
         expression.lexeme += "...";
     }
-    reader.readPath = false;
+    if (hasPath) *hasPath = reader.chr() == '.';
     while (reader.chr() == '.')
     {
-        reader.readPath = true;
         nesting.descend();
         std::vector<Node> operands;
         operands.reserve(3);

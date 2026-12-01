@@ -96,7 +96,7 @@ TEST_SUITE("Reader")
         const auto ast = Read(R"maindo(
             ;; Leading comment
             command pick xs {
-                x := or (xs.[0]) \
+                x := or xs.[0] \
                         nothing
                 echo 'else, ^ eval x ; trailing comment
             }
@@ -162,6 +162,36 @@ TEST_SUITE("Reader")
         CHECK(name.lexeme == "x");
         REQUIRE(name.annotation);
         CHECK(type_text(*name.annotation) == "(List String)");
+    }
+
+    TEST_CASE("calls parenthesized paths with index expressions")
+    {
+        const auto member = Read("m.name").children.at(1);
+        CHECK(member.children.at(0).lexeme == ".");
+        const auto member_call = Read("(m.name)").children.at(1);
+        REQUIRE(member_call.children.size() == 1);
+        CHECK(member_call.children.front() == member);
+
+        for (auto source : {"xs.[0]", "xs.[record.index]"})
+        {
+            const auto path = Read(source).children.at(1);
+            CHECK(path.children.at(0).lexeme == "[]");
+            const auto call = Read(std::string("(") + source + ")").children.at(1);
+            REQUIRE(call.children.size() == 1);
+            CHECK(call.children.front() == path);
+        }
+    }
+
+    TEST_CASE("does not consume infix type chains as block annotations")
+    {
+        for (auto op : {"|", "&"})
+        {
+            const auto form = Read(std::string("f -> Int ") + op + " String {}").children.at(1);
+            REQUIRE(form.children.size() == 6);
+            CHECK(form.children.at(1).lexeme == "->");
+            CHECK(form.children.at(3).lexeme == op);
+            CHECK_FALSE(form.children.back().annotation);
+        }
     }
 
     TEST_CASE("shares the compound type reader for nested applications and arrows")
