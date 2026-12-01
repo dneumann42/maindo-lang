@@ -62,6 +62,7 @@ with tempfile.TemporaryDirectory(prefix="maindo-reload-") as directory:
     ) as process:
         try:
             response(process)
+            expect(process, 'eval "+ 20 22"', "42")
             expect(process, "use Counter as counter", "nothing")
             expect(process, "saved := counter.number", "nothing")
             expect(process, "fun compiled-before arg { (counter.number) }", "nothing")

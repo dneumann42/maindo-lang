@@ -5,6 +5,8 @@
 #include <llvm-c/IRReader.h>
 #include <llvm-c/LLJIT.h>
 #include <llvm-c/Target.h>
+#include <llvm-c/TargetMachine.h>
+#include <llvm-c/Transforms/PassBuilder.h>
 
 #include <mutex>
 #include <stdexcept>
@@ -39,6 +41,69 @@ struct ImageStorage
 };
 }
 
+namespace
+{
+using Message = std::unique_ptr<char, decltype(&LLVMDisposeMessage)>;
+
+void check_ir(bool failed, char *message)
+{
+    const Message details(message, LLVMDisposeMessage);
+    if (failed) throw std::runtime_error(details ? details.get() : "LLVM object generation failed");
+}
+}
+
+void emit_native_object(std::string_view ir, const std::filesystem::path &output, bool optimize)
+{
+    static const bool initialized =
+        LLVMInitializeNativeTarget() == 0 && LLVMInitializeNativeAsmPrinter() == 0;
+    if (!initialized) throw std::runtime_error("LLVM native target initialization failed");
+
+    const std::unique_ptr<LLVMOpaqueContext, decltype(&LLVMContextDispose)> context(
+        LLVMContextCreate(), LLVMContextDispose);
+    const std::unique_ptr<LLVMOpaqueMemoryBuffer, decltype(&LLVMDisposeMemoryBuffer)> input(
+        LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "maindo"), LLVMDisposeMemoryBuffer);
+    LLVMModuleRef parsed = nullptr;
+    char *message = nullptr;
+    const bool failed = LLVMParseIRInContext2(context.get(), input.get(), &parsed, &message);
+    check_ir(failed, message);
+    const std::unique_ptr<LLVMOpaqueModule, decltype(&LLVMDisposeModule)> module(parsed, LLVMDisposeModule);
+
+    const Message triple(LLVMGetDefaultTargetTriple(), LLVMDisposeMessage);
+    LLVMTargetRef target = nullptr;
+    const bool missing_target = LLVMGetTargetFromTriple(triple.get(), &target, &message);
+    check_ir(missing_target, missing_target ? message : nullptr);
+    const std::unique_ptr<LLVMOpaqueTargetMachine, decltype(&LLVMDisposeTargetMachine)> machine(
+        LLVMCreateTargetMachine(target, triple.get(), "", "",
+            optimize ? LLVMCodeGenLevelDefault : LLVMCodeGenLevelNone,
+            LLVMRelocPIC, LLVMCodeModelDefault), LLVMDisposeTargetMachine);
+    if (!machine) throw std::runtime_error("LLVM native target machine creation failed");
+    LLVMSetTarget(module.get(), triple.get());
+    const std::unique_ptr<LLVMOpaqueTargetData, decltype(&LLVMDisposeTargetData)> layout(
+        LLVMCreateTargetDataLayout(machine.get()), LLVMDisposeTargetData);
+    LLVMSetModuleDataLayout(module.get(), layout.get());
+    const bool invalid = LLVMVerifyModule(module.get(), LLVMReturnStatusAction, &message);
+    check_ir(invalid, message);
+
+    if (optimize)
+    {
+        auto options = LLVMCreatePassBuilderOptions();
+        auto error = LLVMRunPasses(module.get(), "default<O1>", machine.get(), options);
+        LLVMDisposePassBuilderOptions(options);
+        if (error)
+        {
+            const std::unique_ptr<char, decltype(&LLVMDisposeErrorMessage)> details(
+                LLVMGetErrorMessage(error), LLVMDisposeErrorMessage);
+            throw std::runtime_error(details.get());
+        }
+    }
+
+    auto filename = output.string();
+    message = nullptr;
+    const bool emit_failed = LLVMTargetMachineEmitToFile(
+        machine.get(), module.get(), filename.data(), LLVMObjectFile, &message);
+    check_ir(emit_failed, message);
+}
+
 struct NativeJit::State
 {
     LLVMOrcLLJITRef jit = nullptr;
@@ -71,7 +136,28 @@ NativeJit::NativeJit() : state(std::make_shared<State>())
         LLVMInitializeNativeTarget() == 0 && LLVMInitializeNativeAsmPrinter() == 0;
     if (!initialized) throw std::runtime_error("LLVM native target initialization failed");
 
-    check(LLVMOrcCreateLLJIT(&state->jit, nullptr));
+    const std::unique_ptr<char, decltype(&LLVMDisposeMessage)> triple(
+        LLVMGetDefaultTargetTriple(), LLVMDisposeMessage);
+    const std::unique_ptr<char, decltype(&LLVMDisposeMessage)> cpu(
+        LLVMGetHostCPUName(), LLVMDisposeMessage);
+    const std::unique_ptr<char, decltype(&LLVMDisposeMessage)> features(
+        LLVMGetHostCPUFeatures(), LLVMDisposeMessage);
+    LLVMTargetRef target = nullptr;
+    char *error = nullptr;
+    if (LLVMGetTargetFromTriple(triple.get(), &target, &error))
+    {
+        const std::unique_ptr<char, decltype(&LLVMDisposeMessage)> message(error, LLVMDisposeMessage);
+        throw std::runtime_error(message.get());
+    }
+    // Interactive inputs favor time to first execution. Maindo's IR already
+    // includes its native fast paths.
+    auto machine = LLVMCreateTargetMachine(target, triple.get(), cpu.get(), features.get(),
+        LLVMCodeGenLevelNone, LLVMRelocPIC, LLVMCodeModelJITDefault);
+    if (!machine) throw std::runtime_error("LLVM native target machine creation failed");
+    auto builder = LLVMOrcCreateLLJITBuilder();
+    LLVMOrcLLJITBuilderSetJITTargetMachineBuilder(
+        builder, LLVMOrcJITTargetMachineBuilderCreateFromTargetMachine(machine));
+    check(LLVMOrcCreateLLJIT(&state->jit, builder));
     LLVMOrcExecutionSessionSetErrorReporter(LLVMOrcLLJITGetExecutionSession(state->jit),
                                            State::report, state.get());
     LLVMOrcDefinitionGeneratorRef host = nullptr;
@@ -82,7 +168,7 @@ NativeJit::NativeJit() : state(std::make_shared<State>())
 
 NativeJit::~NativeJit() = default;
 
-NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry)
+NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry, bool isolated)
 {
     {
         std::lock_guard lock(state->diagnostics_mutex);
@@ -114,12 +200,50 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry)
 
     LLVMSetTarget(module, LLVMOrcLLJITGetTripleString(state->jit));
     LLVMSetDataLayout(module, LLVMOrcLLJITGetDataLayoutStr(state->jit));
+    if (isolated)
+    {
+        // Only the entry is looked up from the host. Reachable closures still
+        // keep their functions alive through the IR references to their code.
+        for (auto function = LLVMGetFirstFunction(module); function; function = LLVMGetNextFunction(function))
+        {
+            if (LLVMIsDeclaration(function) || LLVMGetLinkage(function) != LLVMExternalLinkage) continue;
+            std::size_t length = 0;
+            const auto name = LLVMGetValueName2(function, &length);
+            if (std::string_view(name, length) != entry) LLVMSetLinkage(function, LLVMInternalLinkage);
+        }
+        auto options = LLVMCreatePassBuilderOptions();
+        auto error = LLVMRunPasses(module, "globaldce", nullptr, options);
+        LLVMDisposePassBuilderOptions(options);
+        if (error)
+        {
+            LLVMDisposeModule(module);
+            LLVMContextDispose(context);
+            check(error);
+        }
+    }
     auto image = std::make_shared<ImageStorage>(state,
         LLVMOrcJITDylibCreateResourceTracker(LLVMOrcLLJITGetMainJITDylib(state->jit)));
     auto safe_context = LLVMOrcCreateNewThreadSafeContextFromLLVMContext(context);
     auto thread_safe_module = LLVMOrcCreateNewThreadSafeModule(module, safe_context);
     LLVMOrcDisposeThreadSafeContext(safe_context);
     check(LLVMOrcLLJITAddLLVMIRModuleWithRT(state->jit, image->tracker, thread_safe_module));
+    return find_entry(entry, std::move(image));
+}
+
+NativeJit::Image NativeJit::load_object(const std::filesystem::path &path, std::string_view entry)
+{
+    LLVMMemoryBufferRef input = nullptr;
+    char *message = nullptr;
+    const bool failed = LLVMCreateMemoryBufferWithContentsOfFile(path.c_str(), &input, &message);
+    check_ir(failed, message);
+    auto image = std::make_shared<ImageStorage>(state,
+        LLVMOrcJITDylibCreateResourceTracker(LLVMOrcLLJITGetMainJITDylib(state->jit)));
+    check(LLVMOrcLLJITAddObjectFileWithRT(state->jit, image->tracker, input));
+    return find_entry(entry, std::move(image));
+}
+
+NativeJit::Image NativeJit::find_entry(std::string_view entry, std::shared_ptr<void> image)
+{
     LLVMOrcExecutorAddress address = 0;
     if (auto error = LLVMOrcLLJITLookup(state->jit, &address, std::string(entry).c_str()))
     {

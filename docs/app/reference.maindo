@@ -101,13 +101,22 @@ nothing
             code { "--keep-ir" }
             " leaves the program IR and any generated evaluation IR in the project's "
             code { ".maindocache" }
-            ". A saved executable started on its own builds evaluated code under "
+            ". If IR retention is enabled for a saved executable started on its own, "
+            "it saves evaluation IR under "
             code { "$XDG_CACHE_HOME/maindo" }
             " or "
             code { "~/.cache/maindo" }
-            " instead. Set "
-            code { "MAINDO_CLANG" }
-            " to choose the runtime Clang driver."
+            " instead."
+        }
+
+        p {
+            "Use "
+            code { "maindo --run --link-ir program.ll" }
+            " to run exported Maindo LLVM IR, or use "
+            code { "--build" }
+            " to save an executable from it. Pass "
+            code { "--no-eval" }
+            " when the IR was emitted with dynamic evaluation disabled."
         }
 
         Handbook.subheading "compiler-tools-and-repl-formatting-maindo-source" "Formatting Maindo source"
@@ -747,14 +756,9 @@ assert (== result.[1] \"unknown name: missing-name\")
         Handbook.subheading "evaluation-compiler-and-troubleshooting" "Compiler and troubleshooting"
 
         p {
-            "Dynamic evaluation compiles a new LLVM IR module, asks "
-            code { "clang++" }
-            " to build a shared library, and loads that library in the running process."
-            " Set "
-            code { "MAINDO_CLANG" }
-            " to choose the Clang driver. Use a function or a command when the same "
-            "code is known before execution, since repeated dynamic evaluation repeats "
-            "the compilation."
+            "Dynamic evaluation lowers source to LLVM IR and uses LLVM ORC to compile "
+            "and run native code in the current process. Repeated evaluations can reuse "
+            "compiled code when the source and binding types match."
         }
 
         p {
@@ -1318,7 +1322,7 @@ choose 1 2
     (Handbook.chapter "compatibility-tests" "Maindo compiler compatibility tests" (Html.fragment {
         p {
             "Build Maindo and run the suite with Python 3.9 or later on Linux. The "
-            "suite uses Clang to link and run Maindo programs."
+            "suite builds and runs Maindo programs through the CLI."
         }
 
         Handbook.snippet "sh" "make
@@ -1332,11 +1336,11 @@ python3 tests/compatibility_tests/run.py bin/maindo --case 'diagnostic-*' --case
             " own library home, and captures stdout, stderr, and the process exit "
             "status for every step. The fixture environment uses "
             code { "C.UTF-8" }
-            " and UTC. Use "
+            " and UTC. For older reference compilers, use "
             code { "--clang" }
             " or "
             code { "MAINDO_CLANG" }
-            " to select the linker driver. Use the same compiler and system toolchain "
+            " to select the external Clang driver. Use the same compiler and system toolchain "
             "for reference runs when investigating platform-dependent diagnostics. "
             "Progress appears on stderr as cases finish. After five seconds without a "
             "result, the runner lists the cases still running. The original CLI locates"
@@ -1377,10 +1381,9 @@ python3 tests/compatibility_tests/run.py bin/maindo --case 'diagnostic-*' --case
 
         p {
             "IR export cases feed the IR received on stdout or written to the export "
-            "file back to Clang through Maindo's normal linker invocation. The suite "
+            "file back to Maindo with --link-ir. The suite "
             "checks the resulting executable's output, including named arguments, lazy "
-            "defaults, and runtime evaluation. A different source program supplies the "
-            "link command, so the output also confirms that Clang used the exported IR."
+            "defaults, and runtime evaluation."
         }
 
         Handbook.subheading "compatibility-tests-case-inventory" "Case inventory"

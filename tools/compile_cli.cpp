@@ -1,5 +1,6 @@
 #include "../src/eval_internal.hpp"
 #include "../src/reader.hpp"
+#include "../src/native_jit.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -7,7 +8,7 @@
 
 int main(int argc, char **argv)
 {
-    if (argc != 2) return 1;
+    if (argc != 3) return 1;
     try
     {
         std::ifstream input(argv[1], std::ios::binary);
@@ -16,7 +17,7 @@ int main(int argc, char **argv)
         const maindo::SourceLibrary cli{{maindo::SourceModule{
             "", "Cli", Read(source, argv[1]), {argv[1], source}
         }}, 0};
-        std::cout << maindo::compile_ir(cli, true, {});
+        maindo::emit_native_object(maindo::compile_ir(cli, true, {}), argv[2], false);
         return 0;
     }
     catch (const std::exception &error)

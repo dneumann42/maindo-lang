@@ -320,7 +320,6 @@ public:
             expanded_overlay = std::move(next_overlay);
             if (emission && emission->nominal_identities) version_nominal_types(overlay ? &expanded_overlay : nullptr);
             link(false);
-            // The build sets this to compile every built-in command ahead of time.
             if (const auto *prepare = std::getenv("MAINDO_PREPARE_COMMANDS"); prepare && *prepare == '1')
                 for (const auto &space : spaces)
                     if (builtin_library(space.source->library))
@@ -1775,7 +1774,7 @@ private:
         for (const auto &child : node.children) compile_time_calls(child, names);
     }
 
-    // Commands of one module compile together, in as few Clang runs as their
+    // Commands of one module compile together, in as few JIT images as their
     // uses of each other allow: a command whose body runs another command of
     // the same module waits for that command's batch.
     std::vector<const Entry *> command_batch(const Entry &command)
@@ -1869,7 +1868,8 @@ private:
             reached = reachable_modules(*source, std::move(names));
         }
         std::ostringstream description;
-        description << compiler_identity() << '\n' << shared_library_identity() << '\n' << builtin_identity() << '\n';
+        description << compiler_identity() << '\n' << MAINDO_JIT_OBJECT_ABI << '\n'
+                    << builtin_identity() << '\n';
         for (const auto index : reached)
             if (const auto &module = source->modules[index]; !builtin_library(module.library))
                 description << module.library << ':' << module.name << '\n' << module.source.text << '\n';

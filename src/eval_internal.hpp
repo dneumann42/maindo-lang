@@ -75,10 +75,6 @@ private:
     std::unique_ptr<State> state;
 };
 
-// Loads the compiled commands for `key`, compiling `ir()` with Clang only
-// when no cached library exists. Returns the value the library's entry builds.
-// A key is `what.version`: building one removes the cached libraries of
-// other versions of the same `what`.
 struct EvalTypeScope
 {
     SourceDeclarations functions;
@@ -89,12 +85,9 @@ void save_eval_type_scope(std::uint64_t id, std::shared_ptr<const EvalTypeScope>
 std::shared_ptr<const EvalTypeScope> saved_eval_type_scope(std::uint64_t id);
 void save_eval_command(std::uint64_t id, Object command);
 Object saved_eval_command(std::uint64_t id);
+// Compiles commands on first use and reuses their native closures in this process.
 Object load_commands(const std::string &key, const std::function<std::string()> &ir);
-// What decides a built library besides its IR: which Clang builds it and how.
-// Computed once per process.
-const std::string &shared_library_identity();
-// Build eval and command libraries in the project cache rather than the
-// user's cache. The compiler does; a standalone program does not.
+// Keep requested evaluation IR in the project cache for compiler invocations.
 void use_project_cache();
 Object run_program(void *(*entry)(void *), int argc, char **argv);
 }

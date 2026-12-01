@@ -221,6 +221,14 @@ ui.widget result-card model ReplScreen index Number card ReplCard first Number l
     }
 }
 
+fun result-start model ReplScreen index Number -> Number {
+    + model.cards.[index].start (if (and (>= model.selected 0) (> index model.selected)) 1 else 0)
+}
+
+fun result-end model ReplScreen index Number -> Number {
+    + (result-start model index) (+ (card-lines model.cards.[index]) (if (== index model.selected) 1 else 0))
+}
+
 ui.widget result-cards model ReplScreen -> Widget {
     ui.column {
         width = model.width
@@ -229,19 +237,29 @@ ui.widget result-cards model ReplScreen -> Widget {
             bottom := + model.top model.rows
             cursor := model.top
             children := []
-            for index (range 0 (length model.cards)) {
-                card := model.cards.[index]
-                start := + card.start (if (and (>= model.selected 0) (> index model.selected)) 1 else 0)
-                end := + start (+ (card-lines card) (if (== index model.selected) 1 else 0))
-                when (and (< start bottom) (> end model.top)) {
-                    when (> start cursor) {
-                        children @= append (move children) (ui.box { height = (- start cursor) })
-                    }
-                    first := larger 0 (- model.top start)
-                    last := - (smaller end bottom) start
-                    children @= append (move children) (result-card model index card first last)
-                    cursor @= (smaller end bottom)
+            count := length model.cards
+            index := 0
+            limit := count
+            while (< index limit) {
+                middle := // (+ index limit) 2
+                if (<= (result-end model middle) model.top) {
+                    index @= (+ middle 1)
+                } else {
+                    limit @= middle
                 }
+            }
+            while (and (< index count) (< (result-start model index) bottom)) {
+                start := result-start model index
+                card := model.cards.[index]
+                end := result-end model index
+                when (> start cursor) {
+                    children @= append (move children) (ui.box { height = (- start cursor) })
+                }
+                first := larger 0 (- model.top start)
+                last := - (smaller end bottom) start
+                children @= append (move children) (result-card model index card first last)
+                cursor @= (smaller end bottom)
+                index += 1
             }
             move children
         }

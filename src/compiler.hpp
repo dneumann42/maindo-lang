@@ -212,7 +212,7 @@ public:
 
   // A rejected operation throws std::invalid_argument for invalid operands
   // or std::logic_error for an invalid construction state.
-  // Clang still verifies SSA dominance and target-specific constraints.
+  // LLVM verifies SSA dominance and target-specific constraints.
   void write(std::ostream &out) const;
   std::string str() const;
 

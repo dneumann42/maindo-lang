@@ -1,0 +1,166 @@
+#include "native_jit.hpp"
+#include "build_cache.hpp"
+#include "evaluator.hpp"
+#include "runtime.hpp"
+
+#include <clang/Basic/Diagnostic.h>
+#include <clang/Basic/DiagnosticOptions.h>
+#include <clang/Driver/Compilation.h>
+#include <clang/Driver/Driver.h>
+#include <clang/Frontend/TextDiagnosticPrinter.h>
+#include <lld/Common/Driver.h>
+#include <llvm/Support/VirtualFileSystem.h>
+#include <llvm/TargetParser/Host.h>
+
+#include <algorithm>
+#include <csignal>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <spawn.h>
+#include <mutex>
+#include <stdexcept>
+#include <vector>
+
+LLD_HAS_DRIVER(elf)
+
+extern char **environ;
+
+namespace maindo
+{
+namespace
+{
+void link_native_executable(const std::vector<std::string> &arguments)
+{
+    clang::DiagnosticOptions options;
+    clang::TextDiagnosticPrinter printer(llvm::errs(), options);
+    clang::DiagnosticsEngine diagnostics(llvm::makeIntrusiveRefCnt<clang::DiagnosticIDs>(),
+                                         options, &printer, false);
+    clang::driver::Driver driver(MAINDO_CLANG_DRIVER, llvm::sys::getDefaultTargetTriple(), diagnostics);
+    // The driver plans the host CRT and C++ library arguments. Its linker
+    // path only identifies the planned job, which is executed by LLD below.
+    std::vector<const char *> invocation{
+        MAINDO_CLANG_DRIVER, "--driver-mode=g++", "-fuse-ld=lld", "--ld-path=/proc/self/exe"
+    };
+    for (const auto &argument : arguments) invocation.push_back(argument.c_str());
+    const std::unique_ptr<clang::driver::Compilation> compilation(driver.BuildCompilation(invocation));
+    if (!compilation || diagnostics.hasErrorOccurred() || compilation->getJobs().size() != 1)
+        throw std::runtime_error("unable to construct the native linker command");
+
+    const auto &job = *compilation->getJobs().begin();
+    std::vector<const char *> linker{"ld.lld"};
+    for (auto argument : job.getArguments()) linker.push_back(argument);
+    static std::mutex linker_mutex;
+    std::lock_guard lock(linker_mutex);
+    const auto result = lld::lldMain(linker, llvm::outs(), llvm::errs(), {{lld::Gnu, &lld::elf::link}});
+    if (!result.canRunAgain) std::quick_exit(result.retCode);
+    if (result.retCode != 0) throw std::runtime_error("LLD failed to link the program");
+}
+
+int execute(std::vector<std::string> command,
+            std::initializer_list<std::pair<std::string_view, std::string>> overrides)
+{
+    std::vector<char *> args;
+    for (auto &argument : command) args.push_back(argument.data());
+    args.push_back(nullptr);
+    std::vector<char *> env;
+    for (auto entry = environ; *entry; ++entry)
+    {
+        const std::string_view variable(*entry);
+        const auto name = variable.substr(0, variable.find('='));
+        if (std::none_of(overrides.begin(), overrides.end(),
+                         [name](const auto &override) { return override.first == name; }))
+            env.push_back(*entry);
+    }
+    std::vector<std::string> settings;
+    settings.reserve(overrides.size());
+    for (const auto &[name, value] : overrides)
+        settings.push_back(std::string(name) + '=' + value);
+    for (auto &setting : settings) env.push_back(setting.data());
+    env.push_back(nullptr);
+    return spawn_and_wait(args.data(), env.data());
+}
+
+class ProgramInterrupt
+{
+public:
+    ProgramInterrupt()
+    {
+        // The foreground program receives SIGINT too. A caught handler resets
+        // on exec, so it does not change the program's default disposition.
+        struct sigaction action{};
+        action.sa_handler = [](int) {};
+        sigemptyset(&action.sa_mask);
+        if (sigaction(SIGINT, &action, &previous) == -1)
+            throw std::system_error(errno, std::generic_category(), "handle program SIGINT");
+    }
+
+    ~ProgramInterrupt()
+    {
+        sigaction(SIGINT, &previous, nullptr);
+    }
+
+private:
+    struct sigaction previous{};
+};
+
+void build(std::string_view ir, const std::filesystem::path &output, bool enable_eval, bool optimize)
+{
+    const std::filesystem::path objects = MAINDO_BUILD_DIR;
+    const auto object = output.parent_path() / "program.o";
+    emit_native_object(ir, object, optimize);
+    std::vector<std::string> command{
+        object.string(),
+        (objects / "program_entry.o").string(), (objects / "runtime.o").string(),
+        (objects / "reader.o").string(), (objects / "diagnostics.o").string(),
+        (objects / "primitives.o").string(), (objects / "classes.o").string(),
+        (objects / "native_layout.o").string(),
+        (objects / "serialization.o").string(), (objects / "typecheck.o").string()
+    };
+    if (enable_eval)
+    {
+        command.insert(command.end(), {
+            (objects / "evaluator.o").string(), (objects / "lowering.o").string(),
+            (objects / "compiler.o").string(), (objects / "native_int.o").string(),
+            (objects / "libraries.o").string(), (objects / "native_jit.o").string(),
+            MAINDO_LLVM_LIBRARY, "-rdynamic", "-ldl"
+        });
+    }
+    command.insert(command.end(), {"-o", output.string()});
+    link_native_executable(command);
+}
+
+}
+
+int finish_build(std::string_view text, const std::filesystem::path &source,
+                 const std::filesystem::path &ir_output, const std::filesystem::path &binary_output,
+                 bool enable_eval, bool launch, bool keep_ir,
+                 std::span<const std::string> arguments)
+{
+    namespace fs = std::filesystem;
+    const auto cache = build_cache::project_cache(source);
+    build_cache::BuildDirectory scratch(cache);
+    if (keep_ir) build_cache::write_ir(scratch.path / "program.ll", text);
+    scratch.keep_ir = keep_ir;
+
+    const bool link = launch || !binary_output.empty();
+    if (!ir_output.empty() && ir_output != "-")
+        build_cache::write_ir(ir_output, text);
+    else if (!link)
+        std::cout << text;
+
+    if (!link) return 0;
+    const auto binary = scratch.path / "program";
+    build(text, binary, enable_eval, !launch);
+    if (!binary_output.empty())
+        fs::copy_file(binary, binary_output, fs::copy_options::overwrite_existing);
+    if (!launch) return 0;
+
+    const auto executable = binary_output.empty() ? binary : fs::absolute(binary_output);
+    std::vector<std::string> command{executable.string()};
+    command.insert(command.end(), arguments.begin(), arguments.end());
+    ProgramInterrupt interrupt;
+    return execute(std::move(command), {{"MAINDO_RUN_CACHE", cache.string()},
+                                        {"MAINDO_RUN_KEEP_IR", keep_ir ? "1" : "0"}});
+}
+}

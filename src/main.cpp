@@ -38,8 +38,9 @@ int compile_request(const Record &request)
     }
     const bool ast = maindo::truth(field("ast"));
     const bool eval_enabled = maindo::truth(field("eval-enabled"));
+    const bool link_ir = maindo::truth(field("link-ir"));
     std::string ir;
-    if (from_file && !ast)
+    if (from_file && !ast && !link_ir)
     {
         ir = maindo::compile_file(input, eval_enabled);
     }
@@ -65,7 +66,7 @@ int compile_request(const Record &request)
             std::cout << maindo::syntax_text(program) << '\n';
             return 0;
         }
-        ir = maindo::compile_source(source, name, eval_enabled);
+        ir = link_ir ? source : maindo::compile_source(source, name, eval_enabled);
     }
 
     std::vector<std::string> arguments;

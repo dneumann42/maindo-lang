@@ -10,6 +10,7 @@ parser := command-line {
     flag "ast" ["--ast"] "Print parsed source"
     flag "no-eval" ["--no-eval"] "Build without dynamic evaluation"
     flag "keep-ir" ["--keep-ir"] "Keep intermediate LLVM IR in the cache"
+    flag "link-ir" ["--link-ir"] "Use textual LLVM IR as the input to --build or --run"
     option "output" ["-o"] "FILE" "Save an executable to FILE"
     option "ir" ["--emit-ir"] "FILE" "Write LLVM IR to FILE (use - for stdout)"
     operand "source" "PATH" "Maindo source (use - to read stdin)"
@@ -39,7 +40,7 @@ fun dispatch parsed {
         fail "program arguments require --run"
     }
     when options.format {
-        when (or options.output options.ir options.no-eval options.keep-ir) {
+        when (or options.output options.ir options.no-eval options.keep-ir options.link-ir) {
             fail "--format does not accept build options"
         }
         source := options.source
@@ -49,7 +50,7 @@ fun dispatch parsed {
         ^ nothing
     }
     when options.repl {
-        when (or options.source options.output options.ir options.no-eval options.keep-ir) {
+        when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {
             fail "--repl does not accept a source path or build options"
         }
         ^ (launch-repl)
@@ -61,8 +62,11 @@ fun dispatch parsed {
     when (and (== options.ir "-") (or options.run output)) {
         fail "linking requires an IR file"
     }
-    when (and options.ast (or output options.ir options.no-eval options.keep-ir)) {
+    when (and options.ast (or output options.ir options.no-eval options.keep-ir options.link-ir)) {
         fail "--ast does not accept build options"
+    }
+    when (and options.link-ir (not (and options.source (or options.run output)))) {
+        fail "--link-ir expects an LLVM IR input and an executable output or --run"
     }
     record [
         source = (or options.source "-")
@@ -72,6 +76,7 @@ fun dispatch parsed {
         output = (or output "")
         ir = (or options.ir "")
         keep-ir = options.keep-ir
+        link-ir = options.link-ir
         arguments = parsed.rest
     ]
 }

@@ -1,10 +1,11 @@
 CACHE_DIR := .maindocache
 BUILD_DIR := $(CACHE_DIR)/build
 TARGET := bin/maindo
-CLANGXX ?= clang++
 LLVM_CONFIG ?= llvm-config
-LLVM_LIBS = $(shell $(LLVM_CONFIG) --ldflags --libs orcjit native --system-libs)
+LLVM_LIBS = $(shell $(LLVM_CONFIG) --ldflags --libs orcjit native passes --system-libs)
+TOOLCHAIN_LIBS = $(LLVM_LIBS) -lclang-cpp -llldELF -llldCommon
 CLI_DIR := $(BUILD_DIR)/cli
+COMMANDS_DIR := $(BUILD_DIR)/commands
 
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 
@@ -23,9 +24,6 @@ TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(CORE_OBJECTS)
 
 export NAME
 
-# Built-in commands are compiled once, here, so programs never wait for Clang
-# to compile them. Their cache key includes the compiler's own sources.
-COMMANDS_DIR := $(BUILD_DIR)/commands
 SOURCE_HASH := $(shell cat $(sort $(wildcard src/*.cpp src/*.hpp)) | sha256sum | cut -c1-16)
 
 .PHONY: all clean run test format gen_test gen_test_suite
@@ -40,24 +38,26 @@ $(COMMANDS_DIR)/.ready: $(TARGET)
 
 $(TARGET): $(OBJECTS) $(CLI_DIR)/entry.o $(BUILD_DIR)/program_entry.o Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(CLI_DIR)/entry.o -rdynamic -ldl $(LLVM_LIBS) $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(CLI_DIR)/entry.o -rdynamic -ldl $(TOOLCHAIN_LIBS) $(LDLIBS)
 
 $(CLI_DIR)/compile: tools/compile_cli.cpp $(CORE_OBJECTS) Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(LLVM_LIBS) $(LDLIBS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(TOOLCHAIN_LIBS) $(LDLIBS)
 
-$(CLI_DIR)/entry.ll: src/maindo/cli.maindo $(CLI_DIR)/compile
-	MAINDO_COMMAND_CACHE="$(abspath $(COMMANDS_DIR))" $(CLI_DIR)/compile "$<" > "$@.tmp"
+$(CLI_DIR)/entry.o: src/maindo/cli.maindo $(CLI_DIR)/compile
+	MAINDO_COMMAND_CACHE="$(abspath $(COMMANDS_DIR))" $(CLI_DIR)/compile "$<" "$@.tmp"
 	mv "$@.tmp" "$@"
 
-$(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
-	$(CLANGXX) -Wno-override-module -c "$<" -o "$@"
+$(BUILD_DIR)/native_build.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
+$(BUILD_DIR)/native_build.o: CPPFLAGS += -DMAINDO_CLANG_DRIVER='"$(shell $(LLVM_CONFIG) --bindir)/clang++"'
 
 $(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
 
-$(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"'
-$(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
+$(BUILD_DIR)/native_build.o: CPPFLAGS += -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"'
+$(BUILD_DIR)/native_build.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
+$(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_COMMAND_DIR='"$(abspath $(COMMANDS_DIR))"'
+$(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell $(LLVM_CONFIG) --version)-$(shell $(LLVM_CONFIG) --host-target)"'
 $(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
 $(BUILD_DIR)/lowering.o: $(sort $(wildcard src/*.cpp src/*.hpp))
 $(BUILD_DIR)/libraries.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
@@ -119,7 +119,7 @@ test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	./$(TARGET) -r tests/ui.maindo
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LLVM_LIBS) $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(TOOLCHAIN_LIBS) $(LDLIBS)
 
 $(BUILD_DIR)/tests/%.o: tests/%.cpp Makefile | $(DOCTEST_HEADER)
 	@mkdir -p "$(@D)"

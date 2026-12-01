@@ -1321,7 +1321,7 @@
     ]
   },
   {
-    "name": "cli-clang-failure",
+    "name": "cli-build-without-clang",
     "steps": [
       {
         "args": [
@@ -3854,7 +3854,7 @@
     ]
   },
   {
-    "name": "cli-command-libraries-follow-clang",
+    "name": "cli-command-expansion-without-clang",
     "steps": [
       {
         "args": [
@@ -3873,7 +3873,7 @@
         ],
         "stdin": "echo (if true 42 else 0)\n",
         "env": {
-          "MAINDO_CLANG": "clang"
+          "MAINDO_CLANG": "/nonexistent/clang"
         },
         "cache": true
       }

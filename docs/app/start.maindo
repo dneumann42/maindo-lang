@@ -31,11 +31,9 @@ chapters := [
         p {
             "From the repository root, run "
             code { "make" }
-            " with a C++23 compiler and Clang installed. Set "
-            code { "CLANGXX" }
-            " to choose the Clang used during the build, or "
-            code { "MAINDO_CLANG" }
-            " to choose the Clang that compiles your Maindo programs."
+            " with a C++23 compiler and the LLVM 23, Clang, and LLD development libraries installed. Set "
+            code { "LLVM_CONFIG" }
+            " if llvm-config is outside your path."
         }
 
         p {
@@ -55,7 +53,7 @@ echo \"Hello, \" name \"!\"
         p {
             "With "
             code { "--run" }
-            ", Maindo generates LLVM IR, builds an executable with Clang, and runs it. "
+            ", Maindo generates LLVM IR, builds an executable in-process, and runs it. "
             "Use "
             code { "-o hello" }
             " to save the executable, "

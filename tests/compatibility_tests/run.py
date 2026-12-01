@@ -89,7 +89,7 @@ def cache_tree(root):
     return {"exists": cache.exists(), "builds": builds, "other": other}
 
 
-def run_case(case, compiler, clang, timeout):
+def run_case(case, compiler, clang, native_ir, timeout):
     with tempfile.TemporaryDirectory(prefix="maindo-compat-", dir="/tmp") as directory:
         root = Path(directory)
         (root / "home").mkdir()
@@ -118,17 +118,22 @@ def run_case(case, compiler, clang, timeout):
                 stdin = step.get("stdin", "").encode()
             executable = root / step["program"] if "program" in step else compiler
             step_environment = environment | step.get("env", {})
+            arguments = list(step.get("args", []))
             if "link_ir" in step:
                 ir = root / step["link_ir"]
                 if not ir.is_file() or ir.stat().st_size == 0:
                     raise RuntimeError(f"missing or empty exported IR: {step['link_ir']}")
-                step_environment |= {
-                    "MAINDO_CLANG": ir_linker(root),
-                    "MAINDO_TEST_CLANG": clang,
-                    "MAINDO_TEST_EXPORTED_IR": str(ir),
-                }
+                if native_ir:
+                    source_index = arguments.index("-")
+                    arguments[source_index:source_index + 1] = ["--link-ir", str(ir)]
+                else:
+                    step_environment |= {
+                        "MAINDO_CLANG": ir_linker(root),
+                        "MAINDO_TEST_CLANG": clang,
+                        "MAINDO_TEST_EXPORTED_IR": str(ir),
+                    }
             status, stdout, stderr = capture(
-                [str(executable), *step.get("args", [])], root,
+                [str(executable), *arguments], root,
                 step_environment, stdin, timeout,
             )
             previous_stdout = stdout
@@ -175,11 +180,15 @@ def main():
     compiler = args.compiler.resolve()
     if not compiler.is_file() or not os.access(compiler, os.X_OK):
         parser.error(f"compiler is not executable: {compiler}")
-    clang = shutil.which(args.clang)
-    if clang is None:
-        parser.error(f"Clang driver not found: {args.clang}")
-    # Preserve the driver's basename, which selects C++ linking for clang++.
-    clang = os.path.abspath(clang)
+    help_result = subprocess.run([str(compiler), "--help"], capture_output=True, timeout=args.timeout)
+    native_ir = b"--link-ir" in help_result.stdout
+    clang = args.clang
+    if not native_ir:
+        clang = shutil.which(clang)
+        if clang is None:
+            parser.error(f"Clang driver not found: {args.clang}")
+        # Preserve the driver's basename, which selects C++ linking for clang++.
+        clang = os.path.abspath(clang)
 
     cases = json.loads((SUITE / "cases.json").read_text())
     names = [case["name"] for case in cases]
@@ -205,7 +214,7 @@ def main():
     total = len(selected)
     print(f"Running {total} cases with up to {args.jobs} workers", file=sys.stderr, flush=True)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        futures = {pool.submit(run_case, case, compiler, clang, args.timeout): case["name"]
+        futures = {pool.submit(run_case, case, compiler, clang, native_ir, args.timeout): case["name"]
                    for case in selected}
         pending = set(futures)
         while pending:

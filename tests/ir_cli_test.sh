@@ -14,44 +14,23 @@ assert (== (total 20) 42)
 echo (total (second = 20) (first = 22))
 MAINDO
 
-# Record the paths Clang actually reads and writes.
-cat > "$fixture/clang" <<'CLANG'
-#!/bin/sh
-printf '%s\n' "$@" > "$MAINDO_TEST_CLANG_ARGS"
-printf '%s\n' "$TMPDIR" > "$MAINDO_TEST_CLANG_ARGS.tmpdir"
-exec "${MAINDO_TEST_REAL_CLANG:-clang++}" "$@"
-CLANG
-chmod +x "$fixture/clang"
-export MAINDO_TEST_REAL_CLANG="${MAINDO_CLANG:-clang++}"
-export MAINDO_TEST_CLANG_ARGS="$fixture/clang-args"
-export MAINDO_CLANG="$fixture/clang"
+# Compilation works with external compilers unavailable.
+export MAINDO_CLANG="$fixture/no-clang"
 
 cd "$fixture"
 [ "$("$maindo" --run --no-eval "$source")" = 42 ]
-ir=$(sed -n '\|/program\.ll$|p' "$MAINDO_TEST_CLANG_ARGS")
-executable=$(sed -n '/^-o$/{n;p;}' "$MAINDO_TEST_CLANG_ARGS")
-build_dir=${ir%/program.ll}
-[ "${build_dir%/*}" = "$cache" ]
-[ "$executable" = "$build_dir/program" ]
-[ "$(cat "$MAINDO_TEST_CLANG_ARGS.tmpdir")" = "$build_dir/tmp" ]
-[ ! -e "$build_dir" ]
+[ -z "$(find "$cache" -mindepth 1 -print)" ]
 
 explicit_ir="$fixture/export.ll"
 [ "$("$maindo" --run --no-eval --emit-ir "$explicit_ir" "$source")" = 42 ]
-ir=$(sed -n '\|/program\.ll$|p' "$MAINDO_TEST_CLANG_ARGS")
-build_dir=${ir%/program.ll}
-[ "${build_dir%/*}" = "$cache" ]
-[ ! -e "$build_dir" ]
+[ -z "$(find "$cache" -mindepth 1 -print)" ]
 test -s "$explicit_ir"
+[ "$("$maindo" --run --no-eval --link-ir "$explicit_ir")" = 42 ]
 
 kept_binary="$fixture/kept-program"
 "$maindo" --no-eval -o "$kept_binary" "$source"
 [ "$("$kept_binary")" = 42 ]
-ir=$(sed -n '\|/program\.ll$|p' "$MAINDO_TEST_CLANG_ARGS")
-build_dir=${ir%/program.ll}
-[ "${build_dir%/*}" = "$cache" ]
-[ "$(sed -n '/^-o$/{n;p;}' "$MAINDO_TEST_CLANG_ARGS")" = "$build_dir/program" ]
-[ ! -e "$build_dir" ]
+[ -z "$(find "$cache" -mindepth 1 -print)" ]
 [ ! -e "$kept_binary.ll" ]
 
 args_source="$fixture/project/src/arguments.maindo"
@@ -74,6 +53,10 @@ printf '%s\n' 'echo (eval (read "into-list (args)"))' > "$args_source"
 [ "$("$maindo" --run "$args_source" -- 'dynamic eval')" = '["dynamic eval"]' ]
 [ -z "$(find "$cache" -mindepth 1 -print)" ]
 [ ! -e "$fixture/.maindocache" ]
+
+printf '%s\n' 'echo (eval "command answer { `42 }\nanswer")' > "$fixture/embedded.maindo"
+"$maindo" --build "$fixture/embedded.maindo" -o "$fixture/embedded"
+[ "$(PATH="$fixture/no-tools" "$fixture/embedded")" = 42 ]
 
 [ "$("$maindo" --run --keep-ir "$args_source" -- 'kept IR')" = '["kept IR"]' ]
 set -- "$cache"/build-*/program.ll

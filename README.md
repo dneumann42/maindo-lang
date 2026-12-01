@@ -8,8 +8,10 @@ Run `make docs-check` with Python 3 to build the site and run its examples.
 
 Run `make format` to format the repository's Maindo source files in place.
 
-Building Maindo requires Clang and LLVM 23 development files. Set
-`LLVM_CONFIG` when `llvm-config` is outside your path.
+Building Maindo requires a C++23 compiler and LLVM 23, Clang, and LLD
+development libraries. Set `LLVM_CONFIG` when `llvm-config` is outside your
+path. Maindo generates and links native code in-process. Standalone programs
+with `eval` embed the Maindo compiler and use the LLVM runtime library.
 
 Run `make` and then `bin/maindo -r examples/tui-demo.maindo` to try Maindo UI
 in a terminal. The demo uses typed components, slots, and event handlers.
