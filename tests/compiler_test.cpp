@@ -338,7 +338,7 @@ record [
     CHECK(maindo::eval(Read(source)) == value);
     CHECK(maindo::display(Record{}) == "(record [])");
     CHECK(maindo::eval(Read(R"(to-source "hello")")) == Object{String{R"("hello")"}});
-    CHECK_THROWS_WITH(maindo::display(SharedRef{std::make_shared<Object>(Nothing{})}),
+    CHECK_THROWS_WITH(maindo::display(SharedRef{std::make_shared<SharedCell>(Nothing{})}),
                       "value cannot be printed as Maindo source");
 
     const Object tiny = Number{std::numeric_limits<double>::denorm_min()};

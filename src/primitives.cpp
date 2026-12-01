@@ -837,17 +837,18 @@ struct CapturedConsole
 {
     std::ostringstream output;
     const Object &reader;
-    std::streambuf *previous;
-    CapturedConsole *parent;
+    std::ostream *previous_output;
 };
 
 thread_local CapturedConsole *captured_console = nullptr;
 
+thread_local std::ostream *captured_output = nullptr;
+
 struct RedirectOutput
 {
-    std::streambuf *previous;
-    explicit RedirectOutput(std::streambuf *target) : previous(std::cout.rdbuf(target)) {}
-    ~RedirectOutput() { std::cout.rdbuf(previous); }
+    std::ostream *previous;
+    explicit RedirectOutput(std::ostream *target) : previous(std::exchange(captured_output, target)) {}
+    ~RedirectOutput() { captured_output = previous; }
 };
 
 struct PrimitiveArguments
@@ -877,6 +878,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             file.open(path, std::ios::binary);
             if (!file) throw std::runtime_error("cannot open source: " + path);
         }
+        std::unique_lock input_lock(console_input_mutex(), std::defer_lock);
+        if (path == "-") input_lock.lock();
         auto &input = path == "-" ? std::cin : file;
         std::string source{std::istreambuf_iterator<char>(input), {}};
         if (input.bad()) throw std::runtime_error("cannot read source: " + path);
@@ -988,15 +991,14 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Write:
     {
-        std::cout << string_bytes(args[0]);
-        std::cout.flush();
-        if (!std::cout) throw std::runtime_error("write to stdout failed");
+        if (captured_output) *captured_output << string_bytes(args[0]);
+        else write_console(string_bytes(args[0]));
         return Nothing{};
     }
     case Opcode::ReadInputLine:
         if (const auto *console = captured_console)
         {
-            RedirectOutput restore{console->previous};
+            RedirectOutput restore{console->previous_output};
             return invoke(console->reader, {args[0], String{console->output.str()}});
         }
         return read_input_line(string_bytes(args[0]));
@@ -1044,7 +1046,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::Equal:
         return Boolean{args[0] == args[1]};
     case Opcode::SharedReference:
-        return SharedRef{std::make_shared<Object>(std::move(args[0]))};
+        return SharedRef{std::make_shared<SharedCell>(std::move(args[0]))};
     case Opcode::UniqueReference:
         return UniqueRef{std::make_unique<Object>(std::move(args[0]))};
     case Opcode::WeakReference:
@@ -1418,13 +1420,13 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return Boolean{isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)};
     case Opcode::CaptureOutput:
     {
-        CapturedConsole console{{}, args[1], std::cout.rdbuf(), captured_console};
-        RedirectOutput redirect{console.output.rdbuf()};
+        CapturedConsole console{{}, args[1], captured_output};
+        RedirectOutput redirect{&console.output};
         struct RestoreConsole
         {
             CapturedConsole *previous;
             ~RestoreConsole() { captured_console = previous; }
-        } restore{console.parent};
+        } restore{captured_console};
         captured_console = &console;
         invoke(args[0], {});
         return String{std::move(console.output).str()};
@@ -1480,9 +1482,12 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return Boolean{native_mounted_has_key(args[0], args[1])};
     case Opcode::AppendRef:
     {
-        auto &list = referent(args[0]);
-        as<List>(list);
-        list.append_copyable(std::move(args[1]));
+        const auto &ref = as<SharedRef>(args[0]);
+        if (!ref.value) throw std::runtime_error("expected a live reference");
+        ref.value->update([&](Object &list) {
+            as<List>(list);
+            list.append_copyable(std::move(args[1]));
+        });
         return Nothing{};
     }
     case Opcode::SyntaxForm:

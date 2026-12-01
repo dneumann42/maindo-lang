@@ -67,22 +67,24 @@ extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signat
                 return take(static_cast<Box *>(procedure(box(List{std::move(args)}),
                                                          captured ? box(*captured) : nullptr)));
             };
-            // A closure whose program ended, such as a compiled command,
-            // runs in the active program. One whose program is still alive
-            // reinstalls it when called from a host or another thread.
+            // Reinstall a live program before accessing its module slots.
+            // A detached closure can still run in the caller's active program.
             const auto state = program.lock();
-            if (state ? modules == state.get() && arena : modules && arena) return call();
-            if (!state) throw std::runtime_error("function called after its program ended");
+            if (!state && (!modules || !arena))
+                throw std::runtime_error("function called after its program ended");
+            ExecutionLock execution(state ? state.get() : modules);
+            if (!state || (modules == state.get() && arena)) return call();
             Boxes values;
             Installed installed(state.get(), &values);
             return call();
-        }), std::move(type), std::move(metadata), captured ? nullptr : procedure});
+        }), std::move(type), std::move(metadata), captured ? nullptr : procedure,
+        modules->weak_from_this()});
 }
 namespace
 {
 Box *invoke_boxed(const Callable &callable, Box *args)
 {
-    if (callable.native)
+    if (callable.native && can_call_native(callable.program))
         return static_cast<Box *>(callable.native(args, nullptr));
     auto values = take(args);
     return box((*callable.value)(std::move(values.edit_list())));

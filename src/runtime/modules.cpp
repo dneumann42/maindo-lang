@@ -5,35 +5,44 @@ using namespace maindo::runtime_detail;
 
 bool maindo::builtin_check_unshadowed(BuiltinCheck check) noexcept
 {
-    return !modules || !(modules->builtin_shadows & (1u << static_cast<unsigned>(check)));
+    return !modules || !(modules->builtin_shadows.load() & (1u << static_cast<unsigned>(check)));
 }
 
 const Type *maindo::named_type(std::string_view name)
 {
     if (!modules) return nullptr;
+    std::shared_lock lock(modules->declarations_mutex);
     const auto found = modules->types.find(name);
-    return found == modules->types.end() ? nullptr : &found->second;
+    return found == modules->types.end() ? nullptr : found->second;
 }
 
 void maindo::declare_named_type(const Type &name, const Type &definition)
 {
     if (!modules || !name.subclass.empty() || name.name.empty())
         throw std::runtime_error("expected a named type declaration");
+    ExecutionLock execution(modules);
     if (refers_to(definition, name.name, runtime_types()))
         throw std::runtime_error("cyclic type declaration: " + name.name);
-    const auto [entry, inserted] = modules->types.try_emplace(name.name, definition);
-    if (inserted)
+    std::unique_lock lock(modules->declarations_mutex);
+    const auto found = modules->types.find(name.name);
+    if (found != modules->types.end())
     {
-        modules->builtin_shadows |= 1u << static_cast<unsigned>(builtin_check(name.name));
-        invalidate_dispatch_cache();
+        if (*found->second != definition)
+            throw std::runtime_error("conflicting type declaration: " + name.name);
+        return;
     }
-    if (!inserted && entry->second != definition)
-        throw std::runtime_error("conflicting type declaration: " + name.name);
+    // Retain published types for the program lifetime, including after rollback.
+    modules->type_storage.push_back(std::make_unique<const Type>(definition));
+    modules->types.emplace(name.name, modules->type_storage.back().get());
+    modules->builtin_shadows |= 1u << static_cast<unsigned>(builtin_check(name.name));
+    invalidate_dispatch_cache();
 }
 
 ClassRef maindo::declare_class(const ClassRef &klass)
 {
     if (!modules) throw std::runtime_error("class declaration requires an active program");
+    ExecutionLock execution(modules);
+    std::unique_lock lock(modules->declarations_mutex);
     if (public_nominal_name(klass->name) != klass->name)
         if (const auto found = modules->classes.find(klass->name); found != modules->classes.end())
             return found->second;
@@ -46,6 +55,7 @@ ClassRef maindo::declare_class(const ClassRef &klass)
 ClassRef maindo::declared_class(std::string_view name)
 {
     if (!modules) return {};
+    std::shared_lock lock(modules->declarations_mutex);
     const auto it = modules->classes.find(name);
     return it == modules->classes.end() ? ClassRef{} : it->second;
 }
@@ -60,23 +70,18 @@ extern "C" Box *md_global(const char *name)
     return cache.emplace(name, &it->second).first->second;
 }
 
-namespace
-{
-thread_local std::string_view registration_owner;
-}
-
 extern "C" void md_global_set(const char *name, Box *value)
 {
     auto &slot = modules->slots[name];
     assign(slot, value);
-    if (!registration_owner.empty())
+    if (!modules->registration_owner.empty())
         if (const auto *generic = slot.value.get_if<GenericRef>())
         {
             const std::string_view key(name);
-            const auto member = key.find('.', registration_owner.size());
+            const auto member = key.find('.', modules->registration_owner.size());
             if (member != key.npos)
             {
-                auto &previous = modules->reload_generics[std::string(registration_owner) + std::string(key.substr(member))];
+                auto &previous = modules->reload_generics[std::string(modules->registration_owner) + std::string(key.substr(member))];
                 if (previous && previous->signature == (*generic)->signature &&
                     previous->arity == (*generic)->arity && previous->name == (*generic)->name)
                     slot.value = previous;
@@ -91,14 +96,14 @@ extern "C" Box *md_start(const char *name, Box *(*initialize)())
     struct RegistrationScope
     {
         std::string_view previous;
-        ~RegistrationScope() { registration_owner = previous; }
-    } registration{registration_owner};
-    registration_owner = {};
+        ~RegistrationScope() { modules->registration_owner = previous; }
+    } registration{modules->registration_owner};
+    modules->registration_owner = {};
     if (maindo::reload_transaction_active())
     {
         std::string_view key(name);
         if (const auto generation = key.rfind('#'); generation != key.npos)
-            registration_owner = key.substr(0, generation);
+            modules->registration_owner = key.substr(0, generation);
     }
     try
     {
@@ -126,6 +131,8 @@ extern "C" void md_layout_operator(std::uint64_t index, NativeProcedure operatio
 
 bool maindo::native_layout_math()
 {
+    if (!modules) return false;
+    ExecutionLock execution(modules);
     if (named_type("Number") || named_type("Int") || named_type("Real")) return false;
     static const auto names = [] {
         std::array<std::string, layout_operators.size()> keys;
@@ -184,34 +191,31 @@ extern "C" std::int64_t md_unbox_integer(Box *slot)
     return slot->value.get_if<Int>()->value;
 }
 
-namespace
-{
-thread_local std::vector<std::function<void()>> *reload_undo = nullptr;
-}
-
-bool maindo::reload_transaction_active() { return reload_undo != nullptr; }
+bool maindo::reload_transaction_active() { return modules && modules->reload_undo; }
 
 void maindo::record_reload_undo(std::function<void()> undo)
 {
-    reload_undo->push_back(std::move(undo));
+    modules->reload_undo->push_back(std::move(undo));
 }
 
-std::string_view maindo::reload_registration_owner() { return registration_owner; }
+std::string_view maindo::reload_registration_owner() { return modules ? modules->registration_owner : std::string_view{}; }
 
 void maindo::record_reload_removal(std::function<void()> remove)
 {
-    modules->reload_removals[std::string(registration_owner)].push_back(std::move(remove));
+    modules->reload_removals[std::string(modules->registration_owner)].push_back(std::move(remove));
 }
 
 Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
                                      const std::function<Object()> &initialize)
 {
-    if (reload_undo) return initialize();
+    ExecutionLock execution(modules);
+    if (modules->reload_undo) return initialize();
+    std::lock_guard methods(method_mutation_mutex());
     auto removals = modules->reload_removals;
     auto generics = modules->reload_generics;
     auto types = modules->types;
     auto classes = modules->classes;
-    const auto builtin_shadows = modules->builtin_shadows;
+    const auto builtin_shadows = modules->builtin_shadows.load();
     const auto layout_methods = modules->layout_methods;
     const auto integer_operators = modules->integer_operators;
     auto initialized = modules->initialized;
@@ -219,7 +223,7 @@ Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
     std::set<std::string, std::less<>> slots;
     for (const auto &[key, value] : modules->slots) slots.insert(key);
     std::vector<std::function<void()>> undo;
-    reload_undo = &undo;
+    modules->reload_undo = &undo;
     try
     {
         for (const auto &owner : owners)
@@ -229,18 +233,21 @@ Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
                 modules->reload_removals.erase(found);
             }
         auto result = initialize();
-        reload_undo = nullptr;
+        modules->reload_undo = nullptr;
         return result;
     }
     catch (...)
     {
-        reload_undo = nullptr;
+        modules->reload_undo = nullptr;
         for (auto it = undo.rbegin(); it != undo.rend(); ++it) (*it)();
         modules->reload_removals.swap(removals);
         modules->reload_generics.swap(generics);
-        modules->types.swap(types);
-        modules->classes.swap(classes);
-        modules->builtin_shadows = builtin_shadows;
+        {
+            std::unique_lock lock(modules->declarations_mutex);
+            modules->types.swap(types);
+            modules->classes.swap(classes);
+            modules->builtin_shadows = builtin_shadows;
+        }
         modules->layout_methods = layout_methods;
         modules->integer_operators = integer_operators;
         modules->initialized.swap(initialized);

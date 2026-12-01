@@ -149,7 +149,7 @@ extern "C" Box *md_copy(Box *value)
 extern "C" Box *md_borrow(Box *slot)
 {
     if (!slot->borrow) slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{slot->value});
-    return box(BorrowedRef{slot->borrow});
+    return box(BorrowedRef{slot->borrow, modules->weak_from_this()});
 }
 extern "C" Box *md_move(Box *value)
 {

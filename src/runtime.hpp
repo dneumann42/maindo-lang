@@ -391,22 +391,38 @@ inline std::string display(const Object &value)
     throw std::runtime_error("value cannot be printed as Maindo source");
 }
 
+bool can_access_borrow(const BorrowedRef &ref);
+
 inline std::shared_ptr<BorrowedBinding> live_binding(const BorrowedRef &ref)
 {
     auto binding = ref.binding.lock();
     if (!binding) throw std::runtime_error("borrowed reference outlived its binding");
+    if (!can_access_borrow(ref))
+        throw std::runtime_error("borrowed reference belongs to another execution");
     return binding;
 }
 
-inline Object &referent(const Object &ref)
+inline Object &local_referent(const Object &ref)
 {
     if (const auto *borrow = ref.get_if<BorrowedRef>())
         return live_binding(*borrow)->value;
-    if (const auto *shared = ref.get_if<SharedRef>(); shared && shared->value)
-        return *shared->value;
     if (const auto *unique = ref.get_if<UniqueRef>(); unique && unique->value)
         return *unique->value;
     throw std::runtime_error("expected a live reference");
+}
+
+inline Object read_reference(const Object &ref)
+{
+    if (const auto *shared = ref.get_if<SharedRef>(); shared && shared->value)
+        return *shared->value->snapshot();
+    return local_referent(ref);
+}
+
+inline void write_reference(const Object &ref, Object value)
+{
+    if (const auto *shared = ref.get_if<SharedRef>(); shared && shared->value)
+        shared->value->store(std::move(value));
+    else local_referent(ref) = std::move(value);
 }
 
 inline Object move_from(Object &value)
@@ -424,6 +440,8 @@ inline std::string_view parameter_name(const Object &parameter)
     if (const auto *rest = parameter.get_if<List>()) return rest->items.at(0).get_if<Symbol>()->name;
     return parameter.get_if<String>()->text;
 }
+
+bool can_call_native(const std::weak_ptr<runtime_detail::ModuleState> &program);
 
 inline Object invoke(const Object &callable, std::vector<Object> args)
 {
@@ -448,6 +466,10 @@ int spawn_and_wait(char *const argv[], char *const environment[],
                    const posix_spawn_file_actions_t *actions = nullptr);
 Object exec_command(std::vector<std::string> command);
 [[noreturn]] void raise_value(Object value, const char *diagnostic = nullptr);
+void write_console(std::string_view text);
+std::mutex &console_input_mutex();
+std::mutex &interrupt_handler_mutex();
+
 Object file_stream_operations(const std::string &path, std::string_view mode);
 Object string_stream_operations(const std::string &text);
 

@@ -9,22 +9,25 @@ namespace
 List stream_operations(std::shared_ptr<std::istream> input,
                        std::shared_ptr<std::ostream> output)
 {
+    auto mutex = std::make_shared<std::mutex>();
     using Operation = std::function<Object(std::vector<Object>)>;
     auto read = std::make_shared<const Operation>(
-        [input = std::move(input)](std::vector<Object> args) -> Object
+        [input = std::move(input), mutex](std::vector<Object> args) -> Object
         {
             if (!args.empty()) throw std::runtime_error("stream read expects no arguments");
             if (!input) throw std::runtime_error("stream is write-only");
+            std::lock_guard lock(*mutex);
             std::string line;
             if (std::getline(*input, line)) return String{std::move(line)};
             if (input->eof() && !input->bad()) return Nothing{};
             throw std::runtime_error("stream read failed");
         });
     auto write = std::make_shared<const Operation>(
-        [output = std::move(output)](std::vector<Object> args) -> Object
+        [output = std::move(output), mutex](std::vector<Object> args) -> Object
         {
             if (args.size() != 1) throw std::runtime_error("stream write expects one argument");
             if (!output) throw std::runtime_error("stream is read-only");
+            std::lock_guard lock(*mutex);
             // A string stream can receive more text after a read reaches EOF.
             if (output->eof() && !output->bad()) output->clear();
             *output << string_bytes(args[0]) << std::flush;

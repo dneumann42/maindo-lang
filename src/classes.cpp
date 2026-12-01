@@ -114,6 +114,7 @@ struct DispatchCacheEntry
     std::uint32_t shape = 0;
     std::weak_ptr<const std::function<Object(std::vector<Object>)>> implementation;
     NativeProcedure native = nullptr;
+    std::weak_ptr<runtime_detail::ModuleState> program;
 };
 
 // These scalar variants have no value-dependent type membership. Symbols,
@@ -201,7 +202,7 @@ Type type_of_value(const Object &value)
         return fields;
     }
     if (const auto *shared = value.get_if<SharedRef>(); shared && shared->value)
-        return {"SharedRef", {type_of_value(*shared->value)}};
+        return {"SharedRef", {type_of_value(*shared->value->snapshot())}};
     if (const auto *unique = value.get_if<UniqueRef>(); unique && unique->value)
         return {"UniqueRef", {type_of_value(*unique->value)}};
     if (value.get_if<Symbol>()) return {"Symbol", {}};
@@ -304,10 +305,17 @@ void update_reload_methods(const Target &target, Entry entry, Add add, Seed seed
 }
 }
 
+std::recursive_mutex &method_mutation_mutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+
 void register_method(const ClassRef &target, const GenericRef &generic, const Callable &method)
 {
     if (!target->extensible)
         throw std::runtime_error("cannot add methods to built-in class " + target->name);
+    std::lock_guard mutation(method_mutation_mutex());
     std::unique_lock lock(method_mutex);
     update_reload_methods(target, std::pair{generic, method},
         [](auto &effective, const auto &entry) { effective.insert_or_assign(entry.first, entry.second); },
@@ -593,6 +601,7 @@ bool has_type(const Object &value, const Type &type)
             const auto *ref = value.get_if<BorrowedRef>();
             if (!ref) return false;
             ++unstable_checks;
+            if (!can_access_borrow(*ref)) return false;
             auto binding = ref->binding.lock();
             return binding && has_type(binding->value, element);
         }
@@ -601,7 +610,7 @@ bool has_type(const Object &value, const Type &type)
             const auto *ref = value.get_if<SharedRef>();
             if (!ref || !ref->value) return false;
             ++unstable_checks;
-            return has_type(*ref->value, element);
+            return has_type(*ref->value->snapshot(), element);
         }
         if (type.name == "UniqueRef")
         {
@@ -614,7 +623,7 @@ bool has_type(const Object &value, const Type &type)
         if (!ref) return false;
         ++unstable_checks;
         const auto owner = ref->value.lock();
-        return !owner || has_type(*owner, element);
+        return !owner || has_type(*owner->snapshot(), element);
     }
     if (type.name == "List")
     {
@@ -732,6 +741,7 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
 {
     if (types.size() != generic->arity)
         throw std::runtime_error("wrong method arity for " + generic->name);
+    std::lock_guard mutation(method_mutation_mutex());
     std::unique_lock lock(method_mutex);
     update_reload_methods(generic, TypedMethod{std::move(types), method},
         [](auto &effective, const TypedMethod &entry) {
@@ -801,9 +811,9 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     if (cached.generation == generation && cached.shape == shape &&
         !cached.generic.owner_before(generic) && !generic.owner_before(cached.generic))
     {
-        if (candidate && cached.native == candidate) return {{}, true};
+        if (candidate && cached.native == candidate && can_call_native(cached.program)) return {{}, true};
         if (auto implementation = cached.implementation.lock())
-            return {Callable{std::move(implementation), {}, {}, cached.native}};
+            return {Callable{std::move(implementation), {}, {}, cached.native, cached.program}};
     }
 
     std::optional<Callable> selected;
@@ -838,13 +848,13 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
             // A sole unconditional method is also independent of value shape.
             const bool universal = !shape && methods.size() == 1 &&
                 std::ranges::all_of(winner->types, [](const Type &type) { return type == Type{"Object", {}}; });
-            if (shape || universal) cached = {generic, generation, shape, selected->value, selected->native};
+            if (shape || universal) cached = {generic, generation, shape, selected->value, selected->native, selected->program};
         }
     }
     if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
     if (selected)
     {
-        if (candidate && selected->native == candidate) return {{}, true};
+        if (candidate && selected->native == candidate && can_call_native(selected->program)) return {{}, true};
         return {std::move(*selected)};
     }
     if (has_typed_methods)

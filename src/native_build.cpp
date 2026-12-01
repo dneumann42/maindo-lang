@@ -32,6 +32,8 @@ namespace
 {
 void link_native_executable(const std::vector<std::string> &arguments)
 {
+    static std::mutex linker_mutex;
+    std::lock_guard lock(linker_mutex);
     clang::DiagnosticOptions options;
     clang::TextDiagnosticPrinter printer(llvm::errs(), options);
     clang::DiagnosticsEngine diagnostics(llvm::makeIntrusiveRefCnt<clang::DiagnosticIDs>(),
@@ -50,8 +52,6 @@ void link_native_executable(const std::vector<std::string> &arguments)
     const auto &job = *compilation->getJobs().begin();
     std::vector<const char *> linker{"ld.lld"};
     for (auto argument : job.getArguments()) linker.push_back(argument);
-    static std::mutex linker_mutex;
-    std::lock_guard lock(linker_mutex);
     const auto result = lld::lldMain(linker, llvm::outs(), llvm::errs(), {{lld::Gnu, &lld::elf::link}});
     if (!result.canRunAgain) std::quick_exit(result.retCode);
     if (result.retCode != 0) throw std::runtime_error("LLD failed to link the program");
@@ -101,6 +101,7 @@ public:
     }
 
 private:
+    std::unique_lock<std::mutex> handler_lock{interrupt_handler_mutex()};
     struct sigaction previous{};
 };
 
@@ -145,7 +146,7 @@ int finish_build(std::string_view text, const std::filesystem::path &source,
     if (!ir_output.empty() && ir_output != "-")
         build_cache::write_ir(ir_output, text);
     else if (!link)
-        std::cout << text;
+        write_console(text);
 
     if (!link) return 0;
     const auto binary = scratch.path / "program";

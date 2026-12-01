@@ -4,6 +4,8 @@
 #include "runtime.hpp"
 
 #include <doctest/doctest.h>
+#include <barrier>
+#include <future>
 #include <thread>
 
 TEST_CASE("A closure runs on another thread while its program state lives")
@@ -52,4 +54,73 @@ TEST_CASE("Rest parameters bind fixed arguments by the regular rule")
                       "duplicate argument a");
     CHECK_THROWS_WITH(maindo::eval(Read("fun f a b { [a b] }\nf 2 (a = 1)")),
                       "duplicate argument a");
+}
+
+TEST_CASE("Concurrent C++ calls serialize updates to a program's globals")
+{
+    maindo::ProgramScope scope;
+    const auto step = maindo::eval(std::string_view(R"maindo(
+counter := &+ 0
+fun step {
+    counter @= (+ (@ counter) 1)
+    @ counter
+}
+step
+)maindo"));
+    std::barrier start(4);
+    std::vector<std::future<void>> workers;
+    for (int i = 0; i < 4; ++i)
+        workers.push_back(std::async(std::launch::async, [&] {
+            start.arrive_and_wait();
+            for (int j = 0; j < 100; ++j) maindo::invoke(step, {});
+        }));
+    for (auto &worker : workers) worker.get();
+    CHECK(maindo::invoke(step, {}) == Object{Int{401}});
+}
+
+TEST_CASE("Concurrent compilers isolate command globals")
+{
+    constexpr std::string_view source = "command answer { ^ 42 }\n(answer)";
+    const auto ir = maindo::compile_source("&+ 40", "<command cache test>");
+    std::barrier start(4);
+    std::vector<std::future<std::pair<Object, Object>>> workers;
+    for (int i = 0; i < 4; ++i)
+        workers.push_back(std::async(std::launch::async, [&, i] {
+            start.arrive_and_wait();
+            auto result = maindo::eval(source);
+            maindo::ProgramScope scope;
+            auto cell = maindo::load_commands("test.concurrent-command-state", [&] { return ir; });
+            maindo::write_reference(cell, Int{i});
+            return std::pair{std::move(result), std::move(cell)};
+        }));
+    std::vector<std::pair<Object, Object>> results;
+    for (auto &worker : workers) results.push_back(worker.get());
+    for (std::size_t i = 0; i < results.size(); ++i)
+    {
+        const auto &[value, cell] = results[i];
+        CHECK(value == Object{Int{42}});
+        CHECK(maindo::read_reference(cell) == Object{Int{static_cast<std::int64_t>(i)}});
+    }
+}
+
+TEST_CASE("C++ callers can append to a shared cell from multiple threads")
+{
+    const Object cell = maindo::builtin("&+", {List{}});
+    const auto initial = maindo::read_reference(cell);
+    std::barrier start(4);
+    std::vector<std::future<void>> workers;
+    for (int i = 0; i < 4; ++i)
+        workers.push_back(std::async(std::launch::async, [&, i] {
+            start.arrive_and_wait();
+            for (int j = 0; j < 100; ++j)
+                maindo::builtin("$append-list-ref", {cell, Int{100 * i + j}});
+        }));
+    for (auto &worker : workers) worker.get();
+    const auto result = maindo::read_reference(cell);
+    auto entries = maindo::as<List>(result).items;
+    std::ranges::sort(entries, {}, maindo::as_real);
+    REQUIRE(entries.size() == 400);
+    for (std::size_t i = 0; i < entries.size(); ++i)
+        CHECK(entries[i] == Object{Int{static_cast<std::int64_t>(i)}});
+    CHECK(maindo::as<List>(initial).items.empty());
 }

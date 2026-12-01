@@ -156,10 +156,13 @@ bool mentions_variable(const Type &type)
 
 const std::vector<Type> &primitive_signature(const Primitive &primitive)
 {
-    static std::map<std::string_view, std::vector<Type>> parsed;
-    auto [found, added] = parsed.try_emplace(primitive.name);
-    if (added) found->second = SignatureReader(primitive.type).alternatives();
-    return found->second;
+    static const auto parsed = [] {
+        std::map<std::string_view, std::vector<Type>> signatures;
+        for (const auto &entry : primitives())
+            signatures.emplace(entry.name, SignatureReader(entry.type).alternatives());
+        return signatures;
+    }();
+    return parsed.at(primitive.name);
 }
 
 // A definition parameter: a name, optionally typed and defaulted. The last

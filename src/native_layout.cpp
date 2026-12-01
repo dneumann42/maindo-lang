@@ -152,7 +152,7 @@ struct Resolve
             if (!scroll.get_if<Nothing>())
             {
                 const auto *ref = scroll.get_if<SharedRef>();
-                if (!ref || !ref->value || !is_number(*ref->value)) throw Unsupported{};
+                if (!ref || !ref->value || !is_number(*ref->value->snapshot())) throw Unsupported{};
             }
         }
         result.children.reserve(children->items.size());
@@ -411,10 +411,13 @@ Object mount(Work &node, const ClassRef &rect, const ClassRef &mounted,
         for (const auto &child : node.children)
             bottom = larger(bottom, child.axes[1].position + child.axes[1].size);
         const auto limit = bottom - edge;
-        const auto value = as_real(*scroll->value);
-        if (value < 0) *scroll->value = Int{0};
-        else if (value > limit) *scroll->value = Real{limit};
-        child_shift -= as_real(*scroll->value);
+        scroll->value->update([&](Object &current) {
+            if (!is_number(current)) throw Unsupported{};
+            const auto value = as_real(current);
+            if (value < 0) current = Int{0};
+            else if (value > limit) current = Real{limit};
+            child_shift -= as_real(current);
+        });
     }
 
     List children;

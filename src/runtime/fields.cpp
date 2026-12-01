@@ -34,10 +34,8 @@ enum class FieldAssignment : std::uint64_t { Replace, Set, Rebind };
 
 bool write_reference(Object &target, Object &value)
 {
-    if (const auto *borrow = target.get_if<BorrowedRef>())
-        maindo::live_binding(*borrow)->value = std::move(value);
-    else if (target.get_if<SharedRef>() || target.get_if<UniqueRef>())
-        maindo::referent(target) = std::move(value);
+    if (target.get_if<BorrowedRef>() || target.get_if<SharedRef>() || target.get_if<UniqueRef>())
+        maindo::write_reference(target, std::move(value));
     else if (target.get_if<WeakRef>())
         throw std::runtime_error("lock a weak reference before assigning through it");
     else return false;
@@ -149,12 +147,9 @@ extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
 }
 extern "C" Box *md_read_ref(Box *ref)
 {
-    return temporary(maindo::referent(ref->value));
+    return temporary(maindo::read_reference(ref->value));
 }
 extern "C" void md_write_ref(Box *ref, Box *value)
 {
-    auto next = take(value);
-    if (const auto *borrow = ref->value.get_if<BorrowedRef>())
-        maindo::live_binding(*borrow)->value = std::move(next);
-    else maindo::referent(ref->value) = std::move(next);
+    maindo::write_reference(ref->value, take(value));
 }

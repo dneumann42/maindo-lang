@@ -5,8 +5,10 @@
 #include "build_cache.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
+#include "runtime/state.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <list>
 #include <map>
@@ -90,7 +92,7 @@ private:
 
 namespace
 {
-bool project_cache_default = false;
+std::atomic<bool> project_cache_default = false;
 
 // Where retained evaluation IR is saved: the cache of the compiler that
 // launched this program with -r, the project cache inside the compiler, or
@@ -562,14 +564,6 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
     catch (const std::exception &error) { raise_eval_error("runtime-error", error); }
 }
 
-// Compiled commands live for the whole process: their closures run inside
-// the compiler on every expansion. They are never unloaded.
-std::map<std::string, Object, std::less<>> &loaded_commands()
-{
-    static auto *loaded = new std::map<std::string, Object, std::less<>>;
-    return *loaded;
-}
-
 NativeJit::Image compile_commands(const std::string &key, const std::function<std::string()> &ir)
 {
     namespace fs = std::filesystem;
@@ -628,9 +622,26 @@ Object eval(const Node &expression) { return run_source_ir(compile_ir(expression
 
 Object load_commands(const std::string &key, const std::function<std::string()> &ir)
 {
-    auto &loaded = loaded_commands();
+    ProgramScope scope;
+    runtime_detail::ExecutionLock execution(runtime_detail::modules);
+    auto &loaded = runtime_detail::modules->commands;
     if (const auto found = loaded.find(key); found != loaded.end()) return found->second;
-    auto native = compile_commands(key, ir);
+
+    // Compilers can share the immutable image. Each program initializes its
+    // own command closures and module bindings.
+    static std::mutex mutex;
+    static std::map<std::string, NativeJit::Image, std::less<>> images;
+    NativeJit::Image native{};
+    {
+        std::lock_guard lock(mutex);
+        if (const auto found = images.find(key); found != images.end()) native = found->second;
+    }
+    if (!native.storage)
+    {
+        auto compiled = compile_commands(key, ir);
+        std::lock_guard lock(mutex);
+        native = images.try_emplace(key, std::move(compiled)).first->second;
+    }
     EvalCache::Image image{std::move(native.storage), reinterpret_cast<void *(*)(void *)>(native.entry)};
     Bindings bindings;
     auto value = md_run_eval(image.entry, bindings, image.library);

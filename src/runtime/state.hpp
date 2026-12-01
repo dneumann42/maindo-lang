@@ -4,6 +4,7 @@
 #include "../native_int.hpp"
 
 #include <set>
+#include <shared_mutex>
 #include <unordered_set>
 
 namespace maindo::runtime_detail
@@ -31,11 +32,16 @@ struct NameHash
 // state when called outside it, without keeping finished programs alive.
 struct ModuleState : std::enable_shared_from_this<ModuleState>
 {
+    std::recursive_mutex execution_mutex;
     List arguments;
+    std::map<std::string, Object, std::less<>> commands;
     std::array<NativeProcedure, maindo::layout_operators.size()> layout_methods{};
     std::array<NativeProcedure, static_cast<unsigned>(maindo::IntegerOperator::Count)> integer_operators{};
-    unsigned builtin_shadows = 0;
-    std::unordered_map<std::string, Type, NameHash, std::equal_to<>> types;
+    std::atomic<unsigned> builtin_shadows{0};
+    // Runtime type queries can also run from a host with an idle ProgramScope.
+    mutable std::shared_mutex declarations_mutex;
+    std::unordered_map<std::string, const Type *, NameHash, std::equal_to<>> types;
+    std::vector<std::unique_ptr<const Type>> type_storage;
     std::unordered_map<std::string, ClassRef, NameHash, std::equal_to<>> classes;
     std::map<const char *, std::map<const char *, std::shared_ptr<const maindo::SourceText>>> sources;
     using Code = std::unordered_map<void *, std::shared_ptr<void>>;
@@ -50,6 +56,8 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
     std::unordered_map<std::uint64_t, EvalFunction> eval_functions;
     std::unordered_map<std::uint64_t, Object> eval_commands;
     std::unordered_map<std::uint64_t, std::shared_ptr<const maindo::EvalTypeScope>> eval_type_scopes;
+    std::string_view registration_owner;
+    std::vector<std::function<void()>> *reload_undo = nullptr;
     std::map<std::string, std::vector<std::function<void()>>, std::less<>> reload_removals;
     std::map<std::string, GenericRef, std::less<>> reload_generics;
     std::set<std::string, std::less<>> initialized;
@@ -60,6 +68,21 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
 };
 
 extern thread_local ModuleState *modules;
+
+// ProgramScope can keep an idle program alive while another thread invokes
+// one of its closures. Lock only while executing or compiling against it.
+class ExecutionLock
+{
+public:
+    explicit ExecutionLock(ModuleState *state);
+    ~ExecutionLock();
+    static bool owns_current_program() { return active && active == modules; }
+
+private:
+    static thread_local ModuleState *active;
+    ModuleState *previous = active;
+    std::unique_lock<std::recursive_mutex> lock;
+};
 
 // Makes a program's module state and value arena active on this thread.
 class Installed

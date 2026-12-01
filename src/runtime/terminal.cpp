@@ -1,5 +1,7 @@
 #include "../runtime.hpp"
+#include <atomic>
 #include <cerrno>
+#include <pthread.h>
 #include <csignal>
 #include <fcntl.h>
 #include <poll.h>
@@ -9,13 +11,34 @@
 
 namespace maindo
 {
+std::mutex &console_input_mutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
+std::mutex &interrupt_handler_mutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
+void write_console(std::string_view text)
+{
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    std::cout << text << std::flush;
+    if (!std::cout) throw std::runtime_error("write to stdout failed");
+}
+
 namespace
 {
-volatile std::sig_atomic_t input_interrupted = 0;
+std::atomic<bool> input_interrupted{false};
+static_assert(decltype(input_interrupted)::is_always_lock_free);
 
 void interrupt_input(int)
 {
-    input_interrupted = 1;
+    input_interrupted.store(true, std::memory_order_relaxed);
 }
 
 class InputInterrupt
@@ -26,17 +49,17 @@ public:
         sigset_t interrupt;
         sigemptyset(&interrupt);
         sigaddset(&interrupt, SIGINT);
-        if (sigprocmask(SIG_BLOCK, &interrupt, &previous_mask) == -1)
-            throw std::system_error(errno, std::generic_category(), "block SIGINT");
+        if (const auto error = pthread_sigmask(SIG_BLOCK, &interrupt, &previous_mask))
+            throw std::system_error(error, std::generic_category(), "block SIGINT");
 
         struct sigaction action{};
         action.sa_handler = interrupt_input;
         sigemptyset(&action.sa_mask);
-        input_interrupted = 0;
+        input_interrupted.store(false, std::memory_order_relaxed);
         if (sigaction(SIGINT, &action, &previous_action) == -1)
         {
             const auto error = errno;
-            sigprocmask(SIG_SETMASK, &previous_mask, nullptr);
+            pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
             throw std::system_error(error, std::generic_category(), "handle SIGINT");
         }
         wait_mask = previous_mask;
@@ -45,13 +68,14 @@ public:
 
     ~InputInterrupt()
     {
-        sigprocmask(SIG_SETMASK, &previous_mask, nullptr);
         sigaction(SIGINT, &previous_action, nullptr);
+        pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
     }
 
     sigset_t wait_mask{};
 
 private:
+    std::unique_lock<std::mutex> handler_lock{interrupt_handler_mutex()};
     sigset_t previous_mask{};
     struct sigaction previous_action{};
 };
@@ -99,6 +123,7 @@ Object terminal_size()
 
 bool wait_terminal_input(std::int64_t columns, std::int64_t rows)
 {
+    std::lock_guard input_lock(console_input_mutex());
     pollfd input{STDIN_FILENO, POLLIN, 0};
     for (;;)
     {
@@ -113,6 +138,7 @@ bool wait_terminal_input(std::int64_t columns, std::int64_t rows)
 
 std::string read_terminal_byte(int timeout_ms)
 {
+    std::lock_guard input_lock(console_input_mutex());
     if (timeout_ms >= 0)
     {
         pollfd input{STDIN_FILENO, POLLIN, 0};
@@ -135,6 +161,7 @@ std::string read_terminal_byte(int timeout_ms)
 
 Object read_terminal_paste()
 {
+    std::lock_guard input_lock(console_input_mutex());
     constexpr std::string_view end = "\x1b[201~";
     std::string text;
     for (;;)
@@ -158,25 +185,28 @@ Object read_terminal_paste()
 
 Object read_input_line(const std::string &prompt)
 {
+    std::lock_guard input_lock(console_input_mutex());
     InputInterrupt interrupt;
     NonblockingInput input;
-    std::cout << prompt << std::flush;
-    if (!std::cout) throw std::runtime_error("write prompt to stdout failed");
+    write_console(prompt);
 
     std::string line;
-    while (!input_interrupted)
+    while (!input_interrupted.load(std::memory_order_relaxed))
     {
-        // Unblock SIGINT atomically with the wait so a Ctrl+C at the prompt is caught.
+        // Another host thread may receive SIGINT without waking this wait.
+        const timespec timeout{0, 50'000'000};
         fd_set readable;
         FD_ZERO(&readable);
         FD_SET(STDIN_FILENO, &readable);
-        if (pselect(STDIN_FILENO + 1, &readable, nullptr, nullptr, nullptr,
-                    &interrupt.wait_mask) == -1)
+        const auto ready = pselect(STDIN_FILENO + 1, &readable, nullptr, nullptr, &timeout,
+                                   &interrupt.wait_mask);
+        if (ready == -1)
         {
             if (errno == EINTR) continue;
             throw std::system_error(errno, std::generic_category(), "wait for stdin");
         }
-        if (input_interrupted) break;
+        if (input_interrupted.load(std::memory_order_relaxed)) break;
+        if (!ready) continue;
 
         char next;
         const auto count = read(STDIN_FILENO, &next, 1);

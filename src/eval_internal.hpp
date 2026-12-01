@@ -59,10 +59,14 @@ Object run_reload_transaction(const std::vector<std::string> &owners,
 std::string_view reload_registration_owner();
 void record_reload_removal(std::function<void()> remove);
 bool reload_transaction_active();
+std::recursive_mutex &method_mutation_mutex();
 void record_reload_undo(std::function<void()> undo);
 
 // Keeps a program state active while the compiler runs compiled commands.
 // Nested scopes, and scopes inside a running program, reuse the active state.
+// A scope belongs to its creating thread. Live native closures can be invoked
+// from other threads and serialize execution against the originating program.
+// A nested call into a busy second program fails instead of waiting on it.
 class ProgramScope
 {
 public:
@@ -86,7 +90,7 @@ void save_eval_type_scope(std::uint64_t id, std::shared_ptr<const EvalTypeScope>
 std::shared_ptr<const EvalTypeScope> saved_eval_type_scope(std::uint64_t id);
 void save_eval_command(std::uint64_t id, Object command);
 Object saved_eval_command(std::uint64_t id);
-// Compiles commands on first use and reuses their native closures in this process.
+// Shares compiled command code and initializes closures in the active program.
 Object load_commands(const std::string &key, const std::function<std::string()> &ir);
 // Keep requested evaluation IR in the project cache for compiler invocations.
 void use_project_cache();

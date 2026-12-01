@@ -5,10 +5,33 @@ namespace maindo::runtime_detail
 {
 thread_local Boxes *arena;
 thread_local ModuleState *modules;
+thread_local ModuleState *ExecutionLock::active;
+
+ExecutionLock::ExecutionLock(ModuleState *state)
+    : lock(state->execution_mutex, std::defer_lock)
+{
+    if (!previous || previous == state) lock.lock();
+    // Waiting while running another program could deadlock if it calls back.
+    else if (!lock.try_lock()) throw std::runtime_error("called program is busy on another thread");
+    active = state;
+}
+
+ExecutionLock::~ExecutionLock() { active = previous; }
 }
 
 using namespace maindo;
 using namespace maindo::runtime_detail;
+
+bool maindo::can_call_native(const std::weak_ptr<ModuleState> &program)
+{
+    return modules && program.lock().get() == modules;
+}
+
+bool maindo::can_access_borrow(const BorrowedRef &ref)
+{
+    return ref.owner == std::this_thread::get_id() &&
+           ExecutionLock::owns_current_program() && can_call_native(ref.program);
+}
 
 Object maindo::program_arguments()
 {
@@ -34,6 +57,7 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
         std::size_t depth;
         ~RestoreTrace() { maindo::restore_trace(depth); }
     } restore_trace{maindo::trace_depth()};
+    ExecutionLock execution(modules ? modules : local_modules.get());
     Boxes values;
     Installed installed(modules ? modules : local_modules.get(), &values);
     try

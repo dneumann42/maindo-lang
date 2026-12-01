@@ -28,6 +28,14 @@ void check(LLVMErrorRef error)
     if (error) throw std::runtime_error(error_message(error));
 }
 
+// ORC registers unwind tables in a process-wide runtime registry.
+std::recursive_mutex &jit_mutex()
+{
+    // Retained images can be destroyed by other function-local statics.
+    static auto *mutex = new std::recursive_mutex;
+    return *mutex;
+}
+
 struct ImageStorage
 {
     std::shared_ptr<void> linker;
@@ -35,6 +43,7 @@ struct ImageStorage
 
     ~ImageStorage()
     {
+        std::lock_guard lock(jit_mutex());
         if (auto error = LLVMOrcResourceTrackerRemove(tracker)) LLVMConsumeError(error);
         LLVMOrcReleaseResourceTracker(tracker);
     }
@@ -45,6 +54,13 @@ namespace
 {
 using Message = std::unique_ptr<char, decltype(&LLVMDisposeMessage)>;
 
+void initialize_native_target()
+{
+    static const bool initialized =
+        LLVMInitializeNativeTarget() == 0 && LLVMInitializeNativeAsmPrinter() == 0;
+    if (!initialized) throw std::runtime_error("LLVM native target initialization failed");
+}
+
 void check_ir(bool failed, char *message)
 {
     const Message details(message, LLVMDisposeMessage);
@@ -54,9 +70,7 @@ void check_ir(bool failed, char *message)
 
 void emit_native_object(std::string_view ir, const std::filesystem::path &output, bool optimize)
 {
-    static const bool initialized =
-        LLVMInitializeNativeTarget() == 0 && LLVMInitializeNativeAsmPrinter() == 0;
-    if (!initialized) throw std::runtime_error("LLVM native target initialization failed");
+    initialize_native_target();
 
     const std::unique_ptr<LLVMOpaqueContext, decltype(&LLVMContextDispose)> context(
         LLVMContextCreate(), LLVMContextDispose);
@@ -125,6 +139,7 @@ struct NativeJit::State
 
     ~State()
     {
+        std::lock_guard lock(jit_mutex());
         if (jit)
             if (auto error = LLVMOrcDisposeLLJIT(jit)) LLVMConsumeError(error);
     }
@@ -132,9 +147,8 @@ struct NativeJit::State
 
 NativeJit::NativeJit() : state(std::make_shared<State>())
 {
-    static const bool initialized =
-        LLVMInitializeNativeTarget() == 0 && LLVMInitializeNativeAsmPrinter() == 0;
-    if (!initialized) throw std::runtime_error("LLVM native target initialization failed");
+    std::lock_guard lock(jit_mutex());
+    initialize_native_target();
 
     const std::unique_ptr<char, decltype(&LLVMDisposeMessage)> triple(
         LLVMGetDefaultTargetTriple(), LLVMDisposeMessage);
@@ -170,6 +184,7 @@ NativeJit::~NativeJit() = default;
 
 NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry, bool isolated)
 {
+    std::lock_guard operation(jit_mutex());
     {
         std::lock_guard lock(state->diagnostics_mutex);
         state->diagnostics.clear();
@@ -232,6 +247,11 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
 
 NativeJit::Image NativeJit::load_object(const std::filesystem::path &path, std::string_view entry)
 {
+    std::lock_guard operation(jit_mutex());
+    {
+        std::lock_guard lock(state->diagnostics_mutex);
+        state->diagnostics.clear();
+    }
     LLVMMemoryBufferRef input = nullptr;
     char *message = nullptr;
     const bool failed = LLVMCreateMemoryBufferWithContentsOfFile(path.c_str(), &input, &message);

@@ -1,4 +1,5 @@
 #include "lowering.hpp"
+#include "../runtime/state.hpp"
 
 namespace maindo::lowering_detail
 {
@@ -29,6 +30,7 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
 
     // Expansion can execute compile-time commands in this program scope.
     ProgramScope program_scope;
+    runtime_detail::ExecutionLock execution(runtime_detail::modules);
     FreshNames fresh_names;
     link_modules(active, LinkPhase::BeforeExpansion);
     if (compile_time)

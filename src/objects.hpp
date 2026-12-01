@@ -4,10 +4,13 @@
 #include "utf8.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -25,7 +28,7 @@ struct Class;
 struct Generic;
 using ClassRef = std::shared_ptr<const Class>;
 using GenericRef = std::shared_ptr<const Generic>;
-namespace maindo { struct SourceText; }
+namespace maindo { struct SourceText; namespace runtime_detail { struct ModuleState; } }
 
 struct ErrorDetails
 {
@@ -119,15 +122,19 @@ struct BorrowedBinding
 struct BorrowedRef
 {
     std::weak_ptr<BorrowedBinding> binding;
+    std::weak_ptr<maindo::runtime_detail::ModuleState> program;
+    std::thread::id owner = std::this_thread::get_id();
     bool operator==(const BorrowedRef &other) const
     {
-        return !binding.owner_before(other.binding) && !other.binding.owner_before(binding);
+        return owner == other.owner && !binding.owner_before(other.binding) && !other.binding.owner_before(binding);
     }
 };
 
+class SharedCell;
+
 struct SharedRef
 {
-    std::shared_ptr<Object> value;
+    std::shared_ptr<SharedCell> value;
     bool operator==(const SharedRef &) const = default;
 };
 
@@ -145,7 +152,7 @@ struct UniqueRef
 
 struct WeakRef
 {
-    std::weak_ptr<Object> value;
+    std::weak_ptr<SharedCell> value;
     bool operator==(const WeakRef &other) const
     {
         return !value.owner_before(other.value) && !other.value.owner_before(value);
@@ -167,6 +174,7 @@ struct Callable
     std::optional<Type> signature{};
     std::shared_ptr<const CallableSource> source{};
     NativeProcedure native = nullptr;
+    std::weak_ptr<maindo::runtime_detail::ModuleState> program{};
     bool operator==(const Callable &other) const
     {
         return value == other.value && signature == other.signature;
@@ -206,9 +214,11 @@ struct Object
     Object(Callable value) : value(std::move(value)) {}
     Object(const Object &other) : diagnostics(other.diagnostics), value(other.value)
     {
-        if (const auto *list = std::get_if<std::shared_ptr<ListStorage>>(&value);
-            list && *list && (*list)->unique_values)
-            value = std::make_shared<ListStorage>(**list);
+        if (const auto *list = std::get_if<std::shared_ptr<ListStorage>>(&value); list && *list)
+        {
+            if ((*list)->unique_values) value = std::make_shared<ListStorage>((*list)->list, true);
+            else (*list)->shared.store(true, std::memory_order_relaxed);
+        }
     }
     Object(Object &&) noexcept = default;
     Object &operator=(const Object &other)
@@ -221,8 +231,7 @@ struct Object
     Object(Symbol value) : value(std::move(value)) {}
     Object(Apply value) : value(std::move(value)) {}
     Object(Type value) : value(std::move(value)) {}
-    Object(List list) : value(std::make_shared<ListStorage>(ListStorage{
-        std::move(list), false}))
+    Object(List list) : value(std::make_shared<ListStorage>(std::move(list), false))
     {
         auto &storage = *std::get<std::shared_ptr<ListStorage>>(value);
         storage.unique_values = std::ranges::any_of(storage.list.items, &Object::may_contain_unique);
@@ -323,16 +332,18 @@ struct Object
 
     struct ListStorage
     {
+        ListStorage(List list, bool unique_values) : list(std::move(list)), unique_values(unique_values) {}
         List list;
         bool unique_values;
+        std::atomic<bool> shared{false};
     };
 
     ListStorage &writable_list()
     {
         auto &storage = std::get<std::shared_ptr<ListStorage>>(value);
-        // A count of one is stable: only this Object owns the storage, so no
-        // other thread can add an owner without racing on this Object.
-        if (storage.use_count() != 1) storage = std::make_shared<ListStorage>(*storage);
+        // Once published through a copy, storage stays immutable for readers.
+        if (storage->shared.load(std::memory_order_relaxed))
+            storage = std::make_shared<ListStorage>(storage->list, storage->unique_values);
         return *storage;
     }
 
@@ -341,6 +352,44 @@ struct Object
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
                  String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, BorrowedRef, Callable,
                  ClassRef, GenericRef, std::shared_ptr<const Struct>, Char> value;
+};
+
+class SharedCell
+{
+public:
+    explicit SharedCell(Object value) : value(std::make_shared<Object>(std::move(value))) {}
+
+    std::shared_ptr<const Object> snapshot() const
+    {
+        std::lock_guard lock(mutex);
+        shared = true;
+        return value;
+    }
+
+    void store(Object next)
+    {
+        auto snapshot = std::make_shared<Object>(std::move(next));
+        std::lock_guard lock(mutex);
+        value.swap(snapshot);
+        shared = false;
+    }
+
+    // The update callback works on this cell's value and must not call user code.
+    void update(auto transform)
+    {
+        std::lock_guard lock(mutex);
+        if (shared)
+        {
+            value = std::make_shared<Object>(*value);
+            shared = false;
+        }
+        transform(*value);
+    }
+
+private:
+    mutable std::mutex mutex;
+    mutable bool shared = false;
+    std::shared_ptr<Object> value;
 };
 
 inline UniqueRef::UniqueRef(std::unique_ptr<Object> value) : value(std::move(value)) {}
