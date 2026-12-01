@@ -4,6 +4,7 @@ use maindo.Format import [format-source]
 
 parser := command-line {
     flag "repl" ["--repl" "-i"] "Start an interactive REPL"
+    option "repl-port" ["--repl-port"] "PORT" "Serve the interactive REPL over HTTP on loopback"
     flag "run" ["--run" "-r"] "Compile and run the source"
     flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
     flag "format" ["--format"] "Format source and write it to stdout"
@@ -49,9 +50,22 @@ fun dispatch parsed {
         write (format-source (read-source-file path) name)
         ^ nothing
     }
+    when (and options.repl-port (not options.repl)) {
+        fail "--repl-port requires --repl"
+    }
     when options.repl {
         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {
             fail "--repl does not accept a source path or build options"
+        }
+        port-option := options.repl-port
+        when (is port-option String) {
+            port := number port-option
+            if (is port Int) {
+                listening := maindo.ReplEval.serve-local-repl-over-http port
+                echo "HTTP REPL listening on 127.0.0.1:" listening
+            } else {
+                fail "--repl-port requires an integer"
+            }
         }
         ^ (launch-repl)
     }

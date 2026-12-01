@@ -87,3 +87,67 @@ closures keep their direct calls and module globals. Dispatch through a
 compatible generic sees updated methods. A compilation or initialization
 failure keeps the previous module active. Output and other external effects
 from a failed initializer may persist.
+
+### Attach to a running program over HTTP
+
+Start the interactive REPL with an HTTP listener to connect to the same
+session from another terminal.
+
+```sh
+bin/maindo --repl --repl-port 8787
+```
+
+Connect from another terminal using the same port. Maindo publishes the
+authorization header in a private directory keyed by your user ID. The
+listener works the same way when the program runs a TUI.
+
+```sh
+port=8787
+curl -sS --fail-with-body \
+  --header "@/tmp/maindo-repl-$(id -u)/$port.authorization" \
+  --data-binary 'fun twice x Int -> Int { * x 2 }' \
+  "http://127.0.0.1:$port/eval"
+```
+
+Now enter `twice 21` in either client. Definitions, bindings, and module
+reloads are shared. Each `POST /eval` takes UTF-8 Maindo source and returns
+plain text with captured output and the result or diagnostic. Evaluation
+errors return HTTP 422. The listener binds to IPv4 loopback and accepts one
+request at a time. Use an SSH tunnel to connect from another machine. The
+bearer token grants permission to execute code with the program’s privileges.
+Each listener generates a fresh token. Maindo removes its credential file on
+clean exit. After an abrupt stop, a stale file can remain. Starting a listener
+on the same port replaces it with a fresh credential.
+
+A compiled program can expose its own environment, including references to
+live state. For example, run this source with `bin/maindo --run PATH`:
+
+```maindo
+use maindo.ReplEval import [start-http-repl]
+
+scope := (make-environment)
+counter := &+ 0
+fun identity x Number -> Number { x }
+behavior := &+ identity
+environment-define scope "counter" counter
+environment-define scope "behavior" behavior
+start-http-repl 8787 scope
+while true {
+    line := read-line "Press Enter to show the count> "
+    when (== line nothing) { ^ nothing }
+    operation := @ behavior
+    echo (operation (@ counter))
+}
+```
+
+Send `counter @= 42` and press Enter to see the program print `42`. Send
+`behavior @= (lambda x Number -> Number { * x 2 })` and press Enter again to
+see `84`. The running loop reads the function reference on each iteration.
+Direct compiled calls keep their existing targets.
+
+The HTTP thread handles the connection. Evaluation runs under the existing
+program lock while waiting for terminal input or when your event loop calls
+`(repl-poll)`. A request that waits two seconds for a checkpoint receives HTTP
+503. Terminal input is unavailable inside HTTP evaluations. Use port `0`
+to let the operating system assign a port. `start-http-repl` returns the
+bound port, and the listener closes when the program exits.

@@ -1,7 +1,11 @@
-export [evaluate quit-command line-repl]
+export [evaluate quit-command line-repl start-http-repl serve-local-repl-over-http]
 
 banner := "Maindo repl (0.0.0)"
 environment := (make-environment)
+
+fun start-http-repl port Int scope Environment -> Int { $start-http-repl port scope }
+
+fun serve-local-repl-over-http port Int -> Int { start-http-repl port environment }
 
 fun help {
     echo "Enter Maindo code to evaluate it. Type q or quit to exit."

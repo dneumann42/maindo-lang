@@ -16,6 +16,7 @@ This directory implements the runtime services that LLVM-generated Maindo code c
 | `errors.cpp` | Raises Maindo values and translates exceptions and traces for generated catch handlers. |
 | `process.cpp` | Spawns and waits for external processes and captures their output for the Maindo `exec` operation. |
 | `streams.cpp` | Exposes synchronized read and write callables backed by files or in-memory streams. |
+| `http_repl.cpp` | Manages per-listener credentials, serves loopback HTTP requests on a transport thread, and hands source to the program thread at evaluation checkpoints. |
 | `terminal.cpp` | Provides terminal dimensions, input waits, byte and paste reading, prompt output, and signal handling for console input. |
 
 Program entry installs state, then generated code creates and passes values through the ABI. Calls may consult the [method registry](../classes/README.md) or invoke [the compiler](../README.md) again via eval. I/O crosses into the host through the process, stream, and terminal files.

@@ -1,4 +1,5 @@
 #include "../runtime.hpp"
+#include "http_repl.hpp"
 #include <atomic>
 #include <cerrno>
 #include <pthread.h>
@@ -123,13 +124,16 @@ Object terminal_size()
 
 bool wait_terminal_input(std::int64_t columns, std::int64_t rows)
 {
+    runtime_detail::require_local_terminal_input();
     std::lock_guard input_lock(console_input_mutex());
     pollfd input{STDIN_FILENO, POLLIN, 0};
     for (;;)
     {
         const auto size = terminal_dimensions();
         if (size.ws_col && (size.ws_col != columns || size.ws_row != rows)) return false;
-        const auto ready = poll(&input, 1, size.ws_col ? 75 : -1);
+        runtime_detail::poll_http_repl();
+        const auto timeout = size.ws_col ? 75 : -1;
+        const auto ready = poll(&input, 1, runtime_detail::has_http_repl() ? 50 : timeout);
         if (ready > 0) return true;
         if (ready < 0 && errno != EINTR)
             throw std::system_error(errno, std::generic_category(), "wait for terminal input");
@@ -138,16 +142,21 @@ bool wait_terminal_input(std::int64_t columns, std::int64_t rows)
 
 std::string read_terminal_byte(int timeout_ms)
 {
+    runtime_detail::require_local_terminal_input();
     std::lock_guard input_lock(console_input_mutex());
-    if (timeout_ms >= 0)
+    const bool checkpoint = timeout_ms < 0 && runtime_detail::has_http_repl();
+    if (timeout_ms >= 0 || checkpoint)
     {
         pollfd input{STDIN_FILENO, POLLIN, 0};
-        int ready;
-        do { ready = poll(&input, 1, timeout_ms); }
-        while (ready < 0 && errno == EINTR);
-        if (ready == 0) return {};
-        if (ready < 0)
-            throw std::system_error(errno, std::generic_category(), "wait for terminal byte");
+        for (;;)
+        {
+            if (checkpoint) runtime_detail::poll_http_repl();
+            const auto ready = poll(&input, 1, checkpoint ? 50 : timeout_ms);
+            if (ready > 0) break;
+            if (ready == 0 && !checkpoint) return {};
+            if (ready < 0 && errno != EINTR)
+                throw std::system_error(errno, std::generic_category(), "wait for terminal byte");
+        }
     }
 
     char byte;
@@ -161,6 +170,7 @@ std::string read_terminal_byte(int timeout_ms)
 
 Object read_terminal_paste()
 {
+    runtime_detail::require_local_terminal_input();
     std::lock_guard input_lock(console_input_mutex());
     constexpr std::string_view end = "\x1b[201~";
     std::string text;
@@ -185,6 +195,7 @@ Object read_terminal_paste()
 
 Object read_input_line(const std::string &prompt)
 {
+    runtime_detail::require_local_terminal_input();
     std::lock_guard input_lock(console_input_mutex());
     InputInterrupt interrupt;
     NonblockingInput input;
@@ -193,6 +204,7 @@ Object read_input_line(const std::string &prompt)
     std::string line;
     while (!input_interrupted.load(std::memory_order_relaxed))
     {
+        runtime_detail::poll_http_repl();
         // Another host thread may receive SIGINT without waking this wait.
         const timespec timeout{0, 50'000'000};
         fd_set readable;

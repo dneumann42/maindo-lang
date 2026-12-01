@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <iosfwd>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -9,6 +11,8 @@ struct Object;
 
 namespace maindo
 {
+void with_captured_output(std::ostream &stream, const std::function<void()> &action);
+
 struct Primitive
 {
     std::string_view name;

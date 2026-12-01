@@ -6,7 +6,7 @@ bool Lowering::compiler_form(std::string_view name)
 {
     static constexpr std::string_view forms[]{
         ".", "do", "quote", "read",
-        "eval", "$repl-input", "$repl-module-exports", "return", "$if", "$while", "catch-raised",
+        "eval", "$repl-input", "$start-http-repl", "$repl-module-exports", "return", "$if", "$while", "catch-raised",
         "lambda", "read-ref", "@", "write-ref", "ref", "&",
         "move", "fun", "$bind", "$set", "$rebind", "$set-field", "$local"
     };
@@ -163,6 +163,13 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         arity(1);
         check(!compile_time && eval_enabled, "the REPL compiler is disabled");
         return runtime(code, "md_repl_module_exports", {expression(code, scope, p[1])});
+    }
+    if (op == "$start-http-repl")
+    {
+        arity(2);
+        check(!compile_time && eval_enabled, "the REPL compiler is disabled");
+        auto port = expression(code, scope, p[1]);
+        return runtime(code, "md_start_http_repl", {port, expression(code, scope, p[2])});
     }
     if (op == "$repl-input")
     {

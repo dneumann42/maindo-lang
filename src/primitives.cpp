@@ -4,6 +4,7 @@
 #include "envs.hpp"
 #include "eval_internal.hpp"
 #include "primitives.hpp"
+#include "runtime/http_repl.hpp"
 
 #include <atomic>
 #include <cwchar>
@@ -293,7 +294,8 @@ namespace
     X(ReplIr, "$repl-ir", 0, "-> String") \
     X(ReplMappedIr, "$repl-mapped-ir", 1, "String -> String") \
     X(As, "as", 2, "") \
-    X(UnsafeAs, "unsafe-as", 2, "")
+    X(UnsafeAs, "unsafe-as", 2, "") \
+    X(PollHttpRepl, "repl-poll", 0, "-> Boolean")
 
 enum class Opcode : std::uint32_t
 {
@@ -852,11 +854,25 @@ struct RedirectOutput
     ~RedirectOutput() { captured_output = previous; }
 };
 
+struct RedirectConsole
+{
+    CapturedConsole *previous;
+    explicit RedirectConsole(CapturedConsole *target) : previous(std::exchange(captured_console, target)) {}
+    ~RedirectConsole() { captured_console = previous; }
+};
+
 struct PrimitiveArguments
 {
     std::span<Object *const> values;
     Object &operator[](std::size_t index) const { return *values[index]; }
 };
+}
+
+void with_captured_output(std::ostream &stream, const std::function<void()> &action)
+{
+    RedirectOutput redirect{&stream};
+    RedirectConsole console{nullptr};
+    action();
 }
 
 Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
@@ -1423,12 +1439,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     {
         CapturedConsole console{{}, args[1], captured_output};
         RedirectOutput redirect{&console.output};
-        struct RestoreConsole
-        {
-            CapturedConsole *previous;
-            ~RestoreConsole() { captured_console = previous; }
-        } restore{captured_console};
-        captured_console = &console;
+        RedirectConsole redirect_console{&console};
         invoke(args[0], {});
         return String{std::move(console.output).str()};
     }
@@ -1455,6 +1466,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return terminal_raster(args[0], args[1], as<List>(args[2]));
     case Opcode::TerminalText:
         return String{terminal_text(string_bytes(args[0]))};
+    case Opcode::PollHttpRepl:
+        return Boolean{runtime_detail::poll_http_repl()};
     case Opcode::ReplModules:
     {
         List modules;

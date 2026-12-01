@@ -17,7 +17,7 @@ std::optional<Value> Lowering::call(Code &code, std::string_view name, IRType ty
     for (const auto &arg : args) types.push_back(arg.type());
     if (name == "md_primitive" || name == "md_member" || name == "md_member_slot" ||
         name == "md_invoke" || name == "md_eval_source" || name == "md_repl_input" ||
-        name == "md_read" || name == "md_global" || name == "md_initialize" || name == "md_copy" ||
+        name == "md_start_http_repl" || name == "md_read" || name == "md_global" || name == "md_initialize" || name == "md_copy" ||
         name == "md_set" || name == "md_rebind" || name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" || name == "md_set_field")
         trace_site(code);
     return emit_call(code, module.declare(name, type, std::move(types)), args);

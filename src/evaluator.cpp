@@ -5,6 +5,7 @@
 #include "build_cache.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
+#include "primitives.hpp"
 #include "runtime/state.hpp"
 
 #include <algorithm>
@@ -688,6 +689,7 @@ void *eval_with_bindings(Object code, maindo::Bindings bindings, void *environme
             });
         }
     }
+    const maindo::runtime_detail::DeferHttpRepl defer_http;
     const bool tracked = static_cast<bool>(scope);
     maindo::EvalEnvironment guard(scope);
     return md_box(evaluate(std::move(code), std::move(bindings), tracked ? &imports : nullptr, scope.get()));
@@ -727,6 +729,49 @@ extern "C" void *md_repl_input(void *entry, void *environment)
             catch (const maindo::Fault &) { throw; }
             catch (const std::exception &error) { maindo::raise_eval_error("runtime-error", error); }
         });
+}
+
+extern "C" void *md_start_http_repl(void *port_value, void *environment)
+{
+    using namespace maindo::runtime_detail;
+    auto port = md_take(port_value);
+    auto holder = md_take(environment);
+    const auto *integer = port.get_if<Int>();
+    if (!integer) throw std::runtime_error("HTTP REPL port must be an integer");
+    const auto requested = integer->value;
+    if (requested < 0 || requested > 65535)
+        throw std::runtime_error("HTTP REPL port must be between 0 and 65535");
+    auto scope = maindo::as<std::shared_ptr<Environment>>(holder);
+    if (!scope) throw std::runtime_error("HTTP REPL requires an environment");
+    if (modules->http_repl) throw std::runtime_error("the program already has an HTTP REPL");
+    auto *program = modules;
+    modules->http_repl = std::make_unique<HttpRepl>(requested,
+        [program, scope = std::move(scope)](std::string source) -> HttpReplResult {
+            Boxes values;
+            Installed installed(program, &values);
+            std::ostringstream output;
+            auto success = true;
+            try
+            {
+                maindo::with_captured_output(output, [&] {
+                    auto result = md_take(md_repl_input(md_box(String{std::move(source)}),
+                                                       md_box(Object{scope})));
+                    output << maindo::display(result) << '\n';
+                });
+            }
+            catch (const maindo::Raised &error)
+            {
+                success = false;
+                output << error.what() << '\n' << error.details;
+            }
+            catch (const std::exception &error)
+            {
+                success = false;
+                maindo::print_error(output, error);
+            }
+            return {success, std::move(output).str()};
+        });
+    return md_box(Int{modules->http_repl->port()});
 }
 
 extern "C" void *md_repl_module_exports(void *entry)

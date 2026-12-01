@@ -24,10 +24,21 @@ Type maindo::binding_type(void *slot, bool preserve_callable_signature)
     Object scratch;
     const auto &value = inspect(static_cast<Box *>(slot), scratch);
     if (preserve_callable_signature)
-        if (const auto *function = value.get_if<Callable>(); function &&
-            function->signature && function->signature->name == "Function" &&
-            !function->signature->subclass.empty())
-            return *function->signature;
+    {
+        const auto signature = [](const Object &item) -> const Type * {
+            const auto *function = item.get_if<Callable>();
+            if (function && function->signature && function->signature->name == "Function" &&
+                !function->signature->subclass.empty())
+                return &*function->signature;
+            return nullptr;
+        };
+        if (const auto *type = signature(value)) return *type;
+        if (const auto *ref = value.get_if<SharedRef>(); ref && ref->value)
+        {
+            const auto target = ref->value->snapshot();
+            if (const auto *type = signature(*target)) return {"SharedRef", {*type}};
+        }
+    }
     return type_of_value(value);
 }
 
