@@ -14,7 +14,7 @@ struct Primitive
     std::string_view name;
     int arity;
     std::uint32_t opcode;
-    std::string_view result;  // a type name, or empty
+    std::string_view type;  // its signature, or empty when the type checker types it
 };
 
 // A negative arity identifies a variadic primitive.

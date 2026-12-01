@@ -14,7 +14,7 @@ fun join-text left (| Char String) right (| Char String) -> String {
 }
 
 ; The values' text with separator between each pair.
-fun join-with values List separator (| Char String) -> String {
+fun join-with values (List ToString) separator (| Char String) -> String {
     parts := []
     index := 0
     while (< index (length values)) {
@@ -41,11 +41,8 @@ fun clamp value Number low Number high Number -> Number {
     value
 }
 
-; The helpers below take a plain List: checking a (List Char) argument would
-; visit every element on every call.
-
 ; The text of characters from start up to end.
-fun text-between characters List start Number end Number -> String {
+fun text-between characters (List Text) start Number end Number -> String {
     parts := []
     index := start
     while (< index end) {
@@ -208,7 +205,7 @@ method less-than left String right String -> Boolean {
 }
 
 ; The values in ascending order, by merge sort.
-fun sort-range values List start Number end Number -> List {
+fun sort-range values (List String) start Number end Number -> (List String) {
     when (< (- end start) 2) {
         ^ if (< start end) [values.[start]] else []
     }

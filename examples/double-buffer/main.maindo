@@ -7,13 +7,17 @@
 
 require std as s
 use s.Term as term
-use s.Term import [TermBuffer]
+use s.Term import [TermBuffer PlacedCell Style native-term-buffer enter-alternate-screen hide-cursor
+    reset-style show-cursor exit-alternate-screen]
 
 width       := 60
 height      := 18
 frame-count := 300
 
-fun placed row Number column Number text String spec Record -> Record {
+; A trail position of the ball.
+class Spot Self.row Number Self.column Number
+
+fun placed row Number column Number text String spec Style -> PlacedCell {
     record [row = row, column = column, text = text, style = spec]
 }
 
@@ -24,7 +28,7 @@ fun bounce span Number phase Number -> Number {
     (- cycle at)
 }
 
-fun draw tick Number trail (List Record) w Number h Number -> (List Record) {
+fun draw tick Number trail (List Spot) w Number h Number -> (List PlacedCell) {
     cells := []
     top := join-text (join-text "+" (repeat-text "-" (- w 2))) "+"
     cells := append cells (placed 1 1 top (term.join-style term.bold term.cyan))
@@ -65,7 +69,7 @@ fun draw tick Number trail (List Record) w Number h Number -> (List Record) {
 
 ; Erase each row, then write the whole new frame. Everything goes out in one
 ; native write, so old cells cannot linger and no blank frame is displayed.
-fun present next (List Record) h Number -> (List Record) {
+fun present next (List PlacedCell) h Number -> (List PlacedCell) {
     output := []
     row := 1
     while (<= row h) {
@@ -92,15 +96,17 @@ fun timestamp -> Number {
         }
         index := + index 1
     }
-    (number digits)
+    value := number digits
+    when (== value nothing) { fail "date printed no timestamp" }
+    value
 }
 
 front := (term.virtual-term-buffer width height)
 back  := (term.virtual-term-buffer width height)
-screen := (term.native-term-buffer)
+screen := (native-term-buffer)
 
-(term.enter-alternate-screen)
-(term.hide-cursor)
+(enter-alternate-screen)
+(hide-cursor)
 (term.term-clear screen)
 
 started := (timestamp)
@@ -125,9 +131,9 @@ finished := (timestamp)
 elapsed-ns := (- finished started)
 fps := (/ frame-count (/ elapsed-ns 1000000000))
 
-(term.reset-style)
-(term.show-cursor)
-(term.exit-alternate-screen)
+(reset-style)
+(show-cursor)
+(exit-alternate-screen)
 echo (interpolate "frames: \(frame-count)  elapsed_ns: \(elapsed-ns)  peak_fps: \(fps)")
 assert (> fps 60)
 echo "60 Hz capability proven."

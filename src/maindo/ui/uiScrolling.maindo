@@ -27,8 +27,8 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
     }
     face := concat-text parts
     move-thumb := lambda delivery {
-        entry := find-widget delivery.app delivery.current
-        y := - (payload delivery).y entry.bounds.y
+        entry := current-entry delivery
+        y := - (input-payload delivery).y entry.bounds.y
         position := if (== rows 1) 0 else (// (+ 0.5 (/ (* (- y 0.5) limit) (- rows 1))) 1)
         set-scroll-position offset position count rows
     }
@@ -40,7 +40,7 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
         focusable = true
         tab-index = -1
         event pointer-down delivery {
-            when (== (payload delivery).button 0) { move-thumb delivery }
+            when (== (input-payload delivery).button 0) { move-thumb delivery }
         }
         event pointer-move delivery {
             when (pressed delivery.app delivery.current) { move-thumb delivery }
@@ -54,7 +54,7 @@ fun scrollbar id String offset &+Number count Number rows Number -> Widget {
     widget (scroll-track offset count rows) { id = id }
 }
 
-fun scroll-panel id String count Number offset &+Number item Callable (rows Number = 6) -> Widget {
+fun scroll-panel id String count Number offset &+Number item (Number -> Object) (rows Number = 6) -> Widget {
     rows := LayoutResolve.larger 1 (// rows 1)
     start := choice-index (@ offset) (+ 1 (scroll-limit count rows))
     row {
@@ -63,14 +63,15 @@ fun scroll-panel id String count Number offset &+Number item Callable (rows Numb
         focusable = true
         role = panel-role
         event wheel-event delivery {
-            scroll-by delivery offset (payload delivery).delta count rows
+            scroll-by delivery offset (input-payload delivery).delta count rows
         }
         event key-event delivery {
+            key := (input-payload delivery).name
             delta := cond {
-                (== (payload delivery).name "up") = -1
-                (== (payload delivery).name "down") = 1
-                (== (payload delivery).name "page-up") = (- 0 rows)
-                (== (payload delivery).name "page-down") = rows
+                (== key "up") = -1
+                (== key "down") = 1
+                (== key "page-up") = (- 0 rows)
+                (== key "page-down") = rows
                 true = 0
             }
             if (== delta 0) { reemit delivery } else { scroll-by delivery offset delta count rows }
@@ -98,14 +99,14 @@ fun scroll-area id String height Number offset &+Number body Callable -> Widget 
         height = height
         scroll-offset = offset
         event wheel-event delivery {
-            entry := find-widget delivery.app delivery.current
+            entry := current-entry delivery
             previous := @ offset
             bottom := + entry.bounds.y entry.bounds.height
             for child (items entry.children) {
                 bottom := LayoutResolve.larger bottom (+ (+ child.bounds.y child.bounds.height) previous)
             }
             limit := - bottom (+ entry.bounds.y entry.bounds.height)
-            next := LayoutResolve.clamp-size (+ previous (payload delivery).delta) 0 limit
+            next := LayoutResolve.clamp-size (+ previous (input-payload delivery).delta) 0 limit
             if (== previous next) { reemit delivery } else { @= offset next }
         }
         (body)

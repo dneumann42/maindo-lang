@@ -12,4 +12,6 @@ assert (== (twice-plus-two 20) 42)
 assert (== (Numbers.double 21) 42)
 
 module-value := eval "numbers"
-assert (== (module-value.double 21) 42)
+unless (is module-value Record) { fail "expected a module record" }
+doubled := check-type module-value.double (Number -> Object)
+assert (== (doubled 21) 42)

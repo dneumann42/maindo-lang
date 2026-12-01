@@ -159,8 +159,6 @@ struct DispatchSite
     Function *wrapper;
 };
 
-enum class Numeric { Unknown, Int, Real, Number };
-
 struct Code
 {
     Function &function;
@@ -171,18 +169,6 @@ struct Code
     const SourceText *document = nullptr;
     std::uint32_t offset = no_offset;
     std::string_view function_name{};
-    std::optional<std::pair<Value, Numeric>> numeric_result{};
-
-    Value prove(Value value, Numeric kind)
-    {
-        numeric_result.emplace(value, kind);
-        return value;
-    }
-
-    Numeric proof(const Value &value) const
-    {
-        return numeric_result && numeric_result->first == value ? numeric_result->second : Numeric::Unknown;
-    }
 };
 
 class Lowering
@@ -281,26 +267,7 @@ public:
                             if (entry.is_command() && !hidden(entry)) command_closure(entry);
         }
         overlay = eval_overlay;
-        const auto check_program = [&](const Space &space, const Node &program, const SourceText *document) {
-            Scope scope;
-            scope.space = &space;
-            check_types(program, document, [&](const Node &callee) -> const Node * {
-                if (!core_primitive(scope, callee).empty()) return nullptr;
-                const auto name = symbol(callee);
-                const auto *entry = name.empty() ? member(scope, callee) : resolve(scope, name);
-                return entry ? entry->form : nullptr;
-            }, [&](const Node &expression, const Type &type) {
-                inferred_types.insert_or_assign(&expression, type);
-            });
-        };
-        if (!compile_time)
-        {
-            // Built-in modules are not checked, including the copies eval carries.
-            for (std::size_t i = 0; i < library.modules.size(); ++i)
-                if (!builtin_library(library.modules[i].library))
-                    check_program(spaces[i], spaces[i].program, &spaces[i].source->source);
-            if (overlay) check_program(active, *overlay, overlay_source);
-        }
+        if (!compile_time) check_program(active, overlay, bindings, overlay_source, environment);
         const auto collect_local_generics = [&](const Space &space, const Node &program) {
             if (head(program) != "do") return;
             for (const auto &form : program.children)
@@ -346,22 +313,98 @@ public:
         }
         optimize_dispatch();
         finish_integer_functions();
-        if (proven_annotation)
-        {
-            auto &body = proven_annotation->add_block();
-            auto value = proven_annotation->parameter(0);
-            if (numeric_aliases_possible)
-            {
-                auto &check = module.declare("md_check_annotation", ptr(), {ptr(), ptr(), i64()});
-                value = *body.call(check, {value, proven_annotation->parameter(1),
-                                           proven_annotation->parameter(2)});
-            }
-            body.ret(value);
-        }
         return module.str();
     }
 
 private:
+    // Checks the program and every module it reaches, including the
+    // built-in ones, before any code is emitted.
+    void check_program(const Space &active, const Node *overlay, const Bindings &bindings,
+                       const SourceText *overlay_source, const Bindings *environment)
+    {
+        std::vector<const Space *> reached{&active};
+        std::set<const Space *> seen{&active};
+        const auto add = [&](const Space *space) {
+            if (space && space->source && seen.insert(space).second) reached.push_back(space);
+        };
+        add(base);
+        const auto visit = [&](const auto &visit, const Scope &scope, const Node &node) -> void {
+            if (head(node) == "quote" || is_command_declaration(head(node))) return;
+            // Lowering reports the members a module does not export.
+            try
+            {
+                if (const auto *entry = member(scope, node)) add(entry->space);
+            }
+            catch (const std::exception &) {}
+            for (const auto &child : node.children) visit(visit, scope, child);
+        };
+        for (std::size_t i = 0; i < reached.size(); ++i)
+        {
+            Scope scope;
+            scope.space = reached[i];
+            for (const auto *dependency : reached[i]->dependencies) add(dependency);
+            visit(visit, scope, reached[i]->program);
+            if (i == 0 && overlay) visit(visit, scope, *overlay);
+        }
+        const auto resolver = [this](const Space &space) {
+            return [this, &space](const Node &callee) -> const Node * {
+                Scope scope;
+                scope.space = &space;
+                if (!core_primitive(scope, callee).empty()) return nullptr;
+                const auto name = symbol(callee);
+                const auto *entry = name.empty() ? member(scope, callee) : resolve(scope, name);
+                return entry ? entry->form : nullptr;
+            };
+        };
+        // The entry comes first, with the names an eval program receives.
+        std::vector<TypeModule> modules;
+        TypeModule entry{overlay ? overlay : &active.program, overlay ? overlay_source : &active.source->source,
+                         resolver(active)};
+        // Names an explicit environment supplies belong to no other code.
+        std::set<std::string, std::less<>> free;
+        if (environment)
+            for (const auto &[name, slot] : *environment) free.insert(name);
+        for (const auto &[name, slot] : bindings)
+            entry.bindings.push_back({name, binding_type(slot), !free.contains(name)});
+        entry.eval = overlay != nullptr;
+        modules.push_back(std::move(entry));
+        for (const auto *space : reached)
+            if (overlay || space != &active)
+                modules.push_back({&space->program, &space->source->source, resolver(*space)});
+        for (auto &module : modules)
+        {
+            const auto *space = module.program == overlay ? &active : nullptr;
+            for (const auto *candidate : reached)
+                if (&candidate->program == module.program) space = candidate;
+            module.space = space;
+            module.module_exports = [this, space](const Node &node) -> std::optional<TypeModule::Exports> {
+                Scope scope;
+                scope.space = space;
+                const auto name = symbol(node);
+                // A library's value lists its modules.
+                if (!name.empty() && space && space->foreign.contains(name))
+                {
+                    TypeModule::Exports modules;
+                    for (const auto &candidate : spaces)
+                        if (candidate.source->library == space->foreign.at(std::string(name)))
+                            modules.emplace_back(candidate.source->name, &candidate.program);
+                    return modules;
+                }
+                const Space *target = nullptr;
+                try { target = module_ref(scope, node); }
+                catch (const std::exception &) {}
+                if (!target) return std::nullopt;
+                TypeModule::Exports exports;
+                for (const auto &[export_name, entry] : target->exports)
+                    if (!entry->is_command() && !export_name.starts_with('$')) exports.emplace_back(export_name, entry->form);
+                return exports;
+            };
+        }
+        check_types(modules, [&](const Node &expression, const Type &type) {
+            inferred_types.insert_or_assign(&expression, type);
+        });
+    }
+
     static IRType ptr() { return IRType::pointer(); }
     static IRType i64() { return IRType::integer(64); }
     static Value size(std::size_t n) { return Value::unsigned_int(i64(), n); }
@@ -930,7 +973,8 @@ private:
             const bool rest = name.size() > 3 && name.ends_with("...");
             if (rest)
             {
-                check(i + 2 == parts.size(), "only the last parameter can collect the remaining arguments");
+                check(i + 2 == parts.size() || (i + 3 == parts.size() && is_type_node(parts[i + 1])),
+                      "only the last parameter can collect the remaining arguments");
                 check(!optional, "a parameter that collects the remaining arguments cannot have a default");
                 name.remove_suffix(3);
             }
@@ -947,6 +991,8 @@ private:
                 annotation = std::make_shared<const Type>(std::move(*type));
                 ++i;
             }
+            // The type of a rest parameter is that of each argument it collects.
+            if (rest && annotation) annotation = std::make_shared<const Type>(Type{"List", {*annotation}});
             result.parameters.push_back({std::string(name), optional ? &parameter.children[2] : nullptr,
                                          std::move(annotation), rest});
         }
@@ -967,12 +1013,9 @@ private:
         std::vector<IRType> types;
         for (const auto &arg : args) types.push_back(arg.type());
         if (name == "md_primitive" || name == "md_member" || name == "md_member_slot" ||
-            name == "md_check_annotation" ||
-            name == "md_declare_annotation" || name == "md_pop_typed_argument" || name == "md_invoke" || name == "md_eval_source" ||
-            name == "md_read" || name == "md_global" || name == "md_initialize" ||
-            name == "md_copy" || name == "md_assign" ||
-            name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" ||
-            name == "md_set_field" || name == "md_borrow")
+            name == "md_invoke" || name == "md_eval_source" ||
+            name == "md_read" || name == "md_global" || name == "md_initialize" || name == "md_copy" ||
+            name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" || name == "md_set_field")
             trace_site(code);
         return emit_call(code, module.declare(name, type, std::move(types)), args);
     }
@@ -1062,16 +1105,14 @@ private:
             if (const auto *integer = value.get_if<Int>())
             {
                 const auto bits = value_abi::integer(integer->value);
-                auto literal = bits ? Value::pointer_bits(bits)
-                                    : runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)});
-                return code.prove(literal, Numeric::Int);
+                return bits ? Value::pointer_bits(bits)
+                            : runtime(code, "md_integer", {Value::signed_int(i64(), integer->value)});
             }
             if (const auto *real = value.get_if<Real>())
             {
                 const auto bits = value_abi::real(real->value);
-                auto literal = bits ? Value::pointer_bits(bits)
-                                    : runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)});
-                return code.prove(literal, Numeric::Real);
+                return bits ? Value::pointer_bits(bits)
+                            : runtime(code, "md_real", {Value::floating(IRType::f64(), real->value)});
             }
             if (const auto *character = value.get_if<Char>())
                 if (character->value <= 0x10ffff)
@@ -1092,21 +1133,6 @@ private:
         auto text = out.str();
         return runtime(code, can_share_constant(value) ? "md_constant" : "md_const",
                        {literal_bytes(text), size(text.size())});
-    }
-
-    Value annotation(Code &code, std::string_view operation, std::vector<Value> operands, const Type &type)
-    {
-        std::ostringstream encoded;
-        encode(encoded, type);
-        const auto text = encoded.str();
-        operands.push_back(literal_bytes(text));
-        operands.push_back(size(text.size()));
-        return runtime(code, operation, std::move(operands));
-    }
-
-    Value annotation(Code &code, std::string_view operation, Value value, const Type &type)
-    {
-        return annotation(code, operation, std::vector<Value>{value}, type);
     }
 
     Function *integer_primitive(const Primitive &primitive)
@@ -1180,26 +1206,16 @@ private:
 
     Value primitive_call(Code &code, const Primitive &primitive, const std::vector<Value> &operands)
     {
-        auto value = [&] {
-            if (auto *native = integer_primitive(primitive))
-            {
-                trace_site(code);
-                return *emit_call(code, *native, operands);
-            }
-            check(operands.size() <= 3, "fixed arity primitive exceeds three arguments");
-            std::vector<Value> args{Value::unsigned_int(IRType::integer(32), primitive.opcode)};
-            args.insert(args.end(), operands.begin(), operands.end());
-            args.resize(4, null());
-            return runtime(code, "md_primitive", std::move(args));
-        }();
-        const auto name = primitive.name;
-        if (name == "length" || name == "codepoint") return code.prove(value, Numeric::Int);
-        if (name == "number-divide" || name == "number-power" || name == "real-power")
-            return code.prove(value, Numeric::Real);
-        if (name == "number-add" || name == "number-subtract" || name == "number-multiply" ||
-            name == "number-remainder" || name == "number-floor-divide")
-            return code.prove(value, Numeric::Number);
-        return value;
+        if (auto *native = integer_primitive(primitive))
+        {
+            trace_site(code);
+            return *emit_call(code, *native, operands);
+        }
+        check(operands.size() <= 3, "fixed arity primitive exceeds three arguments");
+        std::vector<Value> args{Value::unsigned_int(IRType::integer(32), primitive.opcode)};
+        args.insert(args.end(), operands.begin(), operands.end());
+        args.resize(4, null());
+        return runtime(code, "md_primitive", std::move(args));
     }
 
     void cleanup(Code &code, std::size_t depth)
@@ -1548,7 +1564,7 @@ private:
             reached = reachable_modules(*source, std::move(names));
         }
         std::ostringstream description;
-        description << compiler_identity() << '\n' << builtin_identity() << '\n';
+        description << compiler_identity() << '\n' << shared_library_identity() << '\n' << builtin_identity() << '\n';
         for (const auto index : reached)
             if (const auto &module = source->modules[index]; !builtin_library(module.library))
                 description << module.library << ':' << module.name << '\n' << module.source.text << '\n';
@@ -1648,20 +1664,13 @@ private:
             scope.slots.emplace(captures[i], slot);
             if (captured_types)
                 if (const auto type = captured_types->find(captures[i]); type != captured_types->end())
-                {
-                    annotation(code, "md_declare_annotation", slot, type->second);
                     scope.annotations.emplace(type->first, type->second);
-                }
             code.locals.push_back(slot);
         }
-        const bool required = std::ranges::none_of(definition.parameters, &Parameter::fallback);
         for (std::size_t i = 0; i < definition.parameters.size(); ++i)
         {
             const auto &parameter = definition.parameters[i];
-            const bool checked = required && parameter.annotation;
-            auto slot = checked
-                ? annotation(code, "md_pop_typed_argument", {args, size(i)}, *parameter.annotation)
-                : runtime(code, "md_pop_argument", {args, size(i)});
+            auto slot = runtime(code, "md_pop_argument", {args, size(i)});
             if (parameter.fallback)
             {
                 auto storage = code.block->stack_slot(ptr());
@@ -1677,11 +1686,7 @@ private:
                 code.block = &ready;
                 slot = ready.load(storage);
             }
-            if (parameter.annotation)
-            {
-                if (!checked) slot = annotation(code, "md_declare_annotation", slot, *parameter.annotation);
-                scope.annotations.insert_or_assign(parameter.name, *parameter.annotation);
-            }
+            if (parameter.annotation) scope.annotations.insert_or_assign(parameter.name, *parameter.annotation);
             scope.slots.insert_or_assign(parameter.name, slot);
             code.locals.push_back(slot);
         }
@@ -1693,16 +1698,10 @@ private:
         Target target{end, result, 0};
         scope.target = &target;
         auto value = expression(code, scope, *definition.body);
-        const auto proof = target.explicit_return ? Numeric::Unknown : code.proof(value);
         effect(code, "md_assign", {result, value});
         cleanup(code, 0);
         code.block->jump(end);
         code.block = &end;
-        if (definition.body->annotation)
-        {
-            code.returned = false;
-            result = enforce_type(code, result, *definition.body->annotation, proof);
-        }
         trace_leave(*code.block);
         code.block->ret(result);
     }
@@ -1716,12 +1715,17 @@ private:
         return false;
     }
 
-    Type procedure_signature(const Definition &definition)
+    // A procedure's runtime type: its declared types, with the result the
+    // type checker found for an undeclared one.
+    Type procedure_signature(const Definition &definition, const Node &form)
     {
+        if (const auto inferred = inferred_types.find(&form);
+            inferred != inferred_types.end() && inferred->second.name == "Function")
+            return inferred->second;
         Type signature{"Function", {}};
         for (const auto &parameter : definition.parameters)
-            signature.subclass.push_back(parameter.annotation ? *parameter.annotation : Type{"?", {}});
-        signature.subclass.push_back(definition.body->annotation ? *definition.body->annotation : Type{"?", {}});
+            signature.subclass.push_back(parameter.annotation ? *parameter.annotation : Type{"Object", {}});
+        signature.subclass.push_back(definition.body->annotation ? *definition.body->annotation : Type{"Object", {}});
         return signature;
     }
 
@@ -1753,7 +1757,7 @@ private:
     // including for structural types, imported code, and redefined methods.
     static bool dispatch_subtype(const Type &actual, const Type &expected)
     {
-        return expected == Type{"Any", {}} || actual == expected ||
+        return expected == Type{"Object", {}} || actual == expected ||
                (expected == Type{"Number", {}} &&
                 (actual == Type{"Int", {}} || actual == Type{"Real", {}}));
     }
@@ -1767,7 +1771,7 @@ private:
         for (std::size_t i = 1; i < parts.size(); ++i)
         {
             const auto &argument = parts[i];
-            Type type{"?", {}};
+            Type type{"Object", {}};
             if (argument.annotation && argument.type != Node::Type::TypeLiteral)
                 type = *argument.annotation;
             else if (argument.type == Node::Type::Number)
@@ -1896,7 +1900,7 @@ private:
         {
             MethodCandidate candidate{&function, {}};
             for (const auto &parameter : definition.parameters)
-                candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Any", {}});
+                candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Object", {}});
             method_candidates[*method].push_back(std::move(candidate));
             record_numeric_method(code, *method, scope, definition, function);
         }
@@ -1914,7 +1918,7 @@ private:
                                  name + " " + type_text(annotation->second));
         }
         return runtime(code, "md_closure", {function.address(), captures,
-            constant(code, procedure_signature(definition)), closure_source(code, lambda, parameters)});
+            constant(code, procedure_signature(definition, lambda)), closure_source(code, lambda, parameters)});
     }
 
     const std::pair<Value, Value> &eval_source()
@@ -2033,7 +2037,7 @@ private:
         lambda.children.erase(lambda.children.begin() + 1);
         lambda.children.front().lexeme = "lambda";
         return runtime(code, "md_closure", {entry.function->address(), null(),
-            constant(code, procedure_signature(*entry.definition)), closure_source(code, lambda)});
+            constant(code, procedure_signature(*entry.definition, *entry.form)), closure_source(code, lambda)});
     }
 
     Value module_value(Code &code, const Scope &scope, const Space &space)
@@ -2106,29 +2110,6 @@ private:
             code.block->binary(llvm_ir::IntOp::Or, address, size(value_abi::arguments_tag)), ptr());
     }
 
-    Value enforce_type(Code &code, Value value, const Type &type, Numeric proof)
-    {
-        if (type.name == "Any" || code.returned) return value;
-        if (proof != Numeric::Unknown && type.subclass.empty() &&
-            (type.name == "Number" || (type.name == "Int" && proof == Numeric::Int) ||
-             (type.name == "Real" && proof == Numeric::Real)))
-        {
-            if (!proven_annotation)
-            {
-                proven_annotation = &module.declare("maindo.proven-numeric", ptr(), {ptr(), ptr(), i64()});
-                proven_annotation->inline_locally();
-            }
-            trace_site(code);
-            return code.prove(annotation(code, "maindo.proven-numeric", value, type), proof);
-        }
-        return annotation(code, "md_check_annotation", value, type);
-    }
-
-    Value enforce_type(Code &code, Value value, const Type &type)
-    {
-        return enforce_type(code, value, type, code.proof(value));
-    }
-
     Value expression(Code &code, Scope &scope, const Node &node)
     {
         struct RestoreSite
@@ -2145,10 +2126,7 @@ private:
         }
         try
         {
-            auto value = lower_expression(code, scope, node);
-            if (node.annotation && node.type != Node::Type::TypeLiteral)
-                value = enforce_type(code, value, *node.annotation);
-            return value;
+            return lower_expression(code, scope, node);
         }
         catch (const Diagnostic &) { throw; }
         catch (const std::exception &error)
@@ -2278,7 +2256,6 @@ private:
             check(slot.has_value(), "unknown record binding: " + std::string(name));
 
             auto value = expression(code, scope, p[2]);
-            if (p[1].annotation) value = enforce_type(code, value, *p[1].annotation);
             effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value});
             if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
                 effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
@@ -2291,12 +2268,7 @@ private:
             check(!name.empty(), "assignment requires a name");
             check_bindable(name);
             auto value = expression(code, scope, p[2]);
-            if (p[1].annotation)
-            {
-                value = runtime(code, "md_slot", {value});
-                scope.annotations.try_emplace(std::string(name), *p[1].annotation);
-                value = annotation(code, "md_declare_annotation", value, *p[1].annotation);
-            }
+            if (p[1].annotation) scope.annotations.try_emplace(std::string(name), *p[1].annotation);
             auto slot = scope.slots.find(name);
             if (slot != scope.slots.end())
             {
@@ -2456,8 +2428,7 @@ private:
                 if (!p[1].annotation)
                     if (auto slot = scope.slots.find(symbol(p[1])); slot != scope.slots.end())
                         return runtime(code, "md_member_slot", {slot->second, literal_bytes(p[2].lexeme),
-                            size(p[2].lexeme.size()), Value::unsigned_int(IRType::integer(32),
-                                scope.document == code.document ? p[1].offset : no_offset)});
+                            size(p[2].lexeme.size())});
                 auto receiver = expression(code, scope, p[1]);
                 return runtime(code, "md_member", {receiver, literal_bytes(p[2].lexeme),
                                                    size(p[2].lexeme.size())});
@@ -2475,15 +2446,6 @@ private:
             // than building the module's record to look it up.
             if (owner && owner != target->space) ensure(code, scope, *owner);
             callable = entry_value(code, scope, *target);
-        }
-        else if (head(p.front()) == "." && p.front().children.size() == 3)
-        {
-            const auto &member = p.front().children;
-            auto receiver = expression(code, scope, member[1]);
-            auto copy = runtime(code, "md_copy", {receiver});
-            auto field = constant(code, Symbol{member[2].lexeme});
-            callable = primitive_call(code, *find_primitive("[]"), {copy, field});
-            effect(code, "md_receiver", {args, receiver});
         }
         else
             callable = expression(code, scope, p.front());
@@ -2507,7 +2469,6 @@ private:
     llvm_ir::Module module;
     bool eval_enabled;
     bool numeric_aliases_possible = false;
-    Function *proven_annotation = nullptr;
     const SourceLibrary *source = nullptr;
     const Node *eval_overlay = nullptr;
     const SourceText *eval_document = nullptr;

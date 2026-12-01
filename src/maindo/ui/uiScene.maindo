@@ -11,7 +11,7 @@ fun child-key parent String widget Widget index Number -> String {
 
 ; Drivers supply intrinsic measurement. A widget can also provide its own
 ; Measurable through its layout template.
-fun widget-node widget Widget metrics Callable -> Node {
+fun widget-node widget Widget metrics (String Number -> Extent) -> Node {
     node := widget.layout
     when (> (length node.children) 0) { ^ fail "Declare children in the widget block" }
     children := []
@@ -56,7 +56,7 @@ fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounte
     Mounted key widget bounds (move children)
 }
 
-fun run-layout-hooks app Ui node Mounted parents List {
+fun run-layout-hooks app Ui node Mounted parents (List Mounted) {
     route := [node]
     for parent (items parents) { route := append (move route) parent }
     callback := node.widget.after-layout
@@ -77,12 +77,12 @@ fun clear-stale-key tree state {
 }
 
 ; A body receives the actual available width and height after placement.
-fun popover anchor Widget id String width Number height Number dismiss Callable body Callable -> Widget {
+fun popover anchor Widget id String width Number height Number dismiss (-> Object) body (Number Number -> WidgetLike) -> Widget {
     anchor.overlay := Overlay id width height body dismiss
     anchor
 }
 
-fun dialog anchor Widget id String width Number height Number dismiss Callable body Callable -> Widget {
+fun dialog anchor Widget id String width Number height Number dismiss (-> Object) body (Number Number -> WidgetLike) -> Widget {
     anchor.overlay := Overlay id width height body dismiss true
     anchor
 }
@@ -127,7 +127,7 @@ fun clipped-anchor bounds Rect clip Rect -> Rect {
     Rect x y (larger 0 (- right x)) (larger 0 (- bottom y))
 }
 
-fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics Callable previous List -> (| Mounted Nothing) {
+fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics (String Number -> Extent) previous (List OverlayEntry) -> (| Mounted Nothing) {
     anchor := clipped-anchor node.bounds clip
     when (or (not node.widget.enabled) (<= anchor.width 0) (<= anchor.height 0)) { ^ nothing }
     children := node.children
@@ -191,11 +191,11 @@ fun order-overlays app Ui {
     nothing
 }
 
-fun overlay-key entries List -> String {
+fun overlay-key entries (List OverlayEntry) -> String {
     if (== (length entries) 0) "" else entries.[(- (length entries) 1)].key
 }
 
-fun update-overlay-focus app Ui previous List {
+fun update-overlay-focus app Ui previous (List OverlayEntry) {
     index := length previous
     while (> index 0) {
         index -= 1
@@ -207,7 +207,7 @@ fun update-overlay-focus app Ui previous List {
     modal := active-modal app
     when (not (== modal nothing)) {
         root := find-widget app modal.key
-        when (== (length (widget-path root (@ app.focus))) 0) {
+        when (and (not (== root nothing)) (== (length (widget-path root (@ app.focus))) 0)) {
             ordered := tab-order (focusables app root)
             set-focus app (if (== (length ordered) 0) root.key else ordered.[0].key)
         }
@@ -215,7 +215,7 @@ fun update-overlay-focus app Ui previous List {
     nothing
 }
 
-fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
+fun frame app Ui root Widget viewport Viewport metrics (String Number -> Extent) -> Mounted {
     native := $native-layout root viewport [Layout.measure frame-rect-class frame-mounted-class metrics]
     tree := nothing
     hooks := true
@@ -223,8 +223,8 @@ fun frame app Ui root Widget viewport Viewport metrics Callable -> Mounted {
         placed := Layout.layout (widget-node root metrics) viewport
         tree := mount root placed (child-key "" root 0)
     } else {
-        tree := native.[0]
-        hooks := native.[1]
+        tree := native.tree
+        hooks := native.hooks
     }
     previous := overlays app
     @= app.overlays []
@@ -252,8 +252,7 @@ fun render-checked driver UiDriver app Ui view WidgetLike -> Mounted {
     tree
 }
 
-; Calls across modules may supply capability implementations by value.
-fun render-frame driver Any app Ui view Any -> Mounted {
+fun render-frame driver UiDriver app Ui view WidgetLike -> Mounted {
     render-checked driver app view
 }
 

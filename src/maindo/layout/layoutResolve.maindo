@@ -28,7 +28,7 @@ struct Work [
     align-self (| Place Nothing)
     justify-self (| Place Nothing)
     content (| Measurable Nothing)
-    children List
+    children (List Work)
 ]
 
 fun smaller a Number b Number -> Number { if (< a b) a else b }
@@ -89,7 +89,7 @@ fun gaps count Number gap Number -> Number {
     * gap (larger 0 (- count 1))
 }
 
-fun child-span children List axis Axis gap Number -> Number {
+fun child-span children (List Work) axis Axis gap Number -> Number {
     span := gaps (length children) gap
     for child (items children) {
         data := axis-work child axis

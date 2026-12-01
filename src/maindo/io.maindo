@@ -26,26 +26,28 @@ command exec block {
     `(maindo.Core.exec-words (maindo.Core.list ~@words))
 }
 
-fun stream read-operation Callable write-operation Callable -> Record {
+; A stream is a record of its read and write operations.
+fun stream read-operation write-operation {
     record [
-        read = (lambda self { (read-operation) })
-        write = (lambda self text String { write-operation text })
+        read = read-operation
+        write = write-operation
     ]
 }
 
-fun open-file-stream path String mode String -> Record {
-    operations := file-stream-operations path mode
-    stream operations.[0] operations.[1]
+fun native-stream operations (List Callable) {
+    stream (check-type operations.[0] (-> (| String Nothing))) (check-type operations.[1] (String -> Nothing))
 }
 
-fun open-string-stream text String -> Record {
-    operations := string-stream-operations text
-    stream operations.[0] operations.[1]
+fun open-file-stream path String mode String {
+    native-stream (file-stream-operations path mode)
+}
+
+fun open-string-stream text String {
+    native-stream (string-stream-operations text)
 }
 
 fun stream-read input {
-    operation := input.read
-    operation input
+    (input.read)
 }
 
 fun stream-write output text String {

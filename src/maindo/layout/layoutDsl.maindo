@@ -1,6 +1,6 @@
 include layoutModel
 
-export [row column box apply-property add-children]
+export [row column box layout-property-code member-code add-children as-size as-padding as-length]
 
 fun as-length value {
     when (is value Number) { ^ px value }
@@ -17,24 +17,25 @@ fun as-padding value {
     inset (as-length value)
 }
 
-fun apply-property node Node property String value -> Node {
-    cond {
-        (== property "id") = { node.id := value }
-        (== property "width") = { node.width := as-size value }
-        (== property "height") = { node.height := as-size value }
-        (== property "padding") = { node.padding := as-padding value }
-        (== property "gap") = { node.gap := as-length value }
-        (== property "align") = { node.align := value }
-        (== property "justify") = { node.justify := value }
-        (== property "align-self") = { node.align-self := value }
-        (== property "justify-self") = { node.justify-self := value }
-        (== property "content") = { node.content := value }
-        true = fail (interpolate "Unknown layout property: " property)
+; The syntax target.field.
+fun member-code target field Symbol { syntax-form [[(symbol ".") target field]] }
+
+; The code that sets layout property name of the node at target to value.
+; Lengths and sizes may also be given as numbers.
+fun layout-property-code target name String value {
+    field := member-code target (symbol name)
+    when (one-of name ["width" "height"]) {
+        ^ `($set-field ~field (maindo.LayoutDsl.as-size ~value))
     }
-    node
+    when (== name "padding") { ^ `($set-field ~field (maindo.LayoutDsl.as-padding ~value)) }
+    when (== name "gap") { ^ `($set-field ~field (maindo.LayoutDsl.as-length ~value)) }
+    unless (one-of name ["id" "align" "justify" "align-self" "justify-self" "content"]) {
+        fail (interpolate "Unknown layout property: " name)
+    }
+    `($set-field ~field ~value)
 }
 
-fun add-children children List value -> List {
+fun add-children children (List Node) value -> (List Node) {
     when (== value nothing) { ^ move children }
     when (is value Node) { ^ append (move children) value }
     when (is value List) {
@@ -59,7 +60,7 @@ fun node-code direction block {
     while (< index (length block)) {
         form := block.[index]
         statement := if (and (== (length form) 3) (== form.[0] '=)) {
-            `($bind ~node (maindo.LayoutDsl.apply-property ~node ~(syntax-symbol-name form.[1]) ~(form.[2])))
+            layout-property-code node (syntax-symbol-name form.[1]) form.[2]
         } else {
             `($bind ~children (maindo.LayoutDsl.add-children (move ~children) ~form))
         }

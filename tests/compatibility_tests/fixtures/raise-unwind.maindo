@@ -20,6 +20,7 @@ try {
     }
 } catch error {
     assert (== error payload)
+    unless (is error &+Number) { fail "expected the raised reference" }
     assert (== (read-ref error) 42)
 }
 error := "outer"

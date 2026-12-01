@@ -4,15 +4,15 @@ include uiInput
 generic build-view Self Ui -> Widget
 class View build-view
 
-method build-view view Callable app Ui -> Widget {
+method build-view view (-> WidgetLike) app Ui -> Widget {
     to-widget (view)
 }
 
-fun draw driver Any app Ui view Any -> Mounted {
+fun draw driver UiDriver app Ui view WidgetLike -> Mounted {
     render-frame driver app view
 }
 
-fun step driver Any app Ui view Any -> Boolean {
+fun step driver UiDriver app Ui view WidgetLike -> Boolean {
     draw driver app view
     input := next-input driver
     when (== input nothing) { ^ false }
@@ -22,8 +22,7 @@ fun step driver Any app Ui view Any -> Boolean {
 
 ; Reuse the mounted tree on passive hover when the view depends on model
 ; changes and handled events, and hover only affects its presentation.
-fun run driver Any app Ui view Any (quit-key String = "ctrl-c") (reuse-hover Boolean = false) {
-    provider View := view
+fun run driver UiDriver app Ui provider View (quit-key String = "ctrl-c") (reuse-hover Boolean = false) {
     draw driver app (build-view provider app)
     while true {
         input := next-input driver
@@ -40,9 +39,10 @@ fun run driver Any app Ui view Any (quit-key String = "ctrl-c") (reuse-hover Boo
             passive := and (not handled) (== input.kind.name pointer-move.name)
             if passive {
                 when (not (== hover (@ app.hover))) {
-                    if reuse-hover {
+                    tree := scene app
+                    if (and reuse-hover (not (== tree nothing))) {
                         @= app.events []
-                        present driver app (scene app)
+                        present driver app tree
                     } else {
                         draw driver app (build-view provider app)
                     }

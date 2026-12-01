@@ -142,12 +142,14 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
 {
     CHECK(maindo::eval(R"(
         combine := +
-        generic measure Any -> Any
-        measurable := make-class "Measurable" [] [(method-entry measure (lambda self { self.amount }))]
+        generic measure Object -> Object
+        measure-value := lambda g Generic receiver { g receiver }
+        measurable := make-class "Measurable" [] [(method-entry measure (lambda self { (check-type self Record).amount }))]
         quantity := make-class "Quantity" [measurable] [
-            (method-entry combine (lambda self other { + (measure self) other }))
+            (method-entry combine (lambda self other { + (check-type (measure-value measure self) Number) (check-type other Number) }))
         ]
         value := struct quantity (record [amount = 40])
+        unless (is value Record) { fail "expected a struct" }
         assert (== (class-of value) quantity)
         assert (== (class-name (class-capabilities (class-of 1)).[0]) "Number")
         assert (== (class-name (class-of (&+ 0))) "shared-reference")
@@ -156,9 +158,11 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         assert (supports value measure)
         assert (supports value +)
         assert (not (supports 1 measure))
-        assert (== (measure value) 40)
-        assert (== (+ value 2) 42)
-        assert (== (combine value 2) 42)
+        ; Methods a class carries dispatch through the generic as a value.
+        send := lambda g Generic receiver argument { g receiver argument }
+        assert (== (measure-value measure value) 40)
+        assert (== (send + value 2) 42)
+        assert (== (send combine value 2) 42)
         assert (== value.[(symbol "amount")] 40)
         assert (== value (struct quantity (record [amount = 40])))
         + 20 22
@@ -211,7 +215,7 @@ TEST_CASE("Evaluated programs share an optional environment")
     )"), "eval environment must be an environment");
     CHECK_THROWS_WITH(maindo::eval(R"(
         environment-define (make-environment) 5 1
-    )"), "environment name must be a symbol or string");
+    )"), "environment-define expects (Environment (| Symbol String) Object), got (Environment Int Int)");
 }
 
 TEST_CASE("Rendered lambda values can be evaluated again")
@@ -219,14 +223,16 @@ TEST_CASE("Rendered lambda values can be evaluated again")
     CHECK(maindo::eval(R"(
         original := record [action = lambda (value Number = 40) -> Number { + value 2 }]
         restored := eval (tostring original)
-        action := restored.action
-        assert (== (action) 42)
+        unless (is restored Record) { fail "expected a record" }
+        defaulted := check-type restored.action Callable
+        assert (== (defaulted) 42)
+        action := check-type restored.action (Number -> Number)
         assert (== (action 1) 3)
 
         make-action := lambda amount Number { lambda value { + value amount } }
         captured := make-action 40
         amount := 1
-        restored-action := eval (to-source captured)
+        restored-action := check-type (eval (to-source captured)) (Number -> Object)
         assert (== (restored-action 2) 42)
         assert (== amount 1)
     )") == Object{Nothing{}});

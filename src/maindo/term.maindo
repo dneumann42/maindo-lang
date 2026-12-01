@@ -23,7 +23,7 @@ export [
     term-write term-put-cells term-put-grid term-cursor term-read-key
     term-clear term-erase-line
     term-size term-resize term-flush term-save-cursor term-restore-cursor
-    term-scroll term-raw-mode TermBuffer
+    term-scroll term-raw-mode TermBuffer Style Key TermSize Cell PlacedCell
     NativeTermBuffer VirtualTermBuffer
     native-term-buffer virtual-term-buffer
     virtual-snapshot virtual-lines virtual-placed queue-virtual-key
@@ -62,7 +62,9 @@ fun sgr parameters (List Number) -> String {
 ; A style is a record whose "parameters" field holds raw SGR numbers.
 ; Styles compose by concatenation, so constants and custom colors can be
 ; mixed freely with `join-style` or the `paint` command.
-fun style parameters (List Number) -> Record {
+class Style Self.parameters (List Number)
+
+fun style parameters (List Number) -> Style {
     record [parameters = parameters]
 }
 
@@ -72,27 +74,27 @@ fun concat-numbers left (List Number) right (List Number) -> (List Number) {
     move result
 }
 
-fun join-style left Record right Record -> Record {
+fun join-style left Style right Style -> Style {
     style (concat-numbers left.parameters right.parameters)
 }
 
-fun style-sequence spec Record -> String {
+fun style-sequence spec Style -> String {
     sgr spec.parameters
 }
 
-fun styled spec Record text String -> String {
+fun styled spec Style text String -> String {
     join-text (style-sequence spec) (join-text text reset-sequence)
 }
 
-fun print-styled spec Record text String {
+fun print-styled spec Style text String {
     print (styled spec text)
 }
 
-fun echo-styled spec Record text String {
+fun echo-styled spec Style text String {
     echo (styled spec text)
 }
 
-fun paint-parameters specs List -> List {
+fun paint-parameters specs (List Style) -> (List Number) {
     parameters := []
     for spec (items specs) { parameters := concat-numbers parameters spec.parameters }
     parameters
@@ -115,33 +117,33 @@ command paint forms... {
 ; Colors and text attributes
 ; ---------------------------------------------------------------------------
 
-fun fg code Number -> Record {
+fun fg code Number -> Style {
     style [code]
 }
 
-fun bg code Number -> Record {
+fun bg code Number -> Style {
     style [code]
 }
 
-fun color index Number -> Record {
+fun color index Number -> Style {
     when (and (>= index 0) (< index 8)) { ^ style [(+ 30 index)] }
     when (and (>= index 8) (< index 16)) { ^ style [(+ 82 index)] }
     when (and (>= index 16) (< index 256)) { ^ style [38 5 index] }
     fail "color expects an index from 0 to 255"
 }
 
-fun on-color index Number -> Record {
+fun on-color index Number -> Style {
     when (and (>= index 0) (< index 8)) { ^ style [(+ 40 index)] }
     when (and (>= index 8) (< index 16)) { ^ style [(+ 92 index)] }
     when (and (>= index 16) (< index 256)) { ^ style [48 5 index] }
     fail "on-color expects an index from 0 to 255"
 }
 
-fun rgb red Number green Number blue Number -> Record {
+fun rgb red Number green Number blue Number -> Style {
     style [38 2 red green blue]
 }
 
-fun on-rgb red Number green Number blue Number -> Record {
+fun on-rgb red Number green Number blue Number -> Style {
     style [48 2 red green blue]
 }
 
@@ -404,7 +406,7 @@ fun read-char -> String {
     (read-byte)
 }
 
-fun read-tail-until count Number stop Callable -> String {
+fun read-tail-until count Number stop (String -> Object) -> String {
     text    := ""
     failure := nothing
     exec { stty min 0 time 1 }
@@ -517,7 +519,10 @@ fun read-mouse-tail -> String {
     join-text "[<" (read-tail-until 24 terminator)
 }
 
-fun read-key -> Record {
+; A key read from the terminal: its text and its name.
+class Key Self.text String Self.name String
+
+fun read-key -> Key {
     first := (read-byte)
     when (== first "") {
         ^ record [text = "", name = "eof"]
@@ -588,19 +593,25 @@ fun read-key -> Record {
 ;   use s.Term import [TermBuffer]
 
 generic term-write Self String -> Nothing
-generic term-put-cells Self (List Record) -> Nothing
-generic term-put-grid Self (List (List Record)) -> Nothing
+generic term-put-cells Self (List PlacedCell) -> Nothing
+generic term-put-grid Self (List (List Cell)) -> Nothing
 generic term-cursor Self Number Number -> Nothing
-generic term-read-key Self -> Record
+generic term-read-key Self -> Key
 generic term-clear Self -> Nothing
 generic term-erase-line Self -> Nothing
-generic term-size Self -> Record
+generic term-size Self -> TermSize
 generic term-resize Self Number Number -> Nothing
 generic term-flush Self -> Nothing
 generic term-save-cursor Self -> Nothing
 generic term-restore-cursor Self -> Nothing
 generic term-scroll Self Number -> Nothing
 generic term-raw-mode Self Boolean -> Nothing
+
+; A cell of the screen grid, the same cell placed at a row and column, and
+; the size of a buffer.
+class Cell Self.text String Self.style Style
+class PlacedCell Self.row Number Self.column Number Self.text String Self.style Style
+class TermSize Self.width Number Self.height Number
 
 class TermBuffer term-write term-put-cells term-put-grid term-cursor \
     term-read-key term-clear term-erase-line term-size term-resize \
@@ -610,18 +621,19 @@ class TermBuffer term-write term-put-cells term-put-grid term-cursor \
 
 struct NativeTermBuffer [
     incremental Boolean = false
-    size &+Any = (&+ nothing)
-    frame &+List = (&+ [])
+    size (&+ (| TermSize Nothing)) = (&+ nothing)
+    frame (&+ (List (List Cell))) = (&+ [])
 ]
 
 ; `term-resize` sends the xterm CSI 8;rows;cols t request and remembers it,
 ; so `term-size` stays consistent even when `tput` cannot see the new size.
 ; Not all terminals honor the request.
-requested-width := nothing
-requested-height := nothing
+requested-width (| Number Nothing) := nothing
+requested-height (| Number Nothing) := nothing
 
 fun native-term-height -> Number {
-    when (not (== requested-height nothing)) { ^ requested-height }
+    requested := requested-height
+    when (not (== requested nothing)) { ^ requested }
     text := try {
         trim-line-ending (exec { tput lines })
     } catch error {
@@ -631,7 +643,8 @@ fun native-term-height -> Number {
 }
 
 fun native-term-width -> Number {
-    when (not (== requested-width nothing)) { ^ requested-width }
+    requested := requested-width
+    when (not (== requested nothing)) { ^ requested }
     text := try {
         trim-line-ending (exec { tput cols })
     } catch error {
@@ -644,7 +657,7 @@ fun native-term-buffer (incremental Boolean = false) -> NativeTermBuffer {
     NativeTermBuffer incremental
 }
 
-fun term-cell-sequence row Number column Number cell Record -> String {
+fun term-cell-sequence row Number column Number cell PlacedCell -> String {
     position := (ansi (interpolate row ";" column "H"))
     parameters := cell.style.parameters
     if (== (length parameters) 0) {
@@ -658,7 +671,7 @@ method term-write self NativeTermBuffer text String {
     print text
 }
 
-method term-put-cells self NativeTermBuffer cells (List Record) {
+method term-put-cells self NativeTermBuffer cells (List PlacedCell) {
     @= self.frame []
     output := ""
     index := 0
@@ -671,9 +684,9 @@ method term-put-cells self NativeTermBuffer cells (List Record) {
     nothing
 }
 
-method term-put-grid self NativeTermBuffer rows (List (List Record)) {
+method term-put-grid self NativeTermBuffer rows (List (List Cell)) {
     previous := if self.incremental (@ self.frame) else []
-    output := $terminal-grid-diff rows (move previous) tostring
+    output := $terminal-grid-diff rows (move previous) (lambda number Number -> String { tostring number })
     when (not (== output "")) {
         ; Terminals supporting synchronized output display the diff atomically.
         print (if self.incremental (interpolate (ansi "?2026h") output (ansi "?2026l")) else output)
@@ -706,7 +719,7 @@ method term-erase-line self NativeTermBuffer {
     (clear-line)
 }
 
-method term-size self NativeTermBuffer -> Record {
+method term-size self NativeTermBuffer -> TermSize {
     size := (terminal-size)
     @= self.size size
     when (and (not (== size nothing)) (== requested-width nothing)) { ^ size }
@@ -752,8 +765,12 @@ method term-raw-mode self NativeTermBuffer enabled Boolean {
 ; active when it was written. A canvas renderer can read `virtual-snapshot`
 ; and draw those cells with its own font and palette.
 
+class VirtualState Self.width Number Self.height Number Self.row Number Self.column Number \
+    Self.cells (List (List Cell)) Self.style (List Number) Self.saved (List Number) Self.input (List Key) \
+    Self.blank (List (List Cell)) Self.placed (List PlacedCell) Self.dirty Boolean
+
 struct VirtualTermBuffer [
-    state &+Record = &+ (record [
+    state (&+ VirtualState) = &+ (record [
         width = 80,
         height = 24,
         row = 1,
@@ -768,11 +785,11 @@ struct VirtualTermBuffer [
     ])
 ]
 
-fun virtual-blank-cell -> Record {
+fun virtual-blank-cell -> Cell {
     record [text = " ", style = (style [])]
 }
 
-fun virtual-blank-row width Number -> (List Record) {
+fun virtual-blank-row width Number -> (List Cell) {
     cells := []
     index := 0
     while (< index width) {
@@ -782,7 +799,7 @@ fun virtual-blank-row width Number -> (List Record) {
     cells
 }
 
-fun virtual-blank-grid width Number height Number -> (List (List Record)) {
+fun virtual-blank-grid width Number height Number -> (List (List Cell)) {
     rows := []
     index := 0
     row := virtual-blank-row width
@@ -850,7 +867,7 @@ fun virtual-put-cell buffer VirtualTermBuffer character Char current (List Numbe
 ; CSI SGR sequences are interpreted so that `styled` and `paint` work with
 ; either backend without changes to the drawing code.
 
-fun virtual-parse-sgr text List start Number -> Record {
+fun virtual-parse-sgr text (List Char) start Number {
     parameters := []
     value := 0
     have := false
@@ -912,8 +929,7 @@ fun virtual-drop-kind parameters (List Number) kind String -> (List Number) {
     result
 }
 
-fun virtual-apply-sgr current (List Number) parameters (List Number) {
-    (List Number)
+fun virtual-apply-sgr current (List Number) parameters (List Number) -> (List Number) {
     result := current
     index := 0
     while (< index (length parameters)) {
@@ -1013,7 +1029,7 @@ method term-write self VirtualTermBuffer text String {
 
 ; Bulk writes keep their placed-cell list so diffs can stay cheap. The
 ; cell grid is rebuilt only if someone asks for `virtual-snapshot`.
-method term-put-cells self VirtualTermBuffer cells (List Record) {
+method term-put-cells self VirtualTermBuffer cells (List PlacedCell) {
     buffer-state := @ self.state
     buffer-state.placed := cells
     buffer-state.dirty := true
@@ -1021,7 +1037,7 @@ method term-put-cells self VirtualTermBuffer cells (List Record) {
     nothing
 }
 
-method term-put-grid self VirtualTermBuffer rows (List (List Record)) {
+method term-put-grid self VirtualTermBuffer rows (List (List Cell)) {
     buffer-state := @ self.state
     buffer-state.cells := rows
     buffer-state.placed := []
@@ -1178,8 +1194,7 @@ method term-scroll self VirtualTermBuffer lines Number {
 
 method term-raw-mode self VirtualTermBuffer enabled Boolean { nothing }
 
-fun virtual-build-grid placed (List Record) width Number height Number {
-    (List (List Record))
+fun virtual-build-grid placed (List PlacedCell) width Number height Number -> (List (List Cell)) {
     rows := []
     row-index := 0
     while (< row-index height) {
@@ -1212,7 +1227,7 @@ fun virtual-build-grid placed (List Record) width Number height Number {
     rows
 }
 
-fun virtual-snapshot buffer VirtualTermBuffer -> (List (List Record)) {
+fun virtual-snapshot buffer VirtualTermBuffer -> (List (List Cell)) {
     buffer-state := @ buffer.state
     if buffer-state.dirty {
         buffer-state.cells := (virtual-build-grid buffer-state.placed
@@ -1223,7 +1238,7 @@ fun virtual-snapshot buffer VirtualTermBuffer -> (List (List Record)) {
     buffer-state.cells
 }
 
-fun virtual-placed buffer VirtualTermBuffer -> (List Record) {
+fun virtual-placed buffer VirtualTermBuffer -> (List PlacedCell) {
     (@ buffer.state).placed
 }
 

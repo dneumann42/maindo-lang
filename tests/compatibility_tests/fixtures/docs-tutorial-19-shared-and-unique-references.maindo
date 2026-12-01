@@ -4,6 +4,9 @@ observer := weak counter
 @= alias (+ (@ counter) 2)
 assert (== (read-ref counter) 42)
 counter := nothing
-assert (== (@ (lock observer)) 42)
+held := lock observer
+unless held { fail "the counter is gone" }
+assert (== (@ held) 42)
+held := nothing
 alias := nothing
 assert (== (lock observer) nothing)

@@ -1,9 +1,9 @@
-generic magnitude Any -> Any
-measurable := class Measurable [] { amount }
+generic magnitude Object -> Object
+measurable := class Measurable [] { amount Number }
 quantity := class Quantity [measurable] {}
 
 method magnitude measurable self { self.amount }
-method + quantity self increment { + (magnitude self) increment }
+method + quantity self increment { + (magnitude self) (check-type increment Number) }
 
 value := struct quantity (record [amount = 40])
 

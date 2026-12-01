@@ -3852,5 +3852,184 @@
         "stdin": "generic area Self -> Number\nmethod area self Number -> Number { self }\ncount := 1\nfun f x { area (+ x count) }\necho (f 2)\n"
       }
     ]
+  },
+  {
+    "name": "cli-command-libraries-follow-clang",
+    "steps": [
+      {
+        "args": [
+          "--emit-ir",
+          "out.ll",
+          "-"
+        ],
+        "stdin": "echo (if true 42 else 0)\n",
+        "cache": true
+      },
+      {
+        "args": [
+          "--emit-ir",
+          "out.ll",
+          "-"
+        ],
+        "stdin": "echo (if true 42 else 0)\n",
+        "env": {
+          "MAINDO_CLANG": "clang"
+        },
+        "cache": true
+      }
+    ]
+  },
+  {
+    "name": "types-list-union",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-list-union.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-variable-union",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-variable-union.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-narrowing",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-narrowing.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-rest-parameters",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-rest-parameters.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-object-narrowing",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-object-narrowing.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-record-field-typo",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-record-field-typo.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-eval-result",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-eval-result.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-annotations-static",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-annotations-static.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-method-top-level",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "-"
+        ],
+        "stdin_file": "types-method-top-level.maindo"
+      }
+    ]
+  },
+  {
+    "name": "types-cross-module-generic",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "types-cross-module-generic-main.maindo",
+      "app/shapes.maindo": "types-cross-module-generic-shapes.maindo"
+    }
+  },
+  {
+    "name": "types-cross-module-field",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "types-cross-module-field-main.maindo",
+      "app/shapes.maindo": "types-cross-module-field-shapes.maindo"
+    }
+  },
+  {
+    "name": "reader-paren-path-call",
+    "steps": [
+      {
+        "args": [
+          "--run",
+          "app/main.maindo"
+        ]
+      }
+    ],
+    "files": {
+      "app/main.maindo": "reader-paren-path-call-main.maindo",
+      "app/helpers.maindo": "reader-paren-path-call-helpers.maindo"
+    }
   }
 ]

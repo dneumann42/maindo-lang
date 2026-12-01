@@ -208,11 +208,7 @@ void fit(Work &node, int axis, const Object &measure, const Object *metrics)
     {
         const auto extent = [&](double width) {
             if (!node.text) return invoke(measure, {node.content, Real{width}});
-            auto outcome = invoke(*metrics, {*node.text, Real{width}});
-            static const Type extent_type{"Extent", {}};
-            if (!has_type(outcome, extent_type))
-                throw std::runtime_error("result violates generic signature for measure");
-            return outcome;
+            return invoke(*metrics, {*node.text, Real{width}});
         };
         if (axis == 0)
         {
@@ -468,7 +464,10 @@ Object native_layout(const Object &root, const Object &viewport, const List &bin
         grow(*tree, axis, shares);
     }
     if (!metrics) return place(*tree, rect, placement);
-    return List{{mount(*tree, rect, placement, child_key("", root, 0), 0), Boolean{tree->hooks}}};
+    Record mounted;
+    mounted.values.emplace(Symbol{"tree"}, mount(*tree, rect, placement, child_key("", root, 0), 0));
+    mounted.values.emplace(Symbol{"hooks"}, Boolean{tree->hooks});
+    return mounted;
 }
 
 bool native_mounted_has_key(const Object &root, const Object &key)

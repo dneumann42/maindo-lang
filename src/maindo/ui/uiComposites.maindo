@@ -28,7 +28,7 @@ command card title body {
     }
 }
 
-fun stat-card title String value Any (hint String = "") -> Widget {
+fun stat-card title String value Object (hint String = "") -> Widget {
     card-panel title (lambda {
         column {
             heading (tostring value)
@@ -37,9 +37,7 @@ fun stat-card title String value Any (hint String = "") -> Widget {
     })
 }
 
-command card-row block {
-    `(maindo.UiWidgetDsl.widget-property ~(maindo.UiWidgetDsl.widget-code "card-row" 'maindo.LayoutModel.layout-x block) "gap" 1)
-}
+command card-row block { with-property (widget-code "card-row" 'maindo.LayoutModel.layout-x block) "gap" '1 }
 
 command section title body {
     `(maindo.UiWidgetDsl.column {
@@ -49,9 +47,7 @@ command section title body {
     })
 }
 
-command prose block {
-    `(maindo.UiWidgetDsl.widget-property ~(maindo.UiWidgetDsl.widget-code "prose" 'maindo.LayoutModel.layout-y block) "gap" 1)
-}
+command prose block { with-property (widget-code "prose" 'maindo.LayoutModel.layout-y block) "gap" '1 }
 
 command labeled title control {
     `(maindo.UiWidgetDsl.column {
@@ -65,7 +61,8 @@ command list-row id body {
     `{
         $bind ~result ~(maindo.UiWidgetDsl.widget-code "list-row" 'maindo.LayoutModel.layout-x body)
         $set-field ~result.id ~id
-        maindo.UiWidgetDsl.widget-property ~result "padding" 1
+        ~(widget-property-code result "padding" '1)
+        ~result
     }
 }
 command list-card id body {
@@ -74,12 +71,13 @@ command list-card id body {
         $bind ~result ~(maindo.UiWidgetDsl.widget-code "list-card" 'maindo.LayoutModel.layout-y body)
         $set-field ~result.id ~id
         $set-field ~result.role maindo.UiModel.panel-role
-        maindo.UiWidgetDsl.widget-property ~result "padding" 1
+        ~(widget-property-code result "padding" '1)
+        ~result
     }
 }
 
 ; A block of siblings is collected for composite widget slots.
-fun widgets-of values List -> List {
+fun widgets-of values List -> (List Widget) {
     children := []
     for value (items values) { children := add-widget (move children) value }
     move children
@@ -89,7 +87,7 @@ command widget-list block {
     `(maindo.UiComposites.widgets-of ~(present-list-code (block-forms block)))
 }
 
-fun menu-targets app Ui menu Mounted -> List {
+fun menu-targets app Ui menu Mounted -> (List Mounted) {
     when (< (length menu.children) 2) { ^ [] }
     candidates := []
     for child (items menu.children.[1].children.[0].children.[0].children) {
@@ -100,8 +98,8 @@ fun menu-targets app Ui menu Mounted -> List {
 }
 
 fun menu-key delivery EventDelivery state Disclosure {
-    key := (payload delivery).name
-    menu := find-widget delivery.app delivery.current
+    key := (input-payload delivery).name
+    menu := current-entry delivery
     cond {
         (== key "escape") = {
             @= state.open false
@@ -128,7 +126,7 @@ fun menu-key delivery EventDelivery state Disclosure {
     }
 }
 
-fun menu-control id String title String state Disclosure content Any -> Widget {
+fun menu-control id String title String state Disclosure content (| Widget Nothing) -> Widget {
     when (not (@ state.open)) { @= state.offset 0 }
     anchor := widget "menu" {
         id = id
@@ -180,12 +178,13 @@ command tool-bar block {
     `{
         $bind ~result ~(maindo.UiWidgetDsl.widget-code "tool-bar" 'maindo.LayoutModel.layout-x block)
         $set-field ~result.role maindo.UiModel.bar-role
-        $bind ~result (maindo.UiWidgetDsl.widget-property ~result "width" (maindo.Layout.grow))
-        maindo.UiWidgetDsl.widget-property ~result "gap" 1
+        ~(widget-property-code result "width" '(maindo.Layout.grow 1))
+        ~(widget-property-code result "gap" '1)
+        ~result
     }
 }
 
-fun menu-item id String title String state Disclosure action Callable (shortcut String = "") -> Widget {
+fun menu-item id String title String state Disclosure action (EventDelivery -> Object) (shortcut String = "") -> Widget {
     face := if (== shortcut "") title else (interpolate title "  " shortcut)
     button id face (lambda delivery {
         @= state.open false

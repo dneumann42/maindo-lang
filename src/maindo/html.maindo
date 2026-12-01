@@ -60,7 +60,7 @@ fun child-markup value text-only Boolean raw-text Boolean -> String {
         }
         ^ concat-text parts
     }
-    when (== (class-of value) html-class) {
+    when (and (== (class-of value) html-class) (is value HtmlElement)) {
         when text-only { fail "expected text inside this HTML element" }
         ^ value.markup
     }

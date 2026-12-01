@@ -1,9 +1,9 @@
 require std as s
 use s.Term as term
 use s.Term import [TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
-    hide-cursor show-cursor reset-style]
+    hide-cursor show-cursor reset-style Style Key]
 use maindo.Ui as view-ui
-use maindo.Ui import [ui Ui Mounted Input driver-viewport measure-text present next-input]
+use maindo.Ui import [ui Ui Mounted Input driver-viewport measure-text present next-input UiDriver WidgetLike View]
 use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
 use maindo.LayoutResolve import [smaller larger]
@@ -12,22 +12,23 @@ export [TerminalTheme TerminalDriver terminal-driver draw step run run-terminal 
 
 ; Complete styles for surfaces, with foreground-only accents for inherited text.
 struct TerminalTheme [
-    background Record
-    panel Record
-    bar Record
-    title Record
-    control Record
-    field Record
-    selection Record
-    hover Record
-    press Record
-    accent Record
-    muted Record
+    background Style
+    panel Style
+    bar Style
+    title Style
+    control Style
+    field Style
+    selection Style
+    hover Style
+    press Style
+    accent Style
+    muted Style
 ]
 
-struct TerminalDriver [buffer TermBuffer, base-style (| Callable Nothing) = nothing]
+; A driver's base style is a function of no arguments returning a style or a theme.
+struct TerminalDriver [buffer TermBuffer, base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing]
 
-fun terminal-driver buffer Any (base-style (| Callable Nothing) = nothing) -> TerminalDriver {
+fun terminal-driver buffer TermBuffer (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> TerminalDriver {
     TerminalDriver buffer base-style
 }
 
@@ -39,7 +40,7 @@ method driver-viewport driver TerminalDriver -> Viewport {
 fun screen-text text String -> String { $terminal-text text }
 
 ; Words wider than the slot stay intact so measurement can use min-content.
-fun wrap-lines text String limit Number -> List { $terminal-lines text limit }
+fun wrap-lines text String limit Number { $terminal-lines text limit }
 
 method measure-text driver TerminalDriver text String width Number -> Extent {
     lines := wrap-lines text width
@@ -54,7 +55,8 @@ method measure-text driver TerminalDriver text String width Number -> Extent {
 fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
 
 struct Clip left Number right Number top Number bottom Number
-struct Surface clip Clip start Number top Number style Record solid Boolean lines List children List
+class Line Self.text String
+struct Surface clip Clip start Number top Number style Style solid Boolean lines (List Line) children (List Surface)
 
 fun visible-clip bounds parent -> Clip {
     (Clip (larger parent.left (edge bounds.x))
@@ -65,7 +67,7 @@ fun visible-clip bounds parent -> Clip {
 
 fun surface-active key ref -> Boolean { and (not (== key "")) (== key (@ ref)) }
 
-fun face-style app entry inherited theme -> Record {
+fun face-style app entry inherited theme -> Style {
     widget := entry.widget
     key := entry.key
     role := widget.role
@@ -103,7 +105,7 @@ fun face-style app entry inherited theme -> Record {
     style
 }
 
-fun unwrapped-lines text String -> List { $terminal-lines text nothing }
+fun unwrapped-lines text String { $terminal-lines text nothing }
 
 ; The driver checks the scene at entry. The recursive walk uses mounted
 ; children and the clips and styles constructed here.
@@ -138,7 +140,7 @@ fun build-surface app entry parent viewport inherited theme origin-x Number orig
         style solid (move lines) (move children))
 }
 
-fun dialog-lines width Number height Number -> List {
+fun dialog-lines width Number height Number -> (List Line) {
     horizontal := repeat-text "─" (- width 2)
     top := interpolate "╭" horizontal "╮"
     middle := interpolate "│" (repeat-text " " (- width 2)) "│"
@@ -155,8 +157,12 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     screen := Clip 0 viewport.width 0 viewport.height
     base := driver.base-style
     look := if (== base nothing) (term.style []) else (base)
-    theme := if (is look TerminalTheme) look else nothing
-    style := if (== theme nothing) look else theme.background
+    theme := nothing
+    style := look
+    if (is look TerminalTheme) {
+        theme := look
+        style := look.background
+    } else { style := look }
     display := build-surface app tree screen viewport style theme 0 0
     tooltip := view-ui.hovered-tooltip app
     styles := [style]
@@ -169,6 +175,7 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     layers := []
     for overlay (items (view-ui.overlays app)) {
         popup := view-ui.find-widget app overlay.key
+        when (== popup nothing) { fail "an overlay is not mounted" }
         bounds := popup.bounds
         x := edge bounds.x
         y := edge bounds.y
@@ -224,7 +231,7 @@ fun mouse-input text String {
     view-ui.pointer-input kind x y button
 }
 
-fun decode-input key Record {
+fun decode-input key Key {
     cond {
         (one-of key.name ["eof" "unknown"]) = nothing
         (== key.name "mouse") = mouse-input key.text
@@ -242,7 +249,7 @@ method next-input driver TerminalDriver -> (| Input Nothing) {
     }
 }
 
-fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable Nothing) = nothing) \
+fun run-terminal view View (quit-key String = "ctrl-c") (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
     (reuse-hover Boolean = false) {
     buffer := native-term-buffer true
     driver := terminal-driver buffer base-style
@@ -268,8 +275,8 @@ fun run-terminal view Any (quit-key String = "ctrl-c") (base-style (| Callable N
 }
 
 ; Compatibility with callers that used the terminal module's driver loop.
-fun draw driver Any app Ui view Any -> Mounted { view-ui.draw driver app view }
-fun step driver Any app Ui view Any -> Boolean { view-ui.step driver app view }
-fun run driver Any app Ui view Any (quit-key String = "ctrl-c") {
+fun draw driver UiDriver app Ui view WidgetLike -> Mounted { view-ui.draw driver app view }
+fun step driver UiDriver app Ui view WidgetLike -> Boolean { view-ui.step driver app view }
+fun run driver UiDriver app Ui view View (quit-key String = "ctrl-c") {
     view-ui.run driver app view quit-key
 }

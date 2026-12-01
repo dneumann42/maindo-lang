@@ -709,9 +709,9 @@ assert (== (environment-names environment) [(symbol \"value\")])
         }
 
         Handbook.example "cell := &+ 40
-alias := eval \"cell\"
-callback := eval \"lambda value { + value 2 }\"
-write-ref alias (callback (@ cell))
+alias := check-type (eval \"cell\") &+Number
+callback := check-type (eval \"lambda value { + value 2 }\") (Number -> Object)
+write-ref alias (check-type (callback (@ cell)) Number)
 assert (== (@ cell) 42)
 "
 
@@ -734,6 +734,7 @@ assert (== (@ cell) 42)
         }
 
         Handbook.example "result := try { eval \"missing-name\" } catch error { error }
+unless (is result Tuple) { fail \"expected an eval error\" }
 assert (== result.[0] 'runtime-error)
 assert (== result.[1] \"unknown name: missing-name\")
 "
@@ -797,11 +798,12 @@ report := error-details caught
 later := try { raise caught } catch value { error-details value }
 assert (== caught 42)
 assert (== report later)
-assert (starts-with report \"raised 42\")
+assert (and (is report String) (starts-with report \"raised 42\"))
 
 bad-index := try { [].[1] } catch value { value }
 assert (== bad-index \"list index 1 out of range (size 0)\")
-assert (starts-with (error-details bad-index) bad-index)
+details := error-details bad-index
+assert (and (is details String) (is bad-index String) (starts-with details bad-index))
 "
 
         Handbook.subheading "evaluation-embedding-maindo-in-c" "Embedding Maindo in C++"
@@ -1092,11 +1094,11 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
     operation value
 }
 
-fun label value Any -> String {
+fun label value Object -> String {
     tostring value
 }
 
-assert (is (Any -> String) (Number -> String | Nothing))
+assert (is (Object -> String) (Number -> String | Nothing))
 assert (== (render label 42) \"42\")
 "
 
@@ -1112,18 +1114,19 @@ assert (== (render label 42) \"42\")
                 ", and "
                 code { "struct" }
                 " declarations into bindings. A type stores a name and ordered child types."
-                " In a function type the last child is the result. The compiler records "
-                "procedure annotations on closures for runtime checks. An unannotated "
-                "position in a runtime closure signature is treated as unknown."
+                " In a function type the last child is the result. A closure's runtime "
+                "signature has its declared parameter types, or Object, and the result "
+                "type the checker found for its body."
             }
             li {
                 strong { "Collect and infer." }
-                " The checker collects signatures and field requirements, then walks "
-                "expressions. Unannotated parameters start with fresh type variables. Uses "
-                "constrain those variables and a recursive binding is rejected. Calls "
-                "instantiate independent copies of inferred variables. When branches yield "
-                "different types the checker joins them, forming a union if neither is a "
-                "subtype of the other."
+                " The checker collects every module's declarations and top-level methods, "
+                "then walks expressions, tracking each binding's type at each point. It "
+                "checks a function body for each combination of argument types it "
+                "receives, iterating recursive calls until their result settles. When "
+                "branches yield different types the checker joins them into a union, "
+                "dropping members other members include. Conditions narrow the bindings "
+                "they test."
             }
             li {
                 strong { "Compare types." }
@@ -1133,7 +1136,7 @@ assert (== (render label 42) \"42\")
                 "through any component. Lists and records compare corresponding type "
                 "arguments covariantly. Functions compare parameters in reverse order and "
                 "results in the ordinary direction. For example, a function accepting "
-                code { "Any" }
+                code { "Object" }
                 " and returning "
                 code { "String" }
                 " can be used at "
@@ -1150,9 +1153,9 @@ assert (== (render label 42) \"42\")
                 code { "Self" }
                 " or from the type object passed to a "
                 code { "(type Self)" }
-                " parameter. The checker substitutes that type throughout the signature when "
-                "it knows the generic declaration. The runtime checks arguments and results "
-                "when a generic is invoked."
+                " parameter. The checker substitutes that type throughout the signature and "
+                "checks each argument. A method's result must satisfy the signature. "
+                "Nothing checks arguments or results while the program runs."
             }
             li {
                 strong { "Prove capability membership." }
@@ -1161,7 +1164,7 @@ assert (== (render label 42) \"42\")
                 "the prospective member. In that tuple, "
                 code { "Self" }
                 " and unrestricted "
-                code { "Any" }
+                code { "Object" }
                 " positions represent the prospective member. Fixed types remain fixed. An "
                 "in-progress query cannot prove itself, so a method specialized on a "
                 "capability cannot establish that same capability without independent "
@@ -1173,9 +1176,12 @@ assert (== (render label 42) \"42\")
                 "every A parameter is a subtype of its B counterpart and at least one is "
                 "strictly narrower. Invoke the unique undominated method. Incomparable "
                 "matches report ambiguity. Missing matches report a dispatch error. "
-                "Registering the same signature again replaces its implementation. When the"
-                " checker lacks a concrete argument shape or access to the method table, "
-                "the runtime performs the selection."
+                "Registering the same signature again replaces its implementation. The "
+                "checker splits union arguments into cases and requires a method for each; "
+                "the call's type joins the results of the selected method and of any "
+                "narrower one the values may reach. The runtime performs the selection, so "
+                "a value of a class built while the program runs reaches its methods "
+                "through a generic passed as a value."
             }
         }
 
@@ -1209,7 +1215,7 @@ assert (== (render label 42) \"42\")
 
         Handbook.example "base := class Reading [] { value Number }
 derived := class Adjusted [base] { offset Number }
-generic measure Any -> Any
+generic measure Object -> Object
 method measure base self { self.value }
 sample := struct derived (record [value = 40, offset = 2])
 
@@ -1234,14 +1240,17 @@ echo (measure sample)
             " adds or replaces a receiver method."
         }
 
-        Handbook.example "generic measure Any -> Any
+        Handbook.example "generic measure Object -> Object
 meter := make-class \"Meter\" [] [
-    (method-entry measure (lambda self { self.value }))
+    (method-entry measure (lambda self { (check-type self Record).value }))
 ]
+; The values of a class built while the program runs have type Object, so
+; calls reach its methods through the generic as a value.
+fun send operation Generic value { operation value }
 sample := struct meter (record [value = 40])
-assert (== (measure sample) 40)
-register-method meter measure (lambda self { + self.value 2 })
-assert (== (measure sample) 42)
+assert (== (send measure sample) 40)
+register-method meter measure (lambda self { + (check-type (check-type self Record).value Number) 2 })
+assert (== (send measure sample) 42)
 "
 
         Handbook.subheading "types-and-dispatch-choosing-among-overloaded-methods" "Choosing among overloaded methods"
@@ -1253,7 +1262,7 @@ assert (== (measure sample) 42)
             ", or an unconstrained argument in the same method table."
         }
 
-        Handbook.example "generic summarize Any Any -> String
+        Handbook.example "generic summarize Object Object -> String
 method summarize left Number right Number { tostring (+ left right) }
 method summarize left (List Number) right Number {
     tostring (+ left.[0] right)
@@ -1269,7 +1278,7 @@ assert (== (summarize true \"ready\") \"ready\")
             "in a different argument."
         }
 
-        Handbook.example "generic choose Any Any -> Any
+        Handbook.example "generic choose Object Object -> Object
 method choose left Number right { left }
 method choose left right Number { right }
 choose 1 2

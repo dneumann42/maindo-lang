@@ -20,7 +20,7 @@ fun launch-repl {
     (start)
 }
 
-fun dispatch parsed Record {
+fun dispatch parsed {
     options := parsed.values
     when options.help {
         print (usage parser "maindo [OPTIONS] [PATH] [-- ARGS...]")
@@ -42,7 +42,8 @@ fun dispatch parsed Record {
         when (or options.output options.ir options.no-eval options.keep-ir) {
             fail "--format does not accept build options"
         }
-        path := or options.source "-"
+        path := options.source
+        unless (is path String) { path := "-" }
         name := if (== path "-") "<stdin>" else path
         write (format-source (read-source-file path) name)
         ^ nothing

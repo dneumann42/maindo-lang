@@ -1,0 +1,29 @@
+fun describe value (| Int String Nothing) -> String {
+    if (is value Int) { ^ interpolate "int " (+ value 1) } else {
+        when (is value String) { ^ join-text "text " value }
+    }
+    "nothing"
+}
+fun length-or-zero value (| String Nothing) -> Int {
+    unless value { ^ 0 }
+    length value
+}
+fun first-word value (| String Nothing) -> String {
+    cond {
+        (== value nothing) = "none"
+        true = value
+    }
+}
+fun both value (| Int String Nothing) -> Int {
+    when (and (is value Int) (< 0 value)) { ^ + value 1 }
+    when (or (== value nothing) (is value String)) { ^ 0 }
+    - 0 value
+}
+fun negated value (| Int Nothing) -> Int {
+    if (not (== value nothing)) value else 0
+}
+echo (join-with [(describe 41) (describe "a") (describe nothing)] ", ")
+echo (join-with [(length-or-zero "abc") (length-or-zero nothing)] ", ")
+echo (join-with [(first-word "word") (first-word nothing)] ", ")
+echo (join-with [(both 1) (both "x") (both -2)] ", ")
+echo (join-with [(negated 5) (negated nothing)] ", ")

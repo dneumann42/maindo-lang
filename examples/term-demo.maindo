@@ -22,7 +22,7 @@ fun section name String {
     echo (styled (join-style bright-cyan bold) name)
 }
 
-fun swatch label String spec Record {
+fun swatch label String spec Style {
     echo (interpolate "  " (styled spec (join-text label "  sample")))
 }
 

@@ -77,8 +77,9 @@ struct TypeScope
         auto klass = declared_class(name);
         return klass ? klass : nominal_class(name);
     }
-    // A Record type may stand for any record, including one with a class's fields.
-    bool open_records = false;
+    // Whether a function value only the type checker knows, named $fn...,
+    // has the expected type.
+    virtual bool closure_subtype(const Type &, const Type &) const { return false; }
 };
 const TypeScope &runtime_types();
 bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope = runtime_types());
@@ -116,6 +117,8 @@ const TypedMethod *most_specific(std::span<const TypedMethod *const> applicable,
     }
     return winner;
 }
+// The most precise static type that describes a value.
+Type type_of_value(const Object &value);
 // Replaces every Self in a generic signature type with the bound type.
 Type replace_self(Type type, const Type &self);
 // The type a call binds to Self: that of the argument in the signature's
@@ -134,19 +137,18 @@ std::optional<Type> self_binding(const Type &signature, std::size_t count, TypeO
     return std::nullopt;
 }
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method);
-bool check_field(const Class &klass, const Object &key, const Object &value);
-// Preparing a dispatch selects the method and checks the argument contract.
+// Whether the class or one of its capabilities declares a field named key.
+bool declares_field(const Class &klass, const Object &key);
+// The method a dispatch selects for the arguments, or, when direct, the
+// candidate native procedure itself.
 struct DispatchTarget
 {
     Callable implementation;
-    std::optional<Type> self;
     bool direct = false;
 };
 void invalidate_dispatch_cache();
 DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args,
                                 NativeProcedure candidate = nullptr);
-void check_dispatch_result(const GenericRef &generic, const std::optional<Type> &self,
-                           const Object &result);
 Object dispatch(const GenericRef &generic, std::vector<Object> args);
 
 template<class T>
@@ -392,7 +394,6 @@ inline std::shared_ptr<BorrowedBinding> live_binding(const BorrowedRef &ref)
 {
     auto binding = ref.binding.lock();
     if (!binding) throw std::runtime_error("borrowed reference outlived its binding");
-    if (binding->moved) throw std::runtime_error("use of a moved typed binding");
     return binding;
 }
 

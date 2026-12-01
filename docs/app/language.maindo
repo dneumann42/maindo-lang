@@ -16,6 +16,10 @@ chapters := [
             code { "callback := read-line" }
             " stores the function and "
             code { "(callback)" }
+            " calls it. A path works the same way: "
+            code { "m.name" }
+            " fetches a value and "
+            code { "(m.name)" }
             " calls it."
         }
 
@@ -223,7 +227,7 @@ assert (== entry.[1] \"Ada\")
 assert (== mixed.name \"Ada\")
 assert (== mixed.[1] \"second\")
 assert (== mixed.[\"name\"] \"string key\")
-assert (starts-with mixed.name \"Ad\")
+assert (starts-with (check-type mixed.name String) \"Ad\")
 assert (== (number \"1e3\") 1000)
 echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
 "
@@ -301,14 +305,14 @@ assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
 
     (Handbook.chapter "types-and-inference" "Types and inference" (Html.fragment {
         p {
-            "Maindo infers types from literals, bindings, procedure bodies, and calls. "
-            "For example, "
-            code { "- value 1" }
-            " constrains "
-            code { "value" }
-            " to a number. A procedure that returns its argument can be called at "
-            "different types. Inference also tracks list elements and functions passed "
-            "as arguments."
+            "Every expression has a static type, and the compiler checks the whole "
+            "program, with the modules it uses, before it emits any code. Types come "
+            "from literals, bindings, procedure bodies, and calls. A function whose "
+            "parameters are not all declared is checked for each combination of "
+            "argument types it is called with, so a procedure that returns its argument "
+            "can be called at different types, and its result has the argument's type. "
+            "A declared result bounds a function's result; the call still has the more "
+            "precise type its body produces."
         }
 
         Handbook.example "fun identity value { value }
@@ -351,14 +355,125 @@ assert (== (to-text (List Number)) \"(List Number)\")
         }
 
         p {
-            "The compiler rejects known mismatches before emitting code. At dynamic "
-            "boundaries, explicit annotations are checked when the program runs. "
-            code { "Any" }
-            " accepts any value. "
+            "Annotations are checked when the program compiles. Nothing checks them "
+            "while it runs: a program tests a value's type only when it asks, with "
+            code { "is" }
+            ", "
+            code { "check-type" }
+            ", or "
+            code { "supports" }
+            ". "
+            code { "Object" }
+            " is the type of every value. Any value can be passed where an "
+            code { "Object" }
+            " is expected, but a value of type "
+            code { "Object" }
+            " must be narrowed before it is used as anything narrower. The results of "
+            code { "eval" }
+            " and caught errors have type "
+            code { "Object" }
+            ". "
             code { "List" }
-            " accepts lists without constraining their elements. A class type uses the "
-            "class's declared name, and a derived class also satisfies its capability "
-            "types."
+            " without an element type is a list of objects, and "
+            code { "Never" }
+            " has no values. A class type uses the class's declared name, and a "
+            "derived class also satisfies its capability types."
+        }
+
+        Handbook.subheading "types-and-inference-unions-and-narrowing" "Unions and narrowing"
+
+        p {
+            code { "(| A B)" }
+            ", also written "
+            code { "A | B" }
+            ", holds a value of either type, and "
+            code { "(& A B)" }
+            " a value of both. A list's type is a list of the union of its items' types:"
+            " "
+            code { "[1 \"a\"]" }
+            " is a "
+            code { "(List (| Int String))" }
+            ", and an empty list is a "
+            code { "(List Never)" }
+            ". Lists are values, so a list of a narrower type can be used as a list of "
+            "a wider one. A reference cell is shared, so its type must match exactly; a "
+            "cell made without a declared type holds any value of its initial value's "
+            "general type, such as any number for "
+            code { "&+ 0" }
+            "."
+        }
+
+        p {
+            "A binding has the type of the value last assigned to it. Where branches "
+            "join, as after "
+            code { "if" }
+            " or around a loop, it has the union of their types. A declared binding "
+            "accepts only values of its type. A condition narrows the bindings it tests: "
+            code { "is x T" }
+            " gives "
+            code { "x" }
+            " the type "
+            code { "T" }
+            " where it is true and removes "
+            code { "T" }
+            " where it is false, comparing with "
+            code { "nothing" }
+            " tests for "
+            code { "Nothing" }
+            ", and a binding used as a condition is not "
+            code { "nothing" }
+            " where it is true. Narrowing follows "
+            code { "if" }
+            ", "
+            code { "when" }
+            ", "
+            code { "unless" }
+            ", "
+            code { "cond" }
+            ", "
+            code { "and" }
+            ", "
+            code { "or" }
+            ", and "
+            code { "not" }
+            ", since they are all built from the same branch, and applies to fields of "
+            "a binding, as in "
+            code { "is entry.value Int" }
+            ". A module binding that a function assigns is not narrowed; copy it into a "
+            "local binding first."
+        }
+
+        Handbook.example "values := [1 2.0]
+total Number := + values.[0] values.[1]
+assert (== total 3)
+
+fun describe value (| Int String Nothing) -> String {
+    when (== value nothing) { ^ \"nothing\" }
+    if (is value Int) (tostring (+ value 1)) else value
+}
+assert (== (describe 41) \"42\")
+assert (== (describe \"text\") \"text\")
+assert (== (describe nothing) \"nothing\")
+
+fun sum values... Int -> Int {
+    result := 0
+    for value (items values) { result := + result value }
+    result
+}
+assert (== (sum 20 22) 42)
+" "{\"no_eval\": true}"
+
+        p {
+            "A last parameter written "
+            code { "name..." }
+            " receives the remaining arguments as a list. A type after it is the type "
+            "each of those arguments must have. A record literal of "
+            code { "name = value" }
+            " entries has those fields, and reading a field it does not have is an "
+            "error; a computed key reads the union of its fields' types. A method must "
+            "be registered at the top level of a module, where the compiler sees it. "
+            "When a type cannot be inferred, as for functions that call each other "
+            "without declared results, the compiler asks for an annotation."
         }
 
         Handbook.subheading "types-and-inference-using-capability-types" "Using capability types"
@@ -474,8 +589,8 @@ generic magnitude Self -> Number
 method magnitude value Quantity -> Number { value.amount }
 class Measurable magnitude
 
-generic combine Any Any -> String
-method combine left Any right Any -> String { \"unsupported\" }
+generic combine Object Object -> String
+method combine left Object right Object -> String { \"unsupported\" }
 method combine left Quantity right String -> String {
     interpolate left.amount \" \" right
 }
@@ -641,7 +756,7 @@ assert (== reply \"Hello, Ada!\")
         Handbook.example "result := try {
     raise ('value-error = \"Expected a name\")
 } catch error {
-    error.[1]
+    if (is error Tuple) error.[1] else error
 }
 assert (== result \"Expected a name\")
 missing := try { [1 2].[5] } catch error { error }
@@ -843,7 +958,7 @@ assert (== (eval quoted) 42)
 assert (== (eval (read \"(+ base 2)\")) 42)
 assert (== (eval \"(+ base 2)\") 42)
 assert (== (eval (list '+ base 2)) 42)
-callback := eval \"lambda value { + value 2 }\"
+callback := check-type (eval \"lambda value { + value 2 }\") (Number -> Object)
 assert (== (callback 40) 42)
 "
 
@@ -1111,7 +1226,10 @@ observer := &! counter
 @= alias (+ (@ counter) 2)
 assert (== (read-ref counter) 42)
 counter := nothing
-assert (== (@ (lock observer)) 42)
+held := lock observer
+unless held { fail \"the counter is gone\" }
+assert (== (@ held) 42)
+held := nothing
 alias := nothing
 assert (== (lock observer) nothing)
 "
@@ -1272,7 +1390,7 @@ read-string := string-ops.[0]
 assert (== (read-string) \"hello\")
 
 file-ops := file-stream-operations \"tutorial-raw.txt\" \"w\"
-write-file := file-ops.[1]
+write-file := check-type file-ops.[1] (String -> Nothing)
 write-file \"raw operations\\n\"
 "
 
@@ -1376,7 +1494,9 @@ assert (== (twice-plus-two 20) 42)
 assert (== (Numbers.double 21) 42)
 
 module-value := eval \"numbers\"
-assert (== (module-value.double 21) 42)
+unless (is module-value Record) { fail \"expected a module record\" }
+doubled := check-type module-value.double (Number -> Object)
+assert (== (doubled 21) 42)
 " "{\"files\": [\"numbers.maindo\"]}"
 
         p {

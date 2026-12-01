@@ -9,11 +9,11 @@ fun anchor id String title String {
     Html.tag "a" { href = (join-text "#" id), title }
 }
 
-fun section-link entry Record {
+fun section-link entry {
     Html.tag "li" { anchor entry.id entry.title }
 }
 
-fun navigation group Record {
+fun navigation group {
     Html.tag "div" {
         class = "nav-group"
         Html.p { class = "nav-label", group.title }
@@ -21,7 +21,7 @@ fun navigation group Record {
     }
 }
 
-fun article group-title String entry Record {
+fun article group-title String entry {
     Html.tag "article" {
         id = entry.id
         data-chapter = group-title
@@ -38,7 +38,7 @@ fun article group-title String entry Record {
     }
 }
 
-fun render-all groups List render Callable -> List {
+fun render-all groups List render {
     result := []
     index := 0
     while (< index (length groups)) {

@@ -8,7 +8,7 @@ fun label text String (id String = "") -> Widget {
     Widget "label" (id = id) (text = text) (role = text-role)
 }
 
-fun button id String text String action Callable (tab-index Number = 0) -> Widget {
+fun button id String text String action EventAction (tab-index Number = 0) -> Widget {
     (Widget "button" (id = id) (text = text) (role = button-role) (focusable = true)
         (tab-index = tab-index) (layout = (Node (padding = (Layout.Edges (Layout.px 0) (Layout.px 1) (Layout.px 0) (Layout.px 1)))))
         (handlers = [(on activated action)]))
@@ -25,7 +25,7 @@ fun checkbox id String text String value &+Boolean (tab-index Number = 0) -> Wid
         (focusable = true) (tab-index = tab-index) (emits = [changed]) (handlers = [(on activated toggle)]))
 }
 
-fun text-link id String text String action Callable (tab-index Number = 0) -> Widget {
+fun text-link id String text String action EventAction (tab-index Number = 0) -> Widget {
     widget (button id text action tab-index) {
         layout = (Node)
         role = text-role
@@ -50,7 +50,7 @@ fun spacer (width Number = 1) (height Number = 1) -> Widget {
     box { width = width, height = height }
 }
 
-fun notify-change delivery EventDelivery id String value Any {
+fun notify-change delivery EventDelivery id String value Object {
     emit-from delivery.app delivery.current changed (record [id = id, value = value])
 }
 

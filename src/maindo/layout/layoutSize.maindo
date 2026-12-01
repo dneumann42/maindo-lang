@@ -13,7 +13,8 @@ fun fit-axis node Work axis Axis {
 
     natural := 0.0
     minimum := 0.0
-    if (== node.content nothing) {
+    content := node.content
+    if (== content nothing) {
         along := == axis node.direction
         for child (items node.children) {
             data := axis-work child axis
@@ -32,12 +33,12 @@ fun fit-axis node Work axis Axis {
         }
     } else {
         if (== axis layout-x) {
-            unwrapped := measure node.content infinity
-            unbreakable := measure node.content 0.0
+            unwrapped := measure content infinity
+            unbreakable := measure content 0.0
             natural := checked-number unwrapped.width "Measured width"
             minimum := checked-number unbreakable.width "Measured minimum width"
         } else {
-            wrapped := measure node.content (larger 0 (inner node.x))
+            wrapped := measure content (larger 0 (inner node.x))
             natural := checked-number wrapped.height "Measured height"
             minimum := natural
         }
@@ -53,7 +54,7 @@ fun fit-axis node Work axis Axis {
 
 struct Share [axis ResolvedAxis factor Number room Number]
 
-fun shares children List axis Axis expanding Boolean -> List {
+fun shares children (List Work) axis Axis expanding Boolean -> (List Share) {
     result := []
     for child (items children) {
         data := axis-work child axis
@@ -74,7 +75,7 @@ fun shares children List axis Axis expanding Boolean -> List {
 
 ; Freeze bounded children and redistribute the remaining space. Shrinking uses
 ; each child's fitted size as its factor, since unfrozen sizes scale together.
-fun distribute children List axis Axis space Number {
+fun distribute children (List Work) axis Axis space Number {
     when (== space 0) { ^ nothing }
     expanding := > space 0
     remaining := if expanding space else (- 0 space)

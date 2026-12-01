@@ -1,6 +1,6 @@
-generic area Any -> Any
+generic area Object -> Object
 shape := class Shape [] { w }
 method area shape self { self.w }
 class HasArea area
-fun g s HasArea -> Any { area s }
+fun g s HasArea -> Object { area s }
 print (g (struct shape (record [w = 2])))

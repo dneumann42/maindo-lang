@@ -9,6 +9,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <fstream>
 #include <iostream>
 #include <list>
@@ -143,7 +144,8 @@ void write_ir(const std::filesystem::path &path, std::string_view text)
 }
 
 int execute(std::vector<std::string> command,
-            std::initializer_list<std::pair<std::string_view, std::string>> overrides)
+            std::initializer_list<std::pair<std::string_view, std::string>> overrides,
+            const posix_spawn_file_actions_t *actions = nullptr)
 {
     std::vector<char *> args;
     for (auto &argument : command) args.push_back(argument.data());
@@ -163,7 +165,7 @@ int execute(std::vector<std::string> command,
         settings.push_back(std::string(name) + '=' + value);
     for (auto &setting : settings) env.push_back(setting.data());
     env.push_back(nullptr);
-    return spawn_and_wait(args.data(), env.data());
+    return spawn_and_wait(args.data(), env.data(), actions);
 }
 
 std::string clang_driver()
@@ -171,6 +173,13 @@ std::string clang_driver()
     if (auto *configured = std::getenv("MAINDO_CLANG"))
         return configured;
     return "clang++";
+}
+
+// The Clang command that builds an eval or command library.
+std::vector<std::string> shared_command(const std::filesystem::path &source, const std::filesystem::path &library)
+{
+    return {clang_driver(), "-Wno-override-module", "-shared", "-fPIC", "-Wl,-Bsymbolic",
+            source.string(), "-o", library.string()};
 }
 }
 
@@ -303,9 +312,7 @@ std::filesystem::path build_shared(const BuildDirectory &scratch, std::string_vi
     const auto source = scratch.path / (stem + ".ll");
     const auto library = scratch.path / (stem + ".so");
     write_ir(source, ir);
-    if (execute({clang_driver(), "-Wno-override-module", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                 source.string(), "-o", library.string()},
-                {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
+    if (execute(shared_command(source, library), {{"TMPDIR", scratch.compiler_temp().string()}}) != 0)
         throw std::runtime_error("Clang failed to compile " + stem);
     return library;
 }
@@ -433,7 +440,9 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
                 encode(output, value);
                 key.source = std::move(output).str();
             }
-            for (const auto &[name, slot] : bindings) key.bindings.push_back(name);
+            // The program is checked against the types of the values it receives.
+            for (const auto &[name, slot] : bindings)
+                key.bindings.push_back(name + " " + type_text(binding_type(slot)));
             if (environment)
             {
                 key.environment.emplace();
@@ -488,6 +497,47 @@ Object run_source_ir(const std::string &ir)
     Bindings bindings;
     return run_eval(compile_eval_image(ir), bindings, true);
 }
+}
+
+// With `-###`, Clang prints the commands it would run to build a library: its
+// version, driver mode, configuration, flags and linker, however MAINDO_CLANG
+// reaches them. Arguments naming the probe's own directory (input, output,
+// temporaries, working directory) differ on every build and are left out.
+const std::string &shared_library_identity()
+{
+    static const auto identity = [] {
+        const BuildDirectory probe(std::filesystem::temp_directory_path());
+        const auto source = probe.path / "commands.ll";
+        const auto printed = probe.path / "commands.txt";
+        write_ir(source, "");
+        auto command = shared_command(source, probe.path / "commands.so");
+        command.insert(command.begin() + 1, "-###");
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_addchdir_np(&actions, probe.path.c_str());
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, printed.c_str(), O_WRONLY | O_CREAT, 0600);
+        const auto status = execute(std::move(command), {{"TMPDIR", probe.path.string()}}, &actions);
+        posix_spawn_file_actions_destroy(&actions);
+        std::ifstream in(printed, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), {}};
+        auto identity = std::to_string(status) + '\n';
+        for (std::size_t at = 0; at < text.size();)
+        {
+            if (text[at] != '"')
+            {
+                identity += text[at++];
+                continue;
+            }
+            auto end = at + 1;
+            while (end < text.size() && text[end] != '"') end += text[end] == '\\' ? 2 : 1;
+            if (const auto argument = text.substr(at, end + 1 - at);
+                argument.find(probe.path.string()) == std::string::npos)
+                identity += argument;
+            at = end + 1;
+        }
+        return identity;
+    }();
+    return identity;
 }
 
 Object eval(const Node &expression) { return run_source_ir(compile_ir(expression)); }

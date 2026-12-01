@@ -12,7 +12,7 @@ fun offset alignment Place room Number -> Number {
     }
 }
 
-fun pack children List axis Axis start Number gap Number {
+fun pack children (List Work) axis Axis start Number gap Number {
     cursor := start
     for child (items children) {
         data := axis-work child axis

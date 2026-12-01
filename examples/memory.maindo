@@ -34,7 +34,7 @@ owner := nothing
 assert (== (read-ref alias) 41)
 
 locked := lock observer
-assert (not (== locked nothing))
+when (== locked nothing) { fail "the cell is gone" }
 alias := nothing
 assert (== (read-ref locked) 41)
 locked := nothing
@@ -127,8 +127,9 @@ watch-child := &! child
 child := nothing
 
 when true {
-    current-child := @ parent
-    back-link := lock (@ current-child)
+    ; A cell holding cells has no type of its own, so each step checks one.
+    current-child := check-type (@ parent) (&+)
+    back-link := lock (check-type (@ current-child) (&!))
     assert (== back-link parent)
 }
 parent := nothing

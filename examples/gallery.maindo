@@ -1,6 +1,7 @@
 ; Run with bin/maindo -r examples/gallery.maindo.
 require std as s
 use s.Term as term
+use s.Term import [Style]
 use maindo.Ui as ui
 use maindo.Ui import [Ui Widget build-view Disclosure EditorState NumberState TableSort menu-separator]
 use maindo.Tui as tui
@@ -50,7 +51,7 @@ struct Gallery [
     selected &+Number = (&+ -1)
     member-sort &+TableSort = (&+ (TableSort))
     member-offset &+Number = (&+ 0)
-    members &+List = (&+ [])
+    members (&+ (List Member)) = (&+ [])
     answer &+String = (&+ "")
 ]
 
@@ -150,9 +151,9 @@ fun finish model Gallery answer String {
     @= dialog ""
 }
 
-fun ink color List -> Record { term.rgb color.[0] color.[1] color.[2] }
+fun ink color (List Number) -> Style { term.rgb color.[0] color.[1] color.[2] }
 
-fun surface foreground List background List -> Record {
+fun surface foreground (List Number) background (List Number) -> Style {
     term.join-style (ink foreground) (term.on-rgb background.[0] background.[1] background.[2])
 }
 
@@ -278,14 +279,14 @@ ui.widget scrolling model Gallery -> Widget {
                 focusable = true
                 gap = 1
                 event ui.key-event delivery {
-                    key := (ui.payload delivery).name
+                    key := (ui.input-payload delivery).name
                     cond {
                         (== key "left") = (scroll-horizontal model -1)
                         (== key "right") = (scroll-horizontal model 1)
                         true = (ui.reemit delivery)
                     }
                 }
-                event ui.wheel-event delivery { scroll-horizontal model (ui.payload delivery).delta }
+                event ui.wheel-event delivery { scroll-horizontal model (ui.input-payload delivery).delta }
                 ui.button "previous" "‹" (lambda delivery { scroll-horizontal model -1 })
                 do {
                     cards := []
@@ -312,12 +313,15 @@ fun compare-text left String right String -> Number {
     - (length left) (length right)
 }
 
+fun item-text index Number column Number -> String {
+    if (== column 0) (interpolate inventory-items.[(% index (length inventory-items))] " " (+ index 1)) \
+        else categories.[(% index (length categories))]
+}
+
+fun item-count index Number -> Number { % (+ (* index 17) 9) 101 }
+
 fun item-value index Number column Number {
-    cond {
-        (== column 0) = (interpolate inventory-items.[(% index (length inventory-items))] " " (+ index 1))
-        (== column 1) = categories.[(% index (length categories))]
-        true = (% (+ (* index 17) 9) 101)
-    }
+    if (== column 2) (item-count index) else (item-text index column)
 }
 
 ui.widget inventory model Gallery -> Widget {
@@ -333,7 +337,7 @@ ui.widget inventory model Gallery -> Widget {
             ui.data-table "inventory" columns 120 (lambda index col {
                 ui.table-text (item-value index col) columns.[col].width
             }) model.inventory-sort model.inventory-offset (selected = model.selected) (rows = rows) (compare = (lambda left right col {
-                if (== col 2) (- (item-value left col) (item-value right col)) else (compare-text (item-value left col) (item-value right col))
+                if (== col 2) (- (item-count left) (item-count right)) else (compare-text (item-text left col) (item-text right col))
             }))
             when (>= (@ model.selected) 0) {
                 ui.caption (interpolate "Selected item: " (item-value (@ model.selected) 0))
@@ -364,7 +368,8 @@ ui.widget members-table model Gallery -> Widget {
     ui.data-table "members" columns (length members) (lambda index col {
         ui.table-text (member-value members.[index] col) widths.[col]
     }) model.member-sort model.member-offset (rows = 5) (compare = (lambda left right col {
-        if (== col 4) (- members.[left].hours members.[right].hours) else (compare-text (member-value members.[left] col) (member-value members.[right] col))
+        if (== col 4) (- members.[left].hours members.[right].hours) else \
+            (compare-text (tostring (member-value members.[left] col)) (tostring (member-value members.[right] col)))
     }))
 }
 
@@ -625,7 +630,7 @@ method build-view view GalleryView app Ui -> Widget {
         padding = 1
         gap = 1
         event ui.key-event delivery {
-            name := (ui.payload delivery).name
+            name := (ui.input-payload delivery).name
             cond {
                 (and (== active "") (== name "+")) = (change-count model 1)
                 (and (== active "") (== name "-")) = (change-count model -1)

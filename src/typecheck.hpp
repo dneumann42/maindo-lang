@@ -1,14 +1,50 @@
 #pragma once
 
-#include <functional>
+#include "ast.hpp"
 
-struct Node;
-struct Type;
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
 namespace maindo
 {
 struct SourceText;
 using ResolveTypeCall = std::function<const Node *(const Node &callee)>;
 using RecordExpressionType = std::function<void(const Node &, const Type &)>;
-void check_types(const Node &program, const SourceText *source, ResolveTypeCall resolve,
-                 RecordExpressionType record = {});
+
+// A module of the program: its expanded top level, the document its
+// diagnostics point into, and how a name or member path resolves in it to
+// the definition form it names.
+struct TypeModule
+{
+    const Node *program;
+    const SourceText *source;
+    ResolveTypeCall resolve;
+    // Names an eval program receives, with the types of their current
+    // values. The code that runs it relies on the types of its own fixed
+    // bindings, so the program may assign them only values of those types.
+    struct Binding
+    {
+        std::string name;
+        Type type;
+        bool fixed;
+    };
+    std::vector<Binding> bindings{};
+    // The definitions a module exports by name, when a name or member path
+    // names a module: its value is a record of them. A library's value is a
+    // record of modules, which lists none.
+    using Exports = std::vector<std::pair<std::string, const Node *>>;
+    std::function<std::optional<Exports>(const Node &)> module_exports{};
+    // The module this one is part of; an eval program runs in its module.
+    const void *space = nullptr;
+    // An eval program cannot change the types of the module bindings the
+    // compiled program relies on.
+    bool eval = false;
+};
+
+// Checks the whole program statically. modules.front() is the entry; the
+// others are every module the entry reaches. Every expression the checker
+// types is reported to record.
+void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record = {});
 }

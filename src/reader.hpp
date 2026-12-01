@@ -28,6 +28,8 @@ struct Reader
     std::vector<SourcePart> *parts = nullptr;
     bool allowBlockTypes = true;
     unsigned templates = 0;
+    // Whether the last term read was a path such as m.name or xs.[0].
+    bool readPath = false;
 
     bool atEof() noexcept;
     void next(std::size_t count = 1) noexcept;

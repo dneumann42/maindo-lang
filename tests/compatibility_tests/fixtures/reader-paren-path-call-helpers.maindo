@@ -1,0 +1,2 @@
+export [greeting]
+fun greeting -> String { "hello" }

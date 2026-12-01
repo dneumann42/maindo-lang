@@ -3,11 +3,14 @@ include uiChoices
 
 use maindo.LayoutResolve
 
+; An edit that undo or redo restores.
+class Edit Self.text String Self.caret Number Self.anchor Number
+
 struct EditorState [
     caret &+Number = (&+ -1)
     anchor &+Number = (&+ -1)
-    undo &+List = (&+ [])
-    redo &+List = (&+ [])
+    undo (&+ (List Edit)) = (&+ [])
+    redo (&+ (List Edit)) = (&+ [])
     clipboard &+String = (&+ "")
 ]
 
@@ -51,11 +54,11 @@ fun select-text state EditorState caret Number anchor Number {
     nothing
 }
 
-fun snapshot-edit state EditorState text String -> Record {
+fun snapshot-edit state EditorState text String -> Edit {
     record [text = text, caret = (editor-caret state text), anchor = (@ state.anchor)]
 }
 
-fun restore-edit state EditorState value &+String from &+List into &+List {
+fun restore-edit state EditorState value &+String from (&+ (List Edit)) into (&+ (List Edit)) {
     history := @ from
     when (== (length history) 0) { ^ nothing }
     prior := history.[0]
@@ -88,7 +91,7 @@ fun printable-input input Input -> Boolean {
 }
 
 fun edit-text delivery EventDelivery id String value &+String state EditorState rows Number read-only Boolean {
-    input := payload delivery
+    input := input-payload delivery
     text := @ value
     size := length text
     caret := editor-caret state text
@@ -177,7 +180,7 @@ fun editor-widget name String id String value &+String state EditorState width N
         })
         event key-event delivery { edit-text delivery id value state rows read-only }
         event pointer-down delivery {
-            when (== (payload delivery).button 0) {
+            when (== (input-payload delivery).button 0) {
                 caret := editor-hit delivery (@ value) state width rows
                 select-text state caret caret
             }
@@ -225,8 +228,8 @@ fun editor-offset line String column Number width Number -> Number {
 }
 
 fun editor-hit delivery EventDelivery text String state EditorState width Number rows Number -> Number {
-    input := payload delivery
-    mounted := find-widget delivery.app delivery.current
+    input := input-payload delivery
+    mounted := current-entry delivery
     bounds := mounted.bounds
     caret := editor-caret state text
     start := editor-scroll text caret rows
@@ -247,7 +250,7 @@ fun editor-hit delivery EventDelivery text String state EditorState width Number
     position
 }
 
-struct Rope chunks &+List
+struct Rope chunks (&+ (List String))
 
 fun rope text String -> Rope {
     chunks := []
@@ -314,7 +317,8 @@ fun rope-editor id String source Rope state EditorState (width Number = 40) (row
     widget "rope-editor" {
         id = id
         event changed delivery {
-            rope-sync source (rope-text source) (payload delivery).value
+            text := (change-payload delivery).value
+            when (is text String) { rope-sync source (rope-text source) text }
             reemit delivery
         }
         editor-widget "rope-text" id value state width rows 0 "" read-only

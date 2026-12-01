@@ -41,6 +41,7 @@ assert (== (try { raise original } catch again { error-details again }) (error-d
 dynamic := try {
     eval (read "first := 0\n[].[(+ first 1)]")
 } catch error {
+    unless (is error Tuple) { fail "expected a pair" }
     assert (== error.[0] 'runtime-error)
     error-details error
 }

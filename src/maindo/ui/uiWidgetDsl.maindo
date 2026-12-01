@@ -2,28 +2,27 @@ include uiEvents
 
 use maindo.Layout
 use maindo.Layout import [Node Axis]
-use maindo.LayoutDsl import [apply-property]
+use maindo.LayoutDsl import [layout-property-code member-code]
 
-fun widget-property widget Widget property String value Any -> Widget {
-    cond {
-        (== property "id") = { widget.id := value }
-        (== property "layout") = { widget.layout := value }
-        (== property "direction") = { widget.layout.direction := value }
-        (== property "text") = { widget.text := value }
-        (== property "tooltip") = { widget.tooltip := value }
-        (== property "scroll-offset") = { widget.scroll-offset := value }
-        (== property "wrap") = { widget.wrap := value }
-        (== property "face") = { widget.face := value }
-        (== property "role") = { widget.role := value }
-        (== property "focusable") = { widget.focusable := value }
-        (== property "tab-index") = { widget.tab-index := value }
-        (== property "enabled") = { widget.enabled := value }
-        true = { widget.layout := apply-property widget.layout property value }
+; The code that sets property name of the widget at target to value. Other
+; names are properties of the widget's layout.
+fun widget-property-code target name String value {
+    layout := member-code target (symbol "layout")
+    when (== name "direction") { ^ `($set-field ~(member-code layout (symbol "direction")) ~value) }
+    unless (one-of name ["id" "layout" "text" "tooltip" "scroll-offset" "wrap" "face" "role" "focusable"
+                         "tab-index" "enabled"]) {
+        ^ layout-property-code layout name value
     }
-    widget
+    `($set-field ~(member-code target (symbol name)) ~value)
 }
 
-fun add-widget children List value -> List {
+; The code for a widget with one property set.
+fun with-property widget name String value {
+    result := fresh-name 'widget
+    `{ $bind ~result ~widget, ~(widget-property-code result name value), ~result }
+}
+
+fun add-widget children (List Widget) value -> (List Widget) {
     when (== value nothing) { ^ move children }
     when (is value WidgetLike) { ^ append (move children) (to-widget value) }
     when (is value List) {
@@ -37,7 +36,7 @@ fun add-widget children List value -> List {
     fail "Expected a widget, list of widgets, or nothing"
 }
 
-fun widget-base value Any direction Axis -> Widget {
+fun widget-base value direction Axis -> Widget {
     when (is value WidgetLike) { ^ to-widget value }
     Widget value (layout = (Node (direction = direction)))
 }
@@ -61,7 +60,7 @@ fun widget-code name direction block {
         size := length form
         statement := cond {
             (and (== size 3) (== form.[0] '=)) = {
-                `($bind ~result (maindo.UiWidgetDsl.widget-property ~result ~(syntax-symbol-name form.[1]) ~(form.[2])))
+                widget-property-code result (syntax-symbol-name form.[1]) form.[2]
             }
             (and (== size 4) (== form.[0] 'event)) = {
                 `($bind ~handlers (maindo.Core.append (move ~handlers) (maindo.UiEvents.on ~(form.[1]) (lambda ~(form.[2]) ~(form.[3])))))
@@ -76,7 +75,7 @@ fun widget-code name direction block {
                 value := fresh-name 'value
                 `{
                     $bind ~value ~form
-                    $if (maindo.UiWidgetDsl.event-handler? ~value) {
+                    $if (maindo.Core.is ~value EventHandler) {
                         $bind ~handlers (maindo.Core.append (move ~handlers) ~value)
                     } {
                         $bind ~children (maindo.UiWidgetDsl.add-widget (move ~children) ~value)

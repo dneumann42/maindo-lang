@@ -63,7 +63,7 @@ struct Rect x Number y Number width Number height Number
 ; and zero requests the minimum unbreakable width.
 generic measure Self Number -> Extent
 class Measurable measure
-method measure callback Callable width Number -> Extent { callback width }
+method measure callback (Number -> Extent) width Number -> Extent { callback width }
 
 struct Node [
     id String = ""
@@ -77,10 +77,10 @@ struct Node [
     align-self (| Place Nothing) = nothing
     justify-self (| Place Nothing) = nothing
     content (| Measurable Nothing) = nothing
-    children List = []
+    children (List Node) = []
 ]
 
-struct Placement id String bounds Rect children List
+struct Placement id String bounds Rect children (List Placement)
 
 fun px value Number -> Length { Length value pixels }
 fun vw value Number -> Length { Length value view-width }

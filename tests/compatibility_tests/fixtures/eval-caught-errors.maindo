@@ -1,13 +1,17 @@
 syntax := try { eval ")" } catch error { error }
+unless (is syntax Tuple) { fail "expected an eval error" }
 assert (== syntax.[0] 'syntax-error)
 assert (== syntax.[1] "1:1: expected an expression")
 assert (== (try { eval (read ")") } catch error { error }) syntax)
 unbound := try { eval "missing-name" } catch error { error }
+unless (is unbound Tuple) { fail "expected an eval error" }
 assert (== unbound.[0] 'runtime-error)
 assert (== unbound.[1] "unknown name: missing-name")
 runtime := try { eval "[].[1]" } catch error { error }
+unless (is runtime Tuple) { fail "expected an eval error" }
 assert (== runtime.[0] 'runtime-error)
-assert (< 0 (length runtime.[1]))
+message := runtime.[1]
+assert (and (is message String) (< 0 (length message)))
 assert (== (try { eval "raise nothing" } catch error { error }) nothing)
 assert (== (try { eval "fail \"explicit\"" } catch error { error }) "explicit")
 echo (eval "(+ 20 22)")

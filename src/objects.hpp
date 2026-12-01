@@ -114,8 +114,6 @@ struct List
 struct BorrowedBinding
 {
     Object &value;
-    const std::optional<Type> &annotation;
-    const bool &moved;
 };
 
 struct BorrowedRef

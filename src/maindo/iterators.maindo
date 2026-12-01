@@ -1,6 +1,7 @@
-generic items Any -> Callable
+generic items Object -> Callable
 
-method items values Any -> Callable {
+; A list's items, in order. The iterator returns nothing once they are done.
+method items values List {
     index := &+ 0
     end := length values
     lambda {
@@ -17,11 +18,11 @@ method items values Any -> Callable {
 }
 
 ; A string's characters, decoded once up front.
-method items text String -> Callable {
+method items text String {
     items (characters text)
 }
 
-fun range start Number end Number -> Callable {
+fun range start Number end Number {
     cursor := &+ start
     lambda {
         current := read-ref cursor
@@ -39,7 +40,7 @@ command for binding iterator body {
     `{
         $bind ~(syntax-annotate cursor 'Callable) ~iterator
         $bind ~item (~cursor)
-        $while (maindo.Core.not (maindo.Core.== ~item nothing)) {
+        $while (maindo.Control.not (maindo.Core.== ~item nothing)) {
             $local ~binding ~item
             ~body
             $bind ~item (~cursor)
@@ -47,7 +48,7 @@ command for binding iterator body {
     }
 }
 
-fun args -> Callable {
+fun args {
     items (program-arguments)
 }
 
@@ -59,7 +60,7 @@ command into-list iterator {
         $bind ~next ~iterator
         $bind ~values []
         $bind ~value (~next)
-        $while (maindo.Core.not (maindo.Core.== ~value nothing)) {
+        $while (maindo.Control.not (maindo.Core.== ~value nothing)) {
             $bind ~values (maindo.Core.append (move ~values) (move ~value))
             $bind ~value (~next)
         }
@@ -67,7 +68,7 @@ command into-list iterator {
     }
 }
 
-fun tail values List -> List {
+fun tail values List {
     result := []
     index := 1
     while (< index (length values)) {
@@ -77,7 +78,7 @@ fun tail values List -> List {
     move result
 }
 
-fun drop-last values List -> List {
+fun drop-last values List {
     result := []
     index := 0
     limit := - (length values) 1

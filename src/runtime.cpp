@@ -377,9 +377,6 @@ struct Box
     Box *previous = nullptr;
     Box *next = nullptr;
     std::unique_ptr<maindo::Bindings> bindings;
-    std::optional<Type> annotation{};
-    const Type *checked_signature = nullptr;
-    bool moved = false;
     std::shared_ptr<BorrowedBinding> borrow{};
 };
 // Stable addresses for live slots, with immediate reuse of released storage.
@@ -558,11 +555,8 @@ const Object &inspect(Box *value, Object &scratch)
 
 void clear_box_metadata(Box &entry)
 {
-    entry.annotation.reset();
-    entry.checked_signature = nullptr;
     entry.borrow.reset();
     entry.bindings.reset();
-    entry.moved = false;
 }
 
 Object take(Box *entry)
@@ -572,46 +566,9 @@ Object take(Box *entry)
     arena->erase(entry);
     return result;
 }
-void require_type(const Object &value, const Type &type)
-{
-    if (!maindo::has_type(value, type))
-        throw std::runtime_error("expected " + type_text(type) + ", got " +
-                                 std::string(maindo::object_type(value)));
-}
-
-void set_annotation(Box &slot, const Type &type)
-{
-    if (slot.annotation && *slot.annotation != type)
-        throw std::runtime_error("cannot change a binding's declared type");
-    require_type(slot.value, type);
-    slot.annotation = type;
-}
-
 void assign(Box &slot, Box *value)
 {
-    if (immediate(value))
-    {
-        auto next = unpack(value);
-        if (slot.annotation) require_type(next, *slot.annotation);
-        slot.value = std::move(next);
-        slot.moved = false;
-        return;
-    }
-    if (slot.annotation)
-        set_annotation(*value, *slot.annotation);
-    slot.annotation = value->annotation;
-    slot.moved = false;
-    slot.value = take(value);
-}
-
-[[noreturn]] void moved_binding()
-{
-    throw std::runtime_error("use of a moved typed binding");
-}
-
-void require_live(const Box &slot)
-{
-    if (slot.moved) moved_binding();
+    slot.value = immediate(value) ? unpack(value) : take(value);
 }
 
 const Record *record_fields(const Object &value)
@@ -635,7 +592,7 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
             throw std::runtime_error("record key not found: " + name);
         value = update_field(nested->second, path.subspan(1), std::move(value));
     }
-    if (instance && instance->klass->fields && !maindo::check_field(*instance->klass, key, value))
+    if (instance && instance->klass->fields && !maindo::declares_field(*instance->klass, key))
         throw std::runtime_error("undeclared field in class " + instance->klass->name + ": " + name);
     // Records are copyable values, so like `record [...]` they reject a live
     // unique reference. Copying throws "unique reference must be moved".
@@ -765,7 +722,7 @@ extern "C" bool md_native_int_operator(const char *space, const char *name, Nati
     const auto slot = modules->slots.find(name);
     if (slot == modules->slots.end()) return false;
     const auto *generic = slot->second.value.get_if<GenericRef>();
-    static const Type signature{"Function", {{"Self", {}}, {"Any", {}}, {"Any", {}}}};
+    static const Type signature{"Function", {{"Self", {}}, {"Object", {}}, {"Object", {}}}};
     if (!generic || (*generic)->signature != signature) return false;
     static const std::vector<Object> arguments{Int{0}, Int{0}};
     try { return maindo::prepare_dispatch(*generic, arguments, expected).direct; }
@@ -864,51 +821,27 @@ extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
 
 extern "C" Box *md_copy(Box *value)
 {
-    require_live(*value);
     if (auto *tagged = tagged_scalar(value->value)) return tagged;
     return box(value->value);
 }
 extern "C" Box *md_borrow(Box *slot)
 {
-    require_live(*slot);
-    if (!slot->borrow)
-        slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{
-            slot->value, slot->annotation, slot->moved});
+    if (!slot->borrow) slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{slot->value});
     return box(BorrowedRef{slot->borrow});
 }
 extern "C" Box *md_move(Box *value)
 {
-    require_live(*value);
-    value->moved = value->annotation.has_value();
     return temporary(maindo::move_from(value->value));
-}
-extern "C" Box *md_declare_annotation(Box *slot, const char *data, std::uint64_t size)
-{
-    set_annotation(*slot, maindo::as<Type>(compiled_constant(data, size)));
-    return slot;
-}
-extern "C" Box *md_check_annotation(Box *value, const char *data, std::uint64_t size)
-{
-    Object scratch;
-    try { require_type(inspect(value, scratch), maindo::as<Type>(compiled_constant(data, size))); }
-    catch (...) { md_drop(value); throw; }
-    if (!immediate(value)) clear_box_metadata(*value);
-    return value;
 }
 extern "C" void md_assign(Box *slot, Box *value) { assign(*slot, value); }
 extern "C" void md_set_field(Box *slot, Box *path, Box *value)
 {
-    require_live(*slot);
     auto keys = take(path);
     const auto &fields = maindo::as<List>(keys).items;
     if (const auto *ref = slot->value.get_if<BorrowedRef>())
     {
         auto binding = maindo::live_binding(*ref);
-        auto updated = update_field(binding->value, fields, take(value));
-        if (binding->annotation) require_type(updated, *binding->annotation);
-        if (slot->annotation && slot->annotation->name == "Ref" && !slot->annotation->subclass.empty())
-            require_type(updated, slot->annotation->subclass.front());
-        binding->value = std::move(updated);
+        binding->value = update_field(binding->value, fields, take(value));
         return;
     }
     auto updated = update_field(slot->value, fields, take(value));
@@ -934,14 +867,6 @@ extern "C" Box *md_namespace(Box *args)
     for (std::size_t i = 0; i < items.size(); i += 2)
         record.values.emplace(std::move(items[i]), std::move(items[i + 1]));
     return box(std::move(record));
-}
-extern "C" void md_receiver(Box *args, Box *receiver)
-{
-    auto *record = immediate(receiver) ? nullptr : receiver->value.get_if<Record>();
-    if (record && record->namespace_record)
-        take(receiver);
-    else
-        md_push(args, receiver);
 }
 extern "C" Box *md_pop(Box *args, std::uint64_t index)
 {
@@ -978,7 +903,6 @@ Box *argument_list(Box **stack, std::uint64_t arity)
 // Named arguments can fill any other slot, regardless of call-site order.
 Box *bind_procedure_arguments(Box *args, const char *signature, std::uint64_t length)
 {
-    args->checked_signature = nullptr;
     const auto &parameters = maindo::as<List>(compiled_constant(signature, length)).items;
     const bool has_rest = !parameters.empty() && parameters.back().get_if<List>();
     const auto fixed = parameters.size() - has_rest;
@@ -1075,22 +999,6 @@ bool contains_self(const Type &type)
 }
 }
 
-extern "C" Box *md_pop_typed_argument(Box *args, std::uint64_t index,
-                                     const char *data, std::uint64_t size)
-{
-    auto *slot = md_pop_argument(args, index);
-    const auto &type = maindo::as<Type>(compiled_constant(data, size));
-    const auto *signature = stack_arguments(args) ? nullptr : args->checked_signature;
-    // The caller has no defaults, and the positional binder kept the
-    // original values and order. The generic already checked this contract.
-    if (signature && index + 1 < signature->subclass.size() &&
-        signature->subclass[index] == type && !contains_self(type))
-        slot->annotation = type;
-    else
-        set_annotation(*slot, type);
-    return slot;
-}
-
 Object maindo::program_arguments()
 {
     if (!modules) throw std::runtime_error("program arguments require an active program");
@@ -1169,23 +1077,10 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
     static const auto opcode = maindo::find_primitive(".")->opcode;
     return md_primitive(opcode, receiver, temporary(Symbol{std::string(field)}), nullptr);
 }
-extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length,
-                               std::uint32_t receiver_offset)
+extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
 {
-    if (slot->moved)
-    {
-        maindo::trace_offset(receiver_offset);
-        moved_binding();
-    }
     const auto *record = record_fields(slot->value);
-    if (!record)
-    {
-        auto *copy = [&] {
-            try { return md_copy(slot); }
-            catch (...) { maindo::trace_offset(receiver_offset); throw; }
-        }();
-        return md_member(copy, key, length);
-    }
+    if (!record) return md_member(md_copy(slot), key, length);
 
     const auto found = record->values.find(std::string_view(key, length));
     if (found == record->values.end()) throw std::out_of_range("record key not found");
@@ -1194,22 +1089,13 @@ extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length,
 }
 extern "C" Box *md_read_ref(Box *ref)
 {
-    require_live(*ref);
-    if (ref->annotation) require_type(ref->value, *ref->annotation);
     return temporary(maindo::referent(ref->value));
 }
 extern "C" void md_write_ref(Box *ref, Box *value)
 {
-    require_live(*ref);
     auto next = take(value);
-    if (ref->annotation && is_reference_type(ref->annotation->name) && !ref->annotation->subclass.empty())
-        require_type(next, ref->annotation->subclass.front());
     if (const auto *borrow = ref->value.get_if<BorrowedRef>())
-    {
-        auto binding = maindo::live_binding(*borrow);
-        if (binding->annotation) require_type(next, *binding->annotation);
-        binding->value = std::move(next);
-    }
+        maindo::live_binding(*borrow)->value = std::move(next);
     else maindo::referent(ref->value) = std::move(next);
 }
 extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signature, Box *source)
@@ -1253,29 +1139,15 @@ Box *invoke_boxed(const Callable &callable, Box *args)
     return box((*callable.value)(std::move(values.edit_list())));
 }
 
-Box *check_boxed_result(const GenericRef &generic, const std::optional<Type> &self, Box *result)
-{
-    Object scratch;
-    try { maindo::check_dispatch_result(generic, self, inspect(result, scratch)); }
-    catch (...) { md_drop(result); throw; }
-    return result;
-}
-
 Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic, NativeProcedure candidate)
 {
     auto target = [&] {
         try { return maindo::prepare_dispatch(generic, args->value.get_if<List>()->items, candidate); }
         catch (...) { md_drop(args); md_drop(callable); throw; }
     }();
-    args->checked_signature = generic->signature ? &*generic->signature : nullptr;
-    if (target.direct)
-    {
-        callable->annotation = std::move(target.self);
-        return nullptr;
-    }
-    auto owner = take(callable);
-    auto *result = invoke_boxed(target.implementation, args);
-    return check_boxed_result(maindo::as<GenericRef>(owner), target.self, result);
+    if (target.direct) return nullptr;
+    md_drop(callable);
+    return invoke_boxed(target.implementation, args);
 }
 }
 
@@ -1300,9 +1172,8 @@ extern "C" Box *md_dispatch_prepare(Box *callable, Box *args, NativeProcedure ca
 
 extern "C" Box *md_dispatch_finish(Box *callable, Box *result)
 {
-    auto self = std::move(callable->annotation);
-    auto function = take(callable);
-    return check_boxed_result(maindo::as<GenericRef>(function), self, result);
+    md_drop(callable);
+    return result;
 }
 
 void *md_box(Object &&value) { return box(std::move(value)); }
@@ -1321,6 +1192,12 @@ extern "C" void md_bind(Box *context, const char *name, Box *slot)
 extern "C" void *md_import(const maindo::Bindings *bindings, std::uint64_t index)
 {
     return bindings->at(index).second;
+}
+
+Type maindo::binding_type(void *slot)
+{
+    Object scratch;
+    return type_of_value(inspect(static_cast<Box *>(slot), scratch));
 }
 
 maindo::Bindings md_bindings(void *value)

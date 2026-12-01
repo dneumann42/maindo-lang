@@ -1,11 +1,11 @@
 export [command-line flag option operand parse-args usage make-parser]
 
-generic parse-args Any Any -> Any
-generic usage Any Any -> Any
-generic matches-option Any Any -> Any
+generic parse-args Object Object -> Object
+generic usage Object Object -> Object
+generic matches-option Object Object -> Object
 
 switch-class := class CliOption [] {
-    key Symbol, names (List String), label, description String
+    key Symbol, names (List String), label (| String Nothing), description String
 }
 operand-class := class CliOperand [] {
     key Symbol, label String, description String
@@ -15,7 +15,7 @@ method matches-option self CliOption argument String -> Boolean {
     one-of argument self.names
 }
 
-fun make-option key String names (List String) label description String -> CliOption {
+fun make-option key String names (List String) label (| String Nothing) description String -> CliOption {
     struct switch-class (
         record [
             key         = symbol key
@@ -53,7 +53,7 @@ fun find-option options (List CliOption) argument String {
 }
 
 fun parse switches (List CliOption) operands (List CliOperand) \
-    arguments (List String) -> Record {
+    arguments (List String) {
     values := []
     for group (items [switches operands]) {
         for spec (items group) { values := append (move values) (spec.key = nothing) }
@@ -113,7 +113,7 @@ parser-class := class CliParser [] {
     switches (List CliOption), operands (List CliOperand)
 }
 
-method parse-args self CliParser arguments (List String) -> Record {
+method parse-args self CliParser arguments (List String) {
     parse self.switches self.operands arguments
 }
 
@@ -121,7 +121,7 @@ method usage self CliParser synopsis String -> String {
     describe self.switches self.operands synopsis
 }
 
-fun make-parser specs List -> CliParser {
+fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
     switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]
     operands := []
     keys     := [(symbol "help")]
@@ -133,13 +133,13 @@ fun make-parser specs List -> CliParser {
             fail (interpolate "duplicate command-line key " (to-source spec.key))
         }
         keys := append (move keys) spec.key
-        if (== (class-of spec) operand-class) {
-            operands := append (move operands) (move spec)
-        } else {
+        if (is spec CliOption) {
             when (or (matches-option spec "--help") (matches-option spec "-h")) {
                 fail "--help and -h are reserved by command-line"
             }
             switches := append (move switches) (move spec)
+        } else {
+            operands := append (move operands) (move spec)
         }
     }
     struct parser-class (

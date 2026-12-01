@@ -13,6 +13,6 @@ echo (struct point (record [x = 1, y = 2]))
 struct Sample label amount Number
 echo (Sample "a" 2)
 echo (field-specification 'x)
-generic describe Any -> String
+generic describe Object -> String
 method describe value Number { "number" }
 echo (describe 1)

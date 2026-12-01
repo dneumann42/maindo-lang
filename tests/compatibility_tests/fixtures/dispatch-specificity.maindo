@@ -1,9 +1,9 @@
-generic choose Any Any -> Any
+generic choose Object Object -> Object
 method choose left Number right Number { + left right }
 method choose left Number right String { right }
 method choose left (List Number) right Number { + left.[0] right }
 method choose left right Boolean { right }
-method choose left Any right { nothing }
+method choose left Object right { nothing }
 echo [(choose 40 2) (choose 40 "text") (choose [40] 2) (choose "text" true)]
 echo [(supports 40 choose) (is Number Ordered)]
 kind := class Value [] { amount Number }

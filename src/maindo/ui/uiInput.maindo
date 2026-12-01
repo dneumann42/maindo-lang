@@ -34,7 +34,7 @@ fun set-focus app Ui key String {
 
 fun blur app Ui { set-focus app "" }
 
-fun focusables app Ui entry -> List {
+fun focusables app Ui entry -> (List Mounted) {
     when (or (== entry nothing) (not entry.widget.enabled)) { ^ [] }
     result := []
     when entry.widget.focusable {
@@ -48,7 +48,7 @@ fun focusables app Ui entry -> List {
     move result
 }
 
-fun tab-order entries List -> List {
+fun tab-order entries (List Mounted) -> (List Mounted) {
     ordered := []
     for entry (items entries) {
         rank := entry.widget.tab-index
@@ -115,7 +115,7 @@ fun hit app Ui entry x Number y Number {
     entry
 }
 
-fun input-focus path List boundary String -> String {
+fun input-focus path (List Mounted) boundary String -> String {
     for entry (items path) {
         when (and entry.widget.focusable entry.widget.enabled) { ^ entry.key }
         when (== entry.key boundary) { ^ "" }
@@ -205,7 +205,7 @@ fun dispatch-input app Ui input Input -> Boolean {
             owner := find-widget app overlay.owner
             ; Check the ordinary hit so clipped or covered anchors cannot receive input.
             ordinary := hit app (owner-surface app overlay.owner) input.x input.y
-            when (and (not (== ordinary nothing)) (contains-point owner.bounds input.x input.y)
+            when (and (not (== ordinary nothing)) (not (== owner nothing)) (contains-point owner.bounds input.x input.y)
                 (> (length (widget-path owner ordinary.key)) 0)) {
                 target := ordinary
             }

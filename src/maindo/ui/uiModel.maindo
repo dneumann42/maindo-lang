@@ -17,9 +17,10 @@ selected-role WidgetRole := next tab-role
 
 struct EventKind [
     name String
-    validate (| Callable Nothing) = nothing
+    validate (| (Object -> Object) Nothing) = nothing
 ]
-struct EventState payload Any bubble Boolean
+struct EventState payload Object bubble Boolean
+class Change Self.id String Self.value Object
 
 struct EventDelivery [
     kind EventKind
@@ -30,19 +31,19 @@ struct EventDelivery [
 ]
 generic handle-event Self EventDelivery -> Nothing
 class EventAction handle-event
-method handle-event action Callable delivery EventDelivery -> Nothing {
+method handle-event action (EventDelivery -> Object) delivery EventDelivery -> Nothing {
     action delivery
     nothing
 }
 struct EventHandler kind EventKind action EventAction
-struct EventRecord kind EventKind source String path List handled-by List consumed Boolean
+struct EventRecord kind EventKind source String path (List String) handled-by (List String) consumed Boolean
 
 struct Overlay [
     id String
     width Number
     height Number
-    body Callable
-    dismiss Callable
+    body (Number Number -> WidgetLike)
+    dismiss (-> Object)
     modal Boolean = false
 ]
 
@@ -55,11 +56,11 @@ struct Widget [
     focusable Boolean = false
     tab-index Number = 0
     enabled Boolean = true
-    emits List = []
-    after-layout (| Callable Nothing) = nothing
-    handlers List = []
-    children List = []
-    face (| Callable Nothing) = nothing
+    emits (List EventKind) = []
+    after-layout (| (Ui Mounted -> Object) Nothing) = nothing
+    handlers (List EventHandler) = []
+    children (List Widget) = []
+    face (| (Ui Mounted -> String) Nothing) = nothing
     wrap Boolean = true
     tooltip String = ""
     scroll-offset (| &+Number Nothing) = nothing
@@ -70,7 +71,7 @@ struct Mounted [
     key String
     widget Widget
     bounds Rect
-    children List
+    children (List Mounted)
 ]
 
 struct OverlayEntry [
@@ -85,11 +86,11 @@ struct Ui [
     focus &+String
     hover &+String
     pressed &+String
-    events &+List
-    route &+List
+    events (&+ (List EventRecord))
+    route (&+ (List Mounted))
     dispatching &+Boolean
     pointer (&+ (| Input Nothing)) = (&+ nothing)
-    overlays &+List = (&+ [])
+    overlays (&+ (List OverlayEntry)) = (&+ [])
 ]
 
 struct Input [

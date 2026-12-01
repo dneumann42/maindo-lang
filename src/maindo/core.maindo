@@ -64,11 +64,6 @@ command method forms... {
     `(maindo.Core.register-method ~(forms.[1]) ~(forms.[0]) (lambda ~@parameters))
 }
 
-fun not value -> Boolean {
-    when value { ^ false }
-    true
-}
-
 fun assert value {
     when (not value) { fail "assertion failed" }
 }
@@ -77,12 +72,12 @@ fun > left Number right Number -> Boolean {
     < right left
 }
 
-generic <= Self Any -> Boolean
-generic >= Self Any -> Boolean
-generic != Self Any -> Boolean
-generic % Self Any -> Any
-generic // Self Any -> Any
-generic ** Self Any -> Any
+generic <= Self Object -> Boolean
+generic >= Self Object -> Boolean
+generic != Self Object -> Boolean
+generic % Self Object -> Object
+generic // Self Object -> Object
+generic ** Self Object -> Object
 
 method <= left Number right Number -> Boolean {
     number-less-or-equal left right
@@ -92,7 +87,7 @@ method >= left Number right Number -> Boolean {
     number-less-or-equal right left
 }
 
-method != left Any right Any -> Boolean {
+method != left Object right Object -> Boolean {
     not (== (move left) (move right))
 }
 
@@ -108,10 +103,10 @@ method ** left Number right Number -> Number {
     number-power left right
 }
 
-generic + Self Any -> Any
-generic - Self Any -> Any
-generic * Self Any -> Any
-generic / Self Any -> Any
+generic + Self Object -> Object
+generic - Self Object -> Object
+generic * Self Object -> Object
+generic / Self Object -> Object
 
 method + left Number right Number -> Number {
     number-add left right
@@ -155,7 +150,7 @@ fun is-digit character Char -> Boolean {
     and (>= code 48) (<= code 57)
 }
 
-fun one-of value Any options List -> Boolean {
+fun one-of value Object options List -> Boolean {
     index := 0
     while (< index (length options)) {
         when (== value options.[index]) { ^ true }
@@ -193,10 +188,6 @@ generic ord Self -> Int
 
 class Enum low high next prev ord
 
-; Word spellings of the reference operators.
-fun shared value { &+ (move value) }
-fun unique value { &^ (move value) }
-fun weak owner { &! owner }
 
 ; Declaration syntax. The commands above run these while the program
 ; compiles, before Core's generics exist, so they use primitives such as
@@ -204,6 +195,9 @@ fun weak owner { &! owner }
 
 ; A type term such as Int, (List Int), or (| A B).
 fun type-node node -> Boolean { == (syntax-kind node) "type" }
+
+; The type a type term spells.
+fun node-type node -> Type { check-type (syntax-type node) Type }
 
 ; A type term that names a type without parameters, such as Point.
 fun type-name-node node -> Boolean {
@@ -231,7 +225,7 @@ fun type-binding label String declared definition {
 }
 
 ; type Name definition names a type.
-fun type-declarations forms List -> List {
+fun type-declarations forms (List Syntax) -> List {
     unless (and (== (length forms) 2) (type-name-node forms.[0]) (type-node forms.[1])) {
         fail "type expects a name and a type definition"
     }
@@ -240,12 +234,13 @@ fun type-declarations forms List -> List {
 
 ; A method of an enum operation on member, returning returns.
 fun enum-method operation domain expression returns {
+    when (== returns nothing) { ^ `(maindo.Core.method ~operation member ~domain { ~expression }) }
     `(maindo.Core.method ~operation member ~domain ~(syntax-annotate `{ ~expression } returns))
 }
 
 ; enum Name [Member ...] declares a symbol type for each member, Name as
 ; their union, and the Enum operations, which follow the members' order.
-fun enum-declarations forms List -> List {
+fun enum-declarations forms (List Syntax) -> List {
     unless (== (length forms) 2) { fail "enum expects a name and a list of members" }
     declared := forms.[0]
     members := forms.[1]
@@ -266,7 +261,7 @@ fun enum-declarations forms List -> List {
         when (one-of (syntax-type member) types) {
             fail (concat-text ["duplicate enum member: " (syntax-atom-text member)])
         }
-        types := append (move types) (syntax-type member)
+        types := append (move types) (node-type member)
         result := append (move result) (type-binding (syntax-atom-text member) member family)
         index := number-add index 1
     }
@@ -274,48 +269,45 @@ fun enum-declarations forms List -> List {
     result := append (move result) (type-binding label declared (make-type "Union" types))
     values := symbol (concat-text ["$enum-" label])
     result := append (move result) `($bind ~values ~members)
-    meta := make-type "Type" [(syntax-type declared)]
+    meta := make-type "Type" [(node-type declared)]
     last := members.[(number-subtract (length members) 1)]
     result := append (move result) (enum-method `maindo.Core.low meta members.[1] declared)
     result := append (move result) (enum-method `maindo.Core.high meta last declared)
     result := append (move result) (enum-method `maindo.Iterators.items meta \
-        `(maindo.Iterators.items ~values) `Callable)
+        `(maindo.Iterators.items ~values) nothing)
     result := append (move result) (enum-method `maindo.Core.next declared \
-        `(maindo.Core.$enum-member ~values member "next") declared)
+        `(maindo.Core.$enum-step ~values member 1) declared)
     result := append (move result) (enum-method `maindo.Core.prev declared \
-        `(maindo.Core.$enum-member ~values member "prev") declared)
+        `(maindo.Core.$enum-step ~values member -1) declared)
     append (move result) (enum-method `maindo.Core.ord declared \
-        `(maindo.Core.$enum-member ~values member "ord") `Int)
+        `(maindo.Core.$enum-ord ~values member) `Int)
 }
 
-; The member after or before member in members, wrapping around, or its
-; position.
-fun $enum-member members List member operation String {
+; The position of member in members.
+fun $enum-ord members List member -> Int {
     index := 0
-    count := length members
-    while (< index count) {
-        when (== members.[index] member) {
-            when (== operation "ord") { ^ index }
-            when (== operation "next") { ^ members.[(number-remainder (number-add index 1) count)] }
-            when (== operation "prev") {
-                ^ members.[(number-remainder (number-add index (number-subtract count 1)) count)]
-            }
-            fail (concat-text ["unknown enum operation: " operation])
-        }
+    while (< index (length members)) {
+        when (== members.[index] member) { ^ index }
         index := number-add index 1
     }
     fail "value is not an enum member"
 }
 
-fun class-declarations forms List { class-or-struct-declarations forms false }
-fun struct-declarations forms List { class-or-struct-declarations forms true }
+; The member offset places after member in members, wrapping around.
+fun $enum-step members List member offset Int {
+    count := length members
+    members.[(number-remainder (number-add ($enum-ord members member) (number-add count offset)) count)]
+}
+
+fun class-declarations forms (List Syntax) { class-or-struct-declarations forms false }
+fun struct-declarations forms (List Syntax) { class-or-struct-declarations forms true }
 
 ; class Name operations... declares a class whose members support the
 ; operations; a Self.field Type operand declares a field instead. struct
 ; Name fields... declares a class with the fields and a function Name that
 ; builds one. Both return nothing for forms that build a class or struct
 ; while the program runs.
-fun class-or-struct-declarations forms List constructor Boolean {
+fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     when (== (length forms) 0) {
         fail (if constructor { "struct expects arguments" } else { "class expects arguments" })
     }
@@ -397,10 +389,10 @@ fun class-or-struct-declarations forms List constructor Boolean {
     ]
 }
 
-; The parameters of a method form, operation parameters... body, each as
-; [parameter type-or-false]. A parameter's type is the type term after it
-; or the annotation on the symbol it binds.
-fun method-parameters forms List -> List {
+; The parameters of a method form, operation parameters... body, each as a
+; record of the parameter and its type, or nothing. A parameter's type is
+; the type term after it or the annotation on the symbol it binds.
+fun method-parameters forms (List Syntax) {
     result := []
     index := 1
     while (< (number-add index 1) (length forms)) {
@@ -409,51 +401,50 @@ fun method-parameters forms List -> List {
         unless (and (== (syntax-kind binding) "symbol") (< 0 (length (syntax-atom-text binding)))) {
             fail "method parameters must be symbols"
         }
-        annotation := or (syntax-type binding) false
+        annotation := syntax-type binding
         following := number-add index 1
         when (and (< (number-add following 1) (length forms)) (type-node forms.[following])) {
             index := following
             annotation := syntax-type forms.[index]
         }
-        result := append (move result) [parameter annotation]
+        result := append (move result) (record [parameter = parameter, annotation = annotation])
         index := number-add index 1
     }
     move result
 }
 
 ; Whether a method form declares a type or has a single parameter.
-fun typed-method-syntax forms List -> Boolean {
+fun typed-method-syntax forms (List Syntax) -> Boolean {
     typed := == (length forms) 2
     entries := method-parameters forms
     index := 0
     while (< index (length entries)) {
-        when entries.[index].[1] { typed := true }
+        when entries.[index].annotation { typed := true }
         index := number-add index 1
     }
     typed
 }
 
-; The parameter types of a method form, with Any for untyped parameters.
-fun method-types forms List -> List {
+; The parameter types of a method form, with Object for untyped parameters.
+fun method-types forms (List Syntax) -> List {
     types := []
     entries := method-parameters forms
     index := 0
     while (< index (length entries)) {
-        annotation := entries.[index].[1]
-        types := append (move types) (or annotation (make-type "Any" []))
+        types := append (move types) (or entries.[index].annotation (make-type "Object" []))
         index := number-add index 1
     }
     move types
 }
 
 ; A method form as a lambda whose parameters carry their types.
-fun typed-method-lambda forms List {
+fun typed-method-lambda forms (List Syntax) {
     parameters := []
     entries := method-parameters forms
     index := 0
     while (< index (length entries)) {
-        parameter := entries.[index].[0]
-        annotation := entries.[index].[1]
+        parameter := entries.[index].parameter
+        annotation := entries.[index].annotation
         when annotation { parameter := syntax-annotate parameter annotation }
         parameters := append (move parameters) parameter
         index := number-add index 1
@@ -464,7 +455,7 @@ fun typed-method-lambda forms List {
 
 ; Code for a list of the forms' values that leaves out each nothing, so a
 ; block can hold a conditional entry such as (if false x).
-fun present-list-code forms List {
+fun present-list-code forms (List Syntax) {
     code := '[]
     index := 0
     while (< index (length forms)) {

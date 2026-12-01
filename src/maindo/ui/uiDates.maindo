@@ -42,7 +42,7 @@ fun two-digits value Number -> String {
     if (< value 10) (interpolate "0" value) else (tostring value)
 }
 
-fun clock-options count Number -> List {
+fun clock-options count Number -> (List String) {
     labels := []
     for index (range 0 count) { labels := append (move labels) (two-digits index) }
     move labels
@@ -56,8 +56,9 @@ fun duration-picker id String value DurationValue (tab-index Number = 0) -> Widg
         gap = 1
         emits changed
         event changed delivery {
-            data := payload delivery
-            when (== data.id "preset") { @= value.amount presets.[data.value] }
+            data := change-payload delivery
+            index := data.value
+            when (and (== data.id "preset") (is index Number)) { @= value.amount presets.[index] }
             notify-change delivery id (record [amount = (@ value.amount), unit = (@ value.unit)])
         }
         int-number-field "amount" value.amount 1 1 99999 7 tab-index value.number

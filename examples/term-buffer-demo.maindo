@@ -26,6 +26,6 @@ render virtual
 echo (term.virtual-lines virtual)
 
 ; Native: uncomment to run the same `render` on stdout.
-; native := (term.native-term-buffer)
+; native := term.native-term-buffer
 ; (render native)
 ; (term.term-flush native)

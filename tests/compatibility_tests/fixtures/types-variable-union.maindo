@@ -1,0 +1,7 @@
+fun pick flag Boolean {
+    value := 1
+    when flag { value := "one" }
+    value
+}
+echo (pick true)
+count Int := pick false

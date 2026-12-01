@@ -17,7 +17,7 @@ constexpr std::pair<std::string_view, std::string_view> builtin_types[]{
     {"Tuple", "tuple"}, {"Ref", "reference"}, {"SharedRef", "shared reference"},
     {"UniqueRef", "unique reference"}, {"WeakRef", "weak reference"}, {"Callable", "callable"},
     {"Type", "type"}, {"Environment", "environment"}, {"Class", "class"}, {"Generic", "generic"},
-    {"Any", {}}, {"Never", {}}, {"Self", {}}, {"Int", {}}, {"Real", {}}, {"Number", {}},
+    {"Object", {}}, {"Never", {}}, {"Self", {}}, {"Int", {}}, {"Real", {}}, {"Number", {}},
     {"Function", {}}, {"Union", {}}, {"Intersection", {}}};
 
 // The classes of built-in values, by name. Int and Real share Number's capabilities.
@@ -111,7 +111,6 @@ struct DispatchCacheEntry
     std::uint32_t shape = 0;
     std::weak_ptr<const std::function<Object(std::vector<Object>)>> implementation;
     NativeProcedure native = nullptr;
-    std::optional<Type> self;
 };
 
 // These scalar variants have no value-dependent type membership. Symbols,
@@ -150,6 +149,44 @@ Type value_type(const Object &value)
 
 }
 
+Type type_of_value(const Object &value)
+{
+    std::vector<Type> members;
+    const auto unite = [&](Type container) {
+        std::ranges::sort(members, {}, [](const Type &type) { return type_text(type); });
+        members.erase(std::unique(members.begin(), members.end()), members.end());
+        if (members.empty()) container.subclass.push_back({"Never", {}});
+        else if (members.size() == 1) container.subclass.push_back(std::move(members.front()));
+        else container.subclass.push_back({"Union", std::move(members)});
+        return container;
+    };
+    if (const auto *list = value.get_if<List>())
+    {
+        for (const auto &item : list->items) members.push_back(type_of_value(item));
+        return unite({"List", {}});
+    }
+    if (const auto *record = value.get_if<Record>(); record && !record->namespace_record)
+    {
+        Type fields{"Record", {}};
+        for (const auto &[key, field] : record->values)
+        {
+            const auto *name = key.get_if<Symbol>();
+            if (!name) return {"Record", {}};
+            fields.subclass.push_back({"." + name->name, {type_of_value(field)}});
+        }
+        if (fields.subclass.empty()) return {"Record", {}};
+        std::ranges::sort(fields.subclass, {}, &Type::name);
+        return fields;
+    }
+    if (const auto *shared = value.get_if<SharedRef>(); shared && shared->value)
+        return {"SharedRef", {type_of_value(*shared->value)}};
+    if (const auto *unique = value.get_if<UniqueRef>(); unique && unique->value)
+        return {"UniqueRef", {type_of_value(*unique->value)}};
+    if (value.get_if<Symbol>()) return {"Symbol", {}};
+    if (value.get_if<Record>() || value.get_if<BorrowedRef>() || value.get_if<WeakRef>()) return {"Object", {}};
+    return value_type(value);
+}
+
 Type replace_self(Type type, const Type &self)
 {
     if (type.name == "Self") return self;
@@ -159,13 +196,6 @@ Type replace_self(Type type, const Type &self)
 
 namespace
 {
-
-bool matches_contract(const Object &value, const Type &type, const std::optional<Type> &self)
-{
-    if (type.name == "Self") return !self || has_type(value, *self);
-    if (!self || type.subclass.empty()) return has_type(value, type);
-    return has_type(value, replace_self(type, *self));
-}
 
 bool conforms(const Type &actual, const GenericRef &generic, const TypeScope &scope,
               const Object *value = nullptr)
@@ -178,7 +208,7 @@ bool conforms(const Type &actual, const GenericRef &generic, const TypeScope &sc
         for (std::size_t i = 0; i < method.types.size(); ++i)
         {
             const Type *parameter = generic->signature ? &generic->signature->subclass[i] : nullptr;
-            if (value && (!parameter || parameter->name == "Self" || parameter->name == "Any"))
+            if (value && (!parameter || parameter->name == "Self" || parameter->name == "Object"))
             {
                 if (!has_type(*value, method.types[i])) return false;
             }
@@ -190,7 +220,7 @@ bool conforms(const Type &actual, const GenericRef &generic, const TypeScope &sc
             }
             else
             {
-                const Type domain = parameter && parameter->name != "Any"
+                const Type domain = parameter && parameter->name != "Object"
                     ? replace_self(*parameter, actual) : actual;
                 if (!is_subtype(domain, method.types[i], scope)) return false;
             }
@@ -288,10 +318,34 @@ bool has_fields(const Class &klass)
         std::ranges::any_of(klass.capabilities, [](const auto &base) { return has_fields(*base); });
 }
 
+namespace
+{
+// A record type that lists its fields, as (Record .name String).
+bool field_record(const Type &type)
+{
+    return type.name == "Record" && !type.subclass.empty() && type.subclass.front().name.starts_with('.');
+}
+
+// The type of a field of a record type, or of a class or one of its capabilities.
+std::optional<Type> field_of(const Type &type, std::string_view name, const ClassRef &klass)
+{
+    if (field_record(type))
+    {
+        for (const auto &field : type.subclass)
+            if (std::string_view(field.name).substr(1) == name) return field.subclass.front();
+        return std::nullopt;
+    }
+    const auto *found = klass ? find_field(*klass, name) : nullptr;
+    if (!found) return std::nullopt;
+    return found->annotation.value_or(Type{"Object", {}});
+}
+}
+
 bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope)
 {
     const auto subtype = [&](const Type &left, const Type &right) { return is_subtype(left, right, scope); };
-    if (actual == expected || actual.name == "Never" || expected.name == "Any") return true;
+    if (actual == expected || actual.name == "Never" || (expected.name == "Object" && expected.subclass.empty()))
+        return true;
     if (actual.name == "Type" && expected.name == "Type")
         return expected.subclass.empty();
     if (actual.subclass.empty())
@@ -312,11 +366,40 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
         return std::ranges::any_of(actual.subclass, [&](const auto &type) { return subtype(type, expected); });
     if ((actual.name == "Generic" || actual.name == "Function") && expected.name == "Callable")
         return true;
+    if (actual.name.starts_with("$fn") && (expected.name == "Callable" || expected.name == "Function"))
+        return scope.closure_subtype(actual, expected);
+    // A List or Record type without parameters holds any items.
+    if (actual.subclass.empty() && actual.name == expected.name && (actual.name == "List" || actual.name == "Record"))
+    {
+        static const Type any_list{"List", {{"Object", {}}}};
+        return actual.name == "List" && subtype(any_list, expected);
+    }
+    const auto source = actual.subclass.empty() ? scope.class_named(actual.name) : ClassRef{};
+    if (field_record(expected) && (field_record(actual) || (source && has_fields(*source))))
+        return std::ranges::all_of(expected.subclass, [&](const Type &field) {
+            const auto found = field_of(actual, std::string_view(field.name).substr(1), source);
+            return found && subtype(*found, field.subclass.front());
+        });
+    if (field_record(actual) && expected.name == "Record")
+        return expected.subclass.size() != 2 || (subtype(Type{"Symbol", {}}, expected.subclass[0]) &&
+            std::ranges::all_of(actual.subclass, [&](const Type &field) {
+                return subtype(field.subclass.front(), expected.subclass[1]);
+            }));
     if (actual.name == expected.name)
     {
         if (expected.subclass.empty()) return true;
         if (actual.subclass.size() != expected.subclass.size()) return false;
-        if (is_reference_type(actual.name)) return false;
+        // A reference reads and writes its type exactly. A List type without
+        // parameters is a list of any items.
+        if (is_reference_type(actual.name))
+        {
+            const auto plain = [](const auto &plain, Type type) -> Type {
+                if (type.name == "List" && type.subclass.empty()) type.subclass.push_back({"Object", {}});
+                for (auto &member : type.subclass) member = plain(plain, std::move(member));
+                return type;
+            };
+            return plain(plain, actual) == plain(plain, expected);
+        }
         if (actual.name == "Function")
         {
             for (std::size_t i = 0; i + 1 < actual.subclass.size(); ++i)
@@ -328,7 +411,6 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
         return true;
     }
     if (!expected.subclass.empty()) return false;
-    const auto source = actual.subclass.empty() ? scope.class_named(actual.name) : ClassRef{};
     // A struct with fields is also a record of them.
     if (expected.name == "Record" && source && has_fields(*source)) return true;
     if (const auto target = scope.declared_class(expected.name))
@@ -344,14 +426,13 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
         }
         active.push_back(query);
         struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
-        if (has_fields(*target) && !(scope.open_records && actual.name == "Record"))
+        if (has_fields(*target))
         {
-            if (!source) return false;
+            if (!source && !field_record(actual)) return false;
             for (const auto &field : *target->fields)
             {
-                const auto *found = find_field(*source, field.name.name);
-                if (!found || (field.annotation && (!found->annotation ||
-                    !subtype(*found->annotation, *field.annotation)))) return false;
+                const auto found = field_of(actual, field.name.name, source);
+                if (!found || (field.annotation && !subtype(*found, *field.annotation))) return false;
             }
         }
         return std::ranges::all_of(target->requirements, [&](const auto &generic) {
@@ -378,7 +459,7 @@ thread_local std::array<FieldProof, 4096> field_proofs;
 
 bool has_type(const Object &value, const Type &type)
 {
-    if (type.name == "Any" || type.name == "?") return type.subclass.empty();
+    if (type.name == "Object") return type.subclass.empty();
     if (type.name == "Never") return false;
     if (type.name == "Type" && type.subclass.size() == 1)
     {
@@ -423,11 +504,7 @@ bool has_type(const Object &value, const Type &type)
         if (const auto *callable = value.get_if<Callable>())
             {
                 if (!callable->signature) return true;
-                auto known = *callable->signature;
-                if (known.subclass.size() != type.subclass.size()) return false;
-                for (std::size_t i = 0; i < known.subclass.size(); ++i)
-                    if (known.subclass[i].name == "?") known.subclass[i] = type.subclass[i];
-                return is_subtype(known, type);
+                return is_subtype(*callable->signature, type);
             }
         if (const auto *generic = value.get_if<GenericRef>())
             return (*generic)->signature && is_subtype(*(*generic)->signature, type);
@@ -443,9 +520,7 @@ bool has_type(const Object &value, const Type &type)
             if (!ref) return false;
             ++unstable_checks;
             auto binding = ref->binding.lock();
-            return binding && !binding->moved &&
-                (!binding->annotation || *binding->annotation == element) &&
-                has_type(binding->value, element);
+            return binding && has_type(binding->value, element);
         }
         if (type.name == "SharedRef")
         {
@@ -479,6 +554,11 @@ bool has_type(const Object &value, const Type &type)
     {
         const auto *record = value.get_if<Record>();
         if (const auto *instance = value.get_if<Struct>()) record = &instance->fields;
+        if (record && field_record(type))
+            return std::ranges::all_of(type.subclass, [&](const Type &field) {
+                const auto found = record->values.find(Symbol{field.name.substr(1)});
+                return found != record->values.end() && has_type(found->second, field.subclass.front());
+            });
         return record && (type.subclass.empty() || (type.subclass.size() == 2 &&
             std::ranges::all_of(record->values, [&](const auto &entry) {
                 return has_type(entry.first, type.subclass[0]) && has_type(entry.second, type.subclass[1]);
@@ -544,8 +624,8 @@ bool has_type(const Object &value, const Type &type)
 bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, bool comparison)
 {
     static const Type numeric{"Number", {}};
-    static const Type arithmetic{"Function", {{"Self", {}}, {"Any", {}}, {"Any", {}}}};
-    static const Type comparison_type{"Function", {{"Self", {}}, {"Any", {}}, {"Boolean", {}}}};
+    static const Type arithmetic{"Function", {{"Self", {}}, {"Object", {}}, {"Object", {}}}};
+    static const Type comparison_type{"Function", {{"Self", {}}, {"Object", {}}, {"Boolean", {}}}};
     const MethodReadLock lock;
     const auto &methods = generic->methods;
     return expected && generic->signature == (comparison ? comparison_type : arithmetic) &&
@@ -559,7 +639,7 @@ bool native_widget_measure(const Object &value)
     const auto *generic = value.get_if<GenericRef>();
     if (!generic) return false;
     static const Type signature{"Function", {{"Self", {}}, {"Number", {}}, {"Extent", {}}}};
-    static const std::vector<Type> parameters{{"Callable", {}}, {"Number", {}}};
+    static const std::vector<Type> parameters{{"Function", {{"Number", {}}, {"Extent", {}}}}, {"Number", {}}};
     const MethodReadLock lock;
     const auto &methods = (*generic)->methods;
     if ((*generic)->signature != signature || methods.size() != 1 ||
@@ -567,7 +647,7 @@ bool native_widget_measure(const Object &value)
     const auto &source = methods.front().implementation.source;
     // The implicit widget measurer is equivalent to this forwarding method.
     return source && !source->captures &&
-        source->expression == "(lambda callback Callable width Number -> Extent {(callback width)})";
+        source->expression == "(lambda callback (Number -> Extent) width Number -> Extent {(callback width)})";
 }
 
 void register_typed_method(const GenericRef &generic, std::vector<Type> types, const Callable &method)
@@ -587,33 +667,10 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
     invalidate_dispatch_cache();
 }
 
-bool check_field(const Class &klass, const Object &key, const Object &value)
+bool declares_field(const Class &klass, const Object &key)
 {
     const auto *name = key.get_if<Symbol>();
-    if (!name) return false;
-    const auto check_own_field = [&](const Class &current) {
-        if (!current.fields) return false;
-        const auto &fields = *current.fields;
-        const auto entry = std::ranges::find(fields, *name, &FieldSpec::name);
-        if (entry == fields.end()) return false;
-        if (entry->annotation && !has_type(value, *entry->annotation))
-            throw std::runtime_error("field " + name->name + " expects " +
-                                     type_text(*entry->annotation));
-        return true;
-    };
-    if (klass.capabilities.empty()) return check_own_field(klass);
-    bool found = false;
-    std::vector<const Class *> pending{&klass};
-    std::unordered_set<const Class *> visited;
-    while (!pending.empty())
-    {
-        const auto *current = pending.back();
-        pending.pop_back();
-        if (!visited.insert(current).second) continue;
-        found |= check_own_field(*current);
-        for (const auto &base : current->capabilities) pending.push_back(base.get());
-    }
-    return found;
+    return name && find_field(klass, name->name);
 }
 
 std::optional<Callable> find_method(const Class &klass, const GenericRef &generic)
@@ -666,24 +723,10 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     if (cached.generation == generation && cached.shape == shape &&
         !cached.generic.owner_before(generic) && !generic.owner_before(cached.generic))
     {
-        if (candidate && cached.native == candidate)
-            return {{}, cached.self, true};
+        if (candidate && cached.native == candidate) return {{}, true};
         if (auto implementation = cached.implementation.lock())
-            return {Callable{std::move(implementation), {}, {}, cached.native}, cached.self};
+            return {Callable{std::move(implementation), {}, {}, cached.native}};
     }
-
-    const bool enforce = generic->signature.has_value();
-    std::optional<Type> self;
-    if (enforce)
-        self = self_binding(*generic->signature, args.size(), [&](std::size_t i) { return value_type(args[i]); });
-    const auto check_arguments = [&] {
-        for (std::size_t i = 0; i < args.size(); ++i)
-            if (!matches_contract(args[i], generic->signature->subclass[i], self))
-                throw std::runtime_error("argument violates generic signature for " + generic->name);
-    };
-    // A symbol's singleton type can be narrower than the selected method's Self domain.
-    const bool symbol_self = self && is_symbol_type(*self);
-    if (enforce && !symbol_self) check_arguments();
 
     std::optional<Callable> selected;
     bool has_typed_methods = false;
@@ -714,32 +757,17 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
         if (winner)
         {
             selected = winner->implementation;
-            const auto unconstrained = [](const Type &type) {
-                return type.subclass.empty() && (type.name == "Any" || type.name == "?");
-            };
             // A sole unconditional method is also independent of value shape.
             const bool universal = !shape && methods.size() == 1 &&
-                std::ranges::all_of(winner->types, unconstrained) &&
-                (!enforce || std::ranges::all_of(
-                    std::span(generic->signature->subclass).first(args.size()), unconstrained));
-            if ((shape && !symbol_self) || universal)
-                cached = {generic, generation, shape, selected->value, selected->native, self};
-            if (symbol_self)
-                for (std::size_t i = 0; i < args.size(); ++i)
-                    if (generic->signature->subclass[i] == Type{"Self", {}} &&
-                        is_subtype(winner->types[i], Type{"Symbol", {}}))
-                    {
-                        self = winner->types[i];
-                        break;
-                    }
+                std::ranges::all_of(winner->types, [](const Type &type) { return type == Type{"Object", {}}; });
+            if (shape || universal) cached = {generic, generation, shape, selected->value, selected->native};
         }
     }
     if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
-    if (enforce && symbol_self) check_arguments();
     if (selected)
     {
-        if (candidate && selected->native == candidate) return {{}, std::move(self), true};
-        return {std::move(*selected), std::move(self)};
+        if (candidate && selected->native == candidate) return {{}, true};
+        return {std::move(*selected)};
     }
     if (has_typed_methods)
     {
@@ -755,21 +783,9 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
                              (args.empty() ? "" : " on class " + class_of(args.front())->name));
 }
 
-void check_dispatch_result(const GenericRef &generic, const std::optional<Type> &self,
-                           const Object &result)
-{
-    if (!generic->signature) return;
-    const auto &type = generic->signature->subclass.back();
-    if (!matches_contract(result, type, self))
-        throw std::runtime_error("result violates generic signature for " + generic->name);
-}
-
 Object dispatch(const GenericRef &generic, std::vector<Object> args)
 {
-    auto target = prepare_dispatch(generic, args);
-    auto result = (*target.implementation.value)(std::move(args));
-    check_dispatch_result(generic, target.self, result);
-    return result;
+    return (*prepare_dispatch(generic, args).implementation.value)(std::move(args));
 }
 
 }

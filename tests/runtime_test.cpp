@@ -49,7 +49,7 @@ TEST_CASE("Rest parameters bind fixed arguments by the regular rule")
     CHECK(maindo::eval(Read("fun g a b rest... { [a b rest] }\ng 1 (b = 2)")) ==
           Object{List{{Number{1}, Number{2}, List{}}}});
     CHECK_THROWS_WITH(maindo::eval(Read("fun g a b rest... { [a b rest] }\ng 2 (a = 1)")),
-                      "duplicate argument: a");
+                      "duplicate argument a");
     CHECK_THROWS_WITH(maindo::eval(Read("fun f a b { [a b] }\nf 2 (a = 1)")),
-                      "duplicate argument: a");
+                      "duplicate argument a");
 }

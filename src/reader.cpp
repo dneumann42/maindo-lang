@@ -428,12 +428,17 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
 // may be empty and read type forms; \( and .[ hold one expression.
 Node ReadGroup(Reader &reader, std::size_t opener, char closing, bool parenthesized)
 {
+    reader.readPath = false;
     auto terms = ReadTerms(reader, closing, true);
     if (reader.atEof())
         Fail(reader, opener, std::string("expected '") + closing + "'");
     if (!parenthesized && terms.empty())
         Fail(reader, "expected an expression");
-    auto expression = Combine(reader, std::move(terms), parenthesized);
+    // (m.name) calls the value at the path, just as (name) calls name.
+    const bool call_path = parenthesized && terms.size() == 1 && reader.readPath;
+    const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
+    auto expression = call_path ? Node{Type::List, {}, std::move(terms), offset}
+                                : Combine(reader, std::move(terms), parenthesized);
     reader.next();
     return expression;
 }
@@ -647,12 +652,15 @@ Node ReadPrimary(Reader &reader)
     case '~':
     {
         if (!reader.templates) Fail(reader, "~ belongs inside a ` template");
-        // ~ inserts one name or parenthesized expression; a .field or .[i]
-        // after it belongs to the template.
+        // ~ inserts one name, or the expression between parentheses as \( does
+        // in a string; a .field or .[i] after it belongs to the template.
         const bool splice = Peek(reader, 1) == '@';
         reader.next(splice ? 2 : 1);
         --reader.templates;
-        auto value = ReadPrimary(reader);
+        const auto opener = reader.index;
+        auto value = reader.chr() == '('
+            ? (reader.next(), ReadGroup(reader, opener, ')', false))
+            : ReadPrimary(reader);
         ++reader.templates;
         return Form(splice ? "$splice" : "$insert", {std::move(value)});
     }
@@ -684,8 +692,10 @@ Node ReadTerm(Reader &reader)
         reader.next(3);
         expression.lexeme += "...";
     }
+    reader.readPath = false;
     while (reader.chr() == '.')
     {
+        reader.readPath = true;
         nesting.descend();
         std::vector<Node> operands;
         operands.reserve(3);

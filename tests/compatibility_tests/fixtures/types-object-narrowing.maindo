@@ -1,0 +1,6 @@
+fun increment value Object {
+    when (is value Int) { ^ + value 1 }
+    0
+}
+echo (increment 41) (increment "x")
+fun careless value Object { + value 1 }

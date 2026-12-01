@@ -29,7 +29,7 @@ fun change-choice delivery EventDelivery id String value &+Number next Number {
     nothing
 }
 
-fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> Widget {
+fun tab-strip id String labels (List String) selected &+Number (tab-index Number = 0) -> Widget {
     widget "tab-strip" {
         id = id
         width = (grow)
@@ -39,7 +39,7 @@ fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> 
         tab-index = tab-index
         emits changed
         event key-event delivery {
-            next := choice-key (payload delivery) (@ selected) (length labels)
+            next := choice-key (input-payload delivery) (@ selected) (length labels)
             if (< next 0) { reemit delivery } else { change-choice delivery id selected next }
         }
         do {
@@ -63,7 +63,7 @@ fun tab-strip id String labels List selected &+Number (tab-index Number = 0) -> 
     }
 }
 
-fun tabbed-view id String labels List selected &+Number body Callable -> Widget {
+fun tabbed-view id String labels (List String) selected &+Number body (Number -> Object) -> Widget {
     column {
         id = id
         width = (grow)
@@ -78,7 +78,8 @@ struct Disclosure [
     offset &+Number = (&+ 0)
 ]
 
-fun disclosure title String id String state Disclosure options List option Callable choose Callable (tab-index Number = 0) -> Widget {
+fun disclosure title String id String state Disclosure options List option (Number -> String) \
+    choose (EventDelivery Number -> Object) (tab-index Number = 0) -> Widget {
     count := length options
     anchor := widget "disclosure" {
         id = id
@@ -105,7 +106,7 @@ fun disclosure title String id String state Disclosure options List option Calla
             reemit delivery
         }
         event key-event delivery {
-            input := payload delivery
+            input := input-payload delivery
             next := choice-key input (@ state.cursor) count
             cond {
                 (== input.name "escape") = { @= state.open false }
@@ -118,7 +119,7 @@ fun disclosure title String id String state Disclosure options List option Calla
         }
         event wheel-event delivery {
             if (and (@ state.open) (> count 0)) {
-                @= state.cursor (choice-index (+ (@ state.cursor) (payload delivery).delta) count)
+                @= state.cursor (choice-index (+ (@ state.cursor) (input-payload delivery).delta) count)
             } else { reemit delivery }
         }
     }
@@ -157,7 +158,7 @@ fun disclosure title String id String state Disclosure options List option Calla
 }
 
 fun focus-within delivery EventDelivery -> Boolean {
-    entries := widget-path (scene delivery.app) (payload delivery)
+    entries := widget-path (scene delivery.app) (key-payload delivery)
     for entry (items entries) {
         when (== entry.key delivery.current) { ^ true }
     }
@@ -170,7 +171,7 @@ fun parent-key delivery EventDelivery -> String {
     ""
 }
 
-fun combo-box id String options List selected &+Number state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
+fun combo-box id String options (List String) selected &+Number state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
     index := @ selected
     face := if (and (>= index 0) (< index (length options))) options.[index] else placeholder
     when (and (not (@ state.open)) (>= index 0) (< index (length options))) { @= state.cursor index }

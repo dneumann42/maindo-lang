@@ -1,0 +1,2 @@
+generic area Self -> Number
+fun install { method area self String -> Number { 3 } }

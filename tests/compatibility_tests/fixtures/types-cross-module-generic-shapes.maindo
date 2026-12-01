@@ -1,0 +1,4 @@
+export [Circle area]
+struct Circle radius Number
+generic area Self -> Number
+method area shape Circle -> Number { * 3 (* shape.radius shape.radius) }

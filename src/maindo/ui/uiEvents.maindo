@@ -1,6 +1,6 @@
 include uiModel
 
-fun define-event name String (validate (| Callable Nothing) = nothing) -> EventKind {
+fun define-event name String (validate (| (Object -> Object) Nothing) = nothing) -> EventKind {
     EventKind name validate
 }
 
@@ -14,8 +14,22 @@ pointer-up := define-event "PointerUp"
 pointer-move := define-event "PointerMove"
 wheel-event := define-event "Wheel"
 
-fun on kind EventKind action Any -> EventHandler { EventHandler kind action }
+fun on kind EventKind action EventAction -> EventHandler { EventHandler kind action }
 fun payload delivery EventDelivery { (@ delivery.state).payload }
+
+; The payloads of the built-in events: an Input for key and pointer events,
+; the other widget's key for focus events, and a record of the widget id and
+; its new value for changed events.
+fun input-payload delivery EventDelivery -> Input { check-type (payload delivery) Input }
+fun key-payload delivery EventDelivery -> String { check-type (payload delivery) String }
+fun change-payload delivery EventDelivery -> Change { check-type (payload delivery) Change }
+
+; The mounted widget the delivery is currently at.
+fun current-entry delivery EventDelivery -> Mounted {
+    entry := find-widget delivery.app delivery.current
+    when (== entry nothing) { fail "the current widget is not mounted" }
+    entry
+}
 fun set-payload delivery EventDelivery value {
     state := @ delivery.state
     validator := delivery.kind.validate
@@ -39,13 +53,13 @@ fun ui -> Ui {
 }
 
 fun scene app Ui { @ app.mounted }
-fun event-log app Ui -> List { @ app.events }
+fun event-log app Ui -> (List EventRecord) { @ app.events }
 fun focused-key app Ui -> String { @ app.focus }
 fun focused app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.focus)) }
 fun hovered app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.hover)) }
 fun pressed app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.pressed)) }
 
-fun widget-path root key String -> List {
+fun widget-path root key String -> (List Mounted) {
     when (== root nothing) { ^ [] }
     when (== root.key key) { ^ [root] }
     for child (items root.children) {
@@ -61,7 +75,7 @@ fun find-widget app Ui key String {
     nothing
 }
 
-fun overlays app Ui -> List { @ app.overlays }
+fun overlays app Ui -> (List OverlayEntry) { @ app.overlays }
 
 fun is-overlay app Ui key String -> Boolean {
     for entry (items (overlays app)) {
@@ -93,7 +107,7 @@ fun current-widget-key app Ui -> String {
 
 fun event-depth app Ui -> Number { length (@ app.route) }
 
-fun with-route app Ui entries List dispatching Boolean action Callable {
+fun with-route app Ui entries (List Mounted) dispatching Boolean action Callable {
     saved := @ app.route
     was-dispatching := @ app.dispatching
     @= app.route (move entries)
@@ -112,7 +126,7 @@ fun with-route app Ui entries List dispatching Boolean action Callable {
 
 ; Keep the current frame in scope for introspection. Nested emits start one
 ; frame above it, carrying their own payload and propagation flag.
-fun invoke-handler app Ui route List at Number handler EventHandler delivery EventDelivery {
+fun invoke-handler app Ui route (List Mounted) at Number handler EventHandler delivery EventDelivery {
     outer := []
     for index (range at (length route)) {
         outer := append (move outer) route.[index]
@@ -120,7 +134,7 @@ fun invoke-handler app Ui route List at Number handler EventHandler delivery Eve
     with-route app (move outer) true (lambda { handle-event handler.action delivery })
 }
 
-fun matching-handler handlers List kind EventKind {
+fun matching-handler handlers (List EventHandler) kind EventKind {
     index := 0
     while (< index (length handlers)) {
         handler := handlers.[index]
@@ -130,7 +144,7 @@ fun matching-handler handlers List kind EventKind {
     nothing
 }
 
-fun dispatch-route app Ui route List source String kind EventKind value (boundary String = "") -> Boolean {
+fun dispatch-route app Ui route (List Mounted) source String kind EventKind value (boundary String = "") -> Boolean {
     state := &+ (EventState nothing false)
     delivery := EventDelivery kind source source state app
     set-payload delivery value

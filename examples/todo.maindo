@@ -33,7 +33,9 @@ fun edit todos action target {
   ^ result
 }
 
-todos := &+ []
+; Each task is a record of its text and whether it is done.
+class Task Self.text String Self.done Boolean
+todos (&+ (List Task)) := &+ []
 while true {
   draw (read-ref todos)
   action := read-line "> "

@@ -138,94 +138,96 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
 namespace
 {
 // Keep existing entries in order. Generated IR uses their numeric identifiers.
-// The last column is the type of the result, when one type describes it.
+// The last column is the primitive's type: alternatives separated by ';', each
+// parameter types -> result type, with lowercase names as type variables.
+// The type checker types the primitives whose column is empty itself.
 #define MAINDO_PRIMITIVES(X) \
-    X(List, "list", -1, ) \
-    X(CollectionParts, "collection-parts", 2, ) \
-    X(Characters, "characters", 1, List) \
-    X(OpaqueText, "opaque-text", 1, ) \
-    X(ToText, "to-text", 1, String) \
-    X(ToSource, "to-source", 1, String) \
-    X(ConcatText, "concat-text", 1, String) \
-    X(Write, "write", 1, ) \
-    X(ReadInputLine, "read-input-line", 1, ) \
-    X(ErrorDetails, "error-details", 1, ) \
-    X(Number, "number", 1, ?) \
-    X(Symbol, "symbol", 1, ) \
-    X(Char, "char", 1, Char) \
-    X(Codepoint, "codepoint", 1, Int) \
-    X(Byte, "byte", 1, ) \
-    X(Fail, "fail", 1, Never) \
-    X(RaiseValue, "raise-value", 1, Never) \
-    X(Exec, "exec-words", 1, ) \
-    X(ReadSourceFile, "read-source-file", 1, ) \
-    X(SourceParts, "source-parts", 2, ) \
-    X(SameSourceSyntax, "same-source-syntax", 2, ) \
-    X(TextColumn, "text-column", 2, ) \
-    X(SyntaxSymbolName, "syntax-symbol-name", 1, ) \
-    X(SyntaxAtomText, "syntax-atom-text", 1, ) \
-    X(FieldSpecification, "field-specification", 1, ) \
-    X(Equal, "==", 2, Boolean) \
-    X(SharedReference, "&+", 1, ) \
-    X(UniqueReference, "&^", 1, ) \
-    X(WeakReference, "&!", 1, ) \
-    X(FileStreamOperations, "file-stream-operations", 2, ) \
-    X(StringStreamOperations, "string-stream-operations", 1, ) \
-    X(ProgramArguments, "program-arguments", 0, ) \
-    X(Lock, "lock", 1, ) \
-    X(Length, "length", 1, Int) \
-    X(Append, "append", 2, ) \
-    X(Record, "record", 1, Record) \
-    X(Pair, "pair", 2, ) \
-    X(Member, ".", 2, ) \
-    X(MakeStruct, "make-struct", 2, ) \
-    X(MakeClass, "make-class", 3, ) \
-    X(MakeFieldClass, "make-field-class", 3, ) \
-    X(RegisterMethod, "register-method", 3, ) \
-    X(ClassOf, "class-of", 1, ) \
-    X(ClassName, "class-name", 1, String) \
-    X(ClassCapabilities, "class-capabilities", 1, ) \
-    X(Generic, "make-generic", 2, Generic) \
-    X(DeclareGeneric, "declare-generic", 3, Generic) \
-    X(DeclareType, "declare-type", 2, ) \
-    X(TypeValue, "$type-value", 1, ) \
-    X(DeclareClass, "declare-class", 3, ) \
-    X(Is, "is", 2, Boolean) \
-    X(Supports, "supports", 2, Boolean) \
-    X(CheckType, "check-type", 2, ) \
-    X(MakeEnvironment, "make-environment", 0, ) \
-    X(EnvironmentDefine, "environment-define", 3, ) \
-    X(EnvironmentNames, "environment-names", 1, ) \
-    X(RegisterTypedMethod, "register-typed-method", 3, ) \
-    X(Index, "[]", 2, ) \
-    X(NumberAdd, "number-add", 2, ) \
-    X(NumberSubtract, "number-subtract", 2, ) \
-    X(NumberMultiply, "number-multiply", 2, ) \
-    X(NumberDivide, "number-divide", 2, ) \
-    X(NumberRemainder, "number-remainder", 2, ) \
-    X(NumberFloorDivide, "number-floor-divide", 2, ) \
-    X(RealPower, "real-power", 2, ) \
-    X(Less, "<", 2, ) \
-    X(NumberLessOrEqual, "number-less-or-equal", 2, ) \
-    X(TerminalSize, "terminal-size", 0, ) \
-    X(TerminalWait, "terminal-wait", 2, ) \
-    X(TerminalPaste, "terminal-paste", 0, ) \
-    X(TerminalRaster, "$terminal-raster", 3, ) \
-    X(TerminalText, "$terminal-text", 1, ) \
-    X(TerminalLines, "$terminal-lines", 2, ) \
-    X(TerminalDiff, "$terminal-grid-diff", 3, ) \
-    X(AppendRef, "$append-list-ref", 2, ) \
-    X(NativeLayout, "$native-layout", 3, ) \
-    X(MountedHasKey, "$mounted-has-key", 2, ) \
-    X(TerminalComposite, "$terminal-composite", 2, ) \
-    X(SyntaxForm, "syntax-form", 1, ) \
-    X(SyntaxPair, "syntax-pair", 1, ) \
-    X(SyntaxAnnotate, "syntax-annotate", 2, ) \
-    X(FreshName, "fresh-name", 1, ) \
-    X(SyntaxKind, "syntax-kind", 1, ) \
-    X(SyntaxType, "syntax-type", 1, ) \
-    X(MakeType, "make-type", 2, ) \
-    X(SyntaxAt, "syntax-at", 2, )
+    X(List, "list", -1, "") \
+    X(CollectionParts, "collection-parts", 2, "Generic Object -> Object") \
+    X(Characters, "characters", 1, "String -> (List Char)") \
+    X(OpaqueText, "opaque-text", 1, "Object -> String") \
+    X(ToText, "to-text", 1, "Object -> String") \
+    X(ToSource, "to-source", 1, "Object -> String") \
+    X(ConcatText, "concat-text", 1, "(List (| String Char)) -> String") \
+    X(Write, "write", 1, "String -> Nothing") \
+    X(ReadInputLine, "read-input-line", 1, "String -> (| String Nothing)") \
+    X(ErrorDetails, "error-details", 1, "Object -> (| String Nothing)") \
+    X(Number, "number", 1, "String -> (| Int Real Nothing)") \
+    X(Symbol, "symbol", 1, "String -> Symbol") \
+    X(Char, "char", 1, "(| String Number) -> Char") \
+    X(Codepoint, "codepoint", 1, "Char -> Int") \
+    X(Byte, "byte", 1, "Number -> String") \
+    X(Fail, "fail", 1, "String -> Never") \
+    X(RaiseValue, "raise-value", 1, "Object -> Never") \
+    X(Exec, "exec-words", 1, "(List String) -> String") \
+    X(ReadSourceFile, "read-source-file", 1, "String -> String") \
+    X(SourceParts, "source-parts", 2, "String String -> (Record .children (List Record) .kind String .multiline Boolean .text String)") \
+    X(SameSourceSyntax, "same-source-syntax", 2, "String String -> Boolean") \
+    X(TextColumn, "text-column", 2, "String Number -> Real") \
+    X(SyntaxSymbolName, "syntax-symbol-name", 1, "Syntax -> String") \
+    X(SyntaxAtomText, "syntax-atom-text", 1, "Syntax -> String") \
+    X(FieldSpecification, "field-specification", 1, "Syntax -> List") \
+    X(Equal, "==", 2, "Object Object -> Boolean") \
+    X(SharedReference, "&+", 1, "") \
+    X(UniqueReference, "&^", 1, "") \
+    X(WeakReference, "&!", 1, "(SharedRef a) -> (WeakRef a); Nothing -> (WeakRef Never)") \
+    X(FileStreamOperations, "file-stream-operations", 2, "String String -> (List Callable)") \
+    X(StringStreamOperations, "string-stream-operations", 1, "String -> (List Callable)") \
+    X(ProgramArguments, "program-arguments", 0, "-> (List String)") \
+    X(Lock, "lock", 1, "(WeakRef a) -> (| (SharedRef a) Nothing); Nothing -> Nothing") \
+    X(Length, "length", 1, "(| List String Syntax) -> Int") \
+    X(Append, "append", 2, "(List a) b -> (List (| a b))") \
+    X(Record, "record", 1, "") \
+    X(Pair, "pair", 2, "Object Object -> Tuple") \
+    X(Member, ".", 2, "") \
+    X(MakeStruct, "make-struct", 2, "") \
+    X(MakeClass, "make-class", 3, "String (List Class) List -> Class") \
+    X(MakeFieldClass, "make-field-class", 3, "String (List Class) List -> Class") \
+    X(RegisterMethod, "register-method", 3, "") \
+    X(ClassOf, "class-of", 1, "Object -> Class") \
+    X(ClassName, "class-name", 1, "Class -> String") \
+    X(ClassCapabilities, "class-capabilities", 1, "Class -> (List Class)") \
+    X(Generic, "make-generic", 2, "String Int -> Generic") \
+    X(DeclareGeneric, "declare-generic", 3, "") \
+    X(DeclareType, "declare-type", 2, "") \
+    X(TypeValue, "$type-value", 1, "Type -> Object") \
+    X(DeclareClass, "declare-class", 3, "") \
+    X(Is, "is", 2, "") \
+    X(Supports, "supports", 2, "Object Generic -> Boolean") \
+    X(CheckType, "check-type", 2, "") \
+    X(MakeEnvironment, "make-environment", 0, "-> Environment") \
+    X(EnvironmentDefine, "environment-define", 3, "Environment (| Symbol String) Object -> Nothing") \
+    X(EnvironmentNames, "environment-names", 1, "Environment -> (List Symbol)") \
+    X(RegisterTypedMethod, "register-typed-method", 3, "") \
+    X(Index, "[]", 2, "(List a) Number -> a; String Number -> Char; Syntax Number -> Syntax; Tuple Number -> Object") \
+    X(NumberAdd, "number-add", 2, "Int Int -> Int; Real Number -> Real; Number Real -> Real; Number Number -> Number") \
+    X(NumberSubtract, "number-subtract", 2, "Int Int -> Int; Real Number -> Real; Number Real -> Real; Number Number -> Number") \
+    X(NumberMultiply, "number-multiply", 2, "Int Int -> Int; Real Number -> Real; Number Real -> Real; Number Number -> Number") \
+    X(NumberDivide, "number-divide", 2, "Number Number -> Real") \
+    X(NumberRemainder, "number-remainder", 2, "Int Int -> Int; Real Number -> Real; Number Real -> Real; Number Number -> Number") \
+    X(NumberFloorDivide, "number-floor-divide", 2, "Int Int -> Int; Real Number -> Real; Number Real -> Real; Number Number -> Number") \
+    X(RealPower, "real-power", 2, "Number Number -> Real") \
+    X(Less, "<", 2, "Number Number -> Boolean") \
+    X(NumberLessOrEqual, "number-less-or-equal", 2, "Number Number -> Boolean") \
+    X(TerminalSize, "terminal-size", 0, "-> (| (Record .height Int .width Int) Nothing)") \
+    X(TerminalWait, "terminal-wait", 2, "Number Number -> Boolean") \
+    X(TerminalPaste, "terminal-paste", 0, "-> String") \
+    X(TerminalRaster, "$terminal-raster", 3, "Surface Viewport List -> (List (List Cell))") \
+    X(TerminalText, "$terminal-text", 1, "String -> String") \
+    X(TerminalLines, "$terminal-lines", 2, "String (| Number Nothing) -> (List (Record .text String .width Real))") \
+    X(TerminalDiff, "$terminal-grid-diff", 3, "(List (List Cell)) (List (List Cell)) (Number -> String) -> String") \
+    X(AppendRef, "$append-list-ref", 2, "(SharedRef (List a)) a -> Nothing") \
+    X(NativeLayout, "$native-layout", 3, "Node Viewport List -> (| Placement Nothing); Widget Viewport List -> (| (Record .hooks Boolean .tree Mounted) Nothing)") \
+    X(MountedHasKey, "$mounted-has-key", 2, "Object Object -> Boolean") \
+    X(TerminalComposite, "$terminal-composite", 2, "(List (List Cell)) List -> (List (List Cell))") \
+    X(SyntaxForm, "syntax-form", 1, "List -> Syntax") \
+    X(SyntaxPair, "syntax-pair", 1, "List -> Syntax") \
+    X(SyntaxAnnotate, "syntax-annotate", 2, "Syntax (| Type Syntax) -> Syntax") \
+    X(FreshName, "fresh-name", 1, "(| Syntax Symbol String) -> Syntax") \
+    X(SyntaxKind, "syntax-kind", 1, "Syntax -> String") \
+    X(SyntaxType, "syntax-type", 1, "Syntax -> (| Type Nothing)") \
+    X(MakeType, "make-type", 2, "String (List Type) -> Type") \
+    X(SyntaxAt, "syntax-at", 2, "Object Syntax -> Syntax")
 
 enum class Opcode : std::uint32_t
 {
@@ -235,7 +237,7 @@ enum class Opcode : std::uint32_t
 };
 
 constexpr Primitive primitive_table[]{
-#define MAINDO_PRIMITIVE(id, name, arity, result) {name, arity, static_cast<std::uint32_t>(Opcode::id), #result},
+#define MAINDO_PRIMITIVE(id, name, arity, type) {name, arity, static_cast<std::uint32_t>(Opcode::id), type},
     MAINDO_PRIMITIVES(MAINDO_PRIMITIVE)
 #undef MAINDO_PRIMITIVE
 };
@@ -308,7 +310,8 @@ Object source_part(const SourcePart &part, std::string_view source)
                     if (gap[i] == '\n' || (gap[i] == '\r' && gap.substr(i + 1, 1) != "\n"))
                         ++lines;
                 if (lines > 1)
-                    children.items.emplace_back(Record{{{Symbol{"kind"}, String{"blank"}}}});
+                    children.items.emplace_back(Record{{{Symbol{"kind"}, String{"blank"}}, {Symbol{"text"}, String{}},
+                        {Symbol{"multiline"}, Boolean{false}}, {Symbol{"children"}, List{}}}});
             }
             if (term)
             {
@@ -1082,7 +1085,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             throw std::runtime_error("struct expects a field record");
         if (klass->fields)
             for (const auto &[key, value] : fields->values)
-                if (!check_field(*klass, key, value))
+                if (!declares_field(*klass, key))
                 {
                     const auto *field = key.get_if<Symbol>();
                     throw std::runtime_error("undeclared field in class " + klass->name +
@@ -1252,10 +1255,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return terminal_size();
     case Opcode::TerminalWait:
     {
-        const auto *columns = args[0].get_if<Int>();
-        const auto *rows = args[1].get_if<Int>();
-        if (!columns || !rows) throw std::runtime_error("terminal-wait expects integer dimensions");
-        return Boolean{wait_terminal_input(columns->value, rows->value)};
+        return Boolean{wait_terminal_input(static_cast<std::int64_t>(as_real(args[0])),
+                                           static_cast<std::int64_t>(as_real(args[1])))};
     }
     case Opcode::TerminalPaste:
         return read_terminal_paste();

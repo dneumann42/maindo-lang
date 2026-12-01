@@ -6,5 +6,5 @@ assert (== (eval quoted) 42)
 assert (== (eval (read "(+ base 2)")) 42)
 assert (== (eval "(+ base 2)") 42)
 assert (== (eval (list '+ base 2)) 42)
-callback := eval "lambda value { + value 2 }"
+callback := check-type (eval "lambda value { + value 2 }") (Number -> Object)
 assert (== (callback 40) 42)

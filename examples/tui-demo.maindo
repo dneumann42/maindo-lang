@@ -30,7 +30,9 @@ duration := (DurationValue)
 notes := &+ "An editable document.\nTry arrows, selection, undo and redo."
 notes-editor := (EditorState)
 
-stock := [["Apples" 12] ["Pears" 8] ["Plums" 19] ["Peaches" 4] ["Quinces" 7]]
+stock := [(record [name = "Apples", units = 12]) (record [name = "Pears", units = 8])
+    (record [name = "Plums", units = 19]) (record [name = "Peaches", units = 4])
+    (record [name = "Quinces", units = 7])]
 stock-sort := &+ (ui.TableSort 1)
 stock-offset := &+ 0
 stock-row := &+ -1
@@ -61,7 +63,7 @@ controls := ui.slot (with {
 
 records := ui.slot (with {
     ui.widget-list {
-        ui.data-table "stock" [(ui.TableColumn "Name" 14) (ui.TableColumn "Units" 8)]             (length stock) (lambda row column { ui.table-text stock.[row].[column] 8 })             stock-sort stock-offset (selected = stock-row) (rows = 3)             (compare = (lambda left right column { - stock.[left].[1] stock.[right].[1] }))
+        ui.data-table "stock" [(ui.TableColumn "Name" 14) (ui.TableColumn "Units" 8)]             (length stock) (lambda row column { ui.table-text (if (== column 0) stock.[row].name else stock.[row].units) 8 })             stock-sort stock-offset (selected = stock-row) (rows = 3)             (compare = (lambda left right column { - stock.[left].units stock.[right].units }))
         ui.line-chart "stock-chart" [sales returns] 30 5
     }
 })
@@ -71,7 +73,7 @@ view := lambda {
         padding = 1
         gap = 1
         event ui.changed delivery {
-            change := ui.payload delivery
+            change := ui.change-payload delivery
             @= status (interpolate "Changed " change.id)
         }
         ui.row {

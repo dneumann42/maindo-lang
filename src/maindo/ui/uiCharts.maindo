@@ -6,15 +6,15 @@ use maindo.Layout import [infinity]
 
 struct ChartLine [
     label String
-    values List
+    values (List Object)
     visible &+Boolean = (&+ true)
 ]
 
-fun chart-value value Any -> Boolean {
-    and (is value Number) (< (- 0 infinity) value) (< value infinity)
+fun finite value Number -> Boolean {
+    and (< (- 0 infinity) value) (< value infinity)
 }
 
-fun chart-range series List -> Record {
+fun chart-range series (List ChartLine) {
     low-value := 0
     high-value := 0
     count := 0
@@ -22,7 +22,7 @@ fun chart-range series List -> Record {
         when (@ line.visible) {
             count := LayoutResolve.larger count (length line.values)
             for value (items line.values) {
-                when (chart-value value) {
+                when (and (is value Number) (finite value)) {
                     low-value := LayoutResolve.smaller low-value value
                     high-value := LayoutResolve.larger high-value value
                 }
@@ -38,7 +38,7 @@ fun chart-sample line ChartLine history Number sample Number {
     nothing
 }
 
-fun chart-point value Number bounds Record height Number -> Number {
+fun chart-point value Number bounds height Number -> Number {
     span := - bounds.high bounds.low
     when (== span 0) { ^ (- height 1) }
     // (+ 0.5 (/ (* (- bounds.high value) (- height 1)) span)) 1
@@ -50,11 +50,11 @@ fun chart-interpolate line ChartLine history Number position Number {
     fraction := - position lo
     when (== fraction 0) { ^ left }
     right := chart-sample line history (+ lo 1)
-    when (and (chart-value left) (chart-value right)) { ^ + left (* (- right left) fraction) }
+    when (and (is left Number) (finite left) (is right Number) (finite right)) { ^ + left (* (- right left) fraction) }
     nothing
 }
 
-fun chart-text series List bounds Record width Number height Number hover Number -> String {
+fun chart-text series (List ChartLine) bounds width Number height Number hover Number -> String {
     symbols := ["●" "◆" "▲" "■"]
     result := []
     for y (range 0 height) {
@@ -67,7 +67,7 @@ fun chart-text series List bounds Record width Number height Number hover Number
             for line (items series) {
                 when (@ line.visible) {
                     value := chart-interpolate line bounds.count sample
-                    when (and (chart-value value) (== y (chart-point value bounds height))) {
+                    when (and (is value Number) (finite value) (== y (chart-point value bounds height))) {
                         glyph := symbols.[(% index (length symbols))]
                     }
                 }
@@ -88,11 +88,11 @@ fun chart-hover app Ui plot Mounted -> Number {
 fun chart-legend-text line ChartLine unit String sample Number history Number -> String {
     index := if (< sample 0) (- (length line.values) 1) else (- (+ sample (length line.values)) history)
     value := if (and (>= index 0) (< index (length line.values))) line.values.[index] else nothing
-    suffix := if (chart-value value) (interpolate " " value unit) else ""
+    suffix := if (and (is value Number) (finite value)) (interpolate " " value unit) else ""
     interpolate (if (@ line.visible) "[x] " else "[ ] ") line.label suffix
 }
 
-fun line-chart id String series List (width Number = 32) (height Number = 8) (unit String = "") -> Widget {
+fun line-chart id String series (List ChartLine) (width Number = 32) (height Number = 8) (unit String = "") -> Widget {
     width := LayoutResolve.larger 1 (// width 1)
     height := LayoutResolve.larger 1 (// height 1)
     bounds := chart-range series

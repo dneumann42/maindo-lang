@@ -1,0 +1,4 @@
+result := eval "+ 40 2"
+when (is result Int) { echo (+ result 0) }
+echo (check-type (eval "[1 2]") List)
+echo (+ (eval "40") 2)

@@ -98,7 +98,7 @@ view := lambda {
     view-ui.column {
         padding = 1
         event view-ui.changed delivery {
-            @= values (append (@ values) (view-ui.payload delivery).id)
+            @= values (append (@ values) (view-ui.change-payload delivery).id)
         }
         view-ui.label "界 title"
         view-ui.row {
@@ -156,6 +156,7 @@ assert (== tree.bounds.width 12)
 assert (== (length (term.virtual-lines buffer)) 6)
 
 mouse := tui.decode-input (record [name = "mouse", text = (join-text (byte 27) "[<0;4;3M")])
+unless (is mouse Input) { fail "expected pointer input" }
 assert (== mouse.kind.name view-ui.pointer-down.name)
 assert (== mouse.x 3.5)
 assert (== mouse.y 2.5)
@@ -273,7 +274,9 @@ method build-view provider CounterView app Ui -> Widget {
 calls := &+ 0
 view-ui.run (Headless shows) app (CounterView calls)
 assert (== (@ calls) 1)
-assert (== (view-ui.scene app).widget.text "Typed view")
+shown := view-ui.scene app
+unless (is shown Mounted) { fail "expected a mounted scene" }
+assert (== shown.widget.text "Typed view")
 
 ; A clipped widget area has the same scroll coordinates for paint and input.
 scroll-app := (ui)
@@ -318,7 +321,10 @@ opened := &+ 0
 reported-choice := &+ -1
 overlay-view := lambda {
     page := view-ui.column {
-        event view-ui.changed delivery { @= reported-choice (view-ui.payload delivery).value }
+        event view-ui.changed delivery {
+            choice := (view-ui.change-payload delivery).value
+            when (is choice Number) { @= reported-choice choice }
+        }
         view-ui.button "open" "Open" (lambda delivery { @= modal true, @= opened (+ (@ opened) 1) })
         view-ui.label "Background"
         view-ui.spacer 1 4
@@ -343,6 +349,7 @@ overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
 assert (== overlay-tree.children.[4].bounds following)
 entry := (view-ui.overlays overlay-app).[0]
 popup := view-ui.find-widget overlay-app entry.key
+when (== popup nothing) { fail "expected a mounted overlay" }
 assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
 assert (starts-with (term.virtual-lines overlay-buffer).[popup.bounds.y] " › One")
 second := popup.children.[0].children.[1]
@@ -360,6 +367,7 @@ view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
 overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
 entry := (view-ui.overlays overlay-app).[0]
 popup := view-ui.find-widget overlay-app entry.key
+when (== popup nothing) { fail "expected a mounted overlay" }
 body := popup.children.[0].children.[0]
 first := body.children.[0]
 last := body.children.[1]

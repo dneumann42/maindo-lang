@@ -7,5 +7,5 @@ read-string := string-ops.[0]
 assert (== (read-string) "hello")
 
 file-ops := file-stream-operations "tutorial-raw.txt" "w"
-write-file := file-ops.[1]
+write-file := check-type file-ops.[1] (String -> Nothing)
 write-file "raw operations\n"

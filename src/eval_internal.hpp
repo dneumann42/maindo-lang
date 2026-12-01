@@ -19,6 +19,8 @@ class EvalCache;
 std::shared_ptr<EvalCache> &execution_eval_cache();
 
 using Bindings = std::vector<std::pair<std::string, void *>>;
+// The static type of the value an eval binding's slot holds.
+Type binding_type(void *slot);
 std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bindings);
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
                        const Node *overlay = nullptr, const SourceText *overlay_source = nullptr,
@@ -45,6 +47,9 @@ private:
 // A key is `what.version`: building one removes the cached libraries of
 // other versions of the same `what`.
 Object load_commands(const std::string &key, const std::function<std::string()> &ir);
+// What decides a built library besides its IR: which Clang builds it and how.
+// Computed once per process.
+const std::string &shared_library_identity();
 // Build eval and command libraries in the project cache rather than the
 // user's cache. The compiler does; a standalone program does not.
 void use_project_cache();

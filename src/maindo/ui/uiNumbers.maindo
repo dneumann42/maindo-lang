@@ -23,7 +23,7 @@ fun numeric-input input Input -> Boolean {
 }
 
 fun number-edit delivery EventDelivery id String value &+Number state NumberState step Number minimum Number maximum Number whole Boolean {
-    input := payload delivery
+    input := input-payload delivery
     draft := @ state.draft
     cond {
         (one-of input.name ["up" "down" "right" "left"]) = {

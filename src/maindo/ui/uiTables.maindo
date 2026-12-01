@@ -12,7 +12,7 @@ struct TableColumn [
 
 struct TableSort [column Number = 0, descending Boolean = false]
 
-fun table-merge left List right List sort TableSort compare Callable -> List {
+fun table-merge left (List Number) right (List Number) sort TableSort compare (Number Number Number -> Number) -> (List Number) {
     ordered := []
     a := 0
     b := 0
@@ -32,14 +32,14 @@ fun table-merge left List right List sort TableSort compare Callable -> List {
     move ordered
 }
 
-fun table-sort-range first Number stop Number sort TableSort compare Callable -> List {
+fun table-sort-range first Number stop Number sort TableSort compare (Number Number Number -> Number) -> (List Number) {
     when (>= first stop) { ^ [] }
     when (== (+ first 1) stop) { ^ [first] }
     mid := // (+ first stop) 2
     table-merge (table-sort-range first mid sort compare) (table-sort-range mid stop sort compare) sort compare
 }
 
-fun table-order count Number sort TableSort compare (| Callable Nothing) -> List {
+fun table-order count Number sort TableSort compare (| (Number Number Number -> Number) Nothing) -> (List Number) {
     if (== compare nothing) (into-list (range 0 count)) else (table-sort-range 0 count sort compare)
 }
 
@@ -57,7 +57,7 @@ fun fit-table-text text String width Number -> String {
     concat-text (append (move parts) "…")
 }
 
-fun table-text text Any width Number -> Widget {
+fun table-text text Object width Number -> Widget {
     full := tostring text
     shown := fit-table-text full width
     widget (label shown) {
@@ -66,11 +66,11 @@ fun table-text text Any width Number -> Widget {
     }
 }
 
-fun table-tooltip id String text Any width Number -> Widget {
+fun table-tooltip id String text Object width Number -> Widget {
     widget (table-text text width) { id = id }
 }
 
-fun table-cell spec TableColumn child Any -> Widget {
+fun table-cell spec TableColumn child Object -> Widget {
     box {
         width = spec.width
         height = 1
@@ -79,7 +79,7 @@ fun table-cell spec TableColumn child Any -> Widget {
     }
 }
 
-fun table-header-cell id String spec TableColumn (action (| Callable Nothing) = nothing) (indicator String = "") -> Widget {
+fun table-header-cell id String spec TableColumn (action (| EventAction Nothing) = nothing) (indicator String = "") -> Widget {
     title := join-text spec.title indicator
     control := if (== action nothing) (label title) else (text-link id title action)
     table-cell spec control
@@ -97,11 +97,11 @@ fun table-container id String header Widget body Widget -> Widget {
     column { id = id, header, body }
 }
 
-fun table-body id String count Number offset &+Number row-view Callable rows Number -> Widget {
+fun table-body id String count Number offset &+Number row-view (Number -> Object) rows Number -> Widget {
     if (== count 0) (caption "No rows") else (scroll-panel id count offset row-view rows)
 }
 
-fun table-row id String content Callable (select (| Callable Nothing) = nothing) (selected Boolean = false) -> Widget {
+fun table-row id String content Callable (select (| EventAction Nothing) = nothing) (selected Boolean = false) -> Widget {
     widget "table-row" {
         id = id
         gap = 1
@@ -113,7 +113,9 @@ fun table-row id String content Callable (select (| Callable Nothing) = nothing)
     }
 }
 
-fun data-table id String columns List count Number cell Callable sort &+TableSort offset &+Number (compare (| Callable Nothing) = nothing) (selected (| &+Number Nothing) = nothing) (rows Number = 6) (row-key (| Callable Nothing) = nothing) -> Widget {
+fun data-table id String columns (List TableColumn) count Number cell (Number Number -> Object) sort &+TableSort offset &+Number \
+    (compare (| (Number Number Number -> Number) Nothing) = nothing) (selected (| &+Number Nothing) = nothing) (rows Number = 6) \
+    (row-key (| (Number -> String) Nothing) = nothing) -> Widget {
     criteria := @ sort
     comparator := if (and (>= criteria.column 0) (< criteria.column (length columns))) compare else nothing
     order := table-order count criteria comparator

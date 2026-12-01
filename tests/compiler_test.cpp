@@ -42,15 +42,20 @@ TEST_CASE("Dynamic eval raises catchable diagnostics and preserves raised values
 {
     const auto source = R"maindo(
 syntax := try { eval ")" } catch error { error }
+unless (is syntax Tuple) { fail "expected a pair" }
 assert (== syntax.[0] 'syntax-error)
 assert (== syntax.[1] "1:1: expected an expression")
 assert (== (try { eval (read ")") } catch error { error }) syntax)
 unbound := try { eval "missing-name" } catch error { error }
+unless (is unbound Tuple) { fail "expected a pair" }
 assert (== unbound.[0] 'runtime-error)
 assert (== unbound.[1] "unknown name: missing-name")
 runtime := try { eval "[].[1]" } catch error { error }
+unless (is runtime Tuple) { fail "expected a pair" }
 assert (== runtime.[0] 'runtime-error)
-assert (< 0 (length runtime.[1]))
+message := runtime.[1]
+unless (is message String) { fail "expected a message" }
+assert (< 0 (length message))
 assert (== (try { eval "raise nothing" } catch error { error }) nothing)
 assert (== (try { eval "fail \"explicit\"" } catch error { error }) "explicit")
 eval "(+ 20 22)"
@@ -124,7 +129,9 @@ base Number := 40
 borrow &Number := & base
 assert (is borrow &Number)
 @= borrow 40
-+ (@ (lock observer)) (@ cell)
+held := lock observer
+unless held { fail "the owner is gone" }
++ (@ held) (@ cell)
 )maindo")) == Object{Number{42}});
     CHECK_THROWS(maindo::eval(Read("owner &+Number := &+ \"wrong\"")));
     CHECK_THROWS(maindo::eval(Read("owner &^Number := &+ 42")));
@@ -162,7 +169,6 @@ read-ref calls
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{2}});
     const auto ir = maindo::compile_ir(Read(source), false);
     CHECK(ir.find("md_eval") == std::string::npos);
-    CHECK(ir.find("maindo.fun.maindo:Core.not") != std::string::npos);
     CHECK(maindo::eval(Read("eval '(if false 1 else 42)")) == Object{Number{42}});
 }
 
@@ -224,6 +230,7 @@ try {
     }
 } catch error {
     assert (== error payload)
+    unless (is error &+Number) { fail "expected the raised reference" }
     assert (== (read-ref error) 42)
 }
 error := "outer"
@@ -495,15 +502,9 @@ struct (class-of p) (record [x = 1])
     CHECK_THROWS_WITH(maindo::eval(std::string_view(source)), "missing field: y");
 }
 
-TEST_CASE("A struct that shadows a numeric type name can be built")
+TEST_CASE("A struct cannot take a built-in type name")
 {
-    const auto source = R"maindo(
-struct Int value
-assert (is (Int 1) Int)
-assert (is 5 Int)
-42
-)maindo";
-    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK_THROWS_WITH(maindo::eval(std::string_view("struct Int value\n42")), "reserved type name Int");
 }
 
 TEST_CASE("Additional numeric operators support equality, negatives, and fractional operands")
@@ -534,7 +535,7 @@ assert (== (** (OperatorValue 2) 3).amount 8)
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
     CHECK_THROWS_WITH(maindo::eval(std::string_view("<= 1 \"text\"")),
-                      "no applicable method for <= on (Int, string)");
+                      "no applicable method for <= on (Int String)");
 }
 
 TEST_CASE("Field assignment updates records through their bindings")
@@ -566,7 +567,7 @@ counter.count := typed.count
 TEST_CASE("Tostring dispatches through nested collections and struct defaults")
 {
     const auto source = R"maindo(
-struct Sample value
+struct Sample value Int
 struct Empty []
 assert (== (tostring (Empty)) "(Empty)")
 assert (== (tostring (Sample 42)) "(Sample (value = 42))")
@@ -613,10 +614,10 @@ assert (== (read-ref log) [1 3 11 4 5])
 
 TEST_CASE("Functions report invalid named arguments")
 {
-    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (y = 1)")), "unknown named argument: y");
-    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (x = 1) (x = 2)")), "duplicate argument: x");
-    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf 1 (x = 2)")), "duplicate argument: x");
-    CHECK_THROWS_WITH(maindo::eval(Read("fun f x (y = 2) { x }\nf (y = 1)")), "missing required argument: x");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (y = 1)")), "unknown named argument y for f");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf (x = 1) (x = 2)")), "duplicate argument x");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x { x }\nf 1 (x = 2)")), "duplicate argument x");
+    CHECK_THROWS_WITH(maindo::eval(Read("fun f x (y = 2) { x }\nf (y = 1)")), "missing argument x for f");
     CHECK_THROWS_WITH(maindo::eval(Read("fun f x (x = 1) { x }\n(f)")), "duplicate parameter");
     CHECK(maindo::eval(Read("fun f x { x }\nf (1 = 2)")) ==
           maindo::eval(Read("pair 1 2")));
@@ -681,7 +682,7 @@ TEST_CASE("Compiled constants retain exact bytes and validate cached types on ea
 {
     CHECK(maindo::eval(Read(R"maindo(
 fun bytes { "a\0b" }
-fun accepts value Any -> Boolean { is value (List Int) }
+fun accepts value Object -> Boolean { is value (List Int) }
 assert (== (bytes) (join-text "a" (join-text (byte 0) "b")))
 assert (== (length (bytes)) 3)
 assert (== (bytes).[2] #"b")
@@ -729,22 +730,24 @@ into-list (args)
 TEST_CASE("Eval returns live values and keeps their compiled functions available")
 {
     const auto source = R"maindo(
-generic operation Any -> Any
-value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { self.amount }))]) (record [amount = 42])"
+generic operation Object -> Object
+value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { (check-type self Record).amount }))]) (record [amount = 42])"
 assert (supports value operation)
-assert (== (operation value) 42)
+; Methods a program registers while it runs dispatch through the generic as a value.
+fun send g Generic receiver { g receiver }
+assert (== (send operation value) 42)
 assert (== (eval "operation") operation)
 
-callbacks := eval "[(lambda { lambda { 42 } })]"
-make-callback := callbacks.[0]
-callback := (make-callback)
+callbacks := check-type (eval "[(lambda { lambda { 42 } })]") List
+make-callback := check-type callbacks.[0] Callable
+callback := check-type (make-callback) Callable
 assert (== (callback) 42)
 
 owner := shared 0
-alias := eval "owner"
+alias := check-type (eval "owner") &+Number
 write-ref alias 42
 assert (== (read-ref owner) 42)
-unique-owner := eval "unique 42"
+unique-owner := check-type (eval "unique 42") &^Number
 assert (== (read-ref unique-owner) 42)
 value
 )maindo";
@@ -761,7 +764,9 @@ TEST_CASE("Conditional bindings release their owners when the conditional ends")
         observer := nothing
         when (== (owner := shared 42) nothing) {
             observer := weak owner
-            assert (== (@ (lock observer)) 42)
+            held := lock observer
+            unless held { fail "the owner is gone" }
+            assert (== (@ held) 42)
         }
         lock observer
     )") == Object{Nothing{}});
@@ -852,7 +857,7 @@ TEST_CASE("Repeated eval uses current bindings and creates fresh closures")
 {
     const auto source = R"maindo(
 fun evaluate x {
-    eval "lambda { x }"
+    check-type (eval "lambda { x }") (-> Object)
 }
 first := evaluate 10
 second := evaluate 32
@@ -870,7 +875,7 @@ environment-define right "total" 30
 in-env left
 in-env left
 in-env right
-+ (eval "total" left) (eval "total" right)
++ (check-type (eval "total" left) Int) (check-type (eval "total" right) Int)
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Int{43}});
 }
@@ -878,7 +883,7 @@ in-env right
 TEST_CASE("Concurrent eval executions keep bindings and loaded images isolated")
 {
     constexpr std::string_view source = R"maindo(
-fun evaluate x { eval (read "+ x 1") }
+fun evaluate x { check-type (eval (read "+ x 1")) Int }
 + (evaluate 10) (evaluate 30)
 )maindo";
     auto first = std::async(std::launch::async, [=] { return maindo::eval(source); });
