@@ -1164,7 +1164,12 @@ assert (== (into-list (countdown 3)) [3 2 1 0])
             " and "
             code { "@=" }
             " to read and replace the value. Field access and field assignment through "
-            "a borrowed reference operate on the original binding."
+            "a borrowed reference operate on the original binding. Inside a branch that "
+            "narrows a binding with "
+            code { "is" }
+            ", assignments to the binding must fit the narrowed type. A borrow taken "
+            "there uses that type, which also constrains later writes while the borrow "
+            "may still be live."
         }
 
         Handbook.example "struct Reader [index Number = 0]

@@ -196,14 +196,15 @@ std::vector<Parameter> read_parameters(const std::vector<Node> &parts, std::size
 struct Branches;
 
 // A local binding as the checker sees it at one point of the program: the
-// type of the value it holds there, and its declared type when the program
-// annotates it. A borrowed binding keeps its type from then on.
+// type it can hold there, its declared type, and the write constraints
+// imposed by possible live borrows and active type guards.
 struct Var
 {
     Type type;
     std::shared_ptr<const Type> annotation{};
     bool global = false;
-    bool pinned = false;
+    std::vector<Type> borrows{};
+    std::map<const Node *, Type> guards{};
     // Whether a branch has found the value true (1) or false (-1).
     int truth = 0;
     // What the value bound here says about other bindings while nothing changes.
@@ -785,7 +786,15 @@ private:
             const auto other = right.vars.find(name);
             if (other == right.vars.end()) continue;
             var.type = join(var.type, other->second.type);
-            var.pinned |= other->second.pinned;
+            for (const auto &type : other->second.borrows)
+                if (!std::ranges::contains(var.borrows, type)) var.borrows.push_back(type);
+            for (auto guard = var.guards.begin(); guard != var.guards.end();)
+                if (const auto match = other->second.guards.find(guard->first); match != other->second.guards.end())
+                {
+                    guard->second = join(guard->second, match->second);
+                    ++guard;
+                }
+                else guard = var.guards.erase(guard);
             if (var.truth != other->second.truth) var.truth = 0;
             if (!var.annotation) var.annotation = other->second.annotation;
         }
@@ -798,7 +807,8 @@ private:
     {
         if (left.dead != right.dead || left.vars.size() != right.vars.size()) return false;
         return std::ranges::equal(left.vars, right.vars, [](const auto &a, const auto &b) {
-            return a.first == b.first && a.second.type == b.second.type;
+            return a.first == b.first && a.second.type == b.second.type &&
+                a.second.borrows == b.second.borrows && a.second.guards == b.second.guards;
         });
     }
 
@@ -814,7 +824,7 @@ private:
     static void narrow(Scope &scope, std::string_view name, const Type &type, int truth = 0)
     {
         const auto found = scope.vars.find(name);
-        if (found == scope.vars.end() || found->second.pinned) return;
+        if (found == scope.vars.end() || !found->second.borrows.empty()) return;
         found->second.type = type;
         if (truth) found->second.truth = truth;
         found->second.facts.reset();
@@ -892,8 +902,12 @@ private:
     {
         const auto op = head(node);
         if (op == "quote" || is_command_declaration(op)) return;
-        if (in_function && (op == "$set" || op == "$rebind") && node.children.size() == 3 && !symbol(node.children[1]).empty())
-            modules[m].assigned_in_functions.emplace(symbol(node.children[1]));
+        if (in_function && node.children.size() >= 2 &&
+            (op == "$set" || op == "$rebind" || op == "$set-field" || op == "move" || op == "ref" || op == "&"))
+        {
+            const auto [name, path] = field_path(node.children[1]);
+            if (!name.empty()) modules[m].assigned_in_functions.emplace(name);
+        }
         const bool function = in_function || op == "lambda" || op == "fun";
         for (const auto &child : node.children) scan_functions(child, function, m);
     }
@@ -1172,8 +1186,8 @@ private:
         if (op == "is" && p.size() == 3 && is_type_node(p[2]))
         {
             const auto &tested = *p[2].annotation;
-            narrow_path(result.yes, p[1], [&](const Type &type) { return meet(type, tested); });
-            narrow_path(result.no, p[1], [&](const Type &type) { return minus(type, tested); });
+            narrow_path(result.yes, p[1], [&](const Type &type) { return meet(type, tested); }, &node);
+            narrow_path(result.no, p[1], [&](const Type &type) { return minus(type, tested); }, &node);
         }
         // Comparing with nothing or a symbol of its own type tests for that type.
         if (op == "==" && p.size() == 3)
@@ -1198,17 +1212,29 @@ private:
 
     // Narrows the type of a local binding, or of a field path x.a.b on one:
     // the binding's value then has the narrowed field.
-    void narrow_path(Scope &scope, const Node &target, const std::function<Type(const Type &)> &narrowing)
+    void narrow_path(Scope &scope, const Node &target, const std::function<Type(const Type &)> &narrowing,
+                     const Node *guard = nullptr)
     {
         const auto [name, path] = field_path(target);
         const auto var = scope.vars.find(name);
-        if (name.empty() || var == scope.vars.end() || var->second.pinned || scope.dead) return;
+        if (name.empty() || var == scope.vars.end() || scope.dead) return;
         const Switch quiet(*this, current);
         try
         {
             auto field = var->second.type;
             for (const auto &step : path) field = field_type(field, step, target);
-            narrow(scope, name, refine(var->second.type, path, narrowing(field)));
+            auto refined = refine(var->second.type, path, narrowing(field));
+            auto &binding = var->second;
+            if (!binding.borrows.empty())
+            {
+                if (!guard || !path.empty() || !std::ranges::all_of(binding.borrows,
+                        [&](const Type &type) { return subtype(type, refined); }))
+                    return;
+                binding.type = refined;
+                binding.facts.reset();
+            }
+            else narrow(scope, name, refined);
+            if (guard && path.empty()) binding.guards.insert_or_assign(guard, refined);
         }
         catch (const std::exception &) {}
     }
@@ -1435,7 +1461,7 @@ private:
         }
         // The declared type every assignment must conform to.
         std::shared_ptr<const Type> declared = binding.annotation;
-        if (!local_definition && var != scope.vars.end() && var->second.annotation && !var->second.pinned)
+        if (!local_definition && var != scope.vars.end() && var->second.annotation)
         {
             if (declared && *declared != *var->second.annotation)
                 fail(binding, "cannot change the declared type of " + name);
@@ -1447,7 +1473,9 @@ private:
         if (conditional(p[2]) && !declared)
         {
             auto branches = branch(p[2], scope);
+            const auto before = scope.vars;
             scope = merge(branches.yes, branches.no);
+            restore_guards(scope, before);
             value = branches.type;
             if (value == never) kill(scope);
             else
@@ -1460,6 +1488,8 @@ private:
         if (scope.dead) return never;
         if (!definition) value = assigned_type(previous, value, p[2], op);
         if (declared) require(value, *declared, p[2]);
+        var = scope.vars.find(name);
+        if (!definition && var != scope.vars.end()) check_write(var->second, value, p[2]);
         if (global) assign_global(*global, value, p[2], scope);
         ++scope.version;
         trace(scope, name, value);
@@ -1472,10 +1502,9 @@ private:
             if (global) return none;
             var = scope.vars.emplace(name, Var{value, declared}).first;
         }
-        else if (var->second.pinned) require(value, *var->second.annotation, p[2]);
         else
         {
-            var->second.type = value;
+            var->second.type = after_write(var->second, value);
             var->second.annotation = declared;
             var->second.truth = 0;
         }
@@ -1568,7 +1597,9 @@ private:
             if (var->second.annotation) with_field(*var->second.annotation, path, value, p[2], op);
             auto updated = with_field(var->second.type, path, value, p[2], op);
             if (var->second.annotation) require(updated, *var->second.annotation, p[2]);
-            if (!var->second.pinned) var->second.type = std::move(updated);
+            check_write(var->second, updated, p[2]);
+            var->second.type = after_write(var->second, updated);
+            var->second.truth = 0;
             if (var->second.global)
                 if (const auto *found = definition(name); found && binding_form(*found))
                     if (auto *global = global_of(*found)) assign_global(*global, var->second.type, p[2], scope);
@@ -1584,6 +1615,18 @@ private:
         return none;
     }
 
+    void check_write(const Var &binding, const Type &value, const Node &where) const
+    {
+        for (const auto &[guard, type] : binding.guards) require(value, type, where);
+        for (const auto &type : binding.borrows) require(value, type, where);
+    }
+
+    Type after_write(const Var &binding, Type value) const
+    {
+        for (const auto &type : binding.borrows) value = join(value, type);
+        return value;
+    }
+
     // move empties a binding, leaving nothing in it; & borrows it.
     Type borrow(std::string_view op, const Node &target, Scope &scope)
     {
@@ -1594,7 +1637,7 @@ private:
             type = var->second.type;
             if (op == "move")
             {
-                if (var->second.pinned) fail(target, "cannot move " + std::string(name) + " while it is borrowed");
+                if (!var->second.borrows.empty()) fail(target, "cannot move " + std::string(name) + " while it is borrowed");
                 var->second.type = none;
                 var->second.truth = -1;
                 var->second.facts.reset();
@@ -1605,9 +1648,17 @@ private:
             {
                 // A borrowed binding can change through the reference, so it
                 // keeps this type from now on.
-                var->second.pinned = true;
-                if (!var->second.annotation) var->second.annotation = std::make_shared<const Type>(type);
-                type = *var->second.annotation;
+                auto &binding = var->second;
+                if (binding.guards.empty() && binding.annotation) type = *binding.annotation;
+                if (binding.guards.empty() && !binding.annotation && binding.borrows.size() == 1)
+                    type = binding.borrows.front();
+                require(binding.type, type, target);
+                for (const auto &existing : binding.borrows)
+                    require(named("Ref", {type}), named("Ref", {existing}), target);
+                if (!std::ranges::contains(binding.borrows, type)) binding.borrows.push_back(type);
+                binding.type = type;
+                binding.truth = 0;
+                ++scope.version;
             }
             if (var->second.global && op == "move")
                 if (auto *global = global_of(*definition(target))) assign_global(*global, none, target, scope);
@@ -1634,13 +1685,22 @@ private:
         fail(where, "expected a reference, got " + show(reference));
     }
 
+    static void restore_guards(Scope &scope, const Vars &before)
+    {
+        for (auto &[name, binding] : scope.vars)
+            if (const auto original = before.find(name); original != before.end())
+                binding.guards = original->second.guards;
+    }
+
     Type choose(const Node &node, Scope &scope, const Type *expected)
     {
         const auto &p = node.children;
+        const auto before = scope.vars;
         auto condition = branch(p[1], std::move(scope));
         auto yes = expression(p[2], condition.yes, expected);
         auto no = p.size() == 4 ? expression(p[3], condition.no, expected) : (condition.no.dead ? never : none);
         scope = merge(condition.yes, condition.no);
+        restore_guards(scope, before);
         if (condition.yes.dead && condition.no.dead) kill(scope);
         return join(yes, no);
     }
@@ -1656,8 +1716,10 @@ private:
             auto body = condition.yes;
             expression(p[2], body);
             auto next = merge(scope, body);
+            restore_guards(next, scope.vars);
             if (same(next, scope))
             {
+                restore_guards(condition.no, scope.vars);
                 scope = std::move(condition.no);
                 return scope.dead ? never : none;
             }
@@ -1688,7 +1750,7 @@ private:
         for (const auto &[name, type] : assigned)
         {
             trace(scope, name, type);
-            if (auto var = handler.vars.find(name); var != handler.vars.end() && !var->second.pinned)
+            if (auto var = handler.vars.find(name); var != handler.vars.end() && var->second.borrows.empty())
                 var->second.type = join(var->second.type, type);
         }
         const std::string name(symbol(p[2]));

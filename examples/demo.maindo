@@ -2,6 +2,6 @@ fun hello r &Int { r @= 32 }
 
 x (| Int String) := 0
 
-when (is x String) { hello (ref x) }
+when (is x Int) { hello (ref x) }
 
 echo x

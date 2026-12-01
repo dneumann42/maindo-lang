@@ -735,6 +735,40 @@ assert (== (@ owner) 2)
     CHECK_THROWS(maindo::eval(Read("x := shared 1\nx @@= 2")));
 }
 
+TEST_CASE("Type guards constrain writes and writable borrows")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+fun hello r &Int { r @= 32 }
+x (| Int String) := 0
+when (is x Int) { hello (ref x) }
+x
+)maindo")) == Object{Number{32}});
+
+    CHECK(maindo::eval(Read(R"maindo(
+fun update r &Int { r @= 42 }
+fun run x (| Int String) {
+    if (is x Int) { update (& x), x } else { x }
+}
+assert (== (run "text") "text")
+run 0
+)maindo")) == Object{Number{42}});
+
+    CHECK(maindo::eval(Read(R"maindo(
+x (| Int String) := 0
+when (is x Int) { x @= 1, assert (== x 1) }
+x @= "text"
+== x "text"
+)maindo")) == Object{Boolean{true}});
+
+    const std::string setup = "fun hello r &Int { r @= 32 }\nx (| Int String) := 0\n";
+    CHECK_THROWS_WITH(maindo::eval(Read(setup + "when (is x Int) { x @= \"text\" }")), "expected Int, got String");
+    CHECK_THROWS_WITH(maindo::eval(Read(setup + "hello (ref x)")), "expected &Int, got &(| Int String)");
+    CHECK_THROWS_WITH(maindo::eval(Read(setup + "alias := ref x\nwhen (is x Int) { hello (ref x) }")),
+                      "expected &Int, got &(| Int String)");
+    CHECK_THROWS_WITH(maindo::eval(Read(setup + "alias := if (is x Int) { ref x } else { nothing }\nx @= \"text\"")),
+                      "expected Int, got String");
+}
+
 TEST_CASE("Into-list evaluates its iterator expression once and consumes the remainder")
 {
     const auto source = R"maindo(
