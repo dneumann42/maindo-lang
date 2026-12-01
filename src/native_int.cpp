@@ -1,6 +1,7 @@
 #include "native_int.hpp"
 
 #include "runtime.hpp"
+#include "eval_internal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -161,6 +162,7 @@ struct Emit
     Block *block;
     Block &bailout;
     Address failed;
+    const SourceText *document;
 
     void guard(const Value &bad)
     {
@@ -171,6 +173,7 @@ struct Emit
 
     Value value(const Node &node, const Locals &locals)
     {
+        Function::SourceScope source(function, ir_source_note(document, node));
         if (node.type == Node::Type::Number)
             return Value::signed_int(IRType::integer(64), *parse_numeric<std::int64_t>(node.lexeme));
         if (node.type == Node::Type::Symbol) return locals.at(symbol(node));
@@ -225,6 +228,7 @@ struct Emit
 
     Value condition(const Node &node, const Locals &locals)
     {
+        Function::SourceScope source(function, ir_source_note(document, node));
         auto lhs = value(node.children[1], locals);
         auto rhs = value(node.children[2], locals);
         return block->compare(*comparison(callee(node)), lhs, rhs);
@@ -232,6 +236,7 @@ struct Emit
 
     void statement(const Node &node, Locals &locals, bool result)
     {
+        Function::SourceScope source(function, ir_source_note(document, node));
         const auto op = head(node);
         const auto &parts = node.children;
         if (op == "do")
@@ -329,8 +334,10 @@ std::optional<IntPlan> IntPlan::analyze(const Node &body, const IntPlan::Names &
 }
 
 void IntPlan::emit(Function &entry, const Node &body, const Names &parameters,
-                   const std::function<const Function &(const Function *)> &native) const
+                   const std::function<const Function &(const Function *)> &native,
+                   const SourceText *document) const
 {
+    Function::SourceScope source(entry, ir_source_note(document, body));
     auto &start = entry.add_block();
     auto &bailout = entry.add_block();
     auto failed = Address(IRType::integer(1), entry.parameter(parameters.size()));
@@ -338,6 +345,6 @@ void IntPlan::emit(Function &entry, const Node &body, const Names &parameters,
     bailout.ret(Value::signed_int(IRType::integer(64), 0));
     Locals locals;
     for (std::size_t i = 0; i < parameters.size(); ++i) locals.emplace(parameters[i], entry.parameter(i));
-    Emit{*this, native, entry, &start, bailout, failed}.statement(body, locals, true);
+    Emit{*this, native, entry, &start, bailout, failed, document}.statement(body, locals, true);
 }
 }

@@ -19,6 +19,18 @@
 
 namespace maindo
 {
+std::string ir_source_note(const SourceText *document, const Node &node)
+{
+    if (!document || node.offset == no_offset || node.offset >= document->text.size() ||
+        node.offset < document->inspection_prefix || document->name.starts_with("<builtin>/")) return {};
+    const auto source = std::string_view(document->text).substr(document->inspection_prefix);
+    const auto offset = node.offset - document->inspection_prefix;
+    auto note = document->name + ":" + source_position(source, offset) + "  " + syntax_text(node, true);
+    for (auto &ch : note)
+        if (ch == '\n' || ch == '\r' || ch == '\0') ch = ' ';
+    return note;
+}
+
 namespace
 {
 using llvm_ir::Block;
@@ -134,6 +146,10 @@ struct Space
     const SourceModule *source = nullptr;
     Node program;
     std::string key;
+    std::string storage_key;
+    std::string linkage_key;
+    bool already_linked = false;
+    const NativeEmission::Module *native = nullptr;
     std::map<std::string, Entry, std::less<>> entries;
     std::map<std::string, const Entry *, std::less<>> imports;
     std::map<std::string, const Space *, std::less<>> aliases;
@@ -189,9 +205,10 @@ public:
 
     std::string compile(const SourceLibrary &library, const Bindings &bindings, const Node *overlay,
                         const SourceText *overlay_source, const Bindings *environment = nullptr,
-                        SourceDeclarations *declarations = nullptr)
+                        SourceDeclarations *declarations = nullptr, const NativeEmission *emission = nullptr)
     {
         source = &library;
+        native_emission = emission;
         numeric_aliases_possible = eval_enabled || !bindings.empty() || environment || overlay;
         Node expanded_overlay;
         if (overlay) expanded_overlay = *overlay;
@@ -206,11 +223,39 @@ public:
                 spaces.emplace_back().source = &definition;
         for (auto &space : spaces)
         {
+            if (emission)
+            {
+                const auto index = static_cast<std::size_t>(&space - spaces.data());
+                if (auto historical = emission->historical.find(index);
+                    historical != emission->historical.end())
+                    space.native = &historical->second;
+                else if (auto spec = emission->modules.find({space.source->library, space.source->name});
+                         spec != emission->modules.end())
+                    space.native = &spec->second;
+            }
             space.program = space.source->program;
             if (!space.source->name.empty())
             {
                 space.key = space.source->library + ":" + space.source->name;
-                space.initialize = &module.declare("maindo.init." + space.key, ptr());
+                space.storage_key = space.key;
+                space.linkage_key = space.key;
+                if (emission)
+                {
+                    space.linkage_key += "#" + emission->entry_symbol;
+                    if (space.native)
+                    {
+                        space.storage_key += "#" + std::to_string(space.native->generation);
+                        space.linkage_key = space.storage_key;
+                        space.already_linked = space.native->already_linked;
+                    }
+                    else if (auto builtin = emission->linked_builtins.find({space.source->library, space.source->name});
+                             builtin != emission->linked_builtins.end())
+                    {
+                        space.linkage_key = builtin->second;
+                        space.already_linked = true;
+                    }
+                }
+                space.initialize = &module.declare("maindo.init." + space.linkage_key, ptr());
             }
         }
         base = find_module("maindo", "Base");
@@ -251,7 +296,14 @@ public:
             std::vector<Node> expanded;
             expanded.reserve(spaces.size());
             for (const auto &space : spaces)
-                expanded.push_back(expand_program(space, space.program, &space.source->source));
+            {
+                auto program = space.native && space.already_linked ? space.program
+                    : expand_program(space, space.program, &space.source->source);
+                if (space.native && !space.already_linked && emission->expanded_modules)
+                    emission->expanded_modules->emplace(
+                        NativeEmission::ModuleKey{space.source->library, space.source->name}, program);
+                expanded.push_back(std::move(program));
+            }
             auto next_overlay = eval_overlay ? expand_program(active, *eval_overlay, eval_document) : Node{};
             linked.clear();
             for (std::size_t i = 0; i < spaces.size(); ++i)
@@ -266,6 +318,7 @@ public:
                 space.program = std::move(expanded[i]);
             }
             expanded_overlay = std::move(next_overlay);
+            if (emission && emission->nominal_identities) version_nominal_types(overlay ? &expanded_overlay : nullptr);
             link(false);
             // The build sets this to compile every built-in command ahead of time.
             if (const auto *prepare = std::getenv("MAINDO_PREPARE_COMMANDS"); prepare && *prepare == '1')
@@ -299,6 +352,7 @@ public:
             staged_declarations = declarations;
             auto type_scope = std::make_shared<EvalTypeScope>();
             type_scope->globals = environment_types;
+            if (emission) type_scope->native_context = emission->context;
             for (const auto &[name, entry] : active.entries)
                 if (entry.definition && !entry.is_command())
                 {
@@ -326,12 +380,13 @@ public:
             use_space(active);
         }
 
-        auto &entry = module.declare("maindo_entry", ptr(), {ptr()});
+        auto &entry = module.declare(emission ? emission->entry_symbol : "maindo_entry", ptr(), {ptr()});
+        native_entry = &entry;
         if (active.initialize && !overlay)
         {
             Code code{entry, &entry.add_block(), {}};
             ensure(code, Scope{}, *base);
-            code.block->ret(runtime(code, "md_start", {literal_bytes(active.key), active.initialize->address()}));
+            code.block->ret(runtime(code, "md_start", {literal_bytes(active.storage_key), active.initialize->address()}));
         }
         else
         {
@@ -347,6 +402,10 @@ public:
                 continue;
             }
             const auto &used = *pending[space++];
+            if (used.already_linked) continue;
+            if (emission && emission->emitted_builtins && !used.native && used.initialize)
+                emission->emitted_builtins->emplace(
+                    NativeEmission::ModuleKey{used.source->library, used.source->name}, used.linkage_key);
             if (!compile_time) compile_procedures(used);
             if (!used.initialize) continue;
             const auto &program = compile_time
@@ -360,6 +419,85 @@ public:
     }
 
 private:
+    void version_nominal_types(Node *overlay)
+    {
+        using Declarations = std::map<std::string, const Node *, std::less<>>;
+        std::map<const Space *, Declarations> declarations;
+        for (const auto &space : spaces)
+        {
+            if (!space.native) continue;
+            auto &local = declarations[&space];
+            for (const auto &form : space.program.children)
+            {
+                if (head(form) != "$bind" || form.children.size() != 3) continue;
+                const auto name = symbol(form.children[1]);
+                if (name.starts_with("$type-")) local.emplace(name.substr(6), &form);
+                if (name.starts_with("$class-")) local.emplace(name.substr(7), &form);
+            }
+        }
+
+        const auto declaration = [&](const Space &scope, std::string_view name) -> const Space * {
+            if (auto found = declarations.find(&scope);
+                found != declarations.end() && found->second.contains(name)) return &scope;
+            const Space *owner = nullptr;
+            for (const auto &[candidate, forms] : declarations)
+            {
+                if (!forms.contains(name) ||
+                    find_module(candidate->source->library, candidate->source->name, &scope) != candidate)
+                    continue;
+                if (owner) return nullptr;
+                owner = candidate;
+            }
+            return owner;
+        };
+
+        std::map<std::pair<const Space *, std::string>, std::string> names;
+        for (const auto &[space, local] : declarations)
+            for (const auto &[name, definition] : local)
+            {
+                std::string shape;
+                std::set<const Node *> visited;
+                const auto describe = [&](const auto &self, const Space &owner, const Node &form) -> void {
+                    if (!visited.insert(&form).second) return;
+                    const auto syntax = syntax_text(form, true);
+                    shape += owner.key + ":" + std::to_string(syntax.size()) + ":" + syntax;
+                    const auto visit = [&](const auto &node_visit, const Node &node) -> void {
+                        const auto type_visit = [&](const auto &type_self, const Type &type) -> void {
+                            if (const auto *dependency = declaration(owner, type.name))
+                                self(self, *dependency, *declarations.at(dependency).at(type.name));
+                            for (const auto &argument : type.subclass) type_self(type_self, argument);
+                        };
+                        if (node.annotation) type_visit(type_visit, *node.annotation);
+                        for (const auto &child : node.children) node_visit(node_visit, child);
+                    };
+                    visit(visit, form);
+                };
+                describe(describe, *space, *definition);
+                auto &identities = *native_emission->nominal_identities;
+                const auto identity = identities.try_emplace(std::move(shape), identities.size() + 1).first->second;
+                names.emplace(std::pair{space, name}, name + "#maindo-" + std::to_string(identity));
+            }
+
+        const auto rewrite = [&](const auto &self, const Space &scope, Node &node) -> void {
+            if (directive(head(node)) || head(node) == "quote" || is_command_declaration(head(node))) return;
+            if (node.annotation)
+            {
+                auto type = *node.annotation;
+                const auto type_rewrite = [&](const auto &recurse, Type &term) -> void {
+                    if (const auto *owner = declaration(scope, term.name))
+                        term.name = names.at({owner, term.name});
+                    for (auto &argument : term.subclass) recurse(recurse, argument);
+                };
+                type_rewrite(type_rewrite, type);
+                node.annotation = std::make_shared<const Type>(std::move(type));
+            }
+            for (auto &child : node.children) self(self, scope, child);
+        };
+        for (auto &space : spaces)
+            if (space.native) rewrite(rewrite, space, space.program);
+        if (overlay) rewrite(rewrite, spaces.at(source->entry), *overlay);
+    }
+
     // Checks the program and every module it reaches, including the
     // built-in ones, before any code is emitted.
     void check_program(const Space &active, const Node *overlay, const Bindings &bindings,
@@ -371,6 +509,9 @@ private:
             if (space && space->source && seen.insert(space).second) reached.push_back(space);
         };
         add(base);
+        if (native_emission)
+            for (const auto &candidate : spaces)
+                if (candidate.native) add(&candidate);
         const auto visit = [&](const auto &visit, const Scope &scope, const Node &node) -> void {
             if (head(node) == "quote" || is_command_declaration(head(node))) return;
             // Lowering reports the members a module does not export.
@@ -423,9 +564,9 @@ private:
         // Names an explicit environment supplies belong to no other code.
         if (environment)
             for (const auto &[name, slot] : *environment)
-                environment_types.emplace(name, binding_type(slot));
+                environment_types.emplace(name, binding_type(slot, native_emission != nullptr));
         for (const auto &[name, slot] : bindings)
-            entry.bindings.push_back({name, binding_type(slot),
+            entry.bindings.push_back({name, binding_type(slot, native_emission != nullptr),
                 !environment || std::ranges::find(*environment, std::pair{name, slot}) == environment->end()});
         entry.eval = overlay != nullptr;
         entry.environment = environment != nullptr;
@@ -439,6 +580,12 @@ private:
             for (const auto *candidate : reached)
                 if (&candidate->program == module.program) space = candidate;
             module.space = space;
+            if (native_emission)
+                module.resolve_saved = [this, &resolver](std::uint64_t context, const Node &callee) -> const Node * {
+                    const auto found = native_emission->saved_contexts.find(context);
+                    if (found == native_emission->saved_contexts.end()) return nullptr;
+                    return resolver(spaces.at(found->second))(callee);
+                };
             module.saved_procedure_scope = [&saved_scopes](const Node &form) -> const EvalTypeScope * {
                 const auto found = saved_scopes.find(&form);
                 return found == saved_scopes.end() ? nullptr : found->second;
@@ -520,6 +667,11 @@ private:
         // A command library never runs Base's top level: a command initializes
         // only the modules whose values it reads.
         if ((!space.initialize || &program == eval_overlay) && !compile_time) ensure(code, scope, *base);
+        if (&code.function == native_entry && native_emission)
+            for (const auto &candidate : spaces)
+                if (!candidate.already_linked && candidate.initialize &&
+                    native_emission->modules.contains({candidate.source->library, candidate.source->name}))
+                    ensure(code, scope, candidate);
         if (module_body)
             for (const auto *dependency : space.dependencies)
                 ensure(code, scope, *dependency);
@@ -532,9 +684,15 @@ private:
         auto &end = function.add_block();
         Target target{end, result, 0};
         scope.target = &target;
-        auto value = head(program) == "do" ? sequence(code, scope, program.children, true)
-                                           : expression(code, scope, program);
-        effect(code, "md_assign", {result, value});
+        const Node *result_form = &program;
+        const auto value = head(program) == "do"
+            ? sequence(code, scope, program.children, true, &result_form)
+            : expression(code, scope, program);
+        {
+            Function::SourceScope source(function, native_emission && result_form
+                ? ir_source_note(document, *result_form) : "");
+            effect(code, "md_assign", {result, value});
+        }
         cleanup(code, 0);
         code.block->jump(end);
         trace_leave(end);
@@ -614,7 +772,9 @@ private:
                     {
                         if (!entry.native_id)
                         {
-                            auto linkage = space.key.empty() ? name : space.key + "." + name;
+                            auto linkage = space.key.empty()
+                                ? (native_emission ? native_emission->entry_symbol + "." + name : name)
+                                : space.linkage_key + "." + name;
                             entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
                         }
                     }
@@ -642,7 +802,7 @@ private:
     {
         static constexpr std::string_view forms[]{
             ".", "do", "quote", "read",
-            "eval", "return", "$if", "$while", "catch-raised",
+            "eval", "$repl-input", "return", "$if", "$while", "catch-raised",
             "lambda", "read-ref", "@", "write-ref", "ref", "&",
             "move", "fun", "$bind", "$set", "$rebind", "$set-field", "$local"
         };
@@ -671,7 +831,7 @@ private:
             };
             for (const auto &[name, entry] : space.entries)
             {
-                if (!integer_signature(&entry)) continue;
+                if (space.already_linked || !integer_signature(&entry)) continue;
                 IntPlan::Names parameters;
                 for (const auto &parameter : entry.definition->parameters)
                     parameters.push_back(parameter.name);
@@ -715,7 +875,7 @@ private:
                 entry.plan.emit(*entry.native, *entry.definition->body, entry.names,
                                 [&](const Function *callee) -> const Function & {
                                     return *integer_functions.at(callee).native;
-                                });
+                                }, native_emission ? entry.definition->document : nullptr);
 
         for (const auto &[operators, guard] : integer_guards)
         {
@@ -726,15 +886,19 @@ private:
             for (unsigned i = 0; i < integer_methods.size(); ++i)
             {
                 if (!(operators & (1u << i))) continue;
-                if (!integer_methods[i])
-                {
-                    allowed = Value::boolean(false);
-                    break;
-                }
                 const auto name = core->key + "." + std::string(integer_generic(static_cast<IntegerOperator>(i)));
-                auto &test = module.declare("md_native_int_operator", IRType::integer(1), {ptr(), ptr(), ptr()});
-                const auto valid = *block->call(test, {literal_bytes(core->key), literal_bytes(name),
-                                                       integer_methods[i]->address()});
+                const auto valid = [&] {
+                    if (native_emission)
+                    {
+                        auto &test = module.declare("md_native_int_operator_at", IRType::integer(1),
+                                                    {ptr(), ptr(), i64()});
+                        return *block->call(test, {literal_bytes(core->key), literal_bytes(name), size(i)});
+                    }
+                    if (!integer_methods[i]) return Value::boolean(false);
+                    auto &test = module.declare("md_native_int_operator", IRType::integer(1), {ptr(), ptr(), ptr()});
+                    return *block->call(test, {literal_bytes(core->key), literal_bytes(name),
+                                              integer_methods[i]->address()});
+                }();
                 allowed = block->binary(llvm_ir::IntOp::And, allowed, valid);
             }
             block->ret(allowed);
@@ -832,16 +996,25 @@ private:
         return nullptr;
     }
 
-    Space *find_module(std::string_view library, std::string_view name)
+    Space *find_module(std::string_view library, std::string_view name, const Space *caller = nullptr)
     {
-        return const_cast<Space *>(std::as_const(*this).find_module(library, name));
+        return const_cast<Space *>(std::as_const(*this).find_module(library, name, caller));
     }
 
-    const Space *find_module(std::string_view library, std::string_view name) const
+    const Space *find_module(std::string_view library, std::string_view name, const Space *caller = nullptr) const
     {
-        const auto canonical = capital_name(name);
+        auto canonical = capital_name(public_nominal_name(name));
+        std::optional<std::uint64_t> pinned;
+        if (caller && caller->native && caller->native->dependencies)
+        {
+            const auto &dependencies = *caller->native->dependencies;
+            if (auto found = dependencies.find({std::string(library), canonical}); found != dependencies.end())
+                pinned = found->second;
+        }
         for (const auto &space : spaces)
-            if (space.source->library == library && space.source->name == canonical) return &space;
+            if (space.source->library == library && space.source->name == canonical &&
+                (!pinned || (space.native && space.native->generation == *pinned)))
+                return &space;
         return nullptr;
     }
 
@@ -868,7 +1041,7 @@ private:
             auto library = foreign(scope, node.children[1]);
             if (!library.empty())
             {
-                auto *result = find_module(library, term_name(node.children[2]));
+                auto *result = find_module(library, term_name(node.children[2]), scope.space);
                 check(result, "unknown module " + std::string(library) + "." +
                                   std::string(term_name(node.children[2])));
                 return result;
@@ -878,7 +1051,7 @@ private:
         auto name = term_name(node);
         if (name.empty() || bound(scope, name)) return nullptr;
         if (auto it = scope.space->aliases.find(name); it != scope.space->aliases.end()) return it->second;
-        return find_module(scope.space->source ? scope.space->source->library : "", name);
+        return find_module(scope.space->source ? scope.space->source->library : "", name, scope.space);
     }
 
     const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr,
@@ -931,7 +1104,7 @@ private:
             at_form(document, form, "module linkage", [&] {
                 const auto &parts = form.children;
                 check(parts.size() == 2, "include expects a module name");
-                auto *target = find_module(space.source->library, name_of(parts[1]));
+                auto *target = find_module(space.source->library, name_of(parts[1]), &space);
                 check(target, "unknown module " + syntax_text(parts[1]));
                 link_exports(*target, preliminary);
                 space.dependencies.push_back(target);
@@ -1005,9 +1178,9 @@ private:
                     const auto &qualified = p[1].children;
                     auto alias = space.foreign.find(symbol(qualified[1]));
                     if (alias != space.foreign.end())
-                        target = find_module(alias->second, term_name(qualified[2]));
+                        target = find_module(alias->second, term_name(qualified[2]), &space);
                 }
-                else target = find_module(space.source->library, name_of(p[1]));
+                else target = find_module(space.source->library, name_of(p[1]), &space);
                 check(target, "unknown module " + syntax_text(p[1]));
                 if (std::find(space.dependencies.begin(), space.dependencies.end(), target) == space.dependencies.end())
                     space.dependencies.push_back(target);
@@ -1024,7 +1197,9 @@ private:
                 }
                 auto import = [&](std::string_view name, bool listed)
                 {
-                    if (preliminary && !target->exports.contains(name)) return;
+                    const bool saved_directive = native_emission && &program == eval_overlay &&
+                        form.offset < native_emission->saved_directive_bytes;
+                    if ((preliminary || saved_directive) && !target->exports.contains(name)) return;
                     check(target->exports.contains(name), "module " + shown(target->key) + " does not export " + std::string(name));
                     // A name listed for import cannot also be defined here:
                     // the definition would silently replace the import.
@@ -1115,7 +1290,7 @@ private:
         std::vector<IRType> types;
         for (const auto &arg : args) types.push_back(arg.type());
         if (name == "md_primitive" || name == "md_member" || name == "md_member_slot" ||
-            name == "md_invoke" || name == "md_eval_source" ||
+            name == "md_invoke" || name == "md_eval_source" || name == "md_repl_input" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" || name == "md_copy" ||
             name == "md_set" || name == "md_rebind" || name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" || name == "md_set_field")
             trace_site(code);
@@ -1326,8 +1501,10 @@ private:
             effect(code, "md_drop", {code.locals[i - 1]});
     }
 
-    Value sequence(Code &code, Scope scope, const std::vector<Node> &parts, bool top)
+    Value sequence(Code &code, Scope scope, const std::vector<Node> &parts, bool top,
+                   const Node **result_form = nullptr)
     {
+        if (result_form) *result_form = nullptr;
         scope.definitions.clear();
         scope.top_level = top;
         auto depth = code.locals.size();
@@ -1336,6 +1513,7 @@ private:
         {
             if (top && (is_command_declaration(head(parts[i])) || head(parts[i]) == "fun" || directive(head(parts[i])))) continue;
             effect(code, "md_drop", {result});
+            if (result_form) *result_form = &parts[i];
             result = expression(code, scope, parts[i]);
         }
         cleanup(code, depth);
@@ -1772,6 +1950,7 @@ private:
         code.document = definition.document;
         code.offset = definition.body->offset;
         code.function_name = name;
+        Function::SourceScope source(function, native_emission ? ir_source_note(code.document, *definition.body) : "");
         trace_enter(code, code.function_name, code.document);
         trace_site(code);
         auto args = function.parameter(0);
@@ -1923,6 +2102,7 @@ private:
             return known_site->second;
         auto &wrapper = module.declare("maindo.dispatch." + std::to_string(dispatch_sites.size()),
                                        ptr(), {ptr(), ptr()});
+        if (native_emission) wrapper.make_local();
         dispatch_sites.push_back({std::move(*binding), std::move(arguments), &wrapper});
         dispatch_wrappers.emplace(key, &wrapper);
         return &wrapper;
@@ -1998,7 +2178,12 @@ private:
                 parameter.fallback || argument.annotation || parameter.name != symbol(argument) ||
                 parameter.name == primitive) return;
         }
-        if (integer) integer_methods[static_cast<unsigned>(*op)] = &function;
+        if (integer)
+        {
+            const auto index = static_cast<unsigned>(*op);
+            integer_methods[index] = &function;
+            effect(code, "md_note_native_int_operator", {size(index), function.address()});
+        }
         if (layout != layout_operators.end())
             effect(code, "md_layout_operator", {size(layout - layout_operators.begin()), function.address()});
     }
@@ -2026,6 +2211,7 @@ private:
                 names.push_back(name);
         }
         auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
+        if (native_emission) function.make_local();
         if (method && names.empty())
         {
             MethodCandidate candidate{&function, {}};
@@ -2139,15 +2325,16 @@ private:
 
     void ensure(Code &code, const Scope &scope, const Space &space)
     {
-        use_space(space);
+        if (space.already_linked && space.native) return;
+        if (!space.already_linked) use_space(space);
         if (space.initialize && scope.space != &space)
-            effect(code, "md_initialize", {literal_bytes(space.key), space.initialize->address()});
+            effect(code, "md_initialize", {literal_bytes(space.storage_key), space.initialize->address()});
     }
 
     Value global_slot(Code &code, const Scope &scope, const Entry &entry)
     {
         ensure(code, scope, *entry.space);
-        return runtime(code, "md_global", {literal_bytes(entry.space->key + "." + entry.name)});
+        return runtime(code, "md_global", {literal_bytes(entry.space->storage_key + "." + entry.name)});
     }
 
     // A value of the current module, which only its own code may rebind,
@@ -2284,6 +2471,7 @@ private:
         }
         try
         {
+            Function::SourceScope source(code.function, native_emission ? ir_source_note(scope.document, node) : "");
             return lower_expression(code, scope, node);
         }
         catch (const Diagnostic &) { throw; }
@@ -2306,7 +2494,7 @@ private:
                 return runtime(code, "md_copy", {*slot});
             if (is_type_node(node) && node.annotation->subclass.empty())
             {
-                if (auto *entry = resolve(scope, "$type-" + node.annotation->name))
+                if (auto *entry = resolve(scope, "$type-" + std::string(public_nominal_name(node.annotation->name))))
                     ensure(code, scope, *entry->space);
                 return primitive_call(code, *find_primitive("$type-value"),
                                       {constant(code, *node.annotation)});
@@ -2322,7 +2510,7 @@ private:
         auto op = head(node);
         if (op.empty() && !p.empty() && p.front().type == Node::Type::TypeLiteral &&
             p.front().annotation && p.front().annotation->subclass.empty())
-            op = p.front().annotation->name;
+            op = public_nominal_name(p.front().annotation->name);
         const auto count = p.empty() ? 0 : p.size() - 1;
         auto arity = [&](std::size_t n) { check(count == n, "wrong argument count for " + std::string(op)); };
         if (p.empty()) return constant(code, List{});
@@ -2366,6 +2554,14 @@ private:
                 active = static_cast<std::size_t>(scope.space - spaces.data());
             const auto &[data, length] = eval_source();
             return runtime(code, "md_read", {text, data, length, size(active)});
+        }
+        if (op == "$repl-input")
+        {
+            arity(2);
+            check(!compile_time && eval_enabled, "the REPL compiler is disabled");
+            auto input = expression(code, scope, p[1]);
+            auto environment = expression(code, scope, p[2]);
+            return runtime(code, "md_repl_input", {input, environment});
         }
         if (op == "eval")
         {
@@ -2447,7 +2643,7 @@ private:
             scope.annotations.erase(name);
             if (p[1].annotation) scope.annotations.emplace(std::string(name), *p[1].annotation);
             if (const auto *entry = scope.top_level ? module_binding(scope, name) : nullptr)
-                effect(code, "md_global_set", {literal_bytes(entry->space->key + "." + entry->name), value});
+                effect(code, "md_global_set", {literal_bytes(entry->space->storage_key + "." + entry->name), value});
             else
             {
                 value = runtime(code, "md_slot", {value});
@@ -2591,7 +2787,7 @@ private:
                 const auto inferred = inferred_types.find(&p[1]);
                 const auto type = inferred == inferred_types.end() ? Type{"Never", {}} : inferred->second;
                 if (type.subclass.empty())
-                    if (const auto *entry = resolve(scope, "$class-" + type.name))
+                    if (const auto *entry = resolve(scope, "$class-" + std::string(public_nominal_name(type.name))))
                         return entry_value(code, scope, *entry);
                 return primitive_call(code, *primitive, {constant(code, type)});
             }
@@ -2650,6 +2846,8 @@ private:
     bool eval_enabled;
     bool numeric_aliases_possible = false;
     const SourceLibrary *source = nullptr;
+    const NativeEmission *native_emission = nullptr;
+    Function *native_entry = nullptr;
     const Node *eval_overlay = nullptr;
     const SourceDeclarations *staged_declarations = nullptr;
     std::map<std::string, Type, std::less<>> environment_types;
@@ -2691,9 +2889,10 @@ std::string compile_ir(const Node &program, bool enable_eval, const Bindings &bi
 
 std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bindings &bindings,
                        const Node *overlay, const SourceText *overlay_source,
-                       const Bindings *environment, SourceDeclarations *declarations)
+                       const Bindings *environment, SourceDeclarations *declarations, const NativeEmission *emission)
 {
-    return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment, declarations);
+    return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment, declarations,
+                                         emission);
 }
 
 std::string compile_source(std::string_view source, std::string_view filename, bool enable_eval)

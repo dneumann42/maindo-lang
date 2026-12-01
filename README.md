@@ -8,6 +8,9 @@ Run `make docs-check` with Python 3 to build the site and run its examples.
 
 Run `make format` to format the repository's Maindo source files in place.
 
+Building Maindo requires Clang and LLVM 23 development files. Set
+`LLVM_CONFIG` when `llvm-config` is outside your path.
+
 Run `make` and then `bin/maindo -r examples/tui-demo.maindo` to try Maindo UI
 in a terminal. The demo uses typed components, slots, and event handlers.
 Tab moves focus, arrow keys change the active tab or control, and Ctrl+Q exits.
@@ -46,3 +49,25 @@ and editors take a model that you create once and reuse each frame.
 An application can also be a struct with a `build-view` method. The gallery
 uses this interface to pass its model to the UI loop. A zero-argument view
 function still works for smaller examples.
+
+### Project modules and LLVM IR in the REPL
+
+Start `bin/maindo --repl` from the directory containing your module files.
+For example, load `counter.maindo` with `use Counter`. After editing the file,
+enter `reload Counter` to compile and publish the replacement. Use
+`include Counter` to bring the module’s exports into the unqualified REPL scope.
+
+The interactive terminal shows project modules in a sidebar. Select a module
+and click **Use**, **Reload**, or **Include**. **Ctrl+B** toggles the module view.
+
+Click an evaluation card to reveal the toolbar above its code and output.
+**LLVM IR** groups the generated instructions by function, block, and Maindo
+source expression.
+**Full IR** shows the entire generated LLVM module. Scroll with the mouse wheel
+or **Page Up** and **Page Down**.
+
+New input sees the published exports. Previously compiled functions and saved
+closures keep their direct calls and module globals. Dispatch through a
+compatible generic sees updated methods. A compilation or initialization
+failure keeps the previous module active. Output and other external effects
+from a failed initializer may persist.

@@ -1,0 +1,1 @@
+fun factorial n { if (< n 2) { 1 } else { ^ * n (factorial (- n 1)) } }

@@ -16,14 +16,6 @@ namespace maindo
 {
 namespace fs = std::filesystem;
 
-std::string capital_name(std::string_view name)
-{
-    std::string result(name);
-    if (!result.empty() && result.front() >= 'a' && result.front() <= 'z')
-        result.front() -= 'a' - 'A';
-    return result;
-}
-
 fs::path library_home()
 {
     const auto *home = std::getenv("HOME");
@@ -196,6 +188,10 @@ void read_imported_postfix(SourceLibrary &library, bool search_builtins)
 void mentioned(const Node &node, std::set<std::string> &names)
 {
     if (require_form(node)) return;
+    const auto kind = head_of(node);
+    if ((kind == "use" || kind == "import" || kind == "include") &&
+        node.children.size() >= 2 && node.children[1].type == Node::Type::String)
+        names.insert(capital_name(node.children[1].lexeme));
     if (const auto name = name_of(node); !name.empty() && node.type != Node::Type::String)
         names.insert(capital_name(name));
     for (const auto &child : node.children) mentioned(child, names);
@@ -206,17 +202,41 @@ void mentioned(const Node &node, std::set<std::string> &names)
 class Loader
 {
 public:
-    explicit Loader(const fs::path &installed) : installed(installed) {}
+    explicit Loader(const fs::path &installed, const ModuleSnapshots *snapshots = nullptr)
+        : installed(installed), snapshots(snapshots) {}
 
     SourceLibrary load(const fs::path &entry)
     {
         const auto path = fs::absolute(entry).lexically_normal();
-        const auto root = path.parent_path();
-        // `require` cannot spell a name starting with @, so the entry library
-        // never hides an installed or built-in library of the same name.
-        const auto name = "@" + (root.filename().empty() ? std::string("Main") : root.filename().string());
-        directory(root, name);
+        auto name = project(path.parent_path());
         result.entry = add(path, name);
+        return finish();
+    }
+
+    SourceLibrary load_repl(const fs::path &root, SourceText input, const std::vector<std::string> &postfix)
+    {
+        auto name = project(root);
+        repl_postfix = postfix;
+        auto program = read_module(input, repl_postfix);
+        result.modules.push_back({std::move(name), "", std::move(program), std::move(input)});
+        load_requirements(0);
+        return finish();
+    }
+
+private:
+    std::string project(const fs::path &root)
+    {
+        // Project libraries cannot be named by require.
+        auto name = "@" + (root.filename().empty() ? std::string("Main") : root.filename().string());
+        directory(root, name);
+        if (snapshots)
+            for (const auto &[path, module] : *snapshots)
+                file(path, module.library);
+        return name;
+    }
+
+    SourceLibrary finish()
+    {
         for (std::size_t i = 0; i < result.modules.size(); ++i)
             for (const auto &[library, module] :
                  named_modules(result.modules[i].program, result.modules[i].library))
@@ -224,23 +244,50 @@ public:
                      it != available.end() && it->first.first == library &&
                      (module.empty() || it->first.second == module); ++it)
                     add(it->second, library);
-        read_imported_postfix(result, true);
+        if (snapshots)
+        {
+            PostfixNames names(result, true);
+            std::vector<std::pair<std::size_t, std::vector<std::string>>> reads;
+            for (std::size_t i = 0; i < result.modules.size(); ++i)
+            {
+                const auto &module = result.modules[i];
+                if (snapshots->contains(module.source.name)) continue;
+                auto visible = names.visible(module);
+                if (i == result.entry) visible.insert(repl_postfix.begin(), repl_postfix.end());
+                reads.emplace_back(i, std::vector<std::string>(visible.begin(), visible.end()));
+            }
+            for (const auto &[index, visible] : reads)
+                result.modules[index].program = read_module(result.modules[index].source, visible);
+        }
+        else read_imported_postfix(result, true);
         return std::move(result);
     }
 
-private:
     std::size_t add(const fs::path &path, const std::string &library)
     {
         auto [it, added] = loaded.try_emplace({library, capital_name(path.stem().string())}, result.modules.size());
         if (!added) return it->second;
         const auto index = it->second;
+        if (snapshots)
+            if (auto found = snapshots->find(path); found != snapshots->end())
+            {
+                result.modules.push_back(found->second);
+                load_requirements(index);
+                return index;
+            }
         std::ifstream input(path, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open module " + path.string());
         std::string source{std::istreambuf_iterator<char>(input), {}};
         auto program = Read(source, path.string());
-        result.modules.push_back({library, it->first.second, program, {path.string(), std::move(source)}});
+        result.modules.push_back({library, it->first.second, std::move(program),
+                                  {path.string(), std::move(source)}});
+        load_requirements(index);
+        return index;
+    }
 
-        for (const auto &form : program.children)
+    void load_requirements(std::size_t index)
+    {
+        for (const auto &form : result.modules[index].program.children)
         {
             const auto required = require_form(form);
             if (!required) continue;
@@ -258,7 +305,6 @@ private:
                 throw Diagnostic(error.what(), std::move(details), std::current_exception());
             }
         }
-        return index;
     }
 
     void file(const fs::path &path, const std::string &library)
@@ -293,6 +339,8 @@ private:
     }
 
     const fs::path installed;
+    const ModuleSnapshots *snapshots;
+    std::vector<std::string> repl_postfix;
     SourceLibrary result;
     std::map<std::pair<std::string, std::string>, fs::path> available;
     std::map<std::pair<std::string, std::string>, std::size_t> loaded;
@@ -331,6 +379,13 @@ std::vector<std::size_t> reachable_modules(const SourceLibrary &library, ModuleN
 SourceLibrary load_library(const fs::path &entry, const fs::path &installed)
 {
     return Loader(installed).load(entry);
+}
+
+SourceLibrary load_repl_library(const fs::path &root, SourceText input,
+                               const fs::path &installed, const ModuleSnapshots *snapshots,
+                               const std::vector<std::string> &postfix)
+{
+    return Loader(installed, snapshots).load_repl(fs::absolute(root).lexically_normal(), std::move(input), postfix);
 }
 
 const std::vector<SourceModule> &builtin_modules()

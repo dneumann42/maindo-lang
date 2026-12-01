@@ -2,6 +2,7 @@
 
 #include "ast.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -46,6 +47,7 @@ struct TypeModule
     std::vector<Binding> environment_bindings{};
     std::function<bool(const Node &)> environment_procedure{};
     std::function<const EvalTypeScope *(const Node &)> saved_procedure_scope{};
+    std::function<const Node *(std::uint64_t, const Node &)> resolve_saved{};
 };
 
 // Checks the whole program statically. modules.front() is the entry; the

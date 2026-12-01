@@ -52,12 +52,12 @@ ClassRef class_of(const Object &value);
 ClassRef class_from_expression(const Type &expression);
 std::string string_bytes(const Object &value);
 std::optional<Callable> find_method(const Class &klass, const GenericRef &generic);
-void register_method(const Class &klass, const GenericRef &generic, const Callable &method);
+void register_method(const ClassRef &target, const GenericRef &generic, const Callable &method);
 bool has_type(const Object &value, const Type &type);
 bool supports_generic(const Object &value, const GenericRef &generic);
 void declare_named_type(const Type &name, const Type &definition);
 const Type *named_type(std::string_view name);
-void declare_class(const ClassRef &klass);
+ClassRef declare_class(const ClassRef &klass);
 ClassRef declared_class(std::string_view name);
 // Whether name is one of the language's own type names.
 bool builtin_type(std::string_view name);

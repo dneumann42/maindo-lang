@@ -135,10 +135,12 @@ private:
   void require_open() const;
   Value emit_value(Type type, std::string instruction);
   void terminate(std::string instruction);
+  void emit(std::string instruction);
 
   Function &function_;
   std::string label_;
-  std::vector<std::pair<Value, std::string>> phis_;
+  struct Phi { Value result; std::string inputs; std::string source; };
+  std::vector<Phi> phis_;
   std::vector<std::string> instructions_;
   bool terminated_ = false;
   friend class Function;
@@ -150,6 +152,20 @@ class Function
 public:
   Function(const Function &) = delete;
   Function &operator=(const Function &) = delete;
+
+  // Source notes are LLVM comments and have no effect on execution.
+  class SourceScope
+  {
+  public:
+    SourceScope(Function &function, std::string source);
+    ~SourceScope();
+    SourceScope(const SourceScope &) = delete;
+    SourceScope &operator=(const SourceScope &) = delete;
+
+  private:
+    Function &function_;
+    std::string previous_;
+  };
 
   Type result_type() const;
   Value address() const;
@@ -165,6 +181,8 @@ private:
            std::vector<Type> parameters, bool variadic);
   std::string signature(bool with_names) const;
 
+  std::string annotate(std::string instruction) const;
+  std::string source_;
   Module &module_;
   std::string name_;
   Type result_;

@@ -188,11 +188,16 @@ void Block::require_open() const
     throw std::logic_error("block already has a terminator");
 }
 
+void Block::emit(std::string instruction)
+{
+  instructions_.push_back(function_.annotate(std::move(instruction)));
+}
+
 Value Block::emit_value(Type type, std::string instruction)
 {
   require_open();
   Value result(type, "%v" + std::to_string(function_.next_value_), &function_);
-  instructions_.push_back(result.operand_ + " = " + instruction);
+  emit(result.operand_ + " = " + instruction);
   ++function_.next_value_;
   return result;
 }
@@ -200,7 +205,7 @@ Value Block::emit_value(Type type, std::string instruction)
 void Block::terminate(std::string instruction)
 {
   require_open();
-  instructions_.push_back(std::move(instruction));
+  emit(std::move(instruction));
   terminated_ = true;
 }
 
@@ -224,7 +229,7 @@ std::pair<Value, Value> Block::checked_integer(IntOp op, const Value &lhs, const
   function_.module_.checked_intrinsics_.insert(name);
   const auto aggregate = "%v" + std::to_string(function_.next_value_++);
   const std::string type = "{ i64, i1 }";
-  instructions_.push_back(aggregate + " = call " + type + ' ' + name + '(' + typed(lhs) + ", " + typed(rhs) + ')');
+  emit(aggregate + " = call " + type + ' ' + name + '(' + typed(lhs) + ", " + typed(rhs) + ')');
   return {emit_value(i64, "extractvalue " + type + ' ' + aggregate + ", 0"),
           emit_value(Type::integer(1), "extractvalue " + type + ' ' + aggregate + ", 1")};
 }
@@ -234,14 +239,14 @@ Value Block::phi(const Value &initial, const Block &predecessor)
   require_open();
   require(&predecessor.function_ == &function_, "phi predecessor belongs to another function");
   Value result(initial.type(), "%v" + std::to_string(function_.next_value_++), &function_);
-  phis_.emplace_back(result, "[ " + operand(initial) + ", %" + predecessor.label_ + " ]");
+  phis_.emplace_back(result, "[ " + operand(initial) + ", %" + predecessor.label_ + " ]", function_.source_);
   return result;
 }
 
 void Block::add_incoming(const Value &phi, const Value &value, const Block &predecessor)
 {
   require(&predecessor.function_ == &function_ && phi.type() == value.type(), "invalid incoming phi value");
-  for (auto &[result, inputs] : phis_)
+  for (auto &[result, inputs, source] : phis_)
     if (result == phi)
     {
       inputs += ", [ " + operand(value) + ", %" + predecessor.label_ + " ]";
@@ -309,8 +314,8 @@ Address Block::entry_slots(Type element, std::size_t count)
 {
   require(!element.is_void() && count, "invalid entry allocation");
   const auto name = "%v" + std::to_string(function_.next_value_++);
-  function_.entry_allocas_.push_back(name + " = alloca " + element.str() + ", i64 " +
-                                      std::to_string(count));
+  function_.entry_allocas_.push_back(function_.annotate(
+    name + " = alloca " + element.str() + ", i64 " + std::to_string(count)));
   return Address(element, Value(Type::pointer(), name, &function_));
 }
 
@@ -323,7 +328,7 @@ void Block::store(const Value &value, const Address &address)
 {
   require_open();
   require(value.type() == address.element(), "store value must match the address element type");
-  instructions_.push_back("store " + typed(value) + ", " + typed(address.pointer()));
+  emit("store " + typed(value) + ", " + typed(address.pointer()));
 }
 
 Address Block::offset(const Address &base, const Value &index)
@@ -359,7 +364,7 @@ std::optional<Value> Block::call(const Function &callee, const std::vector<Value
   auto instruction = "call " + call_operands(callee, args);
   if (!callee.result_.is_void())
     return emit_value(callee.result_, std::move(instruction));
-  instructions_.push_back(std::move(instruction));
+  emit(std::move(instruction));
   return std::nullopt;
 }
 
@@ -383,7 +388,7 @@ Value Block::caught_exception()
   require_open();
   require(instructions_.empty() && function_.personality_, "landing pad requires an empty block and a personality");
   const auto name = "%v" + std::to_string(function_.next_value_++);
-  instructions_.push_back(name + " = landingpad { ptr, i32 } catch ptr null");
+  emit(name + " = landingpad { ptr, i32 } catch ptr null");
   return emit_value(Type::pointer(), "extractvalue { ptr, i32 } " + name + ", 0");
 }
 
@@ -394,8 +399,8 @@ void Block::cleanup_and_resume(const Function &cleanup, const std::vector<Value>
   require(cleanup.result_.is_void(), "unwind cleanup must return void");
   const auto operands = call_operands(cleanup, args);
   const auto name = "%v" + std::to_string(function_.next_value_++);
-  instructions_.push_back(name + " = landingpad { ptr, i32 } cleanup");
-  instructions_.push_back("call " + operands);
+  emit(name + " = landingpad { ptr, i32 } cleanup");
+  emit("call " + operands);
   terminate("resume { ptr, i32 } " + name);
 }
 
@@ -427,6 +432,17 @@ void Block::unreachable() { terminate("unreachable"); }
 Function::Function(Module &module, std::string name, Type result, std::vector<Type> parameters, bool variadic)
   : module_(module), name_(std::move(name)), result_(result),
     parameters_(std::move(parameters)), variadic_(variadic) {}
+
+Function::SourceScope::SourceScope(Function &function, std::string source)
+  : function_(function), previous_(std::exchange(function.source_, std::move(source))) {}
+
+Function::SourceScope::~SourceScope() { function_.source_ = std::move(previous_); }
+
+std::string Function::annotate(std::string instruction) const
+{
+  if (!source_.empty()) instruction += " ; maindo " + source_;
+  return instruction;
+}
 
 Type Function::result_type() const { return result_; }
 Value Function::address() const { return Value(Type::pointer(), name_, nullptr, &module_); }
@@ -538,8 +554,8 @@ void Module::write(std::ostream &out) const
       if (block == function->blocks_.front())
         for (const auto &allocation : function->entry_allocas_)
           out << "  " << allocation << '\n';
-      for (const auto &[result, inputs] : block->phis_)
-        out << "  " << result.operand_ << " = phi " << result.type().str() << ' ' << inputs << '\n';
+      for (const auto &[result, inputs, source] : block->phis_)
+        out << "  " << result.operand_ << " = phi " << result.type().str() << ' ' << inputs << (source.empty() ? "" : " ; maindo " + source) << '\n';
       for (const auto &instruction : block->instructions_)
         out << "  " << instruction << '\n';
     }

@@ -2,6 +2,8 @@ CACHE_DIR := .maindocache
 BUILD_DIR := $(CACHE_DIR)/build
 TARGET := bin/maindo
 CLANGXX ?= clang++
+LLVM_CONFIG ?= llvm-config
+LLVM_LIBS = $(shell $(LLVM_CONFIG) --ldflags --libs orcjit native --system-libs)
 CLI_DIR := $(BUILD_DIR)/cli
 
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
@@ -38,11 +40,11 @@ $(COMMANDS_DIR)/.ready: $(TARGET)
 
 $(TARGET): $(OBJECTS) $(CLI_DIR)/entry.o $(BUILD_DIR)/program_entry.o Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(CLI_DIR)/entry.o -rdynamic -ldl $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(CLI_DIR)/entry.o -rdynamic -ldl $(LLVM_LIBS) $(LDLIBS)
 
 $(CLI_DIR)/compile: tools/compile_cli.cpp $(CORE_OBJECTS) Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(LDLIBS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(LLVM_LIBS) $(LDLIBS)
 
 $(CLI_DIR)/entry.ll: src/maindo/cli.maindo $(CLI_DIR)/compile
 	MAINDO_COMMAND_CACHE="$(abspath $(COMMANDS_DIR))" $(CLI_DIR)/compile "$<" > "$@.tmp"
@@ -51,6 +53,9 @@ $(CLI_DIR)/entry.ll: src/maindo/cli.maindo $(CLI_DIR)/compile
 $(CLI_DIR)/entry.o: $(CLI_DIR)/entry.ll
 	$(CLANGXX) -Wno-override-module -c "$<" -o "$@"
 
+$(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
+
+$(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"'
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
 $(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
@@ -109,11 +114,12 @@ format: $(TARGET)
 test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	./$(TEST_TARGET)
 	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
+	python3 tests/repl_reload_test.py "$(abspath $(TARGET))"
 	./$(TARGET) -r tests/layout.maindo
 	./$(TARGET) -r tests/ui.maindo
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(LLVM_LIBS) $(LDLIBS)
 
 $(BUILD_DIR)/tests/%.o: tests/%.cpp Makefile | $(DOCTEST_HEADER)
 	@mkdir -p "$(@D)"

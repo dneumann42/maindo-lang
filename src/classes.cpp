@@ -1,3 +1,4 @@
+#include "eval_internal.hpp"
 #include "runtime.hpp"
 
 #include <atomic>
@@ -256,13 +257,64 @@ void invalidate_dispatch_cache()
     dispatch_generation.fetch_add(1, std::memory_order_release);
 }
 
-void register_method(const Class &klass, const GenericRef &generic, const Callable &method)
+namespace
 {
-    if (!klass.extensible)
-        throw std::runtime_error("cannot add methods to built-in class " + klass.name);
-    std::unique_lock lock(method_mutex);
-    klass.methods.insert_or_assign(generic, method);
+template<class Target, class Entry, class Add, class Seed, class Matches>
+void update_reload_methods(const Target &target, Entry entry, Add add, Seed seed, Matches matches)
+{
+    const auto owner = reload_registration_owner();
+    auto &versions = target->reload_methods;
+    const auto journal = [&] {
+        if (reload_transaction_active())
+            record_reload_undo([target, previous = target->methods, versions]() mutable {
+                std::unique_lock lock(method_mutex);
+                target->methods.swap(previous);
+                target->reload_methods.swap(versions);
+            });
+    };
+    journal();
+    if (!owner.empty() || !versions.empty())
+    {
+        if (versions.empty()) seed(versions, target->methods);
+        if (!owner.empty() && std::ranges::none_of(versions, [&](const auto &candidate) {
+            return candidate.first == owner;
+        }))
+            record_reload_removal([target, name = std::string(owner), add] {
+                std::unique_lock lock(method_mutex);
+                record_reload_undo([target, previous = target->methods,
+                                    versions = target->reload_methods]() mutable {
+                    std::unique_lock lock(method_mutex);
+                    target->methods.swap(previous);
+                    target->reload_methods.swap(versions);
+                });
+                std::erase_if(target->reload_methods, [&](const auto &candidate) {
+                    return candidate.first == name;
+                });
+                target->methods.clear();
+                for (const auto &candidate : target->reload_methods) add(target->methods, candidate.second);
+                invalidate_dispatch_cache();
+            });
+        std::erase_if(versions, [&](const auto &candidate) {
+            return candidate.first == owner && matches(candidate.second, entry);
+        });
+        versions.emplace_back(owner, entry);
+    }
+    add(target->methods, entry);
     invalidate_dispatch_cache();
+}
+}
+
+void register_method(const ClassRef &target, const GenericRef &generic, const Callable &method)
+{
+    if (!target->extensible)
+        throw std::runtime_error("cannot add methods to built-in class " + target->name);
+    std::unique_lock lock(method_mutex);
+    update_reload_methods(target, std::pair{generic, method},
+        [](auto &effective, const auto &entry) { effective.insert_or_assign(entry.first, entry.second); },
+        [](auto &versions, const auto &effective) {
+            for (const auto &entry : effective) versions.emplace_back("", entry);
+        },
+        [](const auto &left, const auto &right) { return left.first == right.first; });
 }
 
 namespace
@@ -590,6 +642,9 @@ bool has_type(const Object &value, const Type &type)
     if (is_number(value) && named_ancestor(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {
+        if (public_nominal_name(type.name) != type.name)
+            if (const auto *instance = value.get_if<Struct>();
+                instance && !named_ancestor(*instance->klass, type.name)) return false;
         const Record *record = nullptr;
         const void *storage = nullptr;
         if (klass->fields && !klass->fields->empty())
@@ -677,17 +732,17 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
 {
     if (types.size() != generic->arity)
         throw std::runtime_error("wrong method arity for " + generic->name);
-    auto &methods = generic->methods;
     std::unique_lock lock(method_mutex);
-    for (auto &entry : methods)
-    {
-        if (entry.types != types) continue;
-        entry.implementation = method;
-        invalidate_dispatch_cache();
-        return;
-    }
-    methods.push_back({std::move(types), method});
-    invalidate_dispatch_cache();
+    update_reload_methods(generic, TypedMethod{std::move(types), method},
+        [](auto &effective, const TypedMethod &entry) {
+            const auto found = std::ranges::find(effective, entry.types, &TypedMethod::types);
+            if (found == effective.end()) effective.push_back(entry);
+            else found->implementation = entry.implementation;
+        },
+        [](auto &versions, const auto &effective) {
+            for (const auto &entry : effective) versions.emplace_back("", entry);
+        },
+        [](const TypedMethod &left, const TypedMethod &right) { return left.types == right.types; });
 }
 
 bool declares_field(const Class &klass, const Object &key)

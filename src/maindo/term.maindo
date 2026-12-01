@@ -432,6 +432,7 @@ fun key-name text String -> String {
         (== text (byte 127))       = "backspace"
         (== text (byte 27))        = "escape"
         (== text (byte 0))         = "ctrl-space"
+        (== text (byte 2))         = "ctrl-b"
         (== text (byte 3))         = "ctrl-c"
         (== text (byte 4))         = "ctrl-d"
         (== text (byte 1))         = "ctrl-a"

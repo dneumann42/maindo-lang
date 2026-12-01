@@ -18,6 +18,7 @@ struct SourceText
 {
     std::string name;
     std::string text;
+    std::size_t inspection_prefix = 0;
 };
 
 SourceText generated_source(Node &program);

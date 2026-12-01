@@ -6,7 +6,7 @@ use maindo.Ui as ui
 use maindo.Ui import [present]
 use maindo.LayoutResolve import [larger smaller]
 use maindo.ReplEval import [evaluate quit-command]
-use maindo.ReplWidgets import [show-footer transcript-text read-screen ReplScreen repl-screen]
+use maindo.ReplWidgets import [show-footer transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen module-panel card-lines card-width card-inset panel-edge]
 
 export [terminal-repl repl-theme]
 
@@ -45,6 +45,21 @@ fun read-terminal-line driver TerminalDriver prompt String output String -> (| S
     @ input
 }
 
+fun wrap-results results (List ReplResult) width Number -> (List ReplCard) {
+    cards (List ReplCard) := []
+    start := 0
+    edge := card-inset width
+    inside := card-width width
+    for entry (items results) {
+        source := $terminal-lines (join-text ">> " entry.source) inside
+        output := $terminal-lines (trim-line-ending entry.output) inside
+        card := ReplCard start edge source output
+        cards @= append (move cards) card
+        start += (+ (card-lines card) 1)
+    }
+    move cards
+}
+
 fun terminal-repl driver TerminalDriver -> Nothing {
     app := (ui.ui)
     input := &+ ""
@@ -53,52 +68,164 @@ fun terminal-repl driver TerminalDriver -> Nothing {
     history-index := &+ 0
     draft := &+ ""
     transcript := &+ ""
+    results (&+ (List ReplResult)) := &+ []
+    cards (&+ (List ReplCard)) := &+ []
+    cards-width := &+ 0
+    cards-count := &+ 0
     offset := &+ 0
-    reveal := &+ 0
-    submitted := &+ false
+    reveal := &+ -1
+    selected := &+ -1
+    inspection := &+ ""
+    inspecting := &+ false
+    full-ir := &+ false
+    ir-offset := &+ 0
+    wrapped-ir-width := &+ 0
+    ir-lines := &+ ($terminal-lines "" 1)
+    modules := &+ ($repl-modules)
+    module-name := &+ (if (> (length (@ modules)) 0) (check-type (@ modules).[0] String) else "")
+    module-offset := &+ 0
+    modules-open := &+ true
+    narrow-modules := &+ false
+    dirty := &+ false
     done := &+ false
 
+    run-line := lambda line String {
+        when (quit-command line) { done @= true, ^ nothing }
+        when (== line "") { ^ nothing }
+        history @= append (@ history) line
+        history-index @= (length (@ history))
+        draft @= ""
+        printed := $capture-output (lambda { evaluate line }) (lambda prompt output {
+            read-terminal-line driver prompt (interpolate (@ transcript) ">> " line "\n" output)
+        })
+        ir := ($repl-ir)
+        reveal @= (length (@ results))
+        results @= append (@ results) (ReplResult line printed ir)
+        transcript @= (interpolate (@ transcript) ">> " line "\n" printed)
+        when (not (ends-with printed "\n")) { transcript @= (join-text (@ transcript) "\n") }
+        selected @= -1
+        inspecting @= false
+        narrow-modules @= false
+        ui.blur app
+        dirty @= true
+        nothing
+    }
+    submit := lambda delivery {
+        line := check-type (@ input) String
+        when (== line "") { ^ nothing }
+        run-line line
+        input @= ""
+        ui.select-text editor 0 0
+        editor.undo @= []
+        editor.redo @= []
+    }
+    select-result := lambda index Number -> Nothing {
+        when (not (== (@ selected) index)) {
+            selected @= index
+            reveal @= index
+        }
+        dirty @= true
+        nothing
+    }
+    close-result := lambda delivery {
+        selected @= -1
+        inspecting @= false
+        ui.blur app
+        dirty @= true
+    }
+    load-ir := lambda {
+        entry := (@ results).[(@ selected)]
+        inspection @= (if (@ full-ir) entry.ir else ($repl-mapped-ir entry.ir))
+        when (== (@ inspection) "") { inspection @= "No source-mapped instructions for this evaluation." }
+        ir-offset @= 0
+        wrapped-ir-width @= 0
+        dirty @= true
+    }
     view := lambda {
         viewport := ui.driver-viewport driver
         width := larger 1 viewport.width
         header := >= viewport.height 3
         footer := show-footer width viewport.height
-        rows := larger 0 (- viewport.height (+ (if header 2 else 1) (if footer 1 else 0)))
+        body-rows := larger 0 (- viewport.height (+ (if header 2 else 1) (if footer 1 else 0)))
         inset := if (>= width 20) 1 else 0
         content-width := larger 1 (- width (* inset 2))
-        transcript-source := @ transcript
-        output := $terminal-lines (if (== transcript-source "") "" else (drop-last-character transcript-source)) content-width
-        count := length output
-        position := if (>= (@ reveal) 0) (@ reveal) else (@ offset)
-        ui.set-scroll-position offset position count rows
-        reveal @= -1
-        top := @ offset
-        submit := lambda delivery {
-            line := check-type (@ input) String
-            when (quit-command line) { done @= true, ^ nothing }
-            when (== line "") { ^ nothing }
-            history @= append (@ history) line
-            history-index @= (length (@ history))
-            draft @= ""
-            result := $capture-output (lambda { evaluate line }) (lambda prompt output {
-                read-terminal-line driver prompt (interpolate (@ transcript) ">> " line "\n" output)
-            })
-            reveal @= (if (== (@ transcript) "") 0 else count)
-            transcript @= (interpolate (@ transcript) ">> " line "\n" result)
-            when (not (ends-with result "\n")) {
-                transcript @= (join-text (@ transcript) "\n")
+        wide := >= content-width 57
+        sidebar := and (> body-rows 0) (if wide (@ modules-open) else (@ narrow-modules))
+        modules-only := and sidebar (not wide)
+        module-width := if wide 25 else content-width
+        main-width := if (and wide sidebar) (- content-width (+ module-width 1)) else content-width
+        toolbar-visible := and (>= (@ selected) 0) (> body-rows 0)
+        result-count := length (@ results)
+        when (or (not (== (@ cards-width) main-width)) (not (== (@ cards-count) result-count))) {
+            cards @= (wrap-results (@ results) main-width)
+            cards-width @= main-width
+            cards-count @= result-count
+        }
+        visible-cards := @ cards
+        count := if (> result-count 0) {
+            last := visible-cards.[(- result-count 1)]
+            + last.start (+ (card-lines last) (if toolbar-visible 1 else 0))
+        } else 0
+        position := @ offset
+        when (>= (@ reveal) 0) {
+            card := visible-cards.[(@ reveal)]
+            start := card.start
+            when (or (not toolbar-visible) (< start position) (>= (+ start (+ card.edge 1)) (+ position body-rows))) {
+                position @= start
             }
-            input @= ""
-            ui.select-text editor 0 0
-            editor.undo @= []
-            editor.redo @= []
-            submitted @= true
+            selected-rows := + (card-lines card) 1
+            when (and toolbar-visible (<= selected-rows body-rows)) {
+                position @= (larger position (- (+ start selected-rows) body-rows))
+            }
+        }
+        ui.set-scroll-position offset position count body-rows
+        reveal @= -1
+        ir-edge := panel-edge main-width body-rows
+        ir-height := - body-rows (* 2 ir-edge)
+        ir-width := - main-width (* 2 ir-edge)
+        ir-rows := larger 0 (- ir-height (if (>= ir-height 3) 2 else 1))
+        when (and (@ inspecting) (not (== (@ wrapped-ir-width) ir-width))) {
+            ir-lines @= ($terminal-lines (trim-line-ending (@ inspection)) ir-width)
+            wrapped-ir-width @= ir-width
+        }
+        ir-count := length (@ ir-lines)
+        ui.set-scroll-position ir-offset (@ ir-offset) ir-count ir-rows
+        module-count := length (@ modules)
+        module-rows := larger 1 (- body-rows (+ 2 (* 2 (panel-edge module-width body-rows))))
+        ui.set-scroll-position module-offset (@ module-offset) module-count module-rows
+
+        toggle-modules := lambda delivery {
+            if wide { modules-open @= (not (@ modules-open)) } else {
+                narrow-modules @= (not (@ narrow-modules))
+            }
+            dirty @= true
+        }
+        scroll := lambda delta Number {
+            cond {
+                modules-only = { ui.set-scroll-position module-offset (+ (@ module-offset) delta) module-count module-rows }
+                (@ inspecting) = { ui.set-scroll-position ir-offset (+ (@ ir-offset) delta) ir-count ir-rows }
+                true = { ui.set-scroll-position offset (+ (@ offset) delta) count body-rows }
+            }
+            dirty @= true
         }
         keys := lambda delivery {
             key := (ui.input-payload delivery).name
+            when (== key "ctrl-b") { toggle-modules delivery, ^ nothing }
+            when (and (== key "escape") toolbar-visible) {
+                if (@ inspecting) { inspecting @= false, dirty @= true } else { close-result delivery }
+                ^ nothing
+            }
             when (one-of key ["page-up" "page-down"]) {
-                delta := if (== key "page-up") (- 0 rows) else rows
-                ui.set-scroll-position offset (+ (@ offset) delta) count rows
+                page := cond {
+                    modules-only = module-rows
+                    (@ inspecting) = ir-rows
+                    true = body-rows
+                }
+                scroll (if (== key "page-up") (- 0 page) else page)
+                ^ nothing
+            }
+            when (and (or modules-only (@ inspecting)) (one-of key ["up" "down"])) {
+                scroll (if (== key "up") -1 else 1)
                 ^ nothing
             }
             when (not (one-of key ["up" "down"])) { ^ ui.reemit delivery }
@@ -114,13 +241,57 @@ fun terminal-repl driver TerminalDriver -> Nothing {
             editor.undo @= []
             editor.redo @= []
         }
-        wheel := lambda delivery {
-            delta := (ui.input-payload delivery).delta
-            ui.set-scroll-position offset (+ (@ offset) (* 3 delta)) count rows
-        }
-        repl-screen (ReplScreen (text = (transcript-text output top rows)) (rows = rows)
-            (width = content-width) (inset = inset) (header = header) (footer = footer)
-            (input = input) (editor = editor) (submit = submit) (keys = keys) (wheel = wheel))
+        wheel := lambda delivery { scroll (* 3 (ui.input-payload delivery).delta) }
+        modules-widget := if sidebar {
+            module-panel (@ modules) (@ module-name) (@ module-offset) body-rows module-width \
+                (lambda name { module-name @= name, dirty @= true, nothing }) \
+                run-line \
+                (lambda delivery {
+                    modules @= ($repl-modules)
+                    when (not (one-of (@ module-name) (@ modules))) {
+                        module-name @= (if (> (length (@ modules)) 0) (check-type (@ modules).[0] String) else "")
+                    }
+                    dirty @= true
+                }) \
+                (lambda delivery {
+                    ui.set-scroll-position module-offset (+ (@ module-offset) (* 3 (ui.input-payload delivery).delta)) \
+                        module-count module-rows
+                    dirty @= true
+                }) \
+        } else { nothing }
+        toolbar := if toolbar-visible {
+            entry := (@ results).[(@ selected)]
+            ui.row {
+                height = 1
+                if (== entry.ir "") {
+                    ui.label "No LLVM IR"
+                } else {
+                    ui.button "inspect-ir" (if (@ inspecting) "Transcript" else "LLVM IR") (lambda delivery {
+                        inspecting @= (not (@ inspecting))
+                        when (@ inspecting) { full-ir @= false, (load-ir) }
+                        dirty @= true
+                    })
+                }
+                when (@ inspecting) {
+                    ui.button "ir-mode" (if (@ full-ir) "Mapped IR" else "Full IR") (lambda delivery {
+                        full-ir @= (not (@ full-ir))
+                        (load-ir)
+                    })
+                }
+                ui.button "close-result" "Done" close-result
+            }
+        } else { ui.row {} }
+        inspection-source := if (@ inspecting) {
+            transcript-text visible-cards.[(@ selected)].source 0 1
+        } else ""
+        repl-screen (ReplScreen (cards = visible-cards) (top = (@ offset)) (rows = body-rows)
+            (width = main-width) (input-width = content-width) (inset = inset) (header = header) (footer = footer)
+            (input = input) (editor = editor) (selected = (if toolbar-visible (@ selected) else -1))
+            (select = select-result) (toolbar = toolbar)
+            (inspection = (if (@ inspecting) (transcript-text (@ ir-lines) (@ ir-offset) ir-rows) else nothing))
+            (inspection-source = inspection-source)
+            (modules = modules-widget) (modules-only = modules-only) (toggle-modules = toggle-modules)
+            (submit = submit) (keys = keys) (wheel = wheel))
     }
 
     tree := tui.draw driver app (view)
@@ -129,15 +300,15 @@ fun terminal-repl driver TerminalDriver -> Nothing {
     while (not (@ done)) {
         event := ui.next-input driver
         when (or (== event nothing) (exit-key event.name)) { ^ nothing }
-        previous := @ offset
         when (not (== event.name "resize")) {
             ui.dispatch-input app event
-            when (== (ui.focused-key app) "") { ui.focus-next app }
         }
         when (not (@ done)) {
-            if (or (@ submitted) (not (== previous (@ offset))) (== event.name "resize")) {
+            if (or (@ dirty) (== event.name "resize") (not (== event.kind.name ui.key-event.name))
+                (one-of event.name ["tab" "shift-tab"])) {
                 tree @= tui.draw driver app (view)
-                submitted @= false
+                dirty @= false
+                when (== (ui.focused-key app) "") { ui.focus-next app, present driver app tree }
             } else {
                 footer := if (show-footer tree.bounds.width tree.bounds.height) 2 else 1
                 tui.present-row driver app tree (- tree.bounds.height footer)
@@ -150,5 +321,5 @@ fun terminal-repl driver TerminalDriver -> Nothing {
 fun repl-theme -> TerminalTheme {
     plain := term.style []
     title := term.join-style term.bold term.cyan
-    TerminalTheme plain plain plain title plain plain term.reverse plain term.reverse term.cyan term.dim
+    TerminalTheme plain plain plain title plain plain plain plain term.underline term.cyan term.dim
 }

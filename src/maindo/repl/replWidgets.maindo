@@ -1,9 +1,9 @@
 use maindo.Ui as ui
-use maindo.Ui import [Widget EditorState EventAction]
+use maindo.Ui import [Widget WidgetRole EditorState EventAction]
 use maindo.Layout import [grow Edges px]
 use maindo.LayoutResolve import [larger smaller]
 
-export [show-footer transcript-text read-screen ReplScreen repl-screen]
+export [show-footer transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen module-panel card-lines card-width card-inset panel-edge]
 
 fun show-footer width Number height Number -> Boolean { and (>= width 34) (>= height 5) }
 
@@ -29,8 +29,8 @@ ui.widget repl-heading title String -> Widget {
 
 ui.widget repl-shortcuts width Number -> Widget {
     ui.box {
-        text = (if (>= width 47) "↑/↓ History    PgUp/PgDn Scroll    Ctrl+D Exit" \
-            else "↑/↓ Hist   PgUp/PgDn   ^D Exit")
+        text = (if (>= width 53) "↑/↓ History  PgUp/PgDn Scroll  ^B Modules  ^D Exit" \
+            else "PgUp/PgDn Scroll  ^B Modules  ^D Exit")
         role = ui.muted-role
         height = 1
         wrap = false
@@ -50,7 +50,7 @@ ui.widget repl-input id String value &+String editor EditorState width Number (p
     field-width := - width (length prefix)
     ui.row {
         when (not (== prefix "")) { ui.label prefix }
-        ui.text-field id value field-width (state = editor)
+        ui.text-field id value field-width (state = editor) (tab-index = 1)
     }
 }
 
@@ -72,19 +72,199 @@ ui.widget read-screen prompt String text String width Number height Number value
     }
 }
 
+struct ReplResult [source String output String ir String]
+struct ReplCard [start Number edge Number source (List TranscriptLine) output (List TranscriptLine)]
+
+fun card-inset width Number -> Number { if (>= width 4) 1 else 0 }
+fun card-width width Number -> Number { - width (* 2 (card-inset width)) }
+fun card-lines card ReplCard -> Number { + (* 2 card.edge) (+ (length card.source) (length card.output)) }
+fun panel-edge width Number rows Number -> Number { if (>= rows 5) (card-inset width) else 0 }
+
+ui.widget outline-rule text String width Number role WidgetRole -> Widget {
+    ui.box {
+        width = width
+        height = 1
+        text = text
+        role = role
+        wrap = false
+    }
+}
+
+ui.widget outline-rail rows Number role WidgetRole -> Widget {
+    ui.box {
+        width = 1
+        height = rows
+        text = (repeat-text "│\n" rows)
+        role = role
+        wrap = false
+    }
+}
+
+ui.widget outlined width Number rows Number edge Number top Boolean bottom Boolean selected Boolean body Widget -> Widget {
+    role := if selected ui.title-role else ui.muted-role
+    horizontal := repeat-text "─" (larger 0 (- width 2))
+    ui.column {
+        width = width
+        when top { outline-rule (interpolate "┌" horizontal "┐") width role }
+        when (> rows 0) {
+            ui.row {
+                when (== edge 1) { outline-rail rows role }
+                body
+                when (== edge 1) { outline-rail rows role }
+            }
+        }
+        when bottom { outline-rule (interpolate "└" horizontal "┘") width role }
+    }
+}
+
 struct ReplScreen [
-    text String
+    cards (List ReplCard)
+    top Number
     rows Number
     width Number
+    input-width Number
     inset Number
     header Boolean
     footer Boolean
     input &+String
     editor EditorState
+    selected Number
+    select (Number -> Nothing)
+    toolbar Widget
+    inspection (| String Nothing)
+    inspection-source String
+    modules (| Widget Nothing)
+    modules-only Boolean
+    toggle-modules EventAction
     submit EventAction
     keys EventAction
     wheel EventAction
 ]
+
+ui.widget module-panel names (List String) selected String start Number rows Number width Number \
+    select (String -> Nothing) run-line (String -> Nothing) refresh EventAction wheel EventAction -> Widget {
+    edge := panel-edge width rows
+    inside := - rows (* 2 edge)
+    body := ui.column {
+        width = (- width (* 2 edge))
+        height = inside
+        ui.row {
+            height = 1
+            repl-heading "Modules"
+            ui.button "refresh-modules" "Refresh" refresh
+        }
+        when (and (> inside 1) (not (== selected ""))) {
+            argument := $repl-module-argument selected
+            ui.row {
+                height = 1
+                ui.button "use-module" "Use" (lambda delivery { run-line (join-text "use " argument) })
+                ui.button "reload-module" "Reload" (lambda delivery { run-line (join-text "reload " argument) })
+                ui.button "include-module" "Include" (lambda delivery { run-line (join-text "include " argument) })
+            }
+        }
+        when (and (> inside 2) (== (length names) 0)) { ui.label "No project modules found" }
+        do {
+            children := []
+            for index (range start (smaller (length names) (+ start (larger 0 (- inside 2))))) {
+                name := names.[index]
+                label := join-text (if (== selected name) "› " else "  ") name
+                item := ui.widget (ui.text-link (interpolate "module-" index) label (lambda delivery { select name })) {
+                    width = (grow)
+                    height = 1
+                    wrap = false
+                    role = (if (== selected name) ui.title-role else ui.text-role)
+                }
+                children @= append (move children) item
+            }
+            move children
+        }
+    }
+    ui.widget (outlined width inside edge (== edge 1) (== edge 1) false body) {
+        height = rows
+        ui.on ui.wheel-event wheel
+    }
+}
+
+ui.widget result-card model ReplScreen index Number card ReplCard first Number last Number -> Widget {
+    selected := == model.selected index
+    tools := if selected 1 else 0
+    total := + (card-lines card) tools
+    top := and (== card.edge 1) (== first 0)
+    bottom := and (== card.edge 1) (== last total)
+    body-rows := - (- last first) (+ (if top 1 else 0) (if bottom 1 else 0))
+    source-top := + card.edge tools
+    source-first := larger 0 (- first source-top)
+    source-last := smaller (length card.source) (- last source-top)
+    output-top := + source-top (length card.source)
+    output-first := larger 0 (- first output-top)
+    output-last := smaller (length card.output) (- last output-top)
+    body := ui.column {
+        width = (card-width model.width)
+        height = body-rows
+        when (and selected (<= first card.edge) (> last card.edge)) { model.toolbar }
+        when (> source-last source-first) {
+            ui.widget (repl-transcript (transcript-text card.source source-first (- source-last source-first))
+                (- source-last source-first)) {
+                role = ui.heading-role
+            }
+        }
+        when (> output-last output-first) {
+            repl-transcript (transcript-text card.output output-first (- output-last output-first)) \
+                (- output-last output-first)
+        }
+    }
+    ui.widget (outlined model.width body-rows card.edge top bottom selected body) {
+        id = (interpolate "evaluation-" index)
+        height = (- last first)
+        focusable = true
+        event ui.activated delivery { model.select index }
+    }
+}
+
+ui.widget result-cards model ReplScreen -> Widget {
+    ui.column {
+        width = model.width
+        height = model.rows
+        do {
+            bottom := + model.top model.rows
+            cursor := model.top
+            children := []
+            for index (range 0 (length model.cards)) {
+                card := model.cards.[index]
+                start := + card.start (if (and (>= model.selected 0) (> index model.selected)) 1 else 0)
+                end := + start (+ (card-lines card) (if (== index model.selected) 1 else 0))
+                when (and (< start bottom) (> end model.top)) {
+                    when (> start cursor) {
+                        children @= append (move children) (ui.box { height = (- start cursor) })
+                    }
+                    first := larger 0 (- model.top start)
+                    last := - (smaller end bottom) start
+                    children @= append (move children) (result-card model index card first last)
+                    cursor @= (smaller end bottom)
+                }
+            }
+            move children
+        }
+    }
+}
+
+ui.widget inspected-card model ReplScreen -> Widget {
+    edge := panel-edge model.width model.rows
+    inside := - model.rows (* 2 edge)
+    source-rows := if (>= inside 3) 1 else 0
+    body := ui.column {
+        width = (- model.width (* 2 edge))
+        height = inside
+        model.toolbar
+        when (> source-rows 0) {
+            ui.widget (repl-transcript model.inspection-source 1) { role = ui.heading-role }
+        }
+        when (> inside (+ 1 source-rows)) {
+            repl-transcript (check-type model.inspection String) (- inside (+ 1 source-rows))
+        }
+    }
+    outlined model.width inside edge (== edge 1) (== edge 1) true body
+}
 
 ui.widget repl-screen model ReplScreen -> Widget {
     ui.column {
@@ -92,13 +272,33 @@ ui.widget repl-screen model ReplScreen -> Widget {
         padding = (Edges (px 0) (px model.inset) (px 0) (px model.inset))
         ui.on ui.committed model.submit
         ui.on ui.key-event model.keys
-        when model.header { repl-heading "Maindo REPL" }
-        when (> model.rows 0) {
-            ui.widget (repl-transcript model.text model.rows) {
-                ui.on ui.wheel-event model.wheel
+        when model.header {
+            ui.row {
+                height = 1
+                repl-heading "Maindo REPL"
+                ui.button "toggle-modules" (if model.modules-only "Transcript" else "Modules") model.toggle-modules
             }
         }
-        repl-input "input" model.input model.editor model.width (if (>= model.width 5) ">> " else "")
-        when model.footer { repl-shortcuts model.width }
+        ui.row {
+            gap = 1
+            when (not model.modules-only) {
+                ui.column {
+                    width = model.width
+                    when (> model.rows 0) {
+                        ui.widget "result-view" {
+                            ui.on ui.wheel-event model.wheel
+                            if (== model.inspection nothing) {
+                                result-cards model
+                            } else {
+                                inspected-card model
+                            }
+                        }
+                    }
+                }
+            }
+            when (not (== model.modules nothing)) { model.modules }
+        }
+        repl-input "input" model.input model.editor model.input-width (if (>= model.input-width 5) ">> " else "")
+        when model.footer { repl-shortcuts model.input-width }
     }
 }

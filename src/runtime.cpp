@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "native_int.hpp"
 #include "value_abi.hpp"
 #include "eval_internal.hpp"
 #include "diagnostics.hpp"
@@ -461,6 +462,7 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
 {
     List arguments;
     std::array<NativeProcedure, maindo::layout_operators.size()> layout_methods{};
+    std::array<NativeProcedure, static_cast<unsigned>(maindo::IntegerOperator::Count)> integer_operators{};
     unsigned builtin_shadows = 0;
     std::unordered_map<std::string, Type, NameHash, std::equal_to<>> types;
     std::unordered_map<std::string, ClassRef, NameHash, std::equal_to<>> classes;
@@ -477,6 +479,8 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
     std::unordered_map<std::uint64_t, EvalFunction> eval_functions;
     std::unordered_map<std::uint64_t, Object> eval_commands;
     std::unordered_map<std::uint64_t, std::shared_ptr<const maindo::EvalTypeScope>> eval_type_scopes;
+    std::map<std::string, std::vector<std::function<void()>>, std::less<>> reload_removals;
+    std::map<std::string, GenericRef, std::less<>> reload_generics;
     std::set<std::string, std::less<>> initialized;
     std::unordered_set<const char *> initialized_fast;
     std::unordered_map<const char *, Box *> globals_fast;
@@ -703,12 +707,16 @@ void maindo::declare_named_type(const Type &name, const Type &definition)
         throw std::runtime_error("conflicting type declaration: " + name.name);
 }
 
-void maindo::declare_class(const ClassRef &klass)
+ClassRef maindo::declare_class(const ClassRef &klass)
 {
     if (!modules) throw std::runtime_error("class declaration requires an active program");
+    if (public_nominal_name(klass->name) != klass->name)
+        if (const auto found = modules->classes.find(klass->name); found != modules->classes.end())
+            return found->second;
     modules->classes.insert_or_assign(klass->name, klass);
     modules->builtin_shadows |= 1u << static_cast<unsigned>(builtin_check(klass->name));
     invalidate_dispatch_cache();
+    return klass;
 }
 
 ClassRef maindo::declared_class(std::string_view name)
@@ -728,14 +736,46 @@ extern "C" Box *md_global(const char *name)
     return cache.emplace(name, &it->second).first->second;
 }
 
+namespace
+{
+thread_local std::string_view registration_owner;
+}
+
 extern "C" void md_global_set(const char *name, Box *value)
 {
-    assign(modules->slots[name], value);
+    auto &slot = modules->slots[name];
+    assign(slot, value);
+    if (!registration_owner.empty())
+        if (const auto *generic = slot.value.get_if<GenericRef>())
+        {
+            const std::string_view key(name);
+            const auto member = key.find('.', registration_owner.size());
+            if (member != key.npos)
+            {
+                auto &previous = modules->reload_generics[std::string(registration_owner) + std::string(key.substr(member))];
+                if (previous && previous->signature == (*generic)->signature &&
+                    previous->arity == (*generic)->arity && previous->name == (*generic)->name)
+                    slot.value = previous;
+                else previous = *generic;
+            }
+        }
 }
 
 extern "C" Box *md_start(const char *name, Box *(*initialize)())
 {
     if (!modules->initialized.emplace(name).second) return box(Nothing{});
+    struct RegistrationScope
+    {
+        std::string_view previous;
+        ~RegistrationScope() { registration_owner = previous; }
+    } registration{registration_owner};
+    registration_owner = {};
+    if (maindo::reload_transaction_active())
+    {
+        std::string_view key(name);
+        if (const auto generation = key.rfind('#'); generation != key.npos)
+            registration_owner = key.substr(0, generation);
+    }
     try
     {
         auto *result = initialize();
@@ -796,6 +836,17 @@ extern "C" bool md_native_int_operator(const char *space, const char *name, Nati
     static const std::vector<Object> arguments{Int{0}, Int{0}};
     try { return maindo::prepare_dispatch(*generic, arguments, expected).direct; }
     catch (const std::runtime_error &) { return false; }
+}
+
+extern "C" void md_note_native_int_operator(std::uint64_t index, NativeProcedure operation)
+{
+    modules->integer_operators.at(index) = operation;
+}
+
+extern "C" bool md_native_int_operator_at(const char *space, const char *name, std::uint64_t index)
+{
+    const auto expected = modules->integer_operators.at(index);
+    return expected && md_native_int_operator(space, name, expected);
 }
 
 extern "C" bool md_native_int_argument(Box *slot)
@@ -1275,10 +1326,16 @@ extern "C" void *md_import(const maindo::Bindings *bindings, std::uint64_t index
     return bindings->at(index).second;
 }
 
-Type maindo::binding_type(void *slot)
+Type maindo::binding_type(void *slot, bool preserve_callable_signature)
 {
     Object scratch;
-    return type_of_value(inspect(static_cast<Box *>(slot), scratch));
+    const auto &value = inspect(static_cast<Box *>(slot), scratch);
+    if (preserve_callable_signature)
+        if (const auto *function = value.get_if<Callable>(); function &&
+            function->signature && function->signature->name == "Function" &&
+            !function->signature->subclass.empty())
+            return *function->signature;
+    return type_of_value(value);
 }
 
 maindo::Bindings md_bindings(void *value)
@@ -1437,6 +1494,74 @@ maindo::ProgramScope::~ProgramScope() = default;
 std::shared_ptr<maindo::EvalCache> &maindo::execution_eval_cache()
 {
     return modules->eval_cache;
+}
+
+namespace
+{
+thread_local std::vector<std::function<void()>> *reload_undo = nullptr;
+}
+
+bool maindo::reload_transaction_active() { return reload_undo != nullptr; }
+
+void maindo::record_reload_undo(std::function<void()> undo)
+{
+    reload_undo->push_back(std::move(undo));
+}
+
+std::string_view maindo::reload_registration_owner() { return registration_owner; }
+
+void maindo::record_reload_removal(std::function<void()> remove)
+{
+    modules->reload_removals[std::string(registration_owner)].push_back(std::move(remove));
+}
+
+Object maindo::run_reload_transaction(const std::vector<std::string> &owners,
+                                     const std::function<Object()> &initialize)
+{
+    if (reload_undo) return initialize();
+    auto removals = modules->reload_removals;
+    auto generics = modules->reload_generics;
+    auto types = modules->types;
+    auto classes = modules->classes;
+    const auto builtin_shadows = modules->builtin_shadows;
+    const auto layout_methods = modules->layout_methods;
+    const auto integer_operators = modules->integer_operators;
+    auto initialized = modules->initialized;
+    auto initialized_fast = modules->initialized_fast;
+    std::set<std::string, std::less<>> slots;
+    for (const auto &[key, value] : modules->slots) slots.insert(key);
+    std::vector<std::function<void()>> undo;
+    reload_undo = &undo;
+    try
+    {
+        for (const auto &owner : owners)
+            if (auto found = modules->reload_removals.find(owner); found != modules->reload_removals.end())
+            {
+                for (const auto &remove : found->second) remove();
+                modules->reload_removals.erase(found);
+            }
+        auto result = initialize();
+        reload_undo = nullptr;
+        return result;
+    }
+    catch (...)
+    {
+        reload_undo = nullptr;
+        for (auto it = undo.rbegin(); it != undo.rend(); ++it) (*it)();
+        modules->reload_removals.swap(removals);
+        modules->reload_generics.swap(generics);
+        modules->types.swap(types);
+        modules->classes.swap(classes);
+        modules->builtin_shadows = builtin_shadows;
+        modules->layout_methods = layout_methods;
+        modules->integer_operators = integer_operators;
+        modules->initialized.swap(initialized);
+        modules->initialized_fast.swap(initialized_fast);
+        modules->globals_fast.clear();
+        std::erase_if(modules->slots, [&](const auto &slot) { return !slots.contains(slot.first); });
+        invalidate_dispatch_cache();
+        throw;
+    }
 }
 
 Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code)

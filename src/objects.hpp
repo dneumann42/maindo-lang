@@ -185,6 +185,7 @@ struct Generic
     std::size_t arity;
     mutable std::vector<TypedMethod> methods{};
     std::optional<Type> signature{};
+    mutable std::vector<std::pair<std::string, TypedMethod>> reload_methods{};
 };
 
 struct Object
@@ -411,6 +412,7 @@ struct Class
     bool extensible = false;
     std::vector<GenericRef> requirements{};
     std::optional<Type> expression{};
+    mutable std::vector<std::pair<std::string, std::pair<GenericRef, Callable>>> reload_methods{};
 };
 
 struct Struct

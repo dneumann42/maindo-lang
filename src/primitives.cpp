@@ -1,13 +1,16 @@
 #include "runtime.hpp"
 #include "diagnostics.hpp"
 #include "envs.hpp"
+#include "eval_internal.hpp"
 #include "primitives.hpp"
 
 #include <atomic>
 #include <cwchar>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <locale.h>
+#include <set>
 #include <span>
 #include <sstream>
 #include <unistd.h>
@@ -15,6 +18,38 @@
 
 namespace maindo
 {
+namespace
+{
+thread_local std::shared_ptr<const std::string> last_repl_ir;
+
+std::vector<std::string> repl_module_names(const std::filesystem::path &root)
+{
+    std::set<std::string> names;
+    std::error_code error;
+    for (std::filesystem::directory_iterator entry(root, error), end; !error && entry != end; entry.increment(error))
+    {
+        std::error_code status_error;
+        if (entry->path().extension() == ".maindo" && entry->is_regular_file(status_error))
+            names.insert(capital_name(entry->path().stem().string()));
+    }
+    return {names.begin(), names.end()};
+}
+
+}
+
+void publish_repl_ir(std::shared_ptr<const std::string> ir)
+{
+    last_repl_ir = std::move(ir);
+}
+
+std::string repl_module_argument(std::string_view name)
+{
+    constexpr std::string_view identifier = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+    if (!name.empty() && name.front() >= 'A' && name.front() <= 'Z' &&
+        name.find_first_not_of(identifier) == name.npos) return std::string(name);
+    return string_literal(name);
+}
+
 std::string_view object_type(const Object &value) noexcept
 {
     if (value.get_if<Nothing>()) return "nothing";
@@ -251,7 +286,11 @@ namespace
     X(SyntaxKind, "syntax-kind", 1, "Syntax -> String") \
     X(SyntaxType, "syntax-type", 1, "Syntax -> (| Type Nothing)") \
     X(MakeType, "make-type", 2, "String (List Type) -> Type") \
-    X(SyntaxAt, "syntax-at", 2, "Object Syntax -> Syntax")
+    X(SyntaxAt, "syntax-at", 2, "Object Syntax -> Syntax") \
+    X(ReplModules, "$repl-modules", 0, "-> (List String)") \
+    X(ReplModuleArgument, "$repl-module-argument", 1, "String -> String") \
+    X(ReplIr, "$repl-ir", 0, "-> String") \
+    X(ReplMappedIr, "$repl-mapped-ir", 1, "String -> String")
 
 enum class Opcode : std::uint32_t
 {
@@ -426,6 +465,41 @@ std::string terminal_text(std::string_view text)
             else result += utf8::encode(rune.value);
         }
         text.remove_prefix(rune.size);
+    }
+    return result;
+}
+
+// Move the source annotation above its instructions so it stays visible
+// when an instruction is wider than the inspector.
+std::string mapped_ir(std::string_view ir)
+{
+    std::string result;
+    std::string_view function, block, shown_function, shown_block, shown_source;
+    constexpr std::string_view marker = " ; maindo ";
+    while (!ir.empty())
+    {
+        const auto line = ir.substr(0, ir.find('\n'));
+        ir.remove_prefix(std::min(line.size() + 1, ir.size()));
+        if (line.starts_with("define ")) function = line;
+        else if (line.starts_with("bb") && line.ends_with(':')) block = line;
+        else if (const auto note = line.find(marker); note != line.npos)
+        {
+            if (shown_function != function || shown_block != block)
+            {
+                if (shown_function != function) result.append(function).append("\n");
+                result.append(block).append("\n");
+                shown_function = function;
+                shown_block = block;
+                shown_source = {};
+            }
+            const auto source = line.substr(note + marker.size());
+            if (shown_source != source)
+            {
+                result.append("; ").append(source).append("\n");
+                shown_source = source;
+            }
+            result.append(line.substr(0, note)).append("\n");
+        }
     }
     return result;
 }
@@ -1004,7 +1078,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::ValueClass:
         return class_of(args[0]);
     case Opcode::ClassName:
-        return String{as<ClassRef>(args[0])->name};
+        return String{std::string(public_nominal_name(as<ClassRef>(args[0])->name))};
     case Opcode::ClassCapabilities:
     {
         const auto &capabilities = as<ClassRef>(args[0])->capabilities;
@@ -1045,8 +1119,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         for (const auto &requirement : as<List>(args[1]).items)
             klass.requirements.push_back(as<GenericRef>(requirement));
         auto result = std::make_shared<const Class>(std::move(klass));
-        declare_class(result);
-        return result;
+        return declare_class(result);
     }
     case Opcode::Is:
     {
@@ -1100,7 +1173,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::RegisterMethod:
     {
-        register_method(*as<ClassRef>(args[0]), as<GenericRef>(args[1]), as<Callable>(args[2]));
+        register_method(as<ClassRef>(args[0]), as<GenericRef>(args[1]), as<Callable>(args[2]));
         return Nothing{};
     }
     case Opcode::MakeClass:
@@ -1346,6 +1419,22 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return terminal_raster(args[0], args[1], as<List>(args[2]));
     case Opcode::TerminalText:
         return String{terminal_text(string_bytes(args[0]))};
+    case Opcode::ReplModules:
+    {
+        List modules;
+        for (auto &name : repl_module_names(std::filesystem::current_path()))
+            modules.items.emplace_back(String{std::move(name)});
+        return modules;
+    }
+    case Opcode::ReplModuleArgument:
+        return String{repl_module_argument(string_bytes(args[0]))};
+    case Opcode::ReplIr:
+    {
+        const auto ir = std::exchange(last_repl_ir, {});
+        return String{ir ? *ir : std::string{}};
+    }
+    case Opcode::ReplMappedIr:
+        return String{mapped_ir(string_bytes(args[0]))};
     case Opcode::TerminalLines:
         return terminal_lines(string_bytes(args[0]), args[1]);
     case Opcode::TerminalComposite:

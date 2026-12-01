@@ -11,7 +11,7 @@ environment-define environment "help" help
 
 fun evaluate line String -> Nothing {
     try {
-        result := eval line environment
+        result := $repl-input line environment
         echo result
     } catch error {
         details := error-details error

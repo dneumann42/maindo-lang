@@ -385,7 +385,7 @@ private:
     std::string show(const Type &type) const
     {
         if (closure_type(type)) return closures[std::stoul(type.name.substr(3))].label;
-        if (type.subclass.empty()) return type_text(type);
+        if (type.subclass.empty()) return std::string(public_nominal_name(type.name));
         if (field_record(type))
         {
             std::string result = "(Record";
@@ -418,7 +418,14 @@ private:
             if (const auto found = procedure_scope->functions.find(symbol(callee));
                 found != procedure_scope->functions.end())
                 return &found->second.form;
-        try { return modules[current].source.resolve(callee); }
+        try
+        {
+            const auto &source = modules[current].source;
+            if (procedure_scope && current == procedure_module && procedure_scope->native_context &&
+                source.resolve_saved)
+                return source.resolve_saved(procedure_scope->native_context, callee);
+            return source.resolve(callee);
+        }
         catch (const Diagnostic &) { throw; }
         catch (const std::exception &error) { fail(callee, error.what()); }
     }
@@ -483,7 +490,8 @@ private:
     const Node *declaration(std::string_view prefix, std::string_view name,
                             const std::map<std::string, const Node *, std::less<>> &fallback) const
     {
-        if (const auto *found = definition(std::string(prefix) + std::string(name))) return found;
+        if (public_nominal_name(name) == name)
+            if (const auto *found = definition(std::string(prefix) + std::string(name))) return found;
         const auto global = fallback.find(name);
         return global == fallback.end() ? nullptr : global->second;
     }
@@ -871,7 +879,7 @@ private:
             if (const auto *declared = type_declaration(form))
             {
                 const auto &type_name = declared->children[1].annotation->name;
-                if (builtin_type(type_name) || type_name == "String") fail(form, "reserved type name " + type_name);
+                if (builtin_type(public_nominal_name(type_name)) || public_nominal_name(type_name) == "String") fail(form, "reserved type name " + type_name);
                 global_types.try_emplace(type_name, &form);
             }
             if (name.starts_with("$class-") && head(value) == "declare-class")
@@ -882,7 +890,8 @@ private:
                 if (builtin_type(class_name) ||
                     (class_name == "String" && (!source || source->name != "<builtin>/maindo/core.maindo")))
                     fail(form, "reserved type name " + class_name);
-                global_classes.try_emplace(class_name, &form);
+                global_classes.try_emplace(value.children.size() > 1 && value.children[1].annotation
+                    ? value.children[1].annotation->name : class_name, &form);
             }
             if (head(value) == "make-field-class" && value.children.size() == 4 &&
                 value.children[1].type == Node::Type::String)
@@ -1297,14 +1306,14 @@ private:
         if (p.empty()) return none;
         if (op.empty() && p.front().type == Node::Type::TypeLiteral && p.front().annotation &&
             p.front().annotation->subclass.empty())
-            op = p.front().annotation->name;
+            op = public_nominal_name(p.front().annotation->name);
         const auto var = scope.vars.find(op);
         const bool local = var != scope.vars.end() && !var->second.global;
         if (!local)
         {
             // The compiler's own forms take a fixed number of operands.
             static const std::map<std::string_view, std::pair<std::size_t, std::size_t>> forms{
-                {"quote", {1, 1}}, {"read", {1, 1}}, {"eval", {1, 2}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
+                {"quote", {1, 1}}, {"read", {1, 1}}, {"eval", {1, 2}}, {"$repl-input", {2, 2}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
                 {"$set", {2, 2}}, {"$rebind", {2, 2}}, {"$local", {2, 2}}, {"return", {1, 1}}, {"$if", {2, 3}}, {"$while", {2, 2}}, {"catch-raised", {3, 3}},
                 {"move", {1, 1}}, {"ref", {1, 1}}, {"&", {1, 1}}, {"read-ref", {1, 1}}, {"@", {1, 1}},
                 {"write-ref", {2, 2}}, {"@=", {2, 2}}};
@@ -1347,7 +1356,7 @@ private:
             if (op == "$if" && (p.size() == 3 || p.size() == 4)) return choose(node, scope, expected);
             if (op == "lambda" && p.size() >= 2) return lambda(node, scope);
             if (op == "catch-raised" && p.size() == 4) return catch_raised(p, scope);
-            if (op == "eval")
+            if (op == "eval" || op == "$repl-input")
             {
                 // Evaluated code receives the local bindings; it may assign
                 // each only a value of the type the binding's value has.

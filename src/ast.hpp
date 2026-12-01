@@ -47,6 +47,11 @@ inline std::string_view reference_type_operator(std::string_view name)
     return {};
 }
 
+inline std::string_view public_nominal_name(std::string_view name)
+{
+    return name.substr(0, name.find("#maindo-"));
+}
+
 inline std::string type_text(const Type &type)
 {
     if (const auto op = reference_type_operator(type.name); !op.empty())

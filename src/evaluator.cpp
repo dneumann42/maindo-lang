@@ -1,6 +1,7 @@
 #include "eval_internal.hpp"
 
 #include "envs.hpp"
+#include "native_jit.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
 
@@ -15,6 +16,7 @@
 #include <list>
 #include <map>
 #include <sstream>
+#include <set>
 #include <system_error>
 #include <unordered_set>
 
@@ -30,6 +32,7 @@ public:
         std::shared_ptr<void> library;
         void *(*entry)(void *);
         SourceDeclarations declarations{};
+        std::shared_ptr<const std::string> ir{};
     };
 
     // Generated library addresses stay valid for this execution. Cache only
@@ -46,6 +49,33 @@ public:
         std::shared_ptr<const SourceDeclarations> declarations{};
         bool operator==(const Key &) const = default;
     };
+
+    struct ReplSession
+    {
+        std::filesystem::path root = std::filesystem::current_path();
+        NativeJit jit;
+        ModuleSnapshots sources;
+        NativeEmission emission;
+        using Version = std::pair<NativeEmission::ModuleKey, std::uint64_t>;
+        std::map<Version, std::pair<SourceModule, NativeEmission::Module>> archive;
+        std::map<Version, Node> expanded;
+        std::map<std::uint64_t, std::pair<SourceModule, NativeEmission::Module>> contexts;
+        std::map<std::string, std::uint64_t, std::less<>> nominal_identities;
+        std::string directives;
+        std::uint64_t next_generation = 1;
+        std::uint64_t revision = 0;
+        struct Input
+        {
+            std::string source;
+            std::vector<std::pair<std::string, Type>> bindings;
+            std::shared_ptr<const SourceDeclarations> declarations;
+            std::uint64_t revision;
+
+            bool operator==(const Input &) const = default;
+        };
+        std::list<std::pair<Input, Image>> inputs;
+    };
+    std::unique_ptr<ReplSession> repl;
 
     Image get(Key key, auto compile)
     {
@@ -228,7 +258,8 @@ void build(const std::filesystem::path &ir, const std::filesystem::path &output,
         command.insert(command.end(), {
             (objects / "evaluator.o").string(), (objects / "lowering.o").string(),
             (objects / "compiler.o").string(), (objects / "native_int.o").string(),
-            (objects / "libraries.o").string(),
+            (objects / "libraries.o").string(), (objects / "native_jit.o").string(),
+            MAINDO_LLVM_LIBRARY,
             "-rdynamic", "-ldl"
         });
     }
@@ -408,6 +439,263 @@ std::string eval_ir(const Object &value, const Bindings &bindings, const SourceL
     return compile_ir(standalone, true, bindings, nullptr, nullptr, environment);
 }
 
+thread_local bool compiling_repl = false;
+
+struct ReplCompilation
+{
+    bool previous = std::exchange(compiling_repl, true);
+    ~ReplCompilation() { compiling_repl = previous; }
+};
+
+Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bindings &bindings,
+                      const Bindings *environment, Environment &scope,
+                      std::shared_ptr<const std::string> &inspection)
+{
+    auto candidate_sources = session.sources;
+    auto candidate_emission = session.emission;
+    auto candidate_directives = session.directives;
+    const auto saved = scope.declaration_snapshot();
+    std::vector<std::string> postfix;
+    for (const auto &[name, declaration] : *saved)
+        if (!declaration.form.children.empty() && declaration.form.children.front().lexeme == "postfix-command")
+            postfix.push_back(name);
+    const SourceText command{"<repl>", input.text};
+    auto parsed = read_module(command, postfix);
+    const auto &parts = parsed.children;
+    const bool single = parts.size() == 2 && parts[1].type == Node::Type::List &&
+        !parts[1].children.empty();
+    const auto head = single ? parts[1].children.front().lexeme : std::string{};
+    const auto module_name = [](const Node &node) -> std::string {
+        if (node.type == Node::Type::Symbol || node.type == Node::Type::String) return node.lexeme;
+        if (node.type == Node::Type::TypeLiteral && node.annotation && node.annotation->subclass.empty())
+            return node.annotation->name;
+        return {};
+    };
+    const bool reload = head == "reload";
+    std::optional<NativeEmission::ModuleKey> target;
+    std::string source = input.text;
+    if (reload)
+    {
+        const auto &call = parts[1].children;
+        if (call.size() != 2 || module_name(call[1]).empty())
+            throw std::runtime_error("usage: reload Module");
+        auto name = capital_name(module_name(call[1]));
+        const auto directives = read_eval_syntax({"<repl>", candidate_directives});
+        for (const auto &form : directives.children)
+            if (form.children.size() == 4 && form.children[0].lexeme == "use" &&
+                form.children[2].lexeme == "as" && form.children[3].lexeme == module_name(call[1]) &&
+                !module_name(form.children[1]).empty())
+                name = capital_name(module_name(form.children[1]));
+        auto found = std::ranges::find_if(candidate_sources, [&](const auto &item) {
+            return item.second.name == name && item.first.parent_path() == session.root;
+        });
+        if (found == candidate_sources.end())
+        {
+            if (std::ranges::find(builtin_modules(), name, &SourceModule::name) != builtin_modules().end())
+                throw std::runtime_error("built-in module " + name + " has no reloadable source");
+            throw std::runtime_error("no loaded project module " + name);
+        }
+        target = {found->second.library, found->second.name};
+        candidate_emission.modules.erase(*target);
+        candidate_sources.erase(found);
+        source = "use " + repl_module_argument(name);
+    }
+
+    const auto generation = session.next_generation++;
+    candidate_emission.nominal_identities = &session.nominal_identities;
+    candidate_emission.context = generation;
+    candidate_emission.entry_symbol = "maindo.repl." + std::to_string(generation);
+    candidate_emission.saved_directive_bytes = reload ? 0 : candidate_directives.size();
+    const SourceText document{"<repl>", reload ? source : candidate_directives + source,
+                              candidate_emission.saved_directive_bytes};
+    auto library = load_repl_library(session.root, document, library_home(), &candidate_sources, postfix);
+    if (target)
+    {
+        bool reread = false;
+        for (const auto &module : library.modules)
+        {
+            const NativeEmission::ModuleKey key{module.library, module.name};
+            if (key == *target || !candidate_sources.contains(module.source.name)) continue;
+            const auto reachable = reachable_modules(library, named_modules(module.program, module.library));
+            if (std::ranges::any_of(reachable, [&](std::size_t index) {
+                const auto &dependency = library.modules[index];
+                return NativeEmission::ModuleKey{dependency.library, dependency.name} == *target;
+            }))
+            {
+                candidate_sources.erase(module.source.name);
+                candidate_emission.modules.erase(key);
+                reread = true;
+            }
+        }
+        if (reread) library = load_repl_library(session.root, document, library_home(), &candidate_sources, postfix);
+    }
+    auto &entry = library.modules.at(library.entry);
+    auto overlay = std::move(entry.program);
+    // Include brings a module's exports into the REPL's unqualified scope.
+    // The session has no exports of its own, so that is an import for linking.
+    for (auto &form : overlay.children)
+        if (form.children.size() == 2 && form.children.front().lexeme == "include")
+            form.children.front().lexeme = "import";
+    entry.program = read_eval_syntax({"<repl>", "nothing"});
+    for (const auto &[name, declaration] : *saved)
+    {
+        entry.program.children.push_back(declaration.form);
+        entry.definition_sources.insert_or_assign(name, declaration.document);
+        entry.native_declarations.insert_or_assign(name, declaration.native_id);
+    }
+    auto dependencies = std::make_shared<NativeEmission::Generations>();
+    std::set<EvalCache::ReplSession::Version> included;
+    for (const auto &module : library.modules)
+    {
+        if (module.name.empty()) continue;
+        const NativeEmission::ModuleKey key{module.library, module.name};
+        auto [spec, added] = candidate_emission.modules.try_emplace(
+            key, NativeEmission::Module{generation, false, dependencies});
+        dependencies->emplace(key, spec->second.generation);
+        included.emplace(key, spec->second.generation);
+        candidate_sources.insert_or_assign(module.source.name, module);
+    }
+    const auto current_count = library.modules.size();
+    for (std::size_t i = 1; i < current_count; ++i)
+    {
+        auto &module = library.modules[i];
+        NativeEmission::ModuleKey key{module.library, module.name};
+        const auto &spec = candidate_emission.modules.at(key);
+        if (spec.already_linked) module.program = session.expanded.at({key, spec.generation});
+    }
+    std::set<std::uint64_t> visited_scopes;
+    const auto include_contexts = [&](const auto &visit, const SourceDeclarations &declarations) -> void {
+        for (const auto &[name, declaration] : declarations)
+        {
+            if (!declaration.native_id || !visited_scopes.insert(declaration.native_id).second) continue;
+            const auto scope = saved_eval_type_scope(declaration.native_id);
+            if (!scope) continue;
+            if (scope->native_context && !candidate_emission.saved_contexts.contains(scope->native_context))
+            {
+                const auto &[context, spec] = session.contexts.at(scope->native_context);
+                const auto index = library.modules.size();
+                candidate_emission.saved_contexts.emplace(scope->native_context, index);
+                candidate_emission.historical.emplace(index, spec);
+                library.modules.push_back(context);
+            }
+            visit(visit, scope->functions);
+        }
+    };
+    include_contexts(include_contexts, *saved);
+    for (std::size_t i = 1; i < library.modules.size(); ++i)
+    {
+        const auto &module = library.modules[i];
+        const auto &spec = i < current_count
+            ? candidate_emission.modules.at({module.library, module.name})
+            : candidate_emission.historical.at(i);
+        if (!spec.already_linked || !spec.dependencies) continue;
+        const auto references = named_modules(module.program, module.library);
+        for (const auto &[name, version] : *spec.dependencies)
+        {
+            if ((!module.name.empty() && !std::ranges::any_of(references, [&](const auto &reference) {
+                return reference.first == name.first &&
+                    (reference.second.empty() || reference.second == name.second);
+            })) || !included.emplace(name, version).second)
+                continue;
+            const auto &[old_source, old_spec] = session.archive.at({name, version});
+            candidate_emission.historical.emplace(library.modules.size(), old_spec);
+            library.modules.push_back(old_source);
+            library.modules.back().program = session.expanded.at({name, version});
+        }
+    }
+
+    std::vector<std::string> owners;
+    for (const auto &[key, spec] : candidate_emission.modules)
+        if (!spec.already_linked) owners.push_back(key.first + ":" + key.second);
+    const bool directive = head == "require" || head == "use" || head == "import" || head == "include";
+    std::optional<EvalCache::ReplSession::Input> cache_key;
+    if (owners.empty() && !reload && !directive)
+    {
+        cache_key.emplace(document.text, std::vector<std::pair<std::string, Type>>{}, saved, session.revision);
+        for (const auto &[name, slot] : bindings)
+            cache_key->bindings.emplace_back(name, binding_type(slot, true));
+        const auto known = std::ranges::find(session.inputs, *cache_key,
+            &std::pair<EvalCache::ReplSession::Input, EvalCache::Image>::first);
+        if (known != session.inputs.end())
+        {
+            session.inputs.splice(session.inputs.begin(), session.inputs, known);
+            inspection = known->second.ir;
+            return run_eval(known->second, bindings);
+        }
+    }
+    SourceDeclarations additions;
+    std::map<NativeEmission::ModuleKey, Node> expanded;
+    std::map<NativeEmission::ModuleKey, std::string> emitted_builtins;
+    candidate_emission.emitted_builtins = &emitted_builtins;
+    candidate_emission.expanded_modules = &expanded;
+    inspection = [&] {
+        ReplCompilation compilation;
+        return std::make_shared<const std::string>(compile_ir(
+            library, true, bindings, &overlay, &document, environment, &additions, &candidate_emission));
+    }();
+    const auto native = session.jit.compile(*inspection, candidate_emission.entry_symbol);
+    EvalCache::Image image{native.storage, reinterpret_cast<void *(*)(void *)>(native.entry), {}, inspection};
+    decltype(session.archive) new_versions;
+    decltype(session.expanded) new_expansions;
+    for (std::size_t i = 1; i < current_count; ++i)
+    {
+        const auto &module = library.modules[i];
+        NativeEmission::ModuleKey key{module.library, module.name};
+        auto &spec = candidate_emission.modules.at(key);
+        if (spec.already_linked) continue;
+        spec.already_linked = true;
+        new_versions.emplace(EvalCache::ReplSession::Version{key, spec.generation},
+                                std::pair{module, spec});
+        new_expansions.emplace(EvalCache::ReplSession::Version{key, spec.generation},
+                                 std::move(expanded.at(key)));
+    }
+    decltype(session.contexts) new_contexts;
+    if (!additions.empty())
+    {
+        auto context = library.modules.at(library.entry);
+        context.program = overlay;
+        std::erase_if(context.program.children, [](const Node &form) {
+            const auto command = form.children.empty() ? form.lexeme : form.children.front().lexeme;
+            return command != "do" && command != "require" && command != "use" && command != "import";
+        });
+        context.definition_sources.clear();
+        context.native_declarations.clear();
+        new_contexts.emplace(generation,
+            std::pair{std::move(context), NativeEmission::Module{generation, true, dependencies}});
+    }
+    candidate_emission.saved_contexts.clear();
+    candidate_emission.historical.clear();
+    candidate_emission.expanded_modules = nullptr;
+    candidate_emission.emitted_builtins = nullptr;
+    candidate_emission.linked_builtins.merge(emitted_builtins);
+    if (directive) candidate_directives += input.text + "\n";
+
+    const bool cacheable = cache_key && additions.empty();
+    const auto execute_image = [&] {
+        auto result = run_eval(image, bindings);
+        scope.publish_declarations(std::move(additions));
+        return result;
+    };
+    auto result = owners.empty() ? execute_image() : run_reload_transaction(owners, execute_image);
+    session.archive.merge(new_versions);
+    session.expanded.merge(new_expansions);
+    session.contexts.merge(new_contexts);
+    if (!owners.empty())
+    {
+        ++session.revision;
+        session.inputs.clear();
+    }
+    if (cacheable)
+    {
+        session.inputs.emplace_front(std::move(*cache_key), std::move(image));
+        if (session.inputs.size() > 16) session.inputs.pop_back();
+    }
+    session.sources = std::move(candidate_sources);
+    session.emission = std::move(candidate_emission);
+    session.directives = std::move(candidate_directives);
+    return result;
+}
+
 Object eval_value(Object value, Bindings bindings, const char *library = nullptr,
                   std::size_t length = 0, std::size_t active = 0,
                   const Bindings *environment = nullptr, Environment *scope = nullptr)
@@ -542,6 +830,8 @@ Object run_source_ir(const std::string &ir)
 // temporaries, working directory) differ on every build and are left out.
 const std::string &shared_library_identity()
 {
+    static const std::string orc_identity = "llvm-orc";
+    if (compiling_repl) return orc_identity;
     static const auto identity = [] {
         const BuildDirectory probe(std::filesystem::temp_directory_path());
         const auto source = probe.path / "commands.ll";
@@ -583,9 +873,14 @@ Object load_commands(const std::string &key, const std::function<std::string()> 
 {
     auto &loaded = loaded_commands();
     if (const auto found = loaded.find(key); found != loaded.end()) return found->second;
-    auto image = open_entry(command_library(key, ir), false);
+    const auto image = [&]() -> EvalCache::Image {
+        if (!compiling_repl) return open_entry(command_library(key, ir), false);
+        NativeJit jit;
+        auto native = jit.compile(ir(), "maindo_entry");
+        return {std::move(native.storage), reinterpret_cast<void *(*)(void *)>(native.entry)};
+    }();
     Bindings bindings;
-    auto value = md_run_eval(image.entry, bindings, std::move(image.library));
+    auto value = md_run_eval(image.entry, bindings, image.library);
     return loaded.emplace(key, std::move(value)).first->second;
 }
 
@@ -643,6 +938,30 @@ extern "C" void *md_eval_source(void *entry, void *context, const char *library,
     return eval_with_bindings(std::move(code), std::move(bindings), environment,
         [&](Object value, maindo::Bindings slots, const maindo::Bindings *imports, Environment *scope) {
             return maindo::eval_value(std::move(value), std::move(slots), library, length, active, imports, scope);
+        });
+}
+
+extern "C" void *md_repl_input(void *entry, void *environment)
+{
+    return eval_with_bindings(md_take(entry), {}, environment,
+        [](Object input, maindo::Bindings slots, const maindo::Bindings *imports, Environment *scope) {
+            try
+            {
+                if (!scope) throw std::runtime_error("REPL requires an environment");
+                auto &cache = maindo::execution_eval_cache();
+                if (!cache) cache = std::make_shared<maindo::EvalCache>();
+                if (!cache->repl) cache->repl = std::make_unique<maindo::EvalCache::ReplSession>();
+                struct PublishInspection
+                {
+                    std::shared_ptr<const std::string> ir;
+                    ~PublishInspection() { maindo::publish_repl_ir(std::move(ir)); }
+                } inspection;
+                return maindo::run_repl_input(*cache->repl, maindo::as<String>(input), slots,
+                                              imports, *scope, inspection.ir);
+            }
+            catch (const maindo::Raised &) { throw; }
+            catch (const maindo::Fault &) { throw; }
+            catch (const std::exception &error) { maindo::raise_eval_error("runtime-error", error); }
         });
 }
 

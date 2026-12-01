@@ -34,13 +34,24 @@ struct SourceLibrary
     std::size_t entry = 0;
 };
 
-std::string capital_name(std::string_view name);
+inline std::string capital_name(std::string_view name)
+{
+    std::string result(name);
+    if (!result.empty() && result.front() >= 'a' && result.front() <= 'z')
+        result.front() -= 'a' - 'A';
+    return result;
+}
 std::filesystem::path library_home();
 // The entry module and the modules it reaches: those it names, by any symbol,
 // type literal or text, in its own library, and every module of a library it
 // requires, transitively. Other files in the directory are never read.
 SourceLibrary load_library(const std::filesystem::path &entry,
                            const std::filesystem::path &installed);
+using ModuleSnapshots = std::map<std::filesystem::path, SourceModule>;
+// Discover project modules referenced by an in-memory REPL input.
+SourceLibrary load_repl_library(const std::filesystem::path &root, SourceText input,
+                               const std::filesystem::path &installed, const ModuleSnapshots *snapshots = nullptr,
+                               const std::vector<std::string> &postfix = {});
 // Library and module names; an empty module name stands for every module of
 // that library.
 using ModuleNames = std::vector<std::pair<std::string, std::string>>;

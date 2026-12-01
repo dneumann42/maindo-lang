@@ -8,6 +8,7 @@
 
 namespace maindo
 {
+struct SourceText;
 enum class IntegerOperator { Add, Subtract, Multiply, Remainder, FloorDivide, Count };
 enum class IntegerBinding { Primitive, Generic };
 std::optional<IntegerOperator> integer_operator(std::string_view name);
@@ -28,6 +29,7 @@ struct IntPlan
     static std::optional<IntPlan> analyze(const Node &body, const Names &parameters,
                                           const Resolve &resolve, const Available &available);
     void emit(llvm_ir::Function &entry, const Node &body, const Names &parameters,
-              const std::function<const llvm_ir::Function &(const llvm_ir::Function *)> &native) const;
+              const std::function<const llvm_ir::Function &(const llvm_ir::Function *)> &native,
+              const SourceText *document = nullptr) const;
 };
 }

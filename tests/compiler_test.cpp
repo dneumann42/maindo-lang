@@ -1,4 +1,6 @@
 #include "evaluator.hpp"
+#include "eval_internal.hpp"
+#include "native_jit.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
 
@@ -953,4 +955,48 @@ fun evaluate x { check-type (eval (read "+ x 1")) Int }
     auto second = std::async(std::launch::async, [=] { return maindo::eval(source); });
     CHECK(first.get() == Object{Int{42}});
     CHECK(second.get() == Object{Int{42}});
+}
+
+TEST_CASE("Native images link directly to retained images and release rejected symbols")
+{
+    maindo::NativeJit jit;
+    auto first = jit.compile(R"ir(
+        define i64 @module_v1(i64 %x) {
+            %result = add i64 %x, 2
+            ret i64 %result
+        }
+    )ir", "module_v1");
+    CHECK_THROWS(jit.compile(R"ir(
+        declare i64 @maindo_test_nonexistent_symbol()
+        define i64 @repl_entry() {
+            %result = call i64 @maindo_test_nonexistent_symbol()
+            ret i64 %result
+        }
+    )ir", "repl_entry"));
+    auto second = jit.compile(R"ir(
+        declare i64 @module_v1(i64)
+        define i64 @repl_entry() {
+            %result = call i64 @module_v1(i64 40)
+            ret i64 %result
+        }
+    )ir", "repl_entry");
+    CHECK(reinterpret_cast<std::int64_t (*)()>(second.entry)() == 42);
+    CHECK(reinterpret_cast<std::int64_t (*)(std::int64_t)>(first.entry)(1) == 3);
+}
+
+TEST_CASE("Separate module emission leaves published functions as direct references")
+{
+    const maindo::SourceLibrary library{{
+        {"project", "Caller", Read("use Leaf\nfun compute x Int -> Int { Leaf.compute x }\n")},
+        {"project", "Leaf", Read("fun compute x Int -> Int { + x 2 }\n")}
+    }, 0};
+    maindo::NativeEmission emission;
+    emission.entry_symbol = "reload_test_entry";
+    emission.modules.emplace(std::pair{"project", "Caller"}, maindo::NativeEmission::Module{2, false});
+    emission.modules.emplace(std::pair{"project", "Leaf"}, maindo::NativeEmission::Module{1, true});
+    const auto ir = maindo::compile_ir(library, true, {}, nullptr, nullptr, nullptr, nullptr, &emission);
+    CHECK(ir.find("declare ptr @\"maindo.fun.project:Leaf#1.compute\"") != std::string::npos);
+    CHECK(ir.find("define ptr @\"maindo.fun.project:Leaf#1.compute\"") == std::string::npos);
+    CHECK(ir.find("ptr @\"maindo.fun.project:Leaf#1.compute\"(ptr %") != std::string::npos);
+    CHECK(ir.find(", ptr @\"maindo.init.project:Leaf#1\"") == std::string::npos);
 }
