@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ast.hpp"
+#include "../ast.hpp"
 
 #include <cstdint>
 #include <functional>

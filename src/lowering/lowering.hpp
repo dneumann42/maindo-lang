@@ -5,7 +5,7 @@
 #include "../compiler.hpp"
 #include "../runtime.hpp"
 #include "../reader.hpp"
-#include "../typecheck.hpp"
+#include "../typecheck/typecheck.hpp"
 #include "../primitives.hpp"
 #include "../native_int.hpp"
 #include "../value_abi.hpp"

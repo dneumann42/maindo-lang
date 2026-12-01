@@ -18,8 +18,8 @@ CLI_DRIVER_OBJECTS := $(addprefix $(BUILD_DIR)/,main.o cli_request.o)
 CORE_OBJECTS := $(filter-out $(CLI_DRIVER_OBJECTS),$(OBJECTS))
 PROGRAM_ENTRY := $(BUILD_DIR)/program_entry.o
 # Keep the native link and install lists in sync.
-NATIVE_RUNTIME := program_entry.o reader.o diagnostics.o primitives.o serialization.o typecheck.o \
-  $(patsubst src/%.cpp,%.o,$(filter src/classes/% src/runtime/% src/ui/%,$(SOURCES)))
+NATIVE_RUNTIME := program_entry.o reader.o diagnostics.o primitives.o serialization.o \
+  $(patsubst src/%.cpp,%.o,$(filter src/classes/% src/runtime/% src/typecheck/% src/ui/%,$(SOURCES)))
 NATIVE_EVAL := evaluator.o compiler.o native_int.o libraries.o native_jit.o \
   $(patsubst src/%.cpp,%.o,$(filter src/lowering/%,$(SOURCES)))
 NATIVE_OBJECTS := $(NATIVE_RUNTIME) $(NATIVE_EVAL)
@@ -81,7 +81,7 @@ $(PROGRAM_ENTRY) $(OBJECTS):
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
 $(BUILD_DIR)/native_build.o $(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
-$(BUILD_DIR)/native_build.o $(BUILD_DIR)/lowering/commands.o: src/classes src/lowering src/runtime src/ui
+$(BUILD_DIR)/native_build.o $(BUILD_DIR)/lowering/commands.o: src/classes src/lowering src/runtime src/typecheck src/ui
 $(BUILD_DIR)/native_build.o: CPPFLAGS += \
   -DMAINDO_CLANG_DRIVER='"$(shell $(LLVM_CONFIG) --bindir)/clang++"' \
   -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"' \
