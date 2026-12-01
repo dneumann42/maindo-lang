@@ -1,0 +1,180 @@
+use maindo.ReplEval import [remote-port]
+
+export [StagedChange SaveResult stage-input discard-module definition-text save-changes]
+
+; A definition that runs in the program but is not yet in its module's file.
+struct StagedChange [module String key String name String source String]
+
+struct SaveResult [remaining (List StagedChange) report String]
+
+; A top-level definition in source text, spanning start to end.
+struct Definition [key String name String start Number end Number text String]
+
+; The file that holds a project module, in the connected program's project
+; when there is one, or "".
+fun module-path name String -> String {
+    port := (remote-port)
+    unless (is port Int) { ^ $repl-module-path name }
+    reply := $repl-remote-eval port (join-text "$repl-module-path " (to-source name))
+    unless reply.ok { fail (trim-line-ending reply.text) }
+    trim-line-ending reply.text
+}
+
+fun module-text path String -> String {
+    when (== path "") { ^ "" }
+    text := ""
+    try { text @= read-source-file path } catch error { nothing }
+    text
+}
+
+fun squeeze text String -> String {
+    words (List String) := []
+    for word (items (split-text (replace-text (replace-text text "\n" " ") "\t" " ") " ")) {
+        unless (== word "") { words @= append (move words) word }
+    }
+    join-with words " "
+}
+
+; Definitions are known by name. Methods share their generic's name, so a
+; method is known by its signature.
+fun definition-key kind String name String text String -> String {
+    unless (== kind "method") { ^ name }
+    brace := find-text text "{"
+    squeeze (if (== brace nothing) text else (slice-text text 0 brace))
+}
+
+fun definitions source String -> (List Definition) {
+    found (List Definition) := []
+    for entry (items ($source-definitions source)) {
+        text := slice-text source entry.start entry.end
+        found @= append (move found) \
+            (Definition (definition-key entry.kind entry.name text) entry.name entry.start entry.end text)
+    }
+    move found
+}
+
+fun staged-source staged (List StagedChange) module String key String -> (| String Nothing) {
+    for change (items staged) {
+        when (and (== change.module module) (== change.key key)) { ^ change.source }
+    }
+    nothing
+}
+
+; Stage the definitions in code, which ran in module. A definition that is
+; the same as the one in the file is no longer staged.
+fun stage-input staged (List StagedChange) module String code String -> (List StagedChange) {
+    when (== module "") { ^ staged }
+    added (List Definition) := []
+    try { added @= definitions code } catch error { ^ staged }
+    when (== (length added) 0) { ^ staged }
+    saved := definitions (module-text (module-path module))
+    result (List StagedChange) := []
+    for change (items staged) {
+        replaced := false
+        for definition (items added) {
+            when (and (== change.module module) (== change.key definition.key)) { replaced @= true }
+        }
+        unless replaced { result @= append (move result) change }
+    }
+    for definition (items added) {
+        same := false
+        for existing (items saved) {
+            when (and (== existing.key definition.key) (== existing.text definition.text)) { same @= true }
+        }
+        unless same {
+            result @= append (move result) (StagedChange module definition.key definition.name definition.text)
+        }
+    }
+    move result
+}
+
+; Drop a module's staged changes, after reloading it from its file.
+fun discard-module staged (List StagedChange) module String -> (List StagedChange) {
+    result (List StagedChange) := []
+    for change (items staged) {
+        unless (== change.module module) { result @= append (move result) change }
+    }
+    move result
+}
+
+; The source of a module's definitions of name, as they run: the staged
+; source of a definition, or its text in the file.
+fun definition-text module String name String staged (List StagedChange) -> String {
+    texts (List String) := []
+    keys (List String) := []
+    for definition (items (definitions (module-text (module-path module)))) {
+        when (== definition.name name) {
+            source := staged-source staged module definition.key
+            texts @= append (move texts) (if (== source nothing) definition.text else source)
+            keys @= append (move keys) definition.key
+        }
+    }
+    for change (items staged) {
+        when (and (== change.module module) (== change.name name) (not (one-of change.key keys))) {
+            texts @= append (move texts) change.source
+        }
+    }
+    join-with texts "\n\n"
+}
+
+; Write staged definitions to their modules' files. Each replaces the
+; definition with the same key, or is added at the end of the file.
+fun save-changes staged (List StagedChange) -> SaveResult {
+    modules (List String) := []
+    for change (items staged) {
+        unless (one-of change.module modules) { modules @= append (move modules) change.module }
+    }
+    remaining (List StagedChange) := []
+    report (List String) := []
+    for module (items modules) {
+        changes (List StagedChange) := []
+        for change (items staged) {
+            when (== change.module module) { changes @= append (move changes) change }
+        }
+        path := module-path module
+        if (== path "") {
+            for change (items changes) { remaining @= append remaining change }
+            report @= append report (interpolate "No file for module " module)
+        } else {
+            try {
+                text := read-source-file path
+                existing := definitions text
+                ; Each change replaces the first definition with its key.
+                targets (List String) := []
+                for definition (items existing) {
+                    source := staged-source changes module definition.key
+                    used := one-of definition.key targets
+                    targets @= append (move targets) (if (or used (== source nothing)) "" else definition.key)
+                }
+                index := - (length existing) 1
+                while (>= index 0) {
+                    key := targets.[index]
+                    unless (== key "") {
+                        definition := existing.[index]
+                        source := check-type (staged-source changes module key) String
+                        text @= concat-text [(slice-text text 0 definition.start) source (slice-text text definition.end (length text))]
+                    }
+                    index -= 1
+                }
+                for change (items changes) {
+                    unless (one-of change.key targets) {
+                        text @= interpolate (trim-right text) "\n\n" change.source "\n"
+                    }
+                }
+                write-text path text
+                report @= append report \
+                    (interpolate "Saved " (length changes) (if (== (length changes) 1) " definition to " else " definitions to ") path)
+            } catch error {
+                for change (items changes) { remaining @= append remaining change }
+                report @= append report (interpolate "Cannot save " module ": " error)
+            }
+        }
+    }
+    SaveResult remaining (join-with report "\n")
+}
+
+fun write-text path String text String -> Nothing {
+    output := open-file-stream path "w"
+    stream-write output text
+    nothing
+}

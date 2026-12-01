@@ -118,7 +118,7 @@ fun edit-text delivery EventDelivery id String value &+String state EditorState 
             state.clipboard @= (slice-text text start end)
             when (and (not read-only) (== input.name "ctrl-x")) { replace-selection value state start end "" }
         }
-        (and (== rows 1) (== input.name "enter")) = {
+        (or (and (== rows 1) (== input.name "enter")) (and (> rows 1) (== input.name "alt-enter"))) = {
             emit-from delivery.app delivery.current committed (record [id = id, value = text])
         }
         read-only = { reemit delivery }

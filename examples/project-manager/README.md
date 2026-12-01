@@ -20,13 +20,17 @@ for Emacs on `8788`:
 ../../bin/maindo --connect 8787 --repl-port 8788
 ```
 
-Enter these lines in the REPL. The program's heading changes without a key
+Enter these lines in the REPL. The first selects the `Main` module, and the
+prompt becomes `Main> `. The program's heading then changes without a key
 press:
 
 ```maindo
 in-module Main
 title := "Workshop"
 ```
+
+Input runs in `Main` until another `in-module` line. `in-module` alone returns
+to the REPL's own scope.
 
 ## Change it from Emacs
 
@@ -49,7 +53,7 @@ file, in this case `Main`.
    too.
 5. In `main.maindo`, press `C-c :` and enter `name @= "demo", (create-project)`.
    The command runs in `Main` and creates the project. You can also enter these
-   lines in the REPL after an `in-module Main` line.
+   lines in the REPL at the `Main> ` prompt.
 
 Each input appears in the REPL transcript. Results appear in the echo area,
 and errors open `*maindo-eval*`.

@@ -440,3 +440,25 @@ invalid := false
 try { view-ui.emit-from app source-key event-WidgetReport 7 } catch error { invalid @= true }
 assert invalid
 assert (== (view-ui.event-depth app) 0)
+
+; Alt+Enter commits a multi-line editor without changing its text. A
+; single-line editor passes it on.
+commit-app := (ui)
+commit-driver := tui.terminal-driver (term.virtual-term-buffer 32 8)
+commits := &+ 0
+lines-text := &+ "a\nb"
+line-text := &+ "c"
+commit-tree := view-ui.draw commit-driver commit-app (view-ui.handle-events {
+    event view-ui.committed delivery { commits @= (+ (@ commits) 1) }
+    view-ui.multiline-field "lines" lines-text (EditorState) 10 3
+    view-ui.text-field "line" line-text 10
+})
+view-ui.set-focus commit-app commit-tree.children.[0].key
+view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
+assert (== (@ commits) 1)
+assert (== (@ lines-text) "a\nb")
+view-ui.set-focus commit-app commit-tree.children.[1].key
+assert (== (@ commits) 2)
+view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
+assert (== (@ commits) 2)
+assert (== (@ line-text) "c")

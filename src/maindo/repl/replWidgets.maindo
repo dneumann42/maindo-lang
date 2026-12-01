@@ -1,10 +1,12 @@
 use maindo.Ui as ui
-use maindo.Ui import [Widget WidgetRole EditorState EventAction]
+use maindo.Ui import [Widget WidgetRole EditorState EventAction EventDelivery]
 use maindo.Layout import [grow Edges px]
 use maindo.LayoutResolve import [larger smaller]
-use maindo.ReplEval import [repl-title]
+use maindo.ReplEval import [repl-title repl-prompt]
 
-export [show-footer frame-input transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen ModuleExpansion ModuleRow module-tree module-panel card-lines card-width card-inset panel-edge]
+export [show-footer frame-input transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen ModuleExpansion ModuleRow module-tree module-panel module-list-rows card-lines card-width card-inset panel-edge
+    DefinitionChosen event-DefinitionChosen ModuleToggled event-ModuleToggled ModuleCommand event-ModuleCommand
+    ModuleSearched event-ModuleSearched SaveRequested event-SaveRequested]
 
 fun show-footer width Number height Number -> Boolean { and (>= width 34) (>= height 5) }
 
@@ -30,10 +32,13 @@ ui.widget repl-heading title String -> Widget {
     }
 }
 
-ui.widget repl-shortcuts width Number -> Widget {
+ui.widget repl-shortcuts width Number multiline Boolean -> Widget {
     ui.box {
-        text = (if (>= width 53) "↑/↓ History  PgUp/PgDn Scroll  ^B Modules  ^D Exit" \
-            else "PgUp/PgDn Scroll  ^B Modules  ^D Exit")
+        text = cond {
+            multiline = (if (>= width 52) "Alt+Enter Run  PgUp/PgDn Scroll  ^S Save  ^D Exit" else "Alt+Enter Run  ^S Save")
+            (>= width 62) = "↑/↓ History  PgUp/PgDn Scroll  ^B Modules  ^S Save  ^D Exit"
+            true = "PgUp/PgDn Scroll  ^S Save  ^D Exit"
+        }
         role = ui.muted-role
         height = 1
         wrap = false
@@ -49,9 +54,12 @@ ui.widget repl-transcript text String rows Number -> Widget {
     }
 }
 
-ui.widget repl-input id String value &+String editor EditorState width Number (prefix String = "") -> Widget {
+; Input that spans lines gets an editor of that many rows, where Enter starts
+; a new line and Alt+Enter submits.
+ui.widget repl-input id String value &+String editor EditorState width Number (prefix String = "") (rows Number = 1) -> Widget {
     field-width := - width (length prefix)
     ui.row {
+        height = rows
         when (not (== prefix "")) {
             ui.box {
                 width = (length prefix)
@@ -61,7 +69,11 @@ ui.widget repl-input id String value &+String editor EditorState width Number (p
                 wrap = false
             }
         }
-        ui.text-field id value field-width (state = editor) (tab-index = 1)
+        if (> rows 1) {
+            ui.multiline-field id value editor field-width rows 1
+        } else {
+            ui.text-field id value field-width (state = editor) (tab-index = 1)
+        }
     }
 }
 
@@ -84,7 +96,7 @@ ui.widget read-screen prompt String text String width Number height Number value
     }
 }
 
-struct ReplResult [source String output String ir String]
+struct ReplResult [prompt String source String output String ir String]
 struct ReplCard [start Number edge Number source (List TranscriptLine) output (List TranscriptLine)]
 
 fun card-inset width Number -> Number { if (>= width 4) 1 else 0 }
@@ -142,7 +154,9 @@ struct ReplScreen [
     header Boolean
     footer Boolean
     input &+String
+    input-rows Number
     editor EditorState
+    staged Number
     selected Number
     select (Number -> Nothing)
     toolbar Widget
@@ -160,7 +174,9 @@ struct ModuleExpansion [
     name String
     exports (| (List (List String)) String)
 ]
-struct ModuleRow [text String role WidgetRole (module String = "")]
+; A tree row. Module headers name their module, and definition rows also
+; name their item.
+struct ModuleRow [text String role WidgetRole (module String = "") (item String = "")]
 class ModuleLine Self.text String Self.width Number
 
 fun module-lines text String width Number -> (List ModuleLine) {
@@ -193,95 +209,176 @@ fun module-card-line left String line ModuleLine width Number fill String right 
     interpolate left line.text (repeat-text fill (larger 0 (- width line.width))) right
 }
 
-fun module-tree names (List String) expanded (List ModuleExpansion) selected String width Number -> (List ModuleRow) {
+fun matches text String query String -> Boolean { contains-text (lowercase text) (lowercase query) }
+
+fun find-expansion expansions (List ModuleExpansion) name String -> (| ModuleExpansion Nothing) {
+    for item (items expansions) {
+        when (== item.name name) { ^ item }
+    }
+    nothing
+}
+
+; The module browser's rows. A query shows the modules whose names or
+; definitions match it, with the matching definitions revealed. Staged
+; definitions, which differ from their files, are marked with ●.
+fun module-tree names (List String) expanded (List ModuleExpansion) selected String width Number \
+    query String found (List ModuleExpansion) staged (List (List String)) -> (List ModuleRow) {
     tree (List ModuleRow) := []
+    searching := not (== query "")
     for name (items names) {
-        expansion := nothing
-        for item (items expanded) {
-            when (== item.name name) { expansion @= item }
+        expansion := find-expansion expanded name
+        details := if (== expansion nothing) nothing else expansion.exports
+        shown := true
+        when searching {
+            known := find-expansion found name
+            all := if (== known nothing) [] else known.exports
+            hits (List (List String)) := []
+            when (is all List) {
+                for entry (items all) {
+                    when (matches entry.[0] query) { hits @= append (move hits) entry }
+                }
+            }
+            cond {
+                (> (length hits) 0) = { details @= hits }
+                (matches name query) = { nothing }
+                true = { shown @= false }
+            }
         }
-        role := if (== selected name) ui.title-role else ui.heading-role
-        if (== expansion nothing) {
-            tree @= append (move tree) (ModuleRow (interpolate "▸ " name) role name)
-        } else {
-            framed := >= width 8
-            header-width := larger 1 (- width 4)
-            header := interpolate "▾ " name
-            title := if framed {
-                lines := module-lines header header-width
-                module-card-line "┌ " lines.[0] header-width "─" "─┐"
-            } else header
-            tree @= append (move tree) (ModuleRow title role name)
-            details := expansion.exports
-            content-width := larger 1 (if framed (- width 4) else width)
-            content (List ModuleRow) := []
-            if (is details String) {
-                content @= append (move content) (ModuleRow "Cannot inspect module" ui.heading-role)
-                content @= append (move content) (ModuleRow details ui.muted-role)
+        when shown {
+            changes := 0
+            for change (items staged) {
+                when (== change.[0] name) { changes += 1 }
+            }
+            role := if (== selected name) ui.title-role else ui.heading-role
+            mark := if (> changes 0) (interpolate " ●" changes) else ""
+            if (== details nothing) {
+                tree @= append (move tree) (ModuleRow (interpolate "▸ " name mark) role name)
             } else {
-                when (== (length details) 0) {
-                    content @= append (move content) (ModuleRow "No exports" ui.muted-role)
-                }
-                for index (range 0 (length details)) {
-                    entry := details.[index]
-                    branch := if (== index (- (length details) 1)) "└─ " else "├─ "
-                    stem := if (== index (- (length details) 1)) "   " else "│  "
-                    label-width := larger 1 (- content-width 3)
-                    labels := module-lines entry.[0] label-width
-                    types := module-lines entry.[1] label-width
-                    for line-index (range 0 (length labels)) {
-                        prefix := if (== line-index 0) branch else stem
-                        content @= append (move content) (ModuleRow (join-text prefix labels.[line-index].text) ui.heading-role)
+                framed := >= width 8
+                header-width := larger 1 (- width 4)
+                header := interpolate "▾ " name mark
+                title := if framed {
+                    lines := module-lines header header-width
+                    module-card-line "┌ " lines.[0] header-width "─" "─┐"
+                } else header
+                tree @= append (move tree) (ModuleRow title role name)
+                content-width := larger 1 (if framed (- width 4) else width)
+                content (List ModuleRow) := []
+                if (is details String) {
+                    content @= append (move content) (ModuleRow "Cannot inspect module" ui.heading-role)
+                    content @= append (move content) (ModuleRow details ui.muted-role)
+                } else {
+                    when (== (length details) 0) {
+                        content @= append (move content) (ModuleRow "No exports" ui.muted-role)
                     }
-                    for line (items types) {
-                        content @= append (move content) (ModuleRow (join-text stem line.text) ui.muted-role)
+                    for index (range 0 (length details)) {
+                        entry := details.[index]
+                        branch := if (== index (- (length details) 1)) "└─ " else "├─ "
+                        stem := if (== index (- (length details) 1)) "   " else "│  "
+                        label-width := larger 1 (- content-width 3)
+                        edited := one-of [name entry.[0]] staged
+                        labels := module-lines (if edited (join-text entry.[0] " ●") else entry.[0]) label-width
+                        types := module-lines entry.[1] label-width
+                        item-role := if (and searching (matches entry.[0] query)) ui.title-role else ui.heading-role
+                        for line-index (range 0 (length labels)) {
+                            prefix := if (== line-index 0) branch else stem
+                            content @= append (move content) \
+                                (ModuleRow (join-text prefix labels.[line-index].text) item-role name entry.[0])
+                        }
+                        for line (items types) {
+                            content @= append (move content) (ModuleRow (join-text stem line.text) ui.muted-role)
+                        }
                     }
                 }
-            }
-            for row (items content) {
-                lines := module-lines row.text content-width
-                for line (items lines) {
-                    text := if framed (module-card-line "│ " line content-width " " " │") else line.text
-                    tree @= append (move tree) (ModuleRow text row.role)
+                for row (items content) {
+                    lines := module-lines row.text content-width
+                    for line (items lines) {
+                        text := if framed (module-card-line "│ " line content-width " " " │") else line.text
+                        tree @= append (move tree) (ModuleRow text row.role row.module row.item)
+                    }
                 }
-            }
-            when framed {
-                tree @= append (move tree) (ModuleRow (interpolate "└" (repeat-text "─" (- width 2)) "┘") role)
+                when framed {
+                    tree @= append (move tree) (ModuleRow (interpolate "└" (repeat-text "─" (- width 2)) "┘") role)
+                }
             }
         }
     }
     move tree
 }
 
+; The tree rows below the panel's heading, search and module buttons.
+fun module-list-rows rows Number width Number -> Number {
+    larger 0 (- (- rows (* 2 (panel-edge width rows))) 3)
+}
+
+; The module browser. It reports what the user chooses as events: a module
+; to expand, a command for the selected module, a new search, or a
+; definition to edit.
 ui.widget module-panel tree (List ModuleRow) selected String offset &+Number rows Number width Number \
-    toggle (String -> Nothing) run-line (String -> Nothing) refresh (-> Nothing) wheel EventAction keys EventAction -> Widget {
+    query &+String search-editor EditorState wheel EventAction keys EventAction -> Widget {
+    emits DefinitionChosen [module String name String]
+    emits ModuleToggled [module String]
+    emits ModuleCommand [line String]
+    emits ModuleSearched [query String]
     event ui.wheel-event delivery { ui.handle-event wheel delivery }
-    event ui.key-event delivery { ui.handle-event keys delivery }
+    event ui.key-event delivery {
+        if (and (== (ui.input-payload delivery).name "escape") (not (== (@ query) ""))) {
+            query @= ""
+            ui.select-text search-editor 0 0
+            ui.emit-from delivery.app delivery.current event-ModuleSearched (ModuleSearched "")
+        } else {
+            ui.handle-event keys delivery
+        }
+    }
+    event ui.changed delivery {
+        if (== (ui.change-payload delivery).id "module-search") {
+            ui.emit-from delivery.app delivery.current event-ModuleSearched (ModuleSearched (@ query))
+        } else {
+            ui.reemit delivery
+        }
+    }
+    ; Enter in the search edits the first matching definition.
+    event ui.committed delivery {
+        for entry (items tree) {
+            unless (== entry.item "") {
+                ^ ui.emit-from delivery.app delivery.current event-DefinitionChosen (DefinitionChosen entry.module entry.item)
+            }
+        }
+    }
     edge := panel-edge width rows
     inside := - rows (* 2 edge)
-    list-rows := larger 0 (- inside 2)
+    list-rows := module-list-rows rows width
     inside-width := - width (* 2 edge)
+    command-button := lambda id String label String line String -> Widget {
+        ui.item (ui.button id label (lambda delivery EventDelivery {
+            ui.emit-from delivery.app delivery.current event-ModuleCommand (ModuleCommand line)
+        })) {
+            emits event-ModuleCommand
+        }
+    }
     body := ui.column {
         width = inside-width
         height = inside
         ui.row {
             height = 1
             repl-heading "Modules"
-            ui.button "refresh-modules" "Refresh" (lambda delivery { (refresh) })
+            command-button "refresh-modules" "Refresh" ""
         }
-        when (and (> inside 1) (not (== selected ""))) {
+        when (> inside 1) {
+            ui.text-field "module-search" query inside-width (placeholder = "⌕ Search definitions") (state = search-editor)
+        }
+        when (and (> inside 2) (not (== selected ""))) {
             argument := $repl-module-argument selected
             ui.row {
                 height = 1
-                ui.button "use-module" "Use" (lambda delivery { run-line (join-text "use " argument) })
-                ui.button "reload-module" "Reload" (lambda delivery {
-                    run-line (join-text "reload " argument)
-                    (refresh)
-                })
-                ui.button "include-module" "Include" (lambda delivery { run-line (join-text "include " argument) })
+                command-button "use-module" "Use" (join-text "use " argument)
+                command-button "reload-module" "Reload" (join-text "reload " argument)
+                command-button "include-module" "Include" (join-text "include " argument)
             }
         }
-        when (and (> inside 2) (== (length tree) 0)) { ui.label "No project modules found" }
+        when (and (> inside 3) (== (length tree) 0)) {
+            ui.label (if (== (@ query) "") "No project modules found" else (interpolate "No matches for “" (@ query) "”"))
+        }
         ui.row {
             width = inside-width
             height = list-rows
@@ -292,20 +389,37 @@ ui.widget module-panel tree (List ModuleRow) selected String offset &+Number row
                     children := []
                     for index (range start (smaller (length tree) (+ start list-rows))) {
                         entry := tree.[index]
-                        item := ui.item "module-row" {
-                            width = (grow)
-                            height = 1
-                            wrap = false
-                            text = entry.text
-                            role = entry.role
-                        }
-                        when (not (== entry.module "")) {
-                            item @= ui.item (ui.text-link (join-text "module-" entry.module) entry.text
-                                (lambda delivery { toggle entry.module })) {
-                                width = (grow)
-                                height = 1
-                                wrap = false
-                                role = entry.role
+                        item := cond {
+                            (not (== entry.item "")) = {
+                                ui.item (ui.text-link (interpolate "definition-" entry.module "-" index) entry.text (lambda delivery EventDelivery {
+                                    ui.emit-from delivery.app delivery.current event-DefinitionChosen (DefinitionChosen entry.module entry.item)
+                                })) {
+                                    width = (grow)
+                                    height = 1
+                                    wrap = false
+                                    role = entry.role
+                                    emits event-DefinitionChosen
+                                }
+                            }
+                            (not (== entry.module "")) = {
+                                ui.item (ui.text-link (join-text "module-" entry.module) entry.text (lambda delivery EventDelivery {
+                                    ui.emit-from delivery.app delivery.current event-ModuleToggled (ModuleToggled entry.module)
+                                })) {
+                                    width = (grow)
+                                    height = 1
+                                    wrap = false
+                                    role = entry.role
+                                    emits event-ModuleToggled
+                                }
+                            }
+                            true = {
+                                ui.item "module-row" {
+                                    width = (grow)
+                                    height = 1
+                                    wrap = false
+                                    text = entry.text
+                                    role = entry.role
+                                }
                             }
                         }
                         children @= append (move children) item
@@ -320,6 +434,37 @@ ui.widget module-panel tree (List ModuleRow) selected String offset &+Number row
     }
     ui.item (outlined width inside edge (== edge 1) (== edge 1) false body) {
         height = rows
+    }
+}
+
+; The bar above the workspace. Save writes the staged definitions to their
+; files, and the badge on the right counts them.
+ui.widget repl-menu-bar width Number staged Number modules-label String toggle-modules EventAction -> Widget {
+    emits SaveRequested [count Number]
+    ui.tool-bar {
+        height = 1
+        when (>= width 64) { repl-heading (repl-title) }
+        ui.item (ui.button "save" (if (> staged 0) (interpolate "Save " staged) else "Save") (lambda delivery EventDelivery {
+            ui.emit-from delivery.app delivery.current event-SaveRequested (SaveRequested staged)
+        })) {
+            enabled = (> staged 0)
+            tooltip = "Write staged definitions to their files (^S)"
+            emits event-SaveRequested
+        }
+        ui.button "toggle-modules" modules-label toggle-modules
+        ui.box { width = (grow) }
+        status-badge staged
+    }
+}
+
+ui.widget status-badge staged Number -> Widget {
+    ui.item (ui.badge (cond {
+        (== staged 0) = "✓ saved"
+        (== staged 1) = "● 1 staged"
+        true = (interpolate "● " staged " staged")
+    })) {
+        role = (if (> staged 0) ui.badge-role else ui.muted-role)
+        tooltip = (if (> staged 0) "Definitions that run but are not in their files" else "The running program matches its files")
     }
 }
 
@@ -419,18 +564,19 @@ ui.widget inspected-card model ReplScreen -> Widget {
 }
 
 ui.widget repl-screen model ReplScreen -> Widget {
-    event ui.committed delivery { ui.handle-event model.submit delivery }
+    ; A multi-line editor also commits when it loses focus. Only a commit
+    ; from the focused prompt submits.
+    event ui.committed delivery {
+        focused := ui.find-widget delivery.app (ui.focused-key delivery.app)
+        when (and (not (== focused nothing)) (== focused.widget.id "input")) { ui.handle-event model.submit delivery }
+    }
     event ui.key-event delivery { ui.handle-event model.keys delivery }
     edge := panel-edge model.width model.rows
     ui.column {
         width = (grow)
         padding = (Edges (px 0) (px model.inset) (px 0) (px model.inset))
         when model.header {
-            ui.row {
-                height = 1
-                repl-heading (repl-title)
-                ui.button "toggle-modules" (if model.modules-only "Transcript" else "Modules") model.toggle-modules
-            }
+            repl-menu-bar model.input-width model.staged (if model.modules-only "Transcript" else "Modules") model.toggle-modules
         }
         ui.row {
             gap = 1
@@ -457,11 +603,12 @@ ui.widget repl-screen model ReplScreen -> Widget {
             when (not (== model.modules nothing)) { model.modules }
         }
         if model.framed-input {
-            outlined model.input-width 1 1 true true true \
-                (repl-input "input" model.input model.editor (- model.input-width 2) " >> ")
+            outlined model.input-width model.input-rows 1 true true true \
+                (repl-input "input" model.input model.editor (- model.input-width 2) (join-text " " (repl-prompt)) model.input-rows)
         } else {
-            repl-input "input" model.input model.editor model.input-width (if (>= model.input-width 5) ">> " else "")
+            repl-input "input" model.input model.editor model.input-width \
+                (if (>= model.input-width (+ 3 (length (repl-prompt)))) (repl-prompt) else "") model.input-rows
         }
-        when model.footer { repl-shortcuts model.input-width }
+        when model.footer { repl-shortcuts model.input-width (> model.input-rows 1) }
     }
 }

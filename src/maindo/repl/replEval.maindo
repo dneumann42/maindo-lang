@@ -1,4 +1,4 @@
-export [evaluate quit-command line-repl start-http-repl serve-local-repl-over-http connect-remote remote-port repl-title handle-http-input repl-modules repl-module-exports]
+export [evaluate repl-prompt selected-module input-module InputModule quit-command line-repl start-http-repl serve-local-repl-over-http connect-remote remote-port repl-title handle-http-input repl-modules repl-module-exports]
 
 banner := "Maindo repl (0.0.0)"
 environment := (make-environment)
@@ -73,8 +73,72 @@ fun evaluate-in scope Environment line String -> Boolean {
     }
 }
 
-; Evaluate in the connected program, or locally when there is none.
-fun evaluate line String -> Boolean {
+; The project module that input is evaluated in, or "" for the REPL's own
+; scope. A line holding only in-module Name selects it, and in-module alone
+; returns to the REPL's scope.
+current-module := &+ ""
+
+fun selected-module -> String { @ current-module }
+
+struct InputModule [module String code String]
+
+; The module that input runs in and the code that runs there. A first
+; in-module Name line, or in-module Name and a comma, names the module.
+; Other input runs in the selected module.
+fun input-module input String -> InputModule {
+    text := trim-left input
+    unless (starts-with text "in-module ") { ^ InputModule (@ current-module) input }
+    rest := trim-left (slice-text text (length "in-module ") (length text))
+    end := 0
+    while (and (< end (length rest)) (not (one-of (slice-text rest end (+ end 1)) [" " "\t" "\r" "\n" ","]))) {
+        end += 1
+    }
+    code := trim-left (slice-text rest end (length rest))
+    when (starts-with code ",") { code @= trim-left (slice-text code 1 (length code)) }
+    InputModule (slice-text rest 0 end) code
+}
+
+fun repl-prompt -> String {
+    name := @ current-module
+    if (== name "") ">> " else (interpolate name "> ")
+}
+
+; Select the module named by a line that holds only in-module and a name.
+; Answer nothing when the line is other input.
+fun select-module line String -> (| Boolean Nothing) {
+    text := trim-text line
+    unless (starts-with text "in-module") { ^ nothing }
+    name := trim-text (slice-text text (length "in-module") (length text))
+    when (== name "") {
+        current-module @= ""
+        echo "Evaluating in the REPL"
+        ^ true
+    }
+    when (or (contains-text name ",") (or (contains-text name " ") (contains-text name "\n"))) { ^ nothing }
+    modules := (repl-modules)
+    unless (one-of name modules) {
+        echo "no project module " name "; modules: " (join-with modules " ")
+        ^ false
+    }
+    current-module @= name
+    echo "Evaluating in " name "; in-module alone returns to the REPL"
+    true
+}
+
+; reload, use and include act on the session, not on the selected module.
+fun session-command input String -> Boolean {
+    words := split-text (trim-text input) " "
+    one-of words.[0] ["reload" "use" "include"]
+}
+
+; Evaluate in the connected program, or locally when there is none. Input
+; without its own in-module line runs in the selected module.
+fun evaluate input String -> Boolean {
+    selected := select-module input
+    unless (== selected nothing) { ^ check-type selected Boolean }
+    name := @ current-module
+    explicit := or (== name "") (starts-with (trim-text input) "in-module") (session-command input)
+    line := if explicit input else (interpolate "in-module " name "\n" input)
     port := @ remote
     unless (is port Int) { ^ evaluate-in environment line }
     try {
@@ -110,7 +174,7 @@ fun line-repl {
     port := @ remote
     when (is port Int) { echo "Evaluating in the program at 127.0.0.1:" port }
     while true {
-        line := read-line ">> "
+        line := read-line (repl-prompt)
         when (or (== line nothing) (quit-command line)) { ^ nothing }
         when (not (== line "")) { evaluate line }
     }

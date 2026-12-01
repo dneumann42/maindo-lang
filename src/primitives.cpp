@@ -5,6 +5,8 @@
 #include "eval_internal.hpp"
 #include "primitives.hpp"
 #include "runtime/http_repl.hpp"
+#include "reader.hpp"
+#include "utf8.hpp"
 
 #include <atomic>
 #include <cwchar>
@@ -35,6 +37,76 @@ std::vector<std::string> repl_module_names(const std::filesystem::path &root)
             names.insert(capital_name(entry->path().stem().string()));
     }
     return {names.begin(), names.end()};
+}
+
+// The earliest source offset in a form.
+std::uint32_t form_start(const Node &form)
+{
+    auto start = form.offset;
+    for (const auto &child : form.children) start = std::min(start, form_start(child));
+    return start;
+}
+
+// The name a top-level form defines, with its kind, or an empty name.
+std::pair<std::string, std::string> defined_name(const Node &form)
+{
+    if (form.type != Node::Type::List || form.children.size() < 2) return {};
+    const auto &head = form.children.front();
+    const auto &target = form.children[1];
+    if (target.type != Node::Type::Symbol) return {};
+    if (head.type == Node::Type::Symbol && head.lexeme == ":=" && form.children.size() >= 3)
+        return {":=", target.lexeme};
+    // Commands such as ui.widget name the kind as the last part of a path.
+    const Node *kind = &head;
+    while (kind->type == Node::Type::List && kind->children.size() == 3 && kind->children.front().lexeme == ".")
+        kind = &kind->children[2];
+    if (kind->type != Node::Type::Symbol) return {};
+    static constexpr std::string_view kinds[]{
+        "fun", "method", "generic", "struct", "class", "enum", "widget", "command", "postfix-command"
+    };
+    if (std::ranges::find(kinds, kind->lexeme) == std::end(kinds)) return {};
+    return {kind->lexeme, target.lexeme};
+}
+
+// The top-level definitions in text. Each spans its form, without the blank
+// lines, comments and commas before the next form, in character offsets.
+List source_definitions(const std::string &text)
+{
+    Reader reader{.source = text, .filename = "<source>"};
+    const auto program = Read(reader);
+    std::vector<std::size_t> starts;
+    for (std::size_t i = 1; i < program.children.size(); ++i)
+        starts.push_back(std::min<std::size_t>(form_start(program.children[i]), text.size()));
+    std::vector<std::size_t> characters(text.size() + 1, 0);
+    for (std::size_t byte = 0, count = 0; byte <= text.size(); ++count)
+    {
+        const auto size = byte < text.size() ? utf8::decode(std::string_view(text).substr(byte)).size : 1;
+        for (std::size_t i = 0; i < size && byte + i <= text.size(); ++i) characters[byte + i] = count;
+        byte += size;
+    }
+    List definitions;
+    for (std::size_t i = 0; i < starts.size(); ++i)
+    {
+        const auto [kind, name] = defined_name(program.children[i + 1]);
+        if (name.empty()) continue;
+        auto end = i + 1 < starts.size() ? starts[i + 1] : text.size();
+        while (true)
+        {
+            while (end > starts[i] && std::string_view(" \t\r\n,").contains(text[end - 1])) --end;
+            if (end <= starts[i]) break;
+            const auto line = text.rfind('\n', end - 1);
+            const auto first = text.find_first_not_of(" \t", line == std::string::npos ? 0 : line + 1);
+            if (end <= starts[i] || first >= end || text[first] != ';' || first <= starts[i]) break;
+            end = line == std::string::npos ? starts[i] : line;
+        }
+        Record definition;
+        definition.values.emplace(Symbol{"kind"}, String{kind});
+        definition.values.emplace(Symbol{"name"}, String{name});
+        definition.values.emplace(Symbol{"start"}, Int{static_cast<std::int64_t>(characters[starts[i]])});
+        definition.values.emplace(Symbol{"end"}, Int{static_cast<std::int64_t>(characters[end])});
+        definitions.items.emplace_back(std::move(definition));
+    }
+    return definitions;
 }
 
 }
@@ -292,6 +364,8 @@ namespace
     X(SyntaxAt, "syntax-at", 2, "Object Syntax -> Syntax") \
     X(ReplModules, "$repl-modules", 0, "-> (List String)") \
     X(ReplModuleArgument, "$repl-module-argument", 1, "String -> String") \
+    X(ReplModulePath, "$repl-module-path", 1, "String -> String") \
+    X(SourceDefinitions, "$source-definitions", 1, "String -> (List (Record .end Int .kind String .name String .start Int))") \
     X(ReplIr, "$repl-ir", 0, "-> String") \
     X(ReplMappedIr, "$repl-mapped-ir", 1, "String -> String") \
     X(As, "as", 2, "") \
@@ -1496,6 +1570,18 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             modules.items.emplace_back(String{std::move(name)});
         return modules;
     }
+    case Opcode::ReplModulePath:
+    {
+        const auto root = repl_project_root();
+        const auto name = string_bytes(args[0]);
+        std::error_code error;
+        for (std::filesystem::directory_iterator entry(root, error), end; !error && entry != end; entry.increment(error))
+            if (entry->path().extension() == ".maindo" && capital_name(entry->path().stem().string()) == name)
+                return String{entry->path().string()};
+        return String{};
+    }
+    case Opcode::SourceDefinitions:
+        return source_definitions(std::string(string_bytes(args[0])));
     case Opcode::ReplModuleArgument:
         return String{repl_module_argument(string_bytes(args[0]))};
     case Opcode::ReplIr:

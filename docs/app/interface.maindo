@@ -247,7 +247,7 @@ assert (not (== (view).overlay nothing))
             code { "ui.change-payload delivery" }
             " gives you the control ID and its new value. Use "
             code { "ui.committed" }
-            " to handle submission from a text field. For "
+            " to handle submission. A text field commits on Enter. Multiline fields and code editors commit on Alt+Enter and when they lose focus, because Enter starts a new line. For "
             code { "ui.key-event" }
             ", pointer events, and "
             code { "ui.wheel-event" }

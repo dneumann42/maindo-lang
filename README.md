@@ -82,6 +82,25 @@ enter `reload Counter` to compile and publish the replacement. Use
 The interactive terminal shows project modules in a sidebar. Select a module
 and click **Use**, **Reload**, or **Include**. **Ctrl+B** toggles the module view.
 
+The search box at the top of the sidebar looks through every module's
+definitions. Modules with matching definitions open and show only those
+definitions. Enter in the search box edits the first match, and **Escape**
+clears it.
+
+Click a definition to edit it. The REPL selects its module with `in-module`
+and puts the definition's source in the prompt. A definition that spans lines
+gets a multi-line prompt, where Enter starts a new line and **Alt+Enter** runs
+it. **Alt+Enter** in a one-line prompt starts a second line.
+
+A definition that runs but differs from its file is *staged*. The badge on the
+right of the top bar counts staged definitions, and the sidebar marks them
+with ●. **Save**, or **Ctrl+S**, writes each one in place of the definition
+with the same name in its module's file, or at the end of the file for a new
+one. Nothing is written until you save. Running a definition that matches its
+file unstages it, and `reload` drops the module's staged definitions. With
+`--connect`, the sidebar shows the connected program's modules, and saving
+writes that program's files.
+
 Click an evaluation card to reveal the toolbar above its code and output.
 **LLVM IR** groups the generated instructions by function, block, and Maindo
 source expression.
@@ -107,6 +126,14 @@ fun number -> Int { 43 }
 
 The definitions after that line replace the module's own, as if they were in
 its file. Values are rebound, and methods are registered for the module.
+The rest of a line can follow a comma: `in-module Counter, fun number -> Int { 43 }`.
+
+A line that holds only `in-module Counter` selects the module instead. The
+prompt becomes `Counter> `, and the following input runs in `Counter` until
+the next such line. `in-module` alone returns to the REPL's own scope. Input
+that starts with its own `in-module` line runs in the module it names and
+leaves the selection unchanged. `reload`, `use`, and `include` act on the
+REPL session whichever module is selected.
 
 ### Attach to a running program over HTTP
 
@@ -155,12 +182,11 @@ while true {
 }
 ```
 
-Send `in-module Main` and `counter @= 42` on separate lines, then press Enter
-to see `count: 42`. Send the following input, then press Enter again to see
-`total: 42`:
+In the REPL, enter `in-module Main` to select the program's module, then
+`counter @= 42`. Press Enter in the program to see `count: 42`. Enter the
+following line, then press Enter in the program again to see `total: 42`:
 
 ```maindo
-in-module Main
 fun describe count Number -> String { interpolate "total: " count }
 ```
 
@@ -239,56 +265,65 @@ terminal and the REPL in another, then change the program's code while it runs.
    ```
 
 4. Enter these lines in the REPL one at a time and watch the first terminal.
-   Each line starts with `in-module`, followed by the module whose code it
-   changes and a comma. `Main` is `main.maindo` and `Templates` is
-   `templates.maindo`. The sidebar lists both modules, and **▸** shows each
-   one's definitions. Every line answers `nothing` when it succeeds.
+   `Main` is `main.maindo` and `Templates` is `templates.maindo`. The sidebar
+   lists both modules, and **▸** shows each one's definitions. Every line
+   answers `nothing` when it succeeds.
+
+   Select `Main`. The prompt becomes `Main> `, and the following input runs in
+   `Main` until you select another module:
+
+   ```maindo
+   in-module Main
+   ```
 
    Change a value. The heading becomes **Live projects**:
 
    ```maindo
-   in-module Main, title := "Live projects"
+   title := "Live projects"
    ```
 
    Change interface state. The status line at the bottom changes:
 
    ```maindo
-   in-module Main, status @= "Hello from the REPL"
+   status @= "Hello from the REPL"
    ```
 
    Call the program's own function. The program creates `workspace/demo`, lists
    **• demo ◂**, and shows its source:
 
    ```maindo
-   in-module Main, name @= "demo", (create-project)
+   name @= "demo", (create-project)
    ```
 
    Redefine a function. The list now shows **→ DEMO ◂**:
 
    ```maindo
-   in-module Main, fun project-label project String -> String { interpolate "→ " (uppercase project) }
+   fun project-label project String -> String { interpolate "→ " (uppercase project) }
    ```
 
-   Replace a value in another module. The **Template** menu now offers only
-   **empty**, described as *An empty project*:
+   Select `Templates` and replace one of its values. The **Template** menu now
+   offers only **empty**, described as *An empty project*:
 
    ```maindo
-   in-module Templates, templates := [(record [name = "empty", summary = "An empty project", source = "; NAME\n"])]
+   in-module Templates
+   templates := [(record [name = "empty", summary = "An empty project", source = "; NAME\n"])]
    ```
 
-   Redefine a function in another module, then create a project with it. The
-   new project's source starts with `; created live`:
+   Redefine one of its functions, then create a project with it. Input that
+   starts with `in-module Main,` runs in `Main` once, and the prompt stays
+   `Templates> `. The new project's source starts with `; created live`:
 
    ```maindo
-   in-module Templates, fun template-source index Number project String -> String { interpolate "; created live\n" (replace-text templates.[index].source "NAME" project) }
+   fun template-source index Number project String -> String { interpolate "; created live\n" (replace-text templates.[index].source "NAME" project) }
    in-module Main, name @= "live", (create-project)
    ```
 
-   Make a mistake. The REPL reports that `42` is not a `String`, and the
-   program keeps the previous definition:
+   Return to `Main` and make a mistake. The REPL reports that `42` is not a
+   `String`, and the program keeps the previous definition:
 
    ```maindo
-   in-module Main, fun project-label project String -> String { 42 }
+   in-module Main
+   fun project-label project String -> String { 42 }
    ```
 
 5. Reload a module from its file. In `examples/project-manager/templates.maindo`,
@@ -303,19 +338,35 @@ terminal and the REPL in another, then change the program's code while it runs.
    `Main` is still running its UI loop. Use `in-module Main` for its
    definitions.
 6. Replace the whole screen. The UI loop holds `view` as a function value, so it
-   draws the new definition on the next frame:
+   draws the new definition on the next frame. The prompt is still `Main> `:
 
    ```maindo
-   in-module Main, fun view -> Object { ui.column { padding = 1, ui.heading "A new view", ui.card "Projects" { (project-list) }, ui.caption (@ status) } }
+   fun view -> Object { ui.column { padding = 1, ui.heading "A new view", ui.card "Projects" { (project-list) }, ui.caption (@ status) } }
    ```
 
 7. To do the same from Emacs, load `maindo-mode.el` and open
    `examples/project-manager/main.maindo`. Press `C-c C-c` inside `fun view` to
    put the original screen back. Edit any definition and press `C-c C-c` again
-   to send it. Emacs sends `in-module Main` for you, and the input appears in
-   the REPL's transcript. In `templates.maindo`, `C-c C-k` saves the file and
-   reloads the module.
-8. Press **Ctrl+Q** in the program and **Ctrl+D** in the REPL to quit. Delete
+   to send it. Emacs sends `in-module Main` with each form, so the REPL's
+   selected module does not matter, and the input appears in its transcript.
+   In `templates.maindo`, `C-c C-k` saves the file and reloads the module.
+8. Edit from the sidebar. Click the search box and type `label`. `Main` opens
+   and shows only `project-label`. Click it. The prompt holds its source:
+
+   ```maindo
+   fun project-label project String -> String { interpolate "• " project }
+   ```
+
+   Change `"• "` to `"★ "` and press Enter. The program's list uses the new
+   label. The badge on the right of the top bar counts the staged definitions,
+   including those from steps 4 and 6, and the sidebar marks `project-label ●`.
+   Click `view` in the sidebar to edit a definition that spans lines. Press
+   **Alt+Enter** to run it.
+
+   Press **Ctrl+S** or click **Save**. The REPL writes every staged definition
+   to its file and reports each file it changed, and the badge reads
+   **✓ saved**. Run `git diff examples/project-manager` to see the changes.
+9. Press **Ctrl+Q** in the program and **Ctrl+D** in the REPL to quit. Delete
    `examples/project-manager/workspace/` to remove the generated projects; Git
-   ignores that directory. Run `git checkout examples/project-manager/templates.maindo`
-   to undo step 5.
+   ignores that directory. Run `git checkout examples/project-manager` to undo
+   step 5 and the saved definitions.

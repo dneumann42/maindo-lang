@@ -2,6 +2,7 @@
 
 import http.client
 import os
+import re
 from pathlib import Path
 import select
 import stat
@@ -11,10 +12,14 @@ import tempfile
 import time
 
 
+# The REPL prompts with >> , or with the selected module's name.
+PROMPT = re.compile(rb"(?:>>|[A-Z][\w.]*>) $")
+
+
 def response(process):
     output = bytearray()
     deadline = time.monotonic() + 30
-    while not output.endswith(b">> "):
+    while not (match := PROMPT.search(output)):
         remaining = deadline - time.monotonic()
         if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
             raise AssertionError(f"REPL prompt timed out: {output.decode()}")
@@ -22,7 +27,7 @@ def response(process):
         if not data:
             raise AssertionError(f"REPL stopped unexpectedly: {output.decode()}")
         output.extend(data)
-    return output[:-3].decode().strip()
+    return output[:match.start()].decode().strip()
 
 
 def enter(process, line):
@@ -254,6 +259,14 @@ def check_connected_http(executable, folder, program, program_port):
             status, diagnostic = http_eval(port, "missing-name", token)
             assert status == 422 and "unknown name: missing-name" in diagnostic, diagnostic
             assert "live.maindo" not in diagnostic, diagnostic
+            # A line holding only in-module selects the module for later input.
+            expect(repl, "in-module Live", "Evaluating in Live; in-module alone returns to the REPL")
+            expect(repl, "fun identity x Number -> Number { + x 100 }", "nothing")
+            expect(program, "", "105")
+            expect(repl, "in-module Missing", "no project module Missing; modules: Live")
+            expect(repl, "fun identity x Number -> Number { x }", "nothing")
+            expect(repl, "in-module", "Evaluating in the REPL")
+            expect(program, "", "5")
             repl.stdin.close()
             assert repl.wait(timeout=10) == 0
         finally:
@@ -328,6 +341,41 @@ with tempfile.TemporaryDirectory(prefix="maindo-live-") as directory:
         "}\n"
     )
     check_live_definitions(folder)
+
+
+# Definitions evaluated in a module are staged until they are saved. Saving
+# replaces each one in its file, keeps comments, and adds new ones at the end.
+with tempfile.TemporaryDirectory(prefix="maindo-staged-") as directory:
+    folder = Path(directory)
+    executable = str(Path(sys.argv[1]).resolve())
+    (folder / "shapes.maindo").write_text(
+        "; Shapes\n"
+        "fun area w Number h Number -> Number { * w h }\n"
+        "\n"
+        "; The default size.\n"
+        "size := 3\n"
+    )
+    (folder / "main.maindo").write_text(
+        "use maindo.ReplEdits import [StagedChange stage-input definition-text save-changes]\n"
+        "staged (List StagedChange) := []\n"
+        'staged @= stage-input staged "Shapes" "fun area w Number h Number -> Number { + w h }\\nsize := 3"\n'
+        'staged @= stage-input staged "Shapes" "fun perimeter w Number h Number -> Number { * 2 (+ w h) }"\n'
+        "echo (length staged)\n"
+        'echo (definition-text "Shapes" "area" staged)\n'
+        "echo (length (save-changes staged).remaining)\n"
+    )
+    result = subprocess.run([executable, "--run", "main.maindo"], cwd=folder, capture_output=True,
+                            text=True, timeout=300)
+    assert result.stdout == "2\nfun area w Number h Number -> Number { + w h }\n0\n", result
+    assert (folder / "shapes.maindo").read_text() == (
+        "; Shapes\n"
+        "fun area w Number h Number -> Number { + w h }\n"
+        "\n"
+        "; The default size.\n"
+        "size := 3\n"
+        "\n"
+        "fun perimeter w Number h Number -> Number { * 2 (+ w h) }\n"
+    ), (folder / "shapes.maindo").read_text()
 
 
 with tempfile.TemporaryDirectory(prefix="maindo-http-repl-") as directory:

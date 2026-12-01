@@ -438,6 +438,7 @@ fun key-name text String -> String {
         (== text (byte 1))         = "ctrl-a"
         (== text (byte 5))         = "ctrl-e"
         (== text (byte 17))         = "ctrl-q"
+        (== text (byte 19))         = "ctrl-s"
         (== text (byte 22))         = "ctrl-v"
         (== text (byte 24))         = "ctrl-x"
         (== text (byte 25))         = "ctrl-y"
@@ -514,6 +515,10 @@ fun read-key -> Key {
     introducer := (read-tail 1)
     when (== introducer "") {
         ^ record [text = first, name = "escape"]
+    }
+    ; Terminals send Alt+Enter as escape followed by Enter.
+    when (one-of introducer [(byte 13) (byte 10)]) {
+        ^ record [text = (join-text first introducer), name = "alt-enter"]
     }
     tail := introducer
     when (== introducer "O") { tail @= join-text introducer (read-tail 1) }
