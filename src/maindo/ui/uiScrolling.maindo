@@ -6,7 +6,7 @@ use maindo.LayoutResolve
 fun scroll-limit count Number rows Number -> Number { LayoutResolve.larger 0 (- count rows) }
 
 fun set-scroll-position offset &+Number position Number count Number rows Number {
-    @= offset (LayoutResolve.clamp-size (// position 1) 0 (scroll-limit count rows))
+    offset @= (LayoutResolve.clamp-size (// position 1) 0 (scroll-limit count rows))
     nothing
 }
 
@@ -22,8 +22,8 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
     thumb := // (+ 0.5 (/ (* (@ offset) (- rows 1)) limit)) 1
     parts := []
     for row (range 0 rows) {
-        when (> row 0) { parts := append (move parts) "\n" }
-        parts := append (move parts) (if (== row thumb) "█" else "│")
+        when (> row 0) { parts @= append (move parts) "\n" }
+        parts @= append (move parts) (if (== row thumb) "█" else "│")
     }
     face := concat-text parts
     move-thumb := lambda delivery {
@@ -81,7 +81,7 @@ fun scroll-panel id String count Number offset &+Number item (Number -> Object) 
             do {
                 children := []
                 for index (range start (LayoutResolve.smaller count (+ start rows))) {
-                    children := add-widget (move children) (item index)
+                    children @= add-widget (move children) (item index)
                 }
                 move children
             }
@@ -103,11 +103,11 @@ fun scroll-area id String height Number offset &+Number body Callable -> Widget 
             previous := @ offset
             bottom := + entry.bounds.y entry.bounds.height
             for child (items entry.children) {
-                bottom := LayoutResolve.larger bottom (+ (+ child.bounds.y child.bounds.height) previous)
+                bottom @= LayoutResolve.larger bottom (+ (+ child.bounds.y child.bounds.height) previous)
             }
             limit := - bottom (+ entry.bounds.y entry.bounds.height)
             next := LayoutResolve.clamp-size (+ previous (input-payload delivery).delta) 0 limit
-            if (== previous next) { reemit delivery } else { @= offset next }
+            if (== previous next) { reemit delivery } else { offset @= next }
         }
         (body)
     }

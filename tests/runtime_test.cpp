@@ -25,11 +25,11 @@ TEST_CASE("A closure called after its program ended raises an error")
 
 TEST_CASE("Field assignment rejects a unique reference like record construction")
 {
-    CHECK_THROWS_WITH(maindo::eval(Read("u := &^ 1\nr := record [a = 0]\nr.a := move u")),
+    CHECK_THROWS_WITH(maindo::eval(Read("u := &^ 1\nr := record [a = 0]\nr.a @= move u")),
                       "unique reference must be moved");
-    CHECK_THROWS_WITH(maindo::eval(Read("u := &^ 1\nr := record [a = [0]]\nr.a := [(move u)]")),
+    CHECK_THROWS_WITH(maindo::eval(Read("u := &^ 1\nr := record [a = [0]]\nr.a @= [(move u)]")),
                       "unique reference must be moved");
-    CHECK(maindo::eval(Read("r := record [a = 0, b = (record [c = 1])]\nr.b.c := 42\nr.b.c")) ==
+    CHECK(maindo::eval(Read("r := record [a = 0, b = (record [c = 1])]\nr.b.c @= 42\nr.b.c")) ==
           Object{Number{42}});
 }
 
@@ -38,7 +38,7 @@ TEST_CASE("An eval environment rejects rebinding a name to a unique reference")
     CHECK_THROWS(maindo::eval(Read(R"maindo(
 scope := (make-environment)
 eval "x := 1" scope
-eval "x := &^ 5" scope
+eval "x @= &^ 5" scope
 )maindo")));
 }
 

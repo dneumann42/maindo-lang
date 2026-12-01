@@ -1,6 +1,6 @@
 calls := shared 0
 fun counted calls value {
-    write-ref calls (+ (read-ref calls) 1)
+    calls @= (+ (@ calls) 1)
     value
 }
 assert (== (if true 42 else (fail "else evaluated")) 42)
@@ -10,4 +10,4 @@ assert (== (or false (counted calls 7) (fail "or did not short circuit")) 7)
 assert (== (and) true)
 assert (== (or) false)
 assert (> 2 1)
-echo (read-ref calls)
+echo (@ calls)

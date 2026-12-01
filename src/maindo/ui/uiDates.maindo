@@ -44,7 +44,7 @@ fun two-digits value Number -> String {
 
 fun clock-options count Number -> (List String) {
     labels := []
-    for index (range 0 count) { labels := append (move labels) (two-digits index) }
+    for index (range 0 count) { labels @= append (move labels) (two-digits index) }
     move labels
 }
 
@@ -58,7 +58,7 @@ fun duration-picker id String value DurationValue (tab-index Number = 0) -> Widg
         event changed delivery {
             data := change-payload delivery
             index := data.value
-            when (and (== data.id "preset") (is index Number)) { @= value.amount presets.[index] }
+            when (and (== data.id "preset") (is index Number)) { value.amount @= presets.[index] }
             notify-change delivery id (record [amount = (@ value.amount), unit = (@ value.unit)])
         }
         int-number-field "amount" value.amount 1 1 99999 7 tab-index value.number
@@ -114,13 +114,13 @@ fun calendar-week value CalendarDate first Number days Number week Number tab-in
                     title := if (== day (@ value.day)) (interpolate "[" day "]") else (tostring day)
                     control := text-link (tostring day) title (lambda delivery {
                         when (not (== day (@ value.day))) {
-                            @= value.day day
+                            value.day @= day
                             notify-change delivery "day" day
                         }
                     }) tab-index
-                    cell := calendar-cell (widget control { emits changed })
+                    cell @= calendar-cell (widget control { emits changed })
                 }
-                widgets := append (move widgets) cell
+                widgets @= append (move widgets) cell
             }
             move widgets
         }
@@ -136,8 +136,8 @@ fun date-picker id String value CalendarDate (tab-index Number = 0) -> Widget {
         id = id
         emits changed
         event changed delivery {
-            @= value.month (+ (@ previous) 1)
-            @= value.day (LayoutResolve.clamp-size (@ value.day) 1 (days-in-month (@ value.year) (@ value.month)))
+            value.month @= (+ (@ previous) 1)
+            value.day @= (LayoutResolve.clamp-size (@ value.day) 1 (days-in-month (@ value.year) (@ value.month)))
             notify-change delivery id (record [year = (@ value.year), month = (@ value.month), day = (@ value.day)])
         }
         row {
@@ -149,7 +149,7 @@ fun date-picker id String value CalendarDate (tab-index Number = 0) -> Widget {
             do {
                 labels := []
                 for day (items ["Mo" "Tu" "We" "Th" "Fr" "Sa" "Su"]) {
-                    labels := append (move labels) (calendar-cell (caption day))
+                    labels @= append (move labels) (calendar-cell (caption day))
                 }
                 move labels
             }
@@ -157,7 +157,7 @@ fun date-picker id String value CalendarDate (tab-index Number = 0) -> Widget {
         do {
             weeks := []
             for week (range 0 (// (+ (+ days first) 6) 7)) {
-                weeks := append (move weeks) (calendar-week value first days week tab-index)
+                weeks @= append (move weeks) (calendar-week value first days week tab-index)
             }
             move weeks
         }

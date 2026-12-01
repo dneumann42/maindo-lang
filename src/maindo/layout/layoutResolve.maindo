@@ -65,7 +65,7 @@ fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
     count := length node.children
     index := 0
     while (< index count) {
-        children := append (move children) (resolve-tree node.children.[index] viewport)
+        children @= append (move children) (resolve-tree node.children.[index] viewport)
         index += 1
     }
     width := if root (fixed (px viewport.width)) else node.width

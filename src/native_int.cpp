@@ -122,13 +122,14 @@ struct Analysis
             return !node.annotation && parts.size() == 2 && value(parts[1], names);
         if (result) return value(node, names);
         if (node.annotation) return false;
-        if (op == "$bind")
+        if (op == "$bind" || op == "$set")
         {
             if (parts.size() != 3 || symbol(parts[1]).empty() ||
                 !integer_annotation(parts[1].annotation) || !value(parts[2], names))
                 return false;
             const auto binding = symbol(parts[1]);
-            if (names.contains(binding) ? bool(parts[1].annotation) : !available(binding, IntegerBinding::Primitive))
+            if (op == "$set") return names.contains(binding) && !parts[1].annotation;
+            if (names.contains(binding) || !available(binding, IntegerBinding::Primitive))
                 return false;
             names.insert(binding);
             return true;
@@ -148,7 +149,7 @@ using Address = llvm_ir::Address;
 bool assigns(const Node &node, std::string_view name)
 {
     const auto op = head(node);
-    if (op == "$bind" && symbol(node.children[1]) == name) return true;
+    if (op == "$set" && symbol(node.children[1]) == name) return true;
     return std::ranges::any_of(node.children, [&](const Node &child) { return assigns(child, name); });
 }
 
@@ -246,7 +247,7 @@ struct Emit
             block->ret(returned);
             block = nullptr;
         }
-        else if (op == "$bind")
+        else if (op == "$bind" || op == "$set")
             locals.insert_or_assign(symbol(parts[1]), value(parts[2], locals));
         else if (op == "$if" && parts.size() == 3)
         {

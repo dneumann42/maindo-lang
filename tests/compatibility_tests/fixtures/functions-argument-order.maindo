@@ -1,5 +1,5 @@
 fun mark log value {
-    write-ref log (append (read-ref log) value)
+    log @= (append (@ log) value)
     value
 }
 fun make log offset {
@@ -11,5 +11,5 @@ log := shared []
 call := make log 10
 assert (== (call (mark log 1) (third = mark log 3)) [1 11 3])
 assert (== (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])
-assert (== (read-ref log) [1 3 11 4 5])
+assert (== (@ log) [1 3 11 4 5])
 echo 42

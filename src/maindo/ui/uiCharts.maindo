@@ -20,11 +20,11 @@ fun chart-range series (List ChartLine) {
     count := 0
     for line (items series) {
         when (@ line.visible) {
-            count := LayoutResolve.larger count (length line.values)
+            count @= LayoutResolve.larger count (length line.values)
             for value (items line.values) {
                 when (and (is value Number) (finite value)) {
-                    low-value := LayoutResolve.smaller low-value value
-                    high-value := LayoutResolve.larger high-value value
+                    low-value @= LayoutResolve.smaller low-value value
+                    high-value @= LayoutResolve.larger high-value value
                 }
             }
         }
@@ -58,22 +58,22 @@ fun chart-text series (List ChartLine) bounds width Number height Number hover N
     symbols := ["●" "◆" "▲" "■"]
     result := []
     for y (range 0 height) {
-        when (> y 0) { result := append (move result) "\n" }
+        when (> y 0) { result @= append (move result) "\n" }
         for x (range 0 width) {
             sample := if (== width 1) (- bounds.count 1) else (/ (* x (- bounds.count 1)) (- width 1))
             glyph := if (== y (chart-point 0 bounds height)) "─" else " "
-            when (== x hover) { glyph := "┆" }
+            when (== x hover) { glyph @= "┆" }
             index := 0
             for line (items series) {
                 when (@ line.visible) {
                     value := chart-interpolate line bounds.count sample
                     when (and (is value Number) (finite value) (== y (chart-point value bounds height))) {
-                        glyph := symbols.[(% index (length symbols))]
+                        glyph @= symbols.[(% index (length symbols))]
                     }
                 }
                 index += 1
             }
-            result := append (move result) glyph
+            result @= append (move result) glyph
         }
     }
     concat-text result
@@ -124,7 +124,7 @@ fun line-chart id String series (List ChartLine) (width Number = 32) (height Num
                             chart-legend-text line unit sample bounds.count
                         })
                     }
-                    legend := append (move legend) item
+                    legend @= append (move legend) item
                 }
                 move legend
             }

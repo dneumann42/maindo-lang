@@ -1,5 +1,5 @@
 fun update value {
-    eval "value := + value 2"
+    eval "value @= + value 2"
     value
 }
 

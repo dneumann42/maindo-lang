@@ -4,7 +4,7 @@ command when-not condition action {
 
 command sum forms... {
     result := 0
-    for form (items forms) { result := `(+ ~result ~form) }
+    for form (items forms) { result @= `(+ ~result ~form) }
     result
 }
 

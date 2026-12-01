@@ -107,7 +107,7 @@ a.count
 use a
 export [factorial, twice, double-private, version, count]
 count := 0
-count := + count 1
+count @= + count 1
 version := "test"
 fun factorial n {
     if (< n 2) { ^ 1 }
@@ -153,7 +153,7 @@ export [times increment count]
 count := 0
 fun times x { multiply x 2 }
 fun increment step {
-    count := + count step
+    count @= + count step
     count
 }
 )maindo");

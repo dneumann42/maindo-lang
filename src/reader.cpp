@@ -269,6 +269,8 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         form.offset = offset;
         return form;
     }
+    if (!terms.empty() && (IsNamed(terms.front(), "@=") || IsNamed(terms.front(), "@@=")))
+        Fail(reader, "assignment operator requires a left operand");
     std::string postfix;
     if (HasPostfix(reader, terms))
     {

@@ -2,7 +2,7 @@
 use a
 export [factorial, twice, double-private, version, count]
 count := 0
-count := + count 1
+count @= + count 1
 version := "test"
 fun factorial n {
     if (< n 2) { ^ 1 }

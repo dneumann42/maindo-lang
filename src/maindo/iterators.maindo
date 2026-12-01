@@ -5,14 +5,14 @@ method items values List {
     index := &+ 0
     end := length values
     lambda {
-        current := read-ref index
+        current := @ index
         when (not (< current end)) { ^ nothing }
         value := values.[current]
         when (== value nothing) {
-            write-ref index end
+            index @= end
             ^ nothing
         }
-        write-ref index (+ current 1)
+        index @= (+ current 1)
         value
     }
 }
@@ -25,10 +25,10 @@ method items text String {
 fun range start Number end Number {
     cursor := &+ start
     lambda {
-        current := read-ref cursor
+        current := @ cursor
         when (not (< current end)) { ^ nothing }
         next := + current 1
-        write-ref cursor (if (< current next) next else end)
+        cursor @= (if (< current next) next else end)
         current
     }
 }
@@ -43,7 +43,7 @@ command for binding iterator body {
         $while (maindo.Control.not (maindo.Core.== ~item nothing)) {
             $local ~binding ~item
             ~body
-            $bind ~item (~cursor)
+            $set ~item (~cursor)
         }
     }
 }
@@ -61,8 +61,8 @@ command into-list iterator {
         $bind ~values []
         $bind ~value (~next)
         $while (maindo.Control.not (maindo.Core.== ~value nothing)) {
-            $bind ~values (maindo.Core.append (move ~values) (move ~value))
-            $bind ~value (~next)
+            $set ~values (maindo.Core.append (move ~values) (move ~value))
+            $set ~value (~next)
         }
         move ~values
     }
@@ -72,8 +72,8 @@ fun tail values List {
     result := []
     index := 1
     while (< index (length values)) {
-        result := append (move result) values.[index]
-        index := + index 1
+        result @= append (move result) values.[index]
+        index @= + index 1
     }
     move result
 }
@@ -83,8 +83,8 @@ fun drop-last values List {
     index := 0
     limit := - (length values) 1
     while (< index limit) {
-        result := append (move result) values.[index]
-        index := + index 1
+        result @= append (move result) values.[index]
+        index @= + index 1
     }
     move result
 }
@@ -95,11 +95,11 @@ fun replace-at values List index Number value {
     cursor := 0
     while (< cursor (length values)) {
         if (== cursor index) {
-            result := append (move result) value
+            result @= append (move result) value
         } else {
-            result := append (move result) values.[cursor]
+            result @= append (move result) values.[cursor]
         }
-        cursor := + cursor 1
+        cursor @= + cursor 1
     }
     move result
 }
@@ -109,10 +109,10 @@ fun insert-at values List index Number value {
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (== cursor index) { result := append (move result) value }
-        result := append (move result) values.[cursor]
-        cursor := + cursor 1
+        if (== cursor index) { result @= append (move result) value }
+        result @= append (move result) values.[cursor]
+        cursor @= + cursor 1
     }
-    if (== index (length values)) { result := append (move result) value }
+    if (== index (length values)) { result @= append (move result) value }
     move result
 }

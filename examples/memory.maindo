@@ -5,16 +5,15 @@
 ;
 ; &+ value allocates a mutable cell and returns a strong reference to it.
 ; Assigning a shared reference to another binding, or passing it to a function,
-; copies the handle. Both handles own the same cell. write-ref replaces the
+; copies the handle. Both handles own the same cell. `alias @= value` replaces the
 ; value in that cell, so all owners see the update.
-; The symbolic aliases are @ ref for read-ref and @= ref value for write-ref.
 ;
-; read-ref returns a copy of the stored value. For a number or string you
+; @ returns a copy of the stored value. For a number or string you
 ; get that value. If the stored value is itself a shared reference, the copy
 ; is another strong owner of the inner cell.
 
 fun increment counter {
-    @= counter (+ (@ counter) 1)
+    counter @= (+ (@ counter) 1)
 }
 
 owner := &+ 40
@@ -30,22 +29,22 @@ assert (== (@ owner) 41)
 ; cell alive until its returned owner is released.
 
 observer := &! owner
-owner := nothing
-assert (== (read-ref alias) 41)
+owner @@= nothing
+assert (== (@ alias) 41)
 
 locked := lock observer
 when (== locked nothing) { fail "the cell is gone" }
-alias := nothing
-assert (== (read-ref locked) 41)
-locked := nothing
+alias @@= nothing
+assert (== (@ locked) 41)
+locked @@= nothing
 assert (== (lock observer) nothing)
 
 ; Unique ownership
 ;
-; &^ value allocates a cell with one owner. Use read-ref and write-ref
+; &^ value allocates a cell with one owner. Use @ and @=
 ; directly on its binding. Maindo accesses the cell through the binding
 ; while performing the operation, so these operations work without copying
-; the owner. read-ref still copies the payload, so it cannot extract an
+; the owner. @ still copies the payload, so it cannot extract an
 ; inner unique owner by copying it out of the cell.
 ;
 ; move transfers the reference out of a binding and sets that binding to
@@ -54,7 +53,7 @@ assert (== (lock observer) nothing)
 ; owner. Each call below transfers the same cell rather than creating one.
 
 fun update-and-return cell {
-    @= cell (+ (@ cell) 1)
+    cell @= (+ (@ cell) 1)
     ^ move cell
 }
 
@@ -65,7 +64,7 @@ assert (== original nothing)
 final := update-and-return (move next)
 assert (== next nothing)
 assert (== (@ final) 41)
-final := nothing
+final @@= nothing
 
 ; The runtime enforces uniqueness by rejecting attempts to copy a live
 ; unique reference. For example, with u := &^ 1, each of the first two
@@ -77,7 +76,7 @@ final := nothing
 ; copy := u
 ; update-and-return u
 ; transferred := move u
-; read-ref u
+; @ u
 ;
 ; Closure captures copy their bindings, so pass a unique reference as an
 ; explicit moved argument when a lambda needs ownership.
@@ -108,10 +107,10 @@ watch-inner := &! inner
 container := &^ (move inner)
 assert (== inner nothing)
 when true {
-    from-container := read-ref container
+    from-container := @ container
     assert (== (@ from-container) 42)
 }
-container := nothing
+container @@= nothing
 assert (== (lock watch-inner) nothing)
 
 ; Reference counting cannot reclaim a cycle of strong references. For
@@ -122,9 +121,9 @@ assert (== (lock watch-inner) nothing)
 
 parent := &+ nothing
 child := &+ (&! parent)
-@= parent child
+parent @= child
 watch-child := &! child
-child := nothing
+child @@= nothing
 
 when true {
     ; A cell holding cells has no type of its own, so each step checks one.
@@ -132,7 +131,7 @@ when true {
     back-link := lock (check-type (@ current-child) (&!))
     assert (== back-link parent)
 }
-parent := nothing
+parent @@= nothing
 assert (== (lock watch-child) nothing)
 
 echo "Memory examples passed"

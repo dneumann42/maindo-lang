@@ -70,17 +70,17 @@ TEST_CASE("Shared aliases, unique moves, and weak expiry work in compiled code")
 owner := shared 1
 observer := weak owner
 alias := owner
-write-ref alias 7
-assert (== (read-ref owner) 7)
-owner := nothing
+alias @= 7
+assert (== (@ owner) 7)
+owner @@= nothing
 assert (not (== (lock observer) nothing))
-alias := nothing
+alias @@= nothing
 assert (== (lock observer) nothing)
 first := unique 40
 second := move first
 assert (== first nothing)
-write-ref second (+ (read-ref second) 2)
-read-ref second
+second @= (+ (@ second) 2)
+@ second
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
     CHECK_THROWS(maindo::eval(Read("x := unique 1\ny := x")));
@@ -90,7 +90,7 @@ TEST_CASE("Borrowed reference parameters mutate the caller's binding")
 {
     CHECK(maindo::eval(Read(R"maindo(
 struct Reader [index Number = 0]
-fun next reader (Ref Reader) { reader.index := + reader.index 1 }
+fun next reader (Ref Reader) { reader.index @= + reader.index 1 }
 reader := Reader 40
 copy := reader
 alias (Ref Reader) := ref reader
@@ -111,7 +111,7 @@ fun escaped {
     CHECK_THROWS(maindo::eval(Read(R"maindo(
 value Number := 42
 alias := ref value
-@= alias "wrong"
+alias @= "wrong"
 )maindo")));
 }
 
@@ -128,7 +128,7 @@ assert (== (to-source &!Number) "&!Number")
 base Number := 40
 borrow &Number := & base
 assert (is borrow &Number)
-@= borrow 40
+borrow @= 40
 held := lock observer
 unless held { fail "the owner is gone" }
 + (@ held) (@ cell)
@@ -154,7 +154,7 @@ TEST_CASE("The Maindo prelude provides lazy conditionals and logic")
     const auto source = R"maindo(
 calls := shared 0
 fun counted calls value {
-    write-ref calls (+ (read-ref calls) 1)
+    calls @= (+ (@ calls) 1)
     value
 }
 assert (== (if true 42 else (fail "else evaluated")) 42)
@@ -164,7 +164,7 @@ assert (== (or false (counted calls 7) (fail "or did not short circuit")) 7)
 assert (== (and) true)
 assert (== (or) false)
 assert (> 2 1)
-read-ref calls
+@ calls
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{2}});
     const auto ir = maindo::compile_ir(Read(source), false);
@@ -221,7 +221,7 @@ state := 0
 payload := shared 42
 try {
     try {
-        state := 1
+        state @= 1
         descend 40 payload
         fail "continued after raise"
     } catch error {
@@ -231,7 +231,7 @@ try {
 } catch error {
     assert (== error payload)
     unless (is error &+Number) { fail "expected the raised reference" }
-    assert (== (read-ref error) 42)
+    assert (== (@ error) 42)
 }
 error := "outer"
 assert (== (try { raise nothing } catch error { error }) nothing)
@@ -288,17 +288,17 @@ TEST_CASE("For consumes any iterator up to the first nothing")
 {
     const auto source = R"maindo(
 seen := shared []
-save := lambda value { write-ref seen (append (read-ref seen) value) }
+save := lambda value { seen @= (append (@ seen) value) }
 for value (items [false 0]) { save value }
 for value (range 2 5) { save value }
 for value (items []) { fail "called for empty iterator" }
 calls := shared 0
 custom := lambda {
-    write-ref calls (+ (read-ref calls) 1)
-    if (== (read-ref calls) 1) "last" else nothing
+    calls @= (+ (@ calls) 1)
+    if (== (@ calls) 1) "last" else nothing
 }
 assert (== (for value custom { save value }) nothing)
-assert (== (read-ref calls) 2)
+assert (== (@ calls) 2)
 
 value := 99
 total := 0
@@ -313,7 +313,7 @@ fun first-match {
     nothing
 }
 assert (== (first-match) 2)
-read-ref seen
+@ seen
 )maindo";
     const Object expected = List{{Boolean{false}, Number{0}, Number{2}, Number{3}, Number{4}, String{"last"}}};
     CHECK(maindo::eval(std::string_view(source)) == expected);
@@ -543,25 +543,25 @@ TEST_CASE("Field assignment updates records through their bindings")
     const auto source = R"maindo(
 settings := record [nested = (record [amount = 1])]
 original := settings
-settings.nested.amount := 100
-settings.enabled := true
+settings.nested.amount @= 100
+settings.enabled @= true
 assert (== original.nested.amount 1)
 assert (== settings.nested.amount 100)
 assert settings.enabled
 
 typed (Record Symbol Number) := record [count = 1]
-typed.count := 2
+typed.count @= 2
 struct Counter count Number
 counter := Counter 1
-counter.count := typed.count
+counter.count @= typed.count
 + settings.nested.amount counter.count
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{102}});
     CHECK_THROWS_WITH(maindo::eval(std::string_view(
-        "a (Record Symbol Number) := record [b = 1]\na.b := \"text\"")),
+        "a (Record Symbol Number) := record [b = 1]\na.b @= \"text\"")),
         "expected Number, got String");
     CHECK_THROWS_WITH(maindo::eval(std::string_view(
-        "a := record []\na.b.c := 1")), "record key not found: b");
+        "a := record []\na.b.c @= 1")), "record key not found: b");
 }
 
 TEST_CASE("Tostring dispatches through nested collections and struct defaults")
@@ -594,7 +594,7 @@ TEST_CASE("Named values run in call order and defaults run only when omitted")
 {
     const auto source = R"maindo(
 fun mark log value {
-    write-ref log (append (read-ref log) value)
+    log @= (append (@ log) value)
     value
 }
 fun make log offset {
@@ -606,7 +606,7 @@ log := shared []
 call := make log 10
 assert (== (call (mark log 1) (third = mark log 3)) [1 11 3])
 assert (== (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])
-assert (== (read-ref log) [1 3 11 4 5])
+assert (== (@ log) [1 3 11 4 5])
 42
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -698,19 +698,48 @@ TEST_CASE("Symbolic reference operations preserve ownership semantics")
     CHECK(maindo::eval(Read(R"maindo(
 owner := shared 1
 alias := owner
-@= alias 20
+alias @= 20
 assert (== (@ owner) 20)
 cell := unique 21
-@= cell (+ (@ cell) 1)
-+ (read-ref owner) (@ cell)
+cell @= (+ (@ cell) 1)
++ (@ owner) (@ cell)
 )maindo")) == Object{Number{42}});
+}
+
+TEST_CASE("Definitions, assignments and reference replacements are distinct")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+x := 1
+{
+    x := + x 39
+    set x 41
+    assert (== x 41)
+}
+assert (== x 1)
+fun hello r &Int { r @= 32 }
+hello (ref x)
+assert (== x 32)
+owner := shared 1
+holder := record [nested = (record [cell = owner])]
+holder.nested.cell @= 2
+assert (== (@ owner) 2)
+holder.nested.cell @@= shared 42
+assert (== (@ owner) 2)
+@ holder.nested.cell
+)maindo")) == Object{Number{42}});
+
+    CHECK_THROWS(maindo::eval(Read("x := 1\nx := 2")));
+    CHECK_THROWS(maindo::eval(Read("missing @= 2")));
+    CHECK_THROWS(maindo::eval(Read("x := 1\n@= x 2")));
+    CHECK_THROWS(maindo::eval(Read("x := shared 1\nx @= \"wrong\"")));
+    CHECK_THROWS(maindo::eval(Read("x := shared 1\nx @@= 2")));
 }
 
 TEST_CASE("Into-list evaluates its iterator expression once and consumes the remainder")
 {
     const auto source = R"maindo(
 fun counted calls {
-    @= calls (+ (@ calls) 1)
+    calls @= (+ (@ calls) 1)
     items [false 0 ""]
 }
 calls := shared 0
@@ -745,10 +774,10 @@ assert (== (callback) 42)
 
 owner := shared 0
 alias := check-type (eval "owner") &+Number
-write-ref alias 42
-assert (== (read-ref owner) 42)
+alias @= 42
+assert (== (@ owner) 42)
 unique-owner := check-type (eval "unique 42") &^Number
-assert (== (read-ref unique-owner) 42)
+assert (== (@ unique-owner) 42)
 value
 )maindo";
     const auto result = maindo::eval(std::string_view(source));
@@ -866,7 +895,7 @@ assert (== (first) 10)
 assert (== (second) 32)
 
 fun in-env scope {
-    eval "total := + total 1" scope
+    eval "total @= + total 1" scope
 }
 left := (make-environment)
 right := (make-environment)

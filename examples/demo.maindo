@@ -1,7 +1,7 @@
-xs := [1 "2" 3]
+fun hello r &Int { r @= 32 }
 
-fun x { ^ 2 }
+x (| Int String) := 0
 
-i := (x)
+when (is x String) { hello (ref x) }
 
-echo (class-of xs.[- i 1])
+echo x

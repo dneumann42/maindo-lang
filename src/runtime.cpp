@@ -577,7 +577,35 @@ const Record *record_fields(const Object &value)
     return value.get_if<Record>();
 }
 
-Object update_field(const Object &target, std::span<const Object> path, Object value)
+bool reference_value(const Object &value)
+{
+    return value.get_if<BorrowedRef>() || value.get_if<SharedRef>() ||
+           value.get_if<UniqueRef>() || value.get_if<WeakRef>();
+}
+
+void check_reference_replacement(const Object &target, const Object &value)
+{
+    if (!target.get_if<Nothing>() && !reference_value(target))
+        throw std::runtime_error("reference replacement requires a reference slot");
+    if (!value.get_if<Nothing>() && !reference_value(value))
+        throw std::runtime_error("reference replacement requires a reference or nothing");
+}
+
+enum class FieldAssignment : std::uint64_t { Replace, Set, Rebind };
+
+bool write_reference(Object &target, Object &value)
+{
+    if (const auto *borrow = target.get_if<BorrowedRef>())
+        maindo::live_binding(*borrow)->value = std::move(value);
+    else if (target.get_if<SharedRef>() || target.get_if<UniqueRef>())
+        maindo::referent(target) = std::move(value);
+    else if (target.get_if<WeakRef>())
+        throw std::runtime_error("lock a weak reference before assigning through it");
+    else return false;
+    return true;
+}
+
+Object update_field(const Object &target, std::span<const Object> path, Object value, FieldAssignment mode)
 {
     const auto *instance = target.get_if<Struct>();
     const auto *record = record_fields(target);
@@ -590,7 +618,18 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
         const auto nested = record->values.find(key);
         if (nested == record->values.end())
             throw std::runtime_error("record key not found: " + name);
-        value = update_field(nested->second, path.subspan(1), std::move(value));
+        value = update_field(nested->second, path.subspan(1), std::move(value), mode);
+    }
+    else if (mode != FieldAssignment::Replace)
+    {
+        if (const auto found = record->values.find(key); found != record->values.end())
+        {
+            auto field = found->second;
+            if (mode == FieldAssignment::Rebind) check_reference_replacement(field, value);
+            else if (write_reference(field, value)) return target;
+        }
+        else if (mode == FieldAssignment::Rebind)
+            throw std::runtime_error("record key not found: " + name);
     }
     if (instance && instance->klass->fields && !maindo::declares_field(*instance->klass, key))
         throw std::runtime_error("undeclared field in class " + instance->klass->name + ": " + name);
@@ -834,17 +873,29 @@ extern "C" Box *md_move(Box *value)
     return temporary(maindo::move_from(value->value));
 }
 extern "C" void md_assign(Box *slot, Box *value) { assign(*slot, value); }
-extern "C" void md_set_field(Box *slot, Box *path, Box *value)
+extern "C" void md_set(Box *slot, Box *value)
+{
+    auto next = take(value);
+    if (!write_reference(slot->value, next)) assign(*slot, box(std::move(next)));
+}
+extern "C" void md_rebind(Box *slot, Box *value)
+{
+    auto next = take(value);
+    check_reference_replacement(slot->value, next);
+    assign(*slot, box(std::move(next)));
+}
+
+extern "C" void md_set_field(Box *slot, Box *path, Box *value, std::uint64_t mode)
 {
     auto keys = take(path);
     const auto &fields = maindo::as<List>(keys).items;
     if (const auto *ref = slot->value.get_if<BorrowedRef>())
     {
         auto binding = maindo::live_binding(*ref);
-        binding->value = update_field(binding->value, fields, take(value));
+        binding->value = update_field(binding->value, fields, take(value), static_cast<FieldAssignment>(mode));
         return;
     }
-    auto updated = update_field(slot->value, fields, take(value));
+    auto updated = update_field(slot->value, fields, take(value), static_cast<FieldAssignment>(mode));
     assign(*slot, box(std::move(updated)));
 }
 extern "C" bool md_truth(Box *value)

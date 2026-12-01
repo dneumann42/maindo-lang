@@ -27,11 +27,11 @@ fun dispatch parsed {
         ^ nothing
     }
     actions := 0
-    when options.repl { actions := + actions 1 }
-    when options.run { actions := + actions 1 }
-    when options.build { actions := + actions 1 }
-    when options.ast { actions := + actions 1 }
-    when options.format { actions := + actions 1 }
+    when options.repl { actions @= + actions 1 }
+    when options.run { actions @= + actions 1 }
+    when options.build { actions @= + actions 1 }
+    when options.ast { actions @= + actions 1 }
+    when options.format { actions @= + actions 1 }
     when (> actions 1) {
         fail "choose one of --repl, --run, --build, --ast, or --format"
     }
@@ -42,8 +42,8 @@ fun dispatch parsed {
         when (or options.output options.ir options.no-eval options.keep-ir) {
             fail "--format does not accept build options"
         }
-        path := options.source
-        unless (is path String) { path := "-" }
+        source := options.source
+        path := if (is source String) source else "-"
         name := if (== path "-") "<stdin>" else path
         write (format-source (read-source-file path) name)
         ^ nothing
@@ -57,7 +57,7 @@ fun dispatch parsed {
 
     when (and options.run (not options.source)) { fail "--run expects PATH" }
     output := options.output
-    when (and options.build (not output)) { output := "a.out" }
+    when (and options.build (not output)) { output @= "a.out" }
     when (and (== options.ir "-") (or options.run output)) {
         fail "linking requires an IR file"
     }

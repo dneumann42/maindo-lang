@@ -67,7 +67,7 @@ growth := row {
     box { width = (grow 2) }
     box { width = (grow 0) }
 }
-placed := Layout.layout growth viewport
+placed @= Layout.layout growth viewport
 bounds placed.children.[0].bounds 0 0 20 80
 bounds placed.children.[1].bounds 30 0 (/ 50 3) 0
 bounds placed.children.[2].bounds (+ 40 (/ 50 3)) 0 (/ 100 3) 0
@@ -84,7 +84,7 @@ wrapped := column {
         height = (grow)
     }
 }
-placed := Layout.layout wrapped viewport
+placed @= Layout.layout wrapped viewport
 bounds placed.children.[0].bounds 0 0 100 30
 bounds placed.children.[1].bounds 0 35 100 45
 
@@ -96,7 +96,7 @@ shrink := row {
     box { content = measure-leaf }
     box { width = 15 }
 }
-placed := Layout.layout shrink viewport
+placed @= Layout.layout shrink viewport
 bounds placed.children.[0].bounds 0 0 60 20
 bounds placed.children.[1].bounds 60 0 25 10
 bounds placed.children.[2].bounds 85 0 15 0
@@ -125,10 +125,10 @@ override := row {
     box { width = 40, justify-self = end }
     box { width = 40, justify-self = start }
 }
-placed := Layout.layout override viewport
+placed @= Layout.layout override viewport
 bounds placed.children.[0].bounds 10 0 40 0
 bounds placed.children.[1].bounds 60 0 40 0
-placed := Layout.layout override (Layout.Viewport 50 80)
+placed @= Layout.layout override (Layout.Viewport 50 80)
 bounds placed.children.[0].bounds 0 0 40 0
 bounds placed.children.[1].bounds 50 0 40 0
 
@@ -138,7 +138,7 @@ assert (== (length empty.children) 0)
 ; Compare native placement and measurement order with the boxed fallback.
 calls (&+ (List Number)) := &+ []
 measured := lambda width {
-    @= calls (append (@ calls) width)
+    calls @= (append (@ calls) width)
     Layout.Extent (if (== width 0) 12 else 25) 5
 }
 sample := row {
@@ -153,7 +153,7 @@ native-bindings := [Layout.measure
 native := $native-layout sample viewport native-bindings
 assert (not (== native nothing))
 native-calls := @ calls
-@= calls []
+calls @= []
 ; A replacement the compiler cannot prove equal to the built-in + turns native layout math off.
 register-typed-method + [Number Number] (lambda left Number right Number -> Number { number-add right left })
 assert (== ($native-layout sample viewport native-bindings) nothing)

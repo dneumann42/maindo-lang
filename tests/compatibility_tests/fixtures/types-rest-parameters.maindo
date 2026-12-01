@@ -1,7 +1,7 @@
 fun collect values... { values }
 fun sum values... Int -> Int {
     total := 0
-    for value (items values) { total := + total value }
+    for value (items values) { total @= + total value }
     total
 }
 mixed := collect 1 "a"

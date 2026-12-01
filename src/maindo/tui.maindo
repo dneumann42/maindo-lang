@@ -46,7 +46,7 @@ method measure-text driver TerminalDriver text String width Number -> Extent {
     lines := wrap-lines text width
     widest := 0
     for line (items lines) {
-        when (> line.width widest) { widest := line.width }
+        when (> line.width widest) { widest @= line.width }
     }
     Extent widest (length lines)
 }
@@ -122,7 +122,7 @@ fun build-surface app entry parent viewport inherited theme origin-x Number orig
     children := []
     for child (items entry.children) {
         when (not (view-ui.is-overlay app child.key)) {
-            children := append (move children) (build-surface app child clip viewport style theme origin-x origin-y)
+            children @= append (move children) (build-surface app child clip viewport style theme origin-x origin-y)
         }
     }
     padding := widget.layout.padding
@@ -147,7 +147,7 @@ fun dialog-lines width Number height Number -> (List Line) {
     bottom := interpolate "╰" horizontal "╯"
     lines := [(record [text = top])]
     for row (range 1 (- height 1)) {
-        lines := append (move lines) (record [text = middle])
+        lines @= append (move lines) (record [text = middle])
     }
     append (move lines) (record [text = bottom])
 }
@@ -160,16 +160,16 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     theme := nothing
     style := look
     if (is look TerminalTheme) {
-        theme := look
-        style := look.background
-    } else { style := look }
+        theme @= look
+        style @= look.background
+    } else { style @= look }
     display := build-surface app tree screen viewport style theme 0 0
     tooltip := view-ui.hovered-tooltip app
     styles := [style]
     when (and (== (length (view-ui.overlays app)) 0) (> viewport.height 0) (not (== tooltip ""))) {
         tooltip-style := if (== theme nothing) (term.join-style style term.reverse) else theme.selection
         text := (unwrapped-lines tooltip).[0].text
-        styles := [style tooltip-style text]
+        styles @= [style tooltip-style text]
     }
     grid := $terminal-raster (move display) viewport (move styles)
     layers := []
@@ -186,16 +186,16 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
             clip := Clip 0 width 0 height
             surface := build-surface app popup clip local style theme x y
             when (and overlay.spec.modal (> width 2) (> height 2) (> popup.widget.layout.padding.top.value 0)) {
-                surface.start := 0
-                surface.top := 0
-                surface.lines := dialog-lines width height
+                surface.start @= 0
+                surface.top @= 0
+                surface.lines @= dialog-lines width height
             }
             buffer := term.virtual-term-buffer width height
             term.term-put-grid buffer ($terminal-raster (move surface) local [style])
-            layers := append (move layers) (record [x = x, y = y, grid = (term.virtual-snapshot buffer)])
+            layers @= append (move layers) (record [x = x, y = y, grid = (term.virtual-snapshot buffer)])
         }
     }
-    when (> (length layers) 0) { grid := $terminal-composite (move grid) (move layers) }
+    when (> (length layers) 0) { grid @= $terminal-composite (move grid) (move layers) }
     term.term-put-grid driver.buffer (move grid)
     term.term-flush driver.buffer
     nothing
@@ -211,7 +211,7 @@ fun mouse-input text String {
     fields := []
     for digits (items (split-text (slice-text text 3 (- count 1)) ";")) {
         for character (items digits) { when (not (is-digit character)) { ^ nothing } }
-        fields := append (move fields) (number digits)
+        fields @= append (move fields) (number digits)
     }
     when (not (== (length fields) 3)) { ^ nothing }
     flags := fields.[0]
@@ -263,7 +263,7 @@ fun run-terminal view View (quit-key String = "ctrl-c") (base-style (| (-> (| St
             term.term-write buffer (term.ansi "?1006h")
             term.term-write buffer (term.ansi "?2004h")
             view-ui.run driver app view quit-key reuse-hover
-        } catch error { failure := error }
+        } catch error { failure @= error }
         term.term-write buffer (term.ansi "?2004l")
         term.term-write buffer (term.ansi "?1006l")
         term.term-write buffer (term.ansi "?1003l")

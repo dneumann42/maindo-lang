@@ -10,10 +10,10 @@ specialChars           := "()[]{}',.;\"^\\"
 defaultPostfixCommands := [":=", "="]
 
 fun atEof self Reader { >= self.index (length self.source) }
-fun next self (Ref Reader) (count = 1) { self.index := + self.index count }
+fun next self (Ref Reader) (count = 1) { self.index @= + self.index count }
 
 x       := Reader ""
-x.index := -1
+x.index @= -1
 next (ref x)
 
 echo x

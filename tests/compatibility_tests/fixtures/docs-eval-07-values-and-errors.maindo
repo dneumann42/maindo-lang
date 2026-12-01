@@ -1,5 +1,5 @@
 cell := shared 40
 alias := check-type (eval "cell") &+Number
 callback := check-type (eval "lambda value { + value 2 }") (Number -> Object)
-write-ref alias (check-type (callback (@ cell)) Number)
+alias @= (check-type (callback (@ cell)) Number)
 assert (== (@ cell) 42)

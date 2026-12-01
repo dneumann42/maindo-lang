@@ -42,8 +42,8 @@ fun render-all groups List render {
     result := []
     index := 0
     while (< index (length groups)) {
-        result := append (move result) (render groups.[index])
-        index := + index 1
+        result @= append (move result) (render groups.[index])
+        index @= + index 1
     }
     move result
 }

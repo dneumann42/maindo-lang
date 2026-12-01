@@ -1099,7 +1099,7 @@
     "steps": [
       {
         "args": [],
-        "stdin": "counter := 40\n+ counter 2\ncounter := + counter 1\ncounter\n",
+        "stdin": "counter := 40\n+ counter 2\ncounter @= + counter 1\ncounter\n",
         "cache": true
       }
     ]
@@ -3245,7 +3245,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f {\n    nothing := 0\n    out := []\n    for x (items [1 2]) { out := append out x }\n    out\n}\necho (f)\n"
+        "stdin": "fun f {\n    nothing := 0\n    out := []\n    for x (items [1 2]) { out @= append out x }\n    out\n}\necho (f)\n"
       }
     ]
   },
@@ -3560,7 +3560,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun g {\n  x := 1\n  i := 0\n  while (< i 2) {\n    y Int := x\n    print y\n    x := \"a\"\n    i := number-add i 1\n  }\n}\n(g)\n"
+        "stdin": "fun g {\n  x := 1\n  i := 0\n  while (< i 2) {\n    y Int := x\n    print y\n    x @= \"a\"\n    i @= number-add i 1\n  }\n}\n(g)\n"
       }
     ]
   },

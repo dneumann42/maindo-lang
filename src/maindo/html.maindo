@@ -7,7 +7,7 @@ method tostring self HtmlElement { self.markup }
 fun escape-html value String -> String {
     parts := []
     for character (items value) {
-        parts := append (move parts) (cond {
+        parts @= append (move parts) (cond {
             (== character #"&") = "&amp;"
             (== character #"<") = "&lt;"
             (== character #">") = "&gt;"
@@ -55,8 +55,8 @@ fun child-markup value text-only Boolean raw-text Boolean -> String {
         parts := []
         index := 0
         while (< index (length value)) {
-            parts := append (move parts) (child-markup value.[index] text-only raw-text)
-            index := + index 1
+            parts @= append (move parts) (child-markup value.[index] text-only raw-text)
+            index @= + index 1
         }
         ^ concat-text parts
     }
@@ -78,7 +78,7 @@ fun render-element name String attributes String children String -> HtmlElement 
         ^ markup opening
     }
     when (and (one-of kind ["pre" "textarea" "listing"]) (starts-with children "\n")) {
-        children := join-text "\n" children
+        children @= join-text "\n" children
     }
     markup (interpolate opening children "</" name ">")
 }
@@ -117,11 +117,11 @@ fun element-code name block declarative {
         form := block.[index]
         if (and (== (length form) 3) (== form.[0] '=)) {
             attribute := `(maindo.Html.attribute ~(syntax-atom-text form.[1]) ~(form.[2]))
-            attributes := append (move attributes) attribute
+            attributes @= append (move attributes) attribute
         } else {
-            children := append (move children) (if declarative (child-code form) else form)
+            children @= append (move children) (if declarative (child-code form) else form)
         }
-        index := number-add index 1
+        index @= number-add index 1
     }
     `(maindo.Html.element-markup ~name [~@attributes] ~(present-list-code children))
 }
@@ -148,8 +148,8 @@ command fragment block {
     children := []
     index := 1
     while (< index (length block)) {
-        children := append (move children) (child-code block.[index])
-        index := number-add index 1
+        children @= append (move children) (child-code block.[index])
+        index @= number-add index 1
     }
     `(maindo.Html.fragment-markup ~(present-list-code children))
 }

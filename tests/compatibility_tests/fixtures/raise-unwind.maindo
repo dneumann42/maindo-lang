@@ -11,7 +11,7 @@ state := 0
 payload := shared 42
 try {
     try {
-        state := 1
+        state @= 1
         descend 40 payload
         fail "continued after raise"
     } catch error {
@@ -21,7 +21,7 @@ try {
 } catch error {
     assert (== error payload)
     unless (is error &+Number) { fail "expected the raised reference" }
-    assert (== (read-ref error) 42)
+    assert (== (@ error) 42)
 }
 error := "outer"
 assert (== (try { raise nothing } catch error { error }) nothing)

@@ -2,8 +2,8 @@ command interpolate forms... {
     parts := []
     index := 0
     while (< index (length forms)) {
-        parts := append (move parts) `(maindo.Tostring.tostring ~(forms.[index]))
-        index := number-add index 1
+        parts @= append (move parts) `(maindo.Tostring.tostring ~(forms.[index]))
+        index @= number-add index 1
     }
     `(maindo.Core.concat-text [~@parts])
 }
@@ -20,8 +20,8 @@ command exec block {
     index := 0
     while (< index (length parts)) {
         part := parts.[index]
-        words := append (move words) (if (< 0 (length part)) part else (syntax-atom-text part))
-        index := number-add index 1
+        words @= append (move words) (if (< 0 (length part)) part else (syntax-atom-text part))
+        index @= number-add index 1
     }
     `(maindo.Core.exec-words (maindo.Core.list ~@words))
 }

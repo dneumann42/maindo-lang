@@ -50,7 +50,7 @@ fun joined children (List Prepared) separator String {
     parts := []
     for child (items children) {
         when (== child.flat nothing) { ^ nothing }
-        parts := append (move parts) child.flat
+        parts @= append (move parts) child.flat
     }
     join-with parts separator
 }
@@ -82,7 +82,7 @@ fun trailing-group children (List Prepared) {
 
 fun splice-last children (List Prepared) replacement (List Prepared) -> (List Prepared) {
     result := (drop-last children)
-    for child (items replacement) { result := append (move result) child }
+    for child (items replacement) { result @= append (move result) child }
     move result
 }
 
@@ -96,11 +96,11 @@ fun ungroup-form part SourcePart children (List Prepared) context String -> (Lis
         before := part.text
         after  := flat
         when (== context "list") {
-            before := delimited "[" before "]"
-            after  := delimited "[" after "]"
+            before @= delimited "[" before "]"
+            after  @= delimited "[" after "]"
         }
         when (not (same-source-syntax before after)) { ^ move children }
-        children := move candidate
+        children @= move candidate
     }
 }
 
@@ -125,7 +125,7 @@ fun flat-sequence rules Rules kind String children (List Prepared) {
                 not (and (eligible child) (fits rules child.flat 0 allowance))
             )
         ) { ^ nothing }
-        previous := width
+        previous @= width
     }
 }
 
@@ -136,8 +136,8 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
     index    := 0
     while (< index (length part.children)) {
         child    := prepare-part rules part.children.[index] kind
-        children := append (move children) child
-        index    := + index 1
+        children @= append (move children) child
+        index    @= + index 1
     }
     when (or (== kind "term") (== kind "literal") (== kind "block-type")) {
         when (< 0 (length children)) { ^ children.[0] }
@@ -148,7 +148,7 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
     when (== kind "attached") { ^ prepared part children (joined children "") }
     when (== kind "form") {
         when rules.remove-parens {
-            children := ungroup-form part (move children) context
+            children @= ungroup-form part (move children) context
         }
         ^ prepared part children (joined children " ")
     }
@@ -172,8 +172,8 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
     when (== kind "block") {
         left := "{"
         when (and (< 0 (length children)) (== children.[0].kind "block-type")) {
-            left     := join-text children.[0].text " {"
-            children := tail children
+            left     @= join-text children.[0].text " {"
+            children @= tail children
         }
         body := flat-sequence rules kind children
         when (== body "") { ^ prepared part children (join-text left "}") left }
@@ -202,8 +202,8 @@ fun alignment-run rules Rules children (List Prepared) start Number indent Numbe
     while (< index count) {
         width := aligned-width rules children.[index]
         when (or (== width nothing) (< limit width)) { ^ [index target] }
-        when (< target width) { target := width }
-        index := + index 1
+        when (< target width) { target @= width }
+        index @= + index 1
     }
     [index target]
 }
@@ -219,35 +219,35 @@ fun render-sequence rules Rules children (List Prepared) indent Number -> String
     while (< index (length children)) {
         child := children.[index]
         if (== child.kind "blank") {
-            output   := append (move output) "\n"
-            previous := nothing
+            output   @= append (move output) "\n"
+            previous @= nothing
         } else {
             when (not (< index aligned-end)) {
                 run         := alignment-run rules children index indent
-                aligned-end := run.[0]
-                target      := if (< (+ index 1) aligned-end) run.[1] else 0
+                aligned-end @= run.[0]
+                target      @= if (< (+ index 1) aligned-end) run.[1] else 0
             }
             prefix := padding
             start  := indent
-            when (< 0 (length output)) { prefix := join-text "\n" padding }
+            when (< 0 (length output)) { prefix @= join-text "\n" padding }
             fragment := ""
             if (< 0 target) {
                 extra    := - target (check-type (aligned-width rules child) Real)
-                fragment := render-terms rules child.children indent start 0 \
+                fragment @= render-terms rules child.children indent start 0 \
                     true extra
-                previous := nothing
+                previous @= nothing
             } else {
                 when (compact-pair rules previous child column) {
-                    prefix := ", "
-                    start  := + column 2
+                    prefix @= ", "
+                    start  @= + column 2
                 }
-                fragment := render-part rules child indent start 0
-                previous := child
+                fragment @= render-part rules child indent start 0
+                previous @= child
             }
-            output := append (append (move output) prefix) fragment
-            column := text-column fragment start
+            output @= append (append (move output) prefix) fragment
+            column @= text-column fragment start
         }
-        index := + index 1
+        index @= + index 1
     }
     concat-text output
 }
@@ -269,7 +269,7 @@ fun opening-width part Prepared {
         when width { ^ + prefix width }
         flat := child.flat
         when (== flat nothing) { ^ nothing }
-        prefix := text-column flat prefix
+        prefix @= text-column flat prefix
     }
 }
 
@@ -281,8 +281,8 @@ fun attached-tail children (List Prepared) index Number reserve Number -> Number
         when open { ^ + width open }
         flat  := child.flat
         when (== flat nothing) { ^ width }
-        width := text-column flat width
-        index := + index 1
+        width @= text-column flat width
+        index @= + index 1
     }
     + width reserve
 }
@@ -293,11 +293,11 @@ fun render-attached rules Rules children (List Prepared) indent Number \
     index  := 0
     while (< index (length children)) {
         child    := children.[index]
-        index    := + index 1
+        index    @= + index 1
         tail     := attached-tail children index reserve
         fragment := render-part rules child indent column tail
-        output   := append (move output) fragment
-        column   := text-column fragment column
+        output   @= append (move output) fragment
+        column   @= text-column fragment column
     }
     concat-text output
 }
@@ -318,7 +318,7 @@ fun render-terms rules Rules children (List Prepared) indent Number column Numbe
         more    := < (+ index 1) count
         reserve := if more (if continuation 2 else 0) else tail
         prefix  := if (== index 0) "" else " "
-        when (and (== index 1) (< 0 align)) { prefix := spaces (+ 1 align) }
+        when (and (== index 1) (< 0 align)) { prefix @= spaces (+ 1 align) }
         start      := text-column prefix column
         text       := if (== child.kind "comment") child.text else child.flat
         fits-here  := fits rules text start reserve
@@ -330,16 +330,16 @@ fun render-terms rules Rules children (List Prepared) indent Number column Numbe
             and (< 0 index) (or after-comment (not (or fits-here wrap-group)))
         ) {
             terminal-comment := and continuation (== child.kind "comment")
-            active-indent    := if terminal-comment indent else deep
-            prefix           := if (== active-indent deep) line-break else \
+            active-indent    @= if terminal-comment indent else deep
+            prefix           @= if (== active-indent deep) line-break else \
                 (join-text break-text (spaces indent))
-            start            := active-indent
+            start            @= active-indent
         }
         fragment      := render-part rules child active-indent start reserve
-        output        := append (append (move output) prefix) fragment
-        column        := text-column fragment start
-        after-comment := == child.kind "comment"
-        index         := + index 1
+        output        @= append (append (move output) prefix) fragment
+        column        @= text-column fragment start
+        after-comment @= == child.kind "comment"
+        index         @= + index 1
     }
     concat-text output
 }

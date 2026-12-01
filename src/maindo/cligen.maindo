@@ -56,7 +56,7 @@ fun parse switches (List CliOption) operands (List CliOperand) \
     arguments (List String) {
     values := []
     for group (items [switches operands]) {
-        for spec (items group) { values := append (move values) (spec.key = nothing) }
+        for spec (items group) { values @= append (move values) (spec.key = nothing) }
     }
 
     next     := items arguments
@@ -73,13 +73,13 @@ fun parse switches (List CliOption) operands (List CliOperand) \
         when spec {
             value := true
             when spec.label {
-                value := (next)
+                value @= (next)
                 when (
                     or (== value nothing) (== value "--")
                         (find-option switches value)
                 ) { fail (interpolate argument " expects " spec.label) }
             }
-            values := append (move values) (spec.key = (move value))
+            values @= append (move values) (spec.key = (move value))
         }
         when (not spec) {
             when (and (not (== argument "-")) (starts-with argument "-")) {
@@ -89,8 +89,8 @@ fun parse switches (List CliOption) operands (List CliOperand) \
                 fail (interpolate "unexpected argument " (to-source argument))
             }
             slot     := operands.[position]
-            values   := append (move values) (slot.key = (move argument))
-            position := + position 1
+            values   @= append (move values) (slot.key = (move argument))
+            position @= + position 1
         }
     }
 }
@@ -99,12 +99,12 @@ fun describe switches (List CliOption) operands (List CliOperand) \
     synopsis String -> String {
     parts := ["Usage: " synopsis "\n\n"]
     for spec (items switches) {
-        parts := append (move parts) (interpolate "  " (join-with spec.names ", "))
-        when spec.label { parts := append (move parts) (interpolate " " spec.label) }
-        parts := append (move parts) (interpolate "\t" spec.description "\n")
+        parts @= append (move parts) (interpolate "  " (join-with spec.names ", "))
+        when spec.label { parts @= append (move parts) (interpolate " " spec.label) }
+        parts @= append (move parts) (interpolate "\t" spec.description "\n")
     }
     for input (items operands) {
-        parts := append (move parts) (interpolate "  " input.label "\t" input.description "\n")
+        parts @= append (move parts) (interpolate "  " input.label "\t" input.description "\n")
     }
     concat-text parts
 }
@@ -132,14 +132,14 @@ fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
         when (one-of spec.key keys) {
             fail (interpolate "duplicate command-line key " (to-source spec.key))
         }
-        keys := append (move keys) spec.key
+        keys @= append (move keys) spec.key
         if (is spec CliOption) {
             when (or (matches-option spec "--help") (matches-option spec "-h")) {
                 fail "--help and -h are reserved by command-line"
             }
-            switches := append (move switches) (move spec)
+            switches @= append (move switches) (move spec)
         } else {
-            operands := append (move operands) (move spec)
+            operands @= append (move operands) (move spec)
         }
     }
     struct parser-class (

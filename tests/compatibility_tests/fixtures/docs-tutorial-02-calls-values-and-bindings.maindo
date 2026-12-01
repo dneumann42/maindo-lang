@@ -1,5 +1,5 @@
 total := + 40 1
-total := + total 1            ; Change an existing binding.
+total @= + total 1            ; Change an existing binding.
 echo "Total: " total          ; Total: 42
 echo "Built from " \
     (+ 20 22)                 ; Built from 42

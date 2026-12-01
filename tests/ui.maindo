@@ -12,7 +12,7 @@ method to-widget value Label -> Widget { view-ui.label value.text }
 
 struct Sink values &+List
 method handle-event sink Sink delivery EventDelivery -> Nothing {
-    @= sink.values (append (@ sink.values) (view-ui.payload delivery))
+    sink.values @= (append (@ sink.values) (view-ui.payload delivery))
     nothing
 }
 
@@ -22,7 +22,7 @@ method measure-text driver Headless text String width Number -> Extent {
     Extent (length text) 1
 }
 method present driver Headless app Ui tree Mounted -> Nothing {
-    @= driver.shows (+ (@ driver.shows) 1)
+    driver.shows @= (+ (@ driver.shows) 1)
     nothing
 }
 method next-input driver Headless -> (| Input Nothing) { nothing }
@@ -39,7 +39,7 @@ body := view-ui.slot (with value {
         id = "stable"
         emits report
         after-layout model node {
-            @= reported-depth (view-ui.event-depth model)
+            reported-depth @= (view-ui.event-depth model)
             assert (== node.key (view-ui.current-widget-key model))
             assert (view-ui.emit-from model node.key report value)
         }
@@ -93,12 +93,12 @@ driver := tui.terminal-driver buffer
 clicks := &+ 0
 checked := &+ false
 text := &+ ""
-action := lambda delivery { @= clicks (+ (@ clicks) 1) }
+action := lambda delivery { clicks @= (+ (@ clicks) 1) }
 view := lambda {
     view-ui.column {
         padding = 1
         event view-ui.changed delivery {
-            @= values (append (@ values) (view-ui.change-payload delivery).id)
+            values @= (append (@ values) (view-ui.change-payload delivery).id)
         }
         view-ui.label "界 title"
         view-ui.row {
@@ -112,7 +112,7 @@ view := lambda {
     }
 }
 
-tree := tui.draw driver app (view)
+tree @= tui.draw driver app (view)
 assert (starts-with (term.virtual-lines buffer).[1] " 界 title")
 row := tree.children.[1]
 a := row.children.[0].key
@@ -131,8 +131,8 @@ assert (view-ui.focused app a)
 view-ui.dispatch-input app (view-ui.key-input "shift-tab")
 assert (view-ui.focused app b)
 
-tree := tui.draw driver app (view)
-d := tree.children.[1].children.[3]
+tree @= tui.draw driver app (view)
+d @= tree.children.[1].children.[3]
 point-x := + d.bounds.x 0.5
 point-y := + d.bounds.y 0.5
 view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-down point-x point-y)
@@ -151,7 +151,7 @@ term.queue-virtual-key buffer "" "backspace"
 assert (tui.step driver app (view))
 assert (== (@ text) "")
 term.term-resize buffer 12 6
-tree := tui.draw driver app (view)
+tree @= tui.draw driver app (view)
 assert (== tree.bounds.width 12)
 assert (== (length (term.virtual-lines buffer)) 6)
 
@@ -195,7 +195,7 @@ build := lambda {
 }
 
 term.term-resize buffer 40 22
-tree := view-ui.draw driver app (build)
+tree @= view-ui.draw driver app (build)
 tabs := tree.children.[1]
 assert (== tabs.widget.id "tabs")
 view-ui.set-focus app tabs.key
@@ -230,7 +230,7 @@ assert (== (term.key-sequence-name "[1;2D") "shift-left")
 panel := tree.children.[5]
 view-ui.dispatch-input app (view-ui.pointer-input view-ui.wheel-event (+ panel.bounds.x 0.5) (+ panel.bounds.y 0.5) 1 1)
 assert (== (@ offset) 1)
-tree := view-ui.draw driver app (build)
+tree @= view-ui.draw driver app (build)
 assert (== tree.children.[5].children.[0].children.[0].widget.text "Second")
 
 assert (== (view-ui.table-order 3 (view-ui.TableSort 0) (lambda left right column { - right left })) [2 1 0])
@@ -244,7 +244,7 @@ assert (== (view-ui.chart-point -2 bounds 5) 4)
 assert (== (view-ui.days-in-month 2000 2) 29)
 assert (== (view-ui.days-in-month 2100 2) 28)
 date := CalendarDate (&+ 2024) (&+ 2) (&+ 29)
-tree := view-ui.draw driver app (view-ui.date-picker "date" date)
+tree @= view-ui.draw driver app (view-ui.date-picker "date" date)
 year := tree.children.[0].children.[1]
 view-ui.set-focus app year.key
 view-ui.dispatch-input app (view-ui.key-input "up")
@@ -254,7 +254,7 @@ assert (== (@ date.day) 28)
 source := view-ui.rope "one\ntwo"
 view-ui.rope-replace source 4 7 "three"
 assert (== (view-ui.rope-text source) "one\nthree")
-tree := view-ui.draw driver app (view-ui.rope-editor "source" source editor 14 3)
+tree @= view-ui.draw driver app (view-ui.rope-editor "source" source editor 14 3)
 view-ui.set-focus app tree.children.[0].key
 view-ui.dispatch-input app (view-ui.key-input "ctrl-a")
 view-ui.dispatch-input app (view-ui.key-input "X" "X")
@@ -267,7 +267,7 @@ assert (== (view-ui.table-order 3 (view-ui.TableSort 0 true) (lambda left right 
 
 struct CounterView calls &+Number
 method build-view provider CounterView app Ui -> Widget {
-    @= provider.calls (+ (@ provider.calls) 1)
+    provider.calls @= (+ (@ provider.calls) 1)
     view-ui.label "Typed view"
 }
 
@@ -290,7 +290,7 @@ scroll-view := lambda {
             view-ui.column {
                 view-ui.button "first" "First" (lambda delivery { nothing })
                 view-ui.button "second" "Second" (lambda delivery { nothing })
-                view-ui.button "third" "Third" (lambda delivery { @= scroll-clicks (+ (@ scroll-clicks) 1) })
+                view-ui.button "third" "Third" (lambda delivery { scroll-clicks @= (+ (@ scroll-clicks) 1) })
             }
         })
     }
@@ -323,18 +323,18 @@ overlay-view := lambda {
     page := view-ui.column {
         event view-ui.changed delivery {
             choice := (view-ui.change-payload delivery).value
-            when (is choice Number) { @= reported-choice choice }
+            when (is choice Number) { reported-choice @= choice }
         }
-        view-ui.button "open" "Open" (lambda delivery { @= modal true, @= opened (+ (@ opened) 1) })
+        view-ui.button "open" "Open" (lambda delivery { modal @= true, opened @= (+ (@ opened) 1) })
         view-ui.label "Background"
         view-ui.spacer 1 4
         view-ui.combo-box "picker" ["One" "Two" "Three"] picked menu
         view-ui.label "Unmoved"
     }
-    if (@ modal) (view-ui.dialog page "confirm" 16 5 (lambda { @= modal false }) (lambda columns rows {
+    if (@ modal) (view-ui.dialog page "confirm" 16 5 (lambda { modal @= false }) (lambda columns rows {
         view-ui.column {
-            view-ui.button "first" "Confirm" (lambda delivery { @= modal false })
-            view-ui.button "last" "Cancel" (lambda delivery { @= modal false })
+            view-ui.button "first" "Confirm" (lambda delivery { modal @= false })
+            view-ui.button "last" "Cancel" (lambda delivery { modal @= false })
             view-ui.label "UnbreakableAndWiderThanDialog"
         }
     })) else page
@@ -345,14 +345,14 @@ select := overlay-tree.children.[3]
 following := overlay-tree.children.[4].bounds
 view-ui.set-focus overlay-app select.key
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
-overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
+overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
 assert (== overlay-tree.children.[4].bounds following)
 entry := (view-ui.overlays overlay-app).[0]
 popup := view-ui.find-widget overlay-app entry.key
 when (== popup nothing) { fail "expected a mounted overlay" }
 assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
 assert (starts-with (term.virtual-lines overlay-buffer).[popup.bounds.y] " › One")
-second := popup.children.[0].children.[1]
+second @= popup.children.[0].children.[1]
 x := + second.bounds.x 0.5
 y := + second.bounds.y 0.5
 view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-down x y)
@@ -364,12 +364,12 @@ assert (== (length (view-ui.overlays overlay-app)) 0)
 
 view-ui.set-focus overlay-app trigger.key
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
-overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
-entry := (view-ui.overlays overlay-app).[0]
-popup := view-ui.find-widget overlay-app entry.key
+overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
+entry @= (view-ui.overlays overlay-app).[0]
+popup @= view-ui.find-widget overlay-app entry.key
 when (== popup nothing) { fail "expected a mounted overlay" }
-body := popup.children.[0].children.[0]
-first := body.children.[0]
+body @= popup.children.[0].children.[0]
+first @= body.children.[0]
 last := body.children.[1]
 right := - (+ popup.bounds.x popup.bounds.width) 1
 assert (== (term.virtual-snapshot overlay-buffer).[(- (+ popup.bounds.y popup.bounds.height) 2)].[right].text "│")

@@ -41,14 +41,16 @@ chapters := [
             code { "nothing" }
             ". Use "
             code { "name := expression" }
-            " to bind a value or replace an existing binding. An assignment itself "
+            " to define a binding in the current scope. Use "
+            code { "name @= expression" }
+            " to update an existing binding. An assignment "
             "returns "
             code { "nothing" }
             ". A new local binding inside a block is visible within that block."
         }
 
         Handbook.example "total := + 40 1
-total := + total 1            ; Change an existing binding.
+total @= + total 1            ; Change an existing binding.
 echo \"Total: \" total          ; Total: 42
 echo \"Built from \" \\
     (+ 20 22)                 ; Built from 42
@@ -455,7 +457,7 @@ assert (== (describe nothing) \"nothing\")
 
 fun sum values... Int -> Int {
     result := 0
-    for value (items values) { result := + result value }
+    for value (items values) { result @= + result value }
     result
 }
 assert (== (sum 20 22) 42)
@@ -764,7 +766,7 @@ assert (error-details missing)
 
         Handbook.example "count := 0
 while (< count 3) {
-    count := + count 1
+    count @= + count 1
 }
 when (== count 3) { echo \"Counted to three\" }
 assert (== (if (> count 2) \"many\" else \"few\") \"many\")
@@ -1031,11 +1033,11 @@ assert (== total 42)
             " for updating bindings and record fields. Binding itself is a postfix "
             "command in the base module: "
             code { ":=" }
-            " returns the built-in "
-            code { "$bind" }
-            " form, or "
-            code { "$set-field" }
-            " when the target is a field path such as "
+            " defines a variable. The postfix command "
+            code { "@=" }
+            " calls "
+            code { "set target value" }
+            " to update a binding or a field such as "
             code { "point.x" }
             ". The base module also declares "
             code { "=" }
@@ -1060,7 +1062,7 @@ assert (== total 42)
 let answer 42
 assert (== answer 42)
 
-command reset-counter { '(count := 0) }
+command reset-counter { '(count @= 0) }
 (reset-counter)
 count += 1
 assert (== count 1)
@@ -1141,7 +1143,7 @@ echo arguments
     lambda {
         value := @ current
         when (< value 0) { ^ nothing }
-        @= current (- value 1)
+        current @= (- value 1)
         value
     }
 }
@@ -1168,7 +1170,7 @@ assert (== (into-list (countdown 3)) [3 2 1 0])
         Handbook.example "struct Reader [index Number = 0]
 
 fun next reader &Reader {
-    reader.index := + reader.index 1
+    reader.index @= + reader.index 1
 }
 
 reader := Reader 0
@@ -1200,13 +1202,13 @@ assert (== reader.index 1)
             code { "&+ value" }
             " to create a mutable cell with copyable owners. "
             code { "@ ref" }
-            " or "
-            code { "read-ref ref" }
             " reads a copy of its contents. "
-            code { "@= ref value" }
-            " or "
-            code { "write-ref ref value" }
-            " replaces the contents. All shared owners see the same updates."
+            code { "ref @= value" }
+            " replaces the contents. All shared owners see the same updates. Use "
+            code { "ref @@= other" }
+            " to replace the stored reference, or assign "
+            code { "nothing" }
+            " with that operator to clear the slot when its type permits it."
         }
 
         p {
@@ -1221,14 +1223,14 @@ assert (== reader.index 1)
         Handbook.example "counter := &+ 40
 alias := counter
 observer := &! counter
-@= alias (+ (@ counter) 2)
-assert (== (read-ref counter) 42)
-counter := nothing
+alias @= (+ (@ counter) 2)
+assert (== (@ counter) 42)
+counter @@= nothing
 held := lock observer
 unless held { fail \"the counter is gone\" }
 assert (== (@ held) 42)
-held := nothing
-alias := nothing
+held @@= nothing
+alias @@= nothing
 assert (== (lock observer) nothing)
 "
 
@@ -1246,7 +1248,7 @@ assert (== (lock observer) nothing)
         }
 
         Handbook.example "fun update cell {
-    write-ref cell (+ (@ cell) 2)
+    cell @= (+ (@ cell) 2)
     move cell
 }
 
@@ -1254,7 +1256,7 @@ original := &^ 40
 result := update (move original)
 assert (== original nothing)
 assert (== (@ result) 42)
-result := nothing
+result @@= nothing
 "
     }))
 

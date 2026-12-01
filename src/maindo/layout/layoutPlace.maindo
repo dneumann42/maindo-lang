@@ -16,7 +16,7 @@ fun pack children (List Work) axis Axis start Number gap Number {
     cursor := start
     for child (items children) {
         data := axis-work child axis
-        @= data.position cursor
+        data.position @= cursor
         cursor += + (@ data.dimension) gap
     }
     nothing
@@ -28,10 +28,10 @@ fun place-justified node Work start Number {
     lead := 0.0
     extra := 0.0
     cond {
-        (is node.justify Place) = { lead := offset node.justify free }
-        (== node.justify between) = { when (> count 1) { extra := / free (- count 1) } }
-        (== node.justify around) = { extra := / free count, lead := / extra 2 }
-        (== node.justify evenly) = { extra := / free (+ count 1), lead := extra }
+        (is node.justify Place) = { lead @= offset node.justify free }
+        (== node.justify between) = { when (> count 1) { extra @= / free (- count 1) } }
+        (== node.justify around) = { extra @= / free count, lead @= / extra 2 }
+        (== node.justify evenly) = { extra @= / free (+ count 1), lead @= extra }
     }
     pack node.children node.direction (+ start lead) (+ node.gap extra)
 }
@@ -49,11 +49,11 @@ fun place-bins node Work origin Number {
     trailing := []
     for child (items node.children) {
         wanted := if (== child.justify-self nothing) fallback else child.justify-self
-        when (< (ord bin) (ord wanted)) { bin := wanted }
+        when (< (ord bin) (ord wanted)) { bin @= wanted }
         cond {
-            (== bin start) = { leading := append (move leading) child }
-            (== bin center) = { middle := append (move middle) child }
-            true = { trailing := append (move trailing) child }
+            (== bin start) = { leading @= append (move leading) child }
+            (== bin center) = { middle @= append (move middle) child }
+            true = { trailing @= append (move trailing) child }
         }
     }
 
@@ -82,8 +82,8 @@ fun place-tree node Work -> Placement {
         data := axis-work child cross-axis
         align := if (== child.align-self nothing) node.align else child.align-self
         shift := offset align (- (inner transverse) (@ data.dimension))
-        @= data.position (+ (+ (@ transverse.position) transverse.before) shift)
-        when (not (== child.justify-self nothing)) { overridden := true }
+        data.position @= (+ (+ (@ transverse.position) transverse.before) shift)
+        when (not (== child.justify-self nothing)) { overridden @= true }
     }
     when (> (length node.children) 0) {
         start := + (@ main.position) main.before
@@ -92,7 +92,7 @@ fun place-tree node Work -> Placement {
 
     children := []
     for child (items node.children) {
-        children := append (move children) (place-tree child)
+        children @= append (move children) (place-tree child)
     }
     bounds := Rect (@ node.x.position) (@ node.y.position) (@ node.x.dimension) (@ node.y.dimension)
     Placement node.id bounds (move children)

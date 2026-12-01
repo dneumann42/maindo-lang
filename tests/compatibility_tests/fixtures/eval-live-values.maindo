@@ -13,9 +13,9 @@ assert (== (callback) 42)
 
 owner := shared 0
 alias := check-type (eval "owner") &+Number
-write-ref alias 42
-assert (== (read-ref owner) 42)
+alias @= 42
+assert (== (@ owner) 42)
 unique-owner := check-type (eval "unique 42") &^Number
-assert (== (read-ref unique-owner) 42)
+assert (== (@ unique-owner) 42)
 unless (is value Record) { fail "expected a struct" }
 echo value.amount

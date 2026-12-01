@@ -30,8 +30,8 @@ fun run driver UiDriver app Ui provider View (quit-key String = "ctrl-c") (reuse
             ^ nothing
         }
         if (== input.name "resize") {
-            @= app.hover ""
-            @= app.pressed ""
+            app.hover @= ""
+            app.pressed @= ""
             draw driver app (build-view provider app)
         } else {
             hover := @ app.hover
@@ -41,7 +41,7 @@ fun run driver UiDriver app Ui provider View (quit-key String = "ctrl-c") (reuse
                 when (not (== hover (@ app.hover))) {
                     tree := scene app
                     if (and reuse-hover (not (== tree nothing))) {
-                        @= app.events []
+                        app.events @= []
                         present driver app tree
                     } else {
                         draw driver app (build-view provider app)

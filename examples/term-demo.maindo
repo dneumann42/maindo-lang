@@ -112,7 +112,7 @@ row := 1
 while (< row 7) {
     move-cursor row 1
     print (interpolate "row \(row) ........................................")
-    row := + row 1
+    row @= + row 1
 }
 move-cursor 8 1
 echo "Relative and absolute cursor moves:"
@@ -154,11 +154,11 @@ move-cursor 2 1
 print "everything above goes away"
 (beat), (clear-above), (clear-scrollback)
 
-set-scroll-region 2 5, row := 2
+set-scroll-region 2 5, row @= 2
 while (< row 6) {
     move-cursor row 1
     print (interpolate "scroll line \(row)")
-    row := + row 1
+    row @= + row 1
 }
 (beat), scroll-up 1, (beat), scroll-down 2, (reset-scroll-region), (beat)
 
@@ -195,7 +195,7 @@ section "4. Raw mode and key reading"
                 echo \
                     "Arrows move the marker; letters are echoed as key names. q quits."
 
-                row  := 12
+                row  @= 12
                 col  := 20
                 done := false
                 while (not done) {
@@ -203,20 +203,20 @@ section "4. Raw mode and key reading"
                     old-row := row
                     old-col := col
                     cond {
-                        (== key.name "up")     = { row := - row 1 }
-                        (== key.name "down")   = { row := + row 1 }
-                        (== key.name "left")   = { col := - col 1 }
-                        (== key.name "right")  = { col := + col 1 }
-                        (== key.name "q")      = { done := true }
-                        (== key.name "eof")    = { done := true }
-                        (== key.name "ctrl-c") = { done := true }
-                        (== key.name "ctrl-d") = { done := true }
+                        (== key.name "up")     = { row @= - row 1 }
+                        (== key.name "down")   = { row @= + row 1 }
+                        (== key.name "left")   = { col @= - col 1 }
+                        (== key.name "right")  = { col @= + col 1 }
+                        (== key.name "q")      = { done @= true }
+                        (== key.name "eof")    = { done @= true }
+                        (== key.name "ctrl-c") = { done @= true }
+                        (== key.name "ctrl-d") = { done @= true }
                         true                  = nothing
                     }
-                    when (< row 3) { row := 3 }
-                    when (> row 22) { row := 22 }
-                    when (< col 2) { col := 2 }
-                    when (> col 60) { col := 60 }
+                    when (< row 3) { row @= 3 }
+                    when (> row 22) { row @= 22 }
+                    when (< col 2) { col @= 2 }
+                    when (> col 60) { col @= 60 }
 
                     (save-cursor)
                     move-cursor old-row old-col
@@ -243,7 +243,7 @@ if session {
     echo (interpolate "explicit enter-raw-mode -> active \(active)")
     restore := session.restore
     (restore)
-    active := (raw-mode-active)
+    active @= (raw-mode-active)
     echo (interpolate "restore -> active \(active)")
 } else { echo "No TTY: enter-raw-mode returned nothing." }
 

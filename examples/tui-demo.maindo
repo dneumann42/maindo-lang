@@ -55,8 +55,8 @@ controls := ui.slot (with {
             }
         }
         ui.button "apply" "Apply" (lambda delivery {
-            @= clicks (+ (@ clicks) 1)
-            @= status (interpolate "Applied " (@ clicks) " time(s)")
+            clicks @= (+ (@ clicks) 1)
+            status @= (interpolate "Applied " (@ clicks) " time(s)")
         })
     }
 })
@@ -74,7 +74,7 @@ view := lambda {
         gap = 1
         event ui.changed delivery {
             change := ui.change-payload delivery
-            @= status (interpolate "Changed " change.id)
+            status @= (interpolate "Changed " change.id)
         }
         ui.row {
             width = (grow)
@@ -86,7 +86,7 @@ view := lambda {
         }
         ui.tool-bar {
             ui.menu "file" "File" file-menu {
-                ui.menu-item "clear" "Clear status" file-menu (lambda delivery { @= status "Ready" })
+                ui.menu-item "clear" "Clear status" file-menu (lambda delivery { status @= "Ready" })
             }
         }
         ui.tabbed-view "pages" ["Controls" "Records" "Editor" "Calendar"] page (lambda index {

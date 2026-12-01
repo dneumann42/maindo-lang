@@ -315,7 +315,7 @@ MAINDO
 "$maindo" --run - <<'MAINDO'
 value Number := 42
 ; Evaluated code may assign a binding it receives only a value of its type.
-caught := try { eval "value := \"text\"" } catch error { error }
+caught := try { eval "value @= \"text\"" } catch error { error }
 unless (is caught Tuple) { fail "expected an eval error" }
 assert (== caught.[0] 'runtime-error)
 assert (== value 42)
@@ -382,7 +382,7 @@ MAINDO
 
 # The repl keeps definitions in an environment shared by every eval.
 repl="$fixture/repl"
-printf 'counter := 40\n+ counter 2\ncounter := + counter 1\ncounter\n' |
+printf 'counter := 40\n+ counter 2\ncounter @= + counter 1\ncounter\n' |
     "$maindo" --repl > "$repl" 2>&1
 grep -q '^>> nothing$' "$repl" &&
     grep -q '^>> 42$' "$repl" &&
@@ -577,7 +577,7 @@ fun sum n Int -> Int {
     total Int := 0
     while (< index n) {
         when (== (% index 2) 0) { total += index }
-        index := next index
+        index @= next index
     }
     total
 }
@@ -605,7 +605,7 @@ assert (== (error-details (identity raised)) (error-details raised))
 
 counter := 0
 fun update-counter n Int -> Int {
-    counter := n
+    counter @= n
     n
 }
 assert (== (update-counter 42) 42)

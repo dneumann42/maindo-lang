@@ -21,8 +21,8 @@ command if condition then rest... {
         nested := []
         index := 2
         while (< index (length rest)) {
-            nested := append (move nested) rest.[index]
-            index := number-add index 1
+            nested @= append (move nested) rest.[index]
+            index @= number-add index 1
         }
         ^ `($if ~condition ~then (maindo.Control.if ~@nested))
     }
@@ -39,8 +39,8 @@ command cond block {
         when (not (== (length clause) 3)) { ^ fail "cond expects condition = body" }
         when (not (== clause.[0] '=)) { ^ fail "cond expects condition = body" }
         ; A true clause catches everything after it, so it ends the chain.
-        result := if (== clause.[1] 'true) clause.[2] else `($if ~(clause.[1]) ~(clause.[2]) ~result)
-        index := number-subtract index 1
+        result @= if (== clause.[1] 'true) clause.[2] else `($if ~(clause.[1]) ~(clause.[2]) ~result)
+        index @= number-subtract index 1
     }
     result
 }
@@ -61,9 +61,9 @@ command and forms... {
     index := number-subtract (length forms) 1
     result := forms.[index]
     while (< 0 index) {
-        index := number-subtract index 1
+        index @= number-subtract index 1
         value := fresh-name 'value
-        result := `{ $bind ~value ~(forms.[index]), $if ~value ~result ~value }
+        result @= `{ $bind ~value ~(forms.[index]), $if ~value ~result ~value }
     }
     result
 }
@@ -74,9 +74,9 @@ command or forms... {
     index := number-subtract (length forms) 1
     result := forms.[index]
     while (< 0 index) {
-        index := number-subtract index 1
+        index @= number-subtract index 1
         value := fresh-name 'value
-        result := `{ $bind ~value ~(forms.[index]), $if ~value ~value ~result }
+        result @= `{ $bind ~value ~(forms.[index]), $if ~value ~value ~result }
     }
     result
 }

@@ -16,12 +16,12 @@ fun widget-node widget Widget metrics (String Number -> Extent) -> Node {
     when (> (length node.children) 0) { ^ fail "Declare children in the widget block" }
     children := []
     for child (items widget.children) {
-        children := append (move children) (widget-node child metrics)
+        children @= append (move children) (widget-node child metrics)
     }
-    node.children := move children
+    node.children @= move children
     when (and (== node.content nothing) (== (length node.children) 0) (not (== widget.text ""))) {
         text := widget.text
-        node.content := lambda width { metrics text width }
+        node.content @= lambda width { metrics text width }
     }
     node
 }
@@ -35,12 +35,12 @@ fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounte
         bottom := + placed.bounds.y placed.bounds.height
         for child (items placed.children) {
             edge := + child.bounds.y child.bounds.height
-            when (> edge bottom) { bottom := edge }
+            when (> edge bottom) { bottom @= edge }
         }
         limit := - bottom (+ placed.bounds.y placed.bounds.height)
         scroll := @ offset
-        scroll := if (< scroll 0) 0 else (if (> scroll limit) limit else scroll)
-        @= offset scroll
+        scroll @= if (< scroll 0) 0 else (if (> scroll limit) limit else scroll)
+        offset @= scroll
         child-shift -= scroll
     }
     children := []
@@ -49,8 +49,8 @@ fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounte
     for child (items widget.children) {
         next-key := child-key key child index
         when (one-of next-key keys) { fail (interpolate "Duplicate widget key " next-key) }
-        keys := append (move keys) next-key
-        children := append (move children) (mount child placed.children.[index] next-key child-shift)
+        keys @= append (move keys) next-key
+        children @= append (move children) (mount child placed.children.[index] next-key child-shift)
         index += 1
     }
     Mounted key widget bounds (move children)
@@ -58,7 +58,7 @@ fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounte
 
 fun run-layout-hooks app Ui node Mounted parents (List Mounted) {
     route := [node]
-    for parent (items parents) { route := append (move route) parent }
+    for parent (items parents) { route @= append (move route) parent }
     callback := node.widget.after-layout
     when (not (== callback nothing)) {
         with-route app route false (lambda { callback app node })
@@ -72,18 +72,18 @@ frame-mounted-class := class-of (Mounted "" (Widget "") (Layout.Rect 0 0 0 0) []
 
 fun clear-stale-key tree state {
     key := @ state
-    when (and (not (== key "")) (not ($mounted-has-key tree key))) { @= state "" }
+    when (and (not (== key "")) (not ($mounted-has-key tree key))) { state @= "" }
     nothing
 }
 
 ; A body receives the actual available width and height after placement.
 fun popover anchor Widget id String width Number height Number dismiss (-> Object) body (Number Number -> WidgetLike) -> Widget {
-    anchor.overlay := Overlay id width height body dismiss
+    anchor.overlay @= Overlay id width height body dismiss
     anchor
 }
 
 fun dialog anchor Widget id String width Number height Number dismiss (-> Object) body (Number Number -> WidgetLike) -> Widget {
-    anchor.overlay := Overlay id width height body dismiss true
+    anchor.overlay @= Overlay id width height body dismiss true
     anchor
 }
 
@@ -95,15 +95,15 @@ fun overlay-bounds spec Overlay anchor Rect viewport Viewport -> Rect {
     width := smaller columns (larger 1 (cell-edge spec.width))
     height := smaller rows (larger 1 (cell-edge spec.height))
     when spec.modal {
-        when (>= columns 8) { width := smaller width (- columns 2) }
-        when (>= rows 10) { height := smaller height (- rows 4) }
+        when (>= columns 8) { width @= smaller width (- columns 2) }
+        when (>= rows 10) { height @= smaller height (- rows 4) }
         ^ Rect (// (- columns width) 2) (// (- rows height) 2) width height
     }
     above := cell-edge anchor.y
     bottom := cell-edge (+ anchor.y anchor.height)
     below := - rows bottom
     use-above := and (< below height) (> above below)
-    height := smaller height (if use-above above else below)
+    height @= smaller height (if use-above above else below)
     x := clamp-size (cell-edge anchor.x) 0 (- columns width)
     Rect x (if use-above (- above height) else bottom) width height
 }
@@ -114,7 +114,7 @@ fun translate-overlay node Mounted x Number y Number -> Mounted {
     bounds.y += y
     children := []
     for child (items node.children) {
-        children := append (move children) (translate-overlay child x y)
+        children @= append (move children) (translate-overlay child x y)
     }
     Mounted node.key node.widget bounds (move children)
 }
@@ -136,8 +136,8 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics (Stri
     for child (items node.children) {
         updated := mount-overlays app child anchor viewport metrics previous
         when (not (== updated nothing)) {
-            children := replace-at (move children) index updated
-            attached := true
+            children @= replace-at (move children) index updated
+            attached @= true
         }
         index += 1
     }
@@ -154,7 +154,7 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics (Stri
             when (> border 0) {
                 content := Node (direction = Layout.layout-y) \
                     (width = (Layout.fixed (Layout.px columns))) (height = (Layout.fixed (Layout.px rows)))
-                body := Widget "dialog-content" (layout = content) (children = [body])
+                body @= Widget "dialog-content" (layout = content) (children = [body])
             }
             surface := Widget "overlay" spec.id (Node (direction = Layout.layout-y) (padding = (Layout.inset (Layout.px border)))) \
                 (role = panel-role) (children = [body])
@@ -163,12 +163,12 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics (Stri
             popup := translate-overlay (mount surface placed key) bounds.x bounds.y
             saved := @ app.focus
             for old (items previous) {
-                when (== old.key key) { saved := old.return-focus }
+                when (== old.key key) { saved @= old.return-focus }
             }
             $append-list-ref app.overlays (OverlayEntry key node.key spec saved)
             nested := mount-overlays app popup popup.bounds viewport metrics previous
-            children := append (move children) (if (== nested nothing) popup else nested)
-            attached := true
+            children @= append (move children) (if (== nested nothing) popup else nested)
+            attached @= true
         }
     }
     if attached (Mounted node.key node.widget node.bounds (move children)) else nothing
@@ -183,11 +183,11 @@ fun order-overlays app Ui {
     foreground := []
     for entry (items (overlays app)) {
         if (== (length (widget-path root entry.key)) 0) {
-            background := append (move background) entry
-        } else { foreground := append (move foreground) entry }
+            background @= append (move background) entry
+        } else { foreground @= append (move foreground) entry }
     }
-    for entry (items foreground) { background := append (move background) entry }
-    @= app.overlays (move background)
+    for entry (items foreground) { background @= append (move background) entry }
+    app.overlays @= (move background)
     nothing
 }
 
@@ -221,21 +221,21 @@ fun frame app Ui root Widget viewport Viewport metrics (String Number -> Extent)
     hooks := true
     if (== native nothing) {
         placed := Layout.layout (widget-node root metrics) viewport
-        tree := mount root placed (child-key "" root 0)
+        tree @= mount root placed (child-key "" root 0)
     } else {
-        tree := native.tree
-        hooks := native.hooks
+        tree @= native.tree
+        hooks @= native.hooks
     }
     previous := overlays app
-    @= app.overlays []
+    app.overlays @= []
     layered := mount-overlays app tree tree.bounds viewport metrics previous
-    when (not (== layered nothing)) { tree := layered }
-    @= app.mounted tree
-    @= app.events []
+    when (not (== layered nothing)) { tree @= layered }
+    app.mounted @= tree
+    app.events @= []
     order-overlays app
     when (not (== (overlay-key previous) (overlay-key (overlays app)))) {
-        @= app.hover ""
-        @= app.pressed ""
+        app.hover @= ""
+        app.pressed @= ""
     }
     clear-stale-key tree app.focus
     clear-stale-key tree app.hover

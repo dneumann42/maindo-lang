@@ -13,12 +13,12 @@ fun rule-code selector block {
         when (not (and (== (length declaration) 3) (== declaration.[0] '=))) {
             fail "CSS declarations must use property = value"
         }
-        parts := append (move parts) (join-text (join-text "    " (syntax-symbol-name declaration.[1])) ": ")
-        parts := append (move parts) declaration.[2]
-        parts := append (move parts) ";\n"
-        index := number-add index 1
+        parts @= append (move parts) (join-text (join-text "    " (syntax-symbol-name declaration.[1])) ": ")
+        parts @= append (move parts) declaration.[2]
+        parts @= append (move parts) ";\n"
+        index @= number-add index 1
     }
-    parts := append (move parts) "}\n"
+    parts @= append (move parts) "}\n"
     `(maindo.Io.interpolate ~@parts)
 }
 
@@ -44,8 +44,8 @@ fun rules-code block {
     parts := []
     index := 1
     while (< index (length block)) {
-        parts := append (move parts) (entry-code block.[index])
-        index := number-add index 1
+        parts @= append (move parts) (entry-code block.[index])
+        index @= number-add index 1
     }
     `(maindo.Io.interpolate ~@parts)
 }

@@ -77,6 +77,8 @@ struct Scope
 {
     std::map<std::string, Value, std::less<>> slots;
     std::map<std::string, Type, std::less<>> annotations;
+    std::set<std::string, std::less<>> definitions;
+    bool top_level = false;
     Target *target = nullptr;
     const Space *space = nullptr;
     const SourceText *document = nullptr;
@@ -547,8 +549,8 @@ private:
         static constexpr std::string_view forms[]{
             ".", "do", "quote", "read",
             "eval", "return", "$if", "$while", "catch-raised",
-            "lambda", "read-ref", "@", "write-ref", "@=", "ref", "&",
-            "move", "fun", "$bind", "$set-field", "$local"
+            "lambda", "read-ref", "@", "write-ref", "ref", "&",
+            "move", "fun", "$bind", "$set", "$rebind", "$set-field", "$local"
         };
         return directive(name) || is_command_declaration(name) ||
                std::ranges::find(forms, name) != std::end(forms);
@@ -1015,7 +1017,7 @@ private:
         if (name == "md_primitive" || name == "md_member" || name == "md_member_slot" ||
             name == "md_invoke" || name == "md_eval_source" ||
             name == "md_read" || name == "md_global" || name == "md_initialize" || name == "md_copy" ||
-            name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" || name == "md_set_field")
+            name == "md_set" || name == "md_rebind" || name == "md_global_set" || name == "md_read_ref" || name == "md_write_ref" || name == "md_set_field")
             trace_site(code);
         return emit_call(code, module.declare(name, type, std::move(types)), args);
     }
@@ -1226,6 +1228,8 @@ private:
 
     Value sequence(Code &code, Scope scope, const std::vector<Node> &parts, bool top)
     {
+        scope.definitions.clear();
+        scope.top_level = top;
         auto depth = code.locals.size();
         auto result = constant(code, Nothing{});
         for (std::size_t i = 1; i < parts.size() && !code.returned; ++i)
@@ -1272,6 +1276,8 @@ private:
     // Lowers node in a copy of scope: the names it binds end with it.
     Value scoped(Code &code, Scope scope, const Node &node)
     {
+        scope.definitions.clear();
+        scope.top_level = false;
         const auto depth = code.locals.size();
         auto value = expression(code, scope, node);
         cleanup(code, depth);
@@ -2236,7 +2242,7 @@ private:
             code.locals.push_back(value);
             return constant(code, Nothing{});
         }
-        if (op == "$set-field")
+        if (op == "$set-field" || ((op == "$set" || op == "$rebind") && count == 2 && head(p[1]) == "."))
         {
             arity(2);
             check(head(p[1]) == ".", "$set-field requires a field path");
@@ -2256,7 +2262,20 @@ private:
             check(slot.has_value(), "unknown record binding: " + std::string(name));
 
             auto value = expression(code, scope, p[2]);
-            effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value});
+            const auto mode = op == "$rebind" ? 2 : op == "$set" ? 1 : 0;
+            effect(code, "md_set_field", {*slot, constant(code, std::move(path)), value, size(mode)});
+            if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
+                effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
+            return constant(code, Nothing{});
+        }
+        if (op == "$set" || op == "$rebind")
+        {
+            arity(2);
+            const auto name = symbol(p[1]);
+            const auto slot = binding_slot(code, scope, name);
+            check(slot.has_value(), "unknown assignment target: " + std::string(name));
+            auto value = expression(code, scope, p[2]);
+            effect(code, op == "$set" ? "md_set" : "md_rebind", {*slot, value});
             if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
                 effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
             return constant(code, Nothing{});
@@ -2267,29 +2286,18 @@ private:
             auto name = symbol(p[1]);
             check(!name.empty(), "assignment requires a name");
             check_bindable(name);
+            check(scope.definitions.emplace(name).second, "duplicate definition: " + std::string(name));
             auto value = expression(code, scope, p[2]);
-            if (p[1].annotation) scope.annotations.try_emplace(std::string(name), *p[1].annotation);
-            auto slot = scope.slots.find(name);
-            if (slot != scope.slots.end())
-            {
-                effect(code, "md_assign", {slot->second, value});
-                if (scope.environment && scope.environment_names.contains(name))
-                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), slot->second});
-            }
-            else if (const auto *entry = module_binding(scope, name))
-            {
-                // The value may not exist yet when this runs before its
-                // top-level definition, so assign by name.
+            scope.annotations.erase(name);
+            if (p[1].annotation) scope.annotations.emplace(std::string(name), *p[1].annotation);
+            if (const auto *entry = scope.top_level ? module_binding(scope, name) : nullptr)
                 effect(code, "md_global_set", {literal_bytes(entry->space->key + "." + entry->name), value});
-                if (scope.environment)
-                    effect(code, "md_env_define", {*scope.environment, module.bytes(name), global_slot(code, scope, *entry)});
-            }
             else
             {
                 value = runtime(code, "md_slot", {value});
-                scope.slots.emplace(name, value);
+                scope.slots.insert_or_assign(std::string(name), value);
                 code.locals.push_back(value);
-                if (scope.environment)
+                if (scope.environment && scope.top_level)
                     effect(code, "md_env_define", {*scope.environment, module.bytes(name), value});
             }
             return constant(code, Nothing{});
@@ -2339,7 +2347,7 @@ private:
         }
         if (op == "lambda") return closure(code, scope, node);
         const bool read_ref = op == "read-ref" || op == "@";
-        const bool write_ref = op == "write-ref" || op == "@=";
+        const bool write_ref = op == "write-ref";
         const bool borrow = op == "ref" || op == "&";
         if (op == "move" || borrow || read_ref || write_ref)
         {

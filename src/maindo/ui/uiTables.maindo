@@ -20,15 +20,15 @@ fun table-merge left (List Number) right (List Number) sort TableSort compare (N
         relation := compare left.[a] right.[b] sort.column
         earlier := if sort.descending (>= relation 0) else (<= relation 0)
         if earlier {
-            ordered := append (move ordered) left.[a]
+            ordered @= append (move ordered) left.[a]
             a += 1
         } else {
-            ordered := append (move ordered) right.[b]
+            ordered @= append (move ordered) right.[b]
             b += 1
         }
     }
-    for index (range a (length left)) { ordered := append (move ordered) left.[index] }
-    for index (range b (length right)) { ordered := append (move ordered) right.[index] }
+    for index (range a (length left)) { ordered @= append (move ordered) left.[index] }
+    for index (range b (length right)) { ordered @= append (move ordered) right.[index] }
     move ordered
 }
 
@@ -50,9 +50,9 @@ fun fit-table-text text String width Number -> String {
     column := 0
     remaining := - width 1
     for character (items text) {
-        column := text-column (tostring character) column
+        column @= text-column (tostring character) column
         when (> column remaining) { ^ concat-text (append (move parts) "…") }
-        parts := append (move parts) character
+        parts @= append (move parts) character
     }
     concat-text (append (move parts) "…")
 }
@@ -126,12 +126,12 @@ fun data-table id String columns (List TableColumn) count Number cell (Number Nu
             active := == index criteria.column
             action := when (and spec.sortable (not (== compare nothing))) {
                 lambda delivery {
-                    @= sort (TableSort index (and active (not criteria.descending)))
-                    @= offset 0
+                    sort @= (TableSort index (and active (not criteria.descending)))
+                    offset @= 0
                 }
             }
             indicator := if active (if criteria.descending " ↓" else " ↑") else ""
-            headers := append (move headers) (table-header-cell (tostring index) spec action indicator)
+            headers @= append (move headers) (table-header-cell (tostring index) spec action indicator)
         }
         move headers
     })
@@ -141,7 +141,7 @@ fun data-table id String columns (List TableColumn) count Number cell (Number Nu
         select := when (not (== selected nothing)) {
             lambda delivery {
                 when (not (== (@ selected) index)) {
-                    @= selected index
+                    selected @= index
                     notify-change delivery id index
                 }
             }
@@ -149,7 +149,7 @@ fun data-table id String columns (List TableColumn) count Number cell (Number Nu
         content := lambda {
             cells := []
             for col (range 0 (length columns)) {
-                cells := append (move cells) (table-cell columns.[col] (cell index col))
+                cells @= append (move cells) (table-cell columns.[col] (cell index col))
             }
             move cells
         }

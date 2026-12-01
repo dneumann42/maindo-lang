@@ -23,7 +23,7 @@ fun choice-key input Input index Number count Number -> Number {
 
 fun change-choice delivery EventDelivery id String value &+Number next Number {
     when (and (>= next 0) (not (== next (@ value)))) {
-        @= value next
+        value @= next
         notify-change delivery id next
     }
     nothing
@@ -56,7 +56,7 @@ fun tab-strip id String labels (List String) selected &+Number (tab-index Number
                     wrap = false
                     emits changed
                 }
-                children := append (move children) item
+                children @= append (move children) item
             }
             move children
         }
@@ -93,42 +93,42 @@ fun disclosure title String id String state Disclosure options List option (Numb
             when (> count 0) {
                 input := payload delivery
                 if (not (@ state.open)) {
-                    @= state.open true
+                    state.open @= true
                 } else {
                     if (and (is input Input) (== input.kind.name pointer-up.name)) {
-                        @= state.open false
+                        state.open @= false
                     } else { choose delivery (choice-index (@ state.cursor) count) }
                 }
             }
         }
         event lost-focus delivery {
-            when (not (focus-within delivery)) { @= state.open false }
+            when (not (focus-within delivery)) { state.open @= false }
             reemit delivery
         }
         event key-event delivery {
             input := input-payload delivery
             next := choice-key input (@ state.cursor) count
             cond {
-                (== input.name "escape") = { @= state.open false }
+                (== input.name "escape") = { state.open @= false }
                 (>= next 0) = {
-                    @= state.open true
-                    @= state.cursor next
+                    state.open @= true
+                    state.cursor @= next
                 }
                 true = reemit delivery
             }
         }
         event wheel-event delivery {
             if (and (@ state.open) (> count 0)) {
-                @= state.cursor (choice-index (+ (@ state.cursor) (input-payload delivery).delta) count)
+                state.cursor @= (choice-index (+ (@ state.cursor) (input-payload delivery).delta) count)
             } else { reemit delivery }
         }
     }
     when (or (not (@ state.open)) (== count 0)) { ^ anchor }
     width := text-column anchor.text 0
     for index (range 0 count) {
-        width := LayoutResolve.larger width (+ 4 (text-column (option index) 0))
+        width @= LayoutResolve.larger width (+ 4 (text-column (option index) 0))
     }
-    popover anchor "options" width (LayoutResolve.smaller count 6) (lambda { @= state.open false }) \
+    popover anchor "options" width (LayoutResolve.smaller count 6) (lambda { state.open @= false }) \
         (lambda columns rows {
             cursor := choice-index (@ state.cursor) count
             first := LayoutResolve.clamp-size (- cursor (- rows 1)) 0 (LayoutResolve.larger 0 (- count rows))
@@ -136,7 +136,7 @@ fun disclosure title String id String state Disclosure options List option (Numb
             for index (range first (LayoutResolve.smaller count (+ first rows))) {
                 face := interpolate (if (== index cursor) "› " else "  ") (option index)
                 item := button (tostring index) face (lambda delivery {
-                    @= state.cursor index
+                    state.cursor @= index
                     choose delivery index
                     owner := top-overlay delivery.app
                     when (not (== owner nothing)) { set-focus delivery.app owner.owner }
@@ -148,7 +148,7 @@ fun disclosure title String id String state Disclosure options List option (Numb
                     role = (if (== index cursor) selected-role else button-role)
                     emits changed
                 }
-                choices := append (move choices) row
+                choices @= append (move choices) row
             }
             column {
                 width = (grow)
@@ -174,9 +174,9 @@ fun parent-key delivery EventDelivery -> String {
 fun combo-box id String options (List String) selected &+Number state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
     index := @ selected
     face := if (and (>= index 0) (< index (length options))) options.[index] else placeholder
-    when (and (not (@ state.open)) (>= index 0) (< index (length options))) { @= state.cursor index }
+    when (and (not (@ state.open)) (>= index 0) (< index (length options))) { state.cursor @= index }
     disclosure face id state options (lambda i { options.[i] }) (lambda delivery choice {
-        @= state.open false
+        state.open @= false
         change-choice delivery id selected choice
     }) tab-index
 }
@@ -190,10 +190,10 @@ fun multi-select id String options List selected &+List state Disclosure (placeh
     disclosure face id state options option (lambda delivery choice {
         next := []
         for index (items (@ selected)) {
-            when (not (== index choice)) { next := append (move next) index }
+            when (not (== index choice)) { next @= append (move next) index }
         }
-        when (== (length next) (length (@ selected))) { next := append (move next) choice }
-        @= selected next
+        when (== (length next) (length (@ selected))) { next @= append (move next) choice }
+        selected @= next
         notify-change delivery id next
     }) tab-index
 }

@@ -7,21 +7,18 @@ include text
 include io
 include iterators
 
-; Binding is a command like any other. $bind creates a local the first time a
-; name is bound in a scope, then assigns to it. $set-field replaces a field
-; of a record held in a binding: x.a.b := value.
-postfix-command := target value {
-    $if ($if (== (length target) 3) (== (syntax-symbol-name target.[0]) ".") false) \
-        `($set-field ~target ~value) \
-        `($bind ~target ~value)
-}
+; Definitions and assignments expand to compiler forms.
+postfix-command := target value { `($bind ~target ~value) }
+command set target value { `($set ~target ~value) }
+postfix-command @= target value { `(maindo.Base.set ~target ~value) }
+postfix-command @@= target value { `($rebind ~target ~value) }
 
 ; The compiler implements = itself: (key = value) builds a pair, using the
 ; name itself when the key is a symbol. This declaration gives it postfix
 ; spelling, and name resolution skips it, so this body never runs.
 postfix-command = left right { fail "= is built into the compiler" }
 
-postfix-command += target value { `(maindo.Base.:= ~target (maindo.Core.+ ~target ~value)) }
-postfix-command *= target value { `(maindo.Base.:= ~target (maindo.Core.* ~target ~value)) }
-postfix-command /= target value { `(maindo.Base.:= ~target (maindo.Core./ ~target ~value)) }
-postfix-command -= target value { `(maindo.Base.:= ~target (maindo.Core.- ~target ~value)) }
+postfix-command += target value { `(maindo.Base.set ~target (maindo.Core.+ ~target ~value)) }
+postfix-command *= target value { `(maindo.Base.set ~target (maindo.Core.* ~target ~value)) }
+postfix-command /= target value { `(maindo.Base.set ~target (maindo.Core./ ~target ~value)) }
+postfix-command -= target value { `(maindo.Base.set ~target (maindo.Core.- ~target ~value)) }

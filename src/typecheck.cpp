@@ -892,7 +892,7 @@ private:
     {
         const auto op = head(node);
         if (op == "quote" || is_command_declaration(op)) return;
-        if (in_function && op == "$bind" && node.children.size() == 3 && !symbol(node.children[1]).empty())
+        if (in_function && (op == "$set" || op == "$rebind") && node.children.size() == 3 && !symbol(node.children[1]).empty())
             modules[m].assigned_in_functions.emplace(symbol(node.children[1]));
         const bool function = in_function || op == "lambda" || op == "fun";
         for (const auto &child : node.children) scan_functions(child, function, m);
@@ -1258,7 +1258,7 @@ private:
             // The compiler's own forms take a fixed number of operands.
             static const std::map<std::string_view, std::pair<std::size_t, std::size_t>> forms{
                 {"quote", {1, 1}}, {"read", {1, 1}}, {"eval", {1, 2}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
-                {"$local", {2, 2}}, {"return", {1, 1}}, {"$if", {2, 3}}, {"$while", {2, 2}}, {"catch-raised", {3, 3}},
+                {"$set", {2, 2}}, {"$rebind", {2, 2}}, {"$local", {2, 2}}, {"return", {1, 1}}, {"$if", {2, 3}}, {"$while", {2, 2}}, {"catch-raised", {3, 3}},
                 {"move", {1, 1}}, {"ref", {1, 1}}, {"&", {1, 1}}, {"read-ref", {1, 1}}, {"@", {1, 1}},
                 {"write-ref", {2, 2}}, {"@=", {2, 2}}};
             if (const auto arity = forms.find(op); arity != forms.end() && !definition(p.front()) &&
@@ -1283,7 +1283,11 @@ private:
             }
             if (op == "do") return block(node, scope, expected);
             if (op == "$local" && p.size() == 3) return bind_local(p, scope);
-            if (op == "$bind" && p.size() == 3) return bind(node, scope);
+            if ((op == "$bind" || op == "$set" || op == "$rebind") && p.size() == 3)
+            {
+                if (op != "$bind" && head(p[1]) == ".") return set_field(p, scope, op);
+                return bind(node, scope, op);
+            }
             if (op == "$set-field" && p.size() == 3) return set_field(p, scope);
             if (op == "return" && p.size() == 2)
             {
@@ -1312,7 +1316,7 @@ private:
             if ((op == "move" || op == "&" || op == "ref") && p.size() == 2) return borrow(op, p[1], scope);
             if ((op == "@" || op == "read-ref") && p.size() == 2)
                 return referent(expression(p[1], scope), p[1]);
-            if ((op == "@=" || op == "write-ref") && p.size() == 3)
+            if (op == "write-ref" && p.size() == 3)
             {
                 auto element = referent(expression(p[1], scope), p[1]);
                 if (scope.dead) return never;
@@ -1398,7 +1402,7 @@ private:
         return op == "is" || op == "==" || op == "$if" || op == "do" || node.type == Node::Type::Symbol;
     }
 
-    Type bind(const Node &node, Scope &scope)
+    Type bind(const Node &node, Scope &scope, std::string_view op)
     {
         const auto &p = node.children;
         const auto &binding = p[1];
@@ -1409,9 +1413,29 @@ private:
         if (var == scope.vars.end() || var->second.global)
             if (const auto *found = definition(binding); found && binding_form(*found) && own(*found))
                 global = global_of(*found);
+        const bool definition = op == "$bind";
+        const bool local_definition = definition && !module_of.contains(&node);
+        if (local_definition)
+        {
+            if (scope.block && std::ranges::any_of(*scope.block, [&](const auto &entry) { return entry.first == name; }))
+                fail(binding, "duplicate definition: " + name);
+            if (scope.block)
+                scope.block->emplace_back(name, var == scope.vars.end() ? std::nullopt : std::optional(var->second));
+            global = nullptr;
+        }
+        if (!definition && var == scope.vars.end() && !global)
+            fail(binding, "unknown assignment target: " + name);
+        const auto previous = definition ? never : var != scope.vars.end() ? var->second.type : read_global(*this->definition(binding));
+        const auto plain = expand(previous);
+        if (op == "$set" && is_reference_type(plain.name))
+        {
+            auto element = referent(previous, binding);
+            require(expression(p[2], scope, &element), element, p[2]);
+            return scope.dead ? never : none;
+        }
         // The declared type every assignment must conform to.
         std::shared_ptr<const Type> declared = binding.annotation;
-        if (var != scope.vars.end() && var->second.annotation && !var->second.pinned)
+        if (!local_definition && var != scope.vars.end() && var->second.annotation && !var->second.pinned)
         {
             if (declared && *declared != *var->second.annotation)
                 fail(binding, "cannot change the declared type of " + name);
@@ -1434,16 +1458,18 @@ private:
         }
         else value = expression(p[2], scope, declared.get());
         if (scope.dead) return never;
+        if (!definition) value = assigned_type(previous, value, p[2], op);
         if (declared) require(value, *declared, p[2]);
         if (global) assign_global(*global, value, p[2], scope);
         ++scope.version;
         trace(scope, name, value);
         for (auto &[other, entry] : scope.vars) entry.facts.reset();
         var = scope.vars.find(name);
-        if (var == scope.vars.end())
+        if (local_definition)
+            var = scope.vars.insert_or_assign(name, Var{value, declared}).first;
+        else if (var == scope.vars.end())
         {
             if (global) return none;
-            if (scope.block) scope.block->emplace_back(name, std::nullopt);
             var = scope.vars.emplace(name, Var{value, declared}).first;
         }
         else if (var->second.pinned) require(value, *var->second.annotation, p[2]);
@@ -1472,17 +1498,43 @@ private:
         return {std::string(symbol(*root)), std::move(path)};
     }
 
+    Type assigned_type(const Type &previous, const Type &value, const Node &where, std::string_view op)
+    {
+        const auto plain = expand(previous);
+        if (plain.name == "Union")
+            return unite_each(plain.subclass, [&](const Type &member) { return assigned_type(member, value, where, op); });
+        if (op == "$set" && is_reference_type(plain.name))
+        {
+            require(value, referent(previous, where), where);
+            return previous;
+        }
+        if (op == "$set" && previous == object) return object;
+        if (op == "$rebind")
+        {
+            if (previous != none && previous != object && !is_reference_type(plain.name))
+                fail(where, "reference replacement requires a reference slot");
+            const auto valid = [&](const auto &self, const Type &type) -> bool {
+                const auto expanded = expand(type);
+                return type == none || is_reference_type(expanded.name) ||
+                    (expanded.name == "Union" && std::ranges::all_of(expanded.subclass,
+                        [&](const Type &member) { return self(self, member); }));
+            };
+            if (!valid(valid, value)) fail(where, "reference replacement requires a reference or nothing");
+        }
+        return value;
+    }
+
     // The type of a value after an assignment to one of its fields.
-    Type with_field(const Type &type, std::span<const std::string> path, const Type &value, const Node &where)
+    Type with_field(const Type &type, std::span<const std::string> path, const Type &value, const Node &where, std::string_view op)
     {
         const auto &name = path.front();
         const auto assigned = [&](const Type &field) {
-            return path.size() == 1 ? value : with_field(field, path.subspan(1), value, where);
+            return path.size() == 1 ? assigned_type(field, value, where, op) : with_field(field, path.subspan(1), value, where, op);
         };
         if (type == never) return never;
         const auto plain = expand(type);
         if (plain.name == "Union")
-            return unite_each(plain.subclass, [&](const Type &member) { return with_field(member, path, value, where); });
+            return unite_each(plain.subclass, [&](const Type &member) { return with_field(member, path, value, where, op); });
         // Assigning a record a field it does not have adds the field.
         if (field_record(plain))
         {
@@ -1493,7 +1545,7 @@ private:
                     field.subclass.front() = assigned(field.subclass.front());
                     return result;
                 }
-            if (path.size() > 1) fail(where, show(type) + " has no field " + name);
+            if (path.size() > 1 || op == "$rebind") fail(where, show(type) + " has no field " + name);
             result.subclass.push_back(field_entry(name, value));
             std::ranges::sort(result.subclass, {}, &Type::name);
             return result;
@@ -1504,7 +1556,7 @@ private:
         return type;
     }
 
-    Type set_field(const std::vector<Node> &p, Scope &scope)
+    Type set_field(const std::vector<Node> &p, Scope &scope, std::string_view op = "$set-field")
     {
         const auto [name, path] = field_path(p[1]);
         if (name.empty() || path.empty()) fail(p[1], "field assignment requires a field path");
@@ -1513,8 +1565,8 @@ private:
         if (auto var = scope.vars.find(name); var != scope.vars.end())
         {
             // A declared type reports a mismatch at the field.
-            if (var->second.annotation) with_field(*var->second.annotation, path, value, p[2]);
-            auto updated = with_field(var->second.type, path, value, p[2]);
+            if (var->second.annotation) with_field(*var->second.annotation, path, value, p[2], op);
+            auto updated = with_field(var->second.type, path, value, p[2], op);
             if (var->second.annotation) require(updated, *var->second.annotation, p[2]);
             if (!var->second.pinned) var->second.type = std::move(updated);
             if (var->second.global)
@@ -1528,7 +1580,7 @@ private:
         const auto *found = definition(name);
         auto *global = found && own(*found) ? global_of(*found) : nullptr;
         if (!global) fail(p[1], "unknown record binding: " + name);
-        assign_global(*global, with_field(read_global(*found), path, value, p[2]), p[2], scope);
+        assign_global(*global, with_field(read_global(*found), path, value, p[2], op), p[2], scope);
         return none;
     }
 

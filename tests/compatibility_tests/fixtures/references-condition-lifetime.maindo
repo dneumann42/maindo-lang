@@ -1,6 +1,6 @@
         observer := nothing
         when (== (owner := shared 42) nothing) {
-            observer := weak owner
+            observer @= weak owner
             held := lock observer
             unless held { fail "the owner is gone" }
             assert (== (@ held) 42)

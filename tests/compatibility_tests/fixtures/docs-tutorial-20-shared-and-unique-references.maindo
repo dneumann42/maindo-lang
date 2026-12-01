@@ -1,5 +1,5 @@
 fun update cell {
-    write-ref cell (+ (@ cell) 2)
+    cell @= (+ (@ cell) 2)
     move cell
 }
 
@@ -7,4 +7,4 @@ original := unique 40
 result := update (move original)
 assert (== original nothing)
 assert (== (@ result) 42)
-result := nothing
+result @@= nothing

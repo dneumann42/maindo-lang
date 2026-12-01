@@ -31,15 +31,15 @@ fun bounce span Number phase Number -> Number {
 fun draw tick Number trail (List Spot) w Number h Number -> (List PlacedCell) {
     cells := []
     top := join-text (join-text "+" (repeat-text "-" (- w 2))) "+"
-    cells := append cells (placed 1 1 top (term.join-style term.bold term.cyan))
+    cells @= append cells (placed 1 1 top (term.join-style term.bold term.cyan))
 
     row := 2
     while (< row h) {
-        cells := append cells (placed row 1 "|" term.cyan)
-        cells := append cells (placed row w "|" term.cyan)
-        row := + row 1
+        cells @= append cells (placed row 1 "|" term.cyan)
+        cells @= append cells (placed row w "|" term.cyan)
+        row @= + row 1
     }
-    cells := append cells (placed h 1 top term.cyan)
+    cells @= append cells (placed h 1 top term.cyan)
 
     ; Scrolling wave with a colour gradient.
     column := 3
@@ -48,8 +48,8 @@ fun draw tick Number trail (List Spot) w Number h Number -> (List PlacedCell) {
         offset := if (< phase 12) { (- phase 5) } else { (- 6 (- 23 phase)) }
         wave-row := + (// h 2) offset
         color := (term.color (+ 33 (% (+ column tick) 6)))
-        cells := append cells (placed wave-row column "~" color)
-        column := + column 2
+        cells @= append cells (placed wave-row column "~" color)
+        column @= + column 2
     }
 
     ; Comet: oldest cell first, newest on top.
@@ -57,13 +57,13 @@ fun draw tick Number trail (List Spot) w Number h Number -> (List PlacedCell) {
     while (< age (length trail)) {
         spot := trail.[age]
         color := (term.color (+ 208 (* 3 age)))
-        cells := append cells (placed spot.row spot.column "*" color)
-        age := + age 1
+        cells @= append cells (placed spot.row spot.column "*" color)
+        age @= + age 1
     }
     ball := trail.[(- (length trail) 1)]
-    cells := append cells (placed ball.row ball.column "@"
+    cells @= append cells (placed ball.row ball.column "@"
         (term.join-style term.bold term.yellow))
-    cells := append cells (placed h (- w 14) (interpolate "frame \(tick)") term.dim)
+    cells @= append cells (placed h (- w 14) (interpolate "frame \(tick)") term.dim)
     cells
 }
 
@@ -73,14 +73,14 @@ fun present next (List PlacedCell) h Number -> (List PlacedCell) {
     output := []
     row := 1
     while (<= row h) {
-        output := append output (placed row 1 (term.ansi "2K") (term.style []))
-        row := + row 1
+        output @= append output (placed row 1 (term.ansi "2K") (term.style []))
+        row @= + row 1
     }
     index := 0
     while (< index (length next)) {
         cell := next.[index]
-        output := append output (placed cell.row cell.column cell.text cell.style)
-        index := + index 1
+        output @= append output (placed cell.row cell.column cell.text cell.style)
+        index @= + index 1
     }
     output
 }
@@ -92,9 +92,9 @@ fun timestamp -> Number {
     while (< index (length text)) {
         character := text.[index]
         if (is-digit character) {
-            digits := join-text digits (tostring character)
+            digits @= join-text digits (tostring character)
         }
-        index := + index 1
+        index @= + index 1
     }
     value := number digits
     when (== value nothing) { fail "date printed no timestamp" }
@@ -115,17 +115,17 @@ trail := []
 while (< tick frame-count) {
     ball-row := + 2 (bounce (- height 4) (+ (* tick 2) 3))
     ball-column := + 2 (bounce (- width 4) (+ tick 7))
-    trail := append trail (record [row = ball-row, column = ball-column])
-    if (> (length trail) 9) { trail := (tail trail) }
+    trail @= append trail (record [row = ball-row, column = ball-column])
+    if (> (length trail) 9) { trail @= (tail trail) }
 
     next-frame := (draw tick trail width height)
     (term.term-put-cells back next-frame)
     (term.term-put-cells screen (present next-frame height))
 
     previous := front
-    front := back
-    back := previous
-    tick := + tick 1
+    front @= back
+    back @= previous
+    tick @= + tick 1
 }
 finished := (timestamp)
 elapsed-ns := (- finished started)

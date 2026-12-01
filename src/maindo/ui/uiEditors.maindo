@@ -49,8 +49,8 @@ fun editor-caret state EditorState text String -> Number {
 }
 
 fun select-text state EditorState caret Number anchor Number {
-    @= state.caret caret
-    @= state.anchor anchor
+    state.caret @= caret
+    state.anchor @= anchor
     nothing
 }
 
@@ -62,9 +62,9 @@ fun restore-edit state EditorState value &+String from (&+ (List Edit)) into (&+
     history := @ from
     when (== (length history) 0) { ^ nothing }
     prior := history.[0]
-    @= into (insert-at (@ into) 0 (snapshot-edit state (@ value)))
-    @= from (tail history)
-    @= value prior.text
+    into @= (insert-at (@ into) 0 (snapshot-edit state (@ value)))
+    from @= (tail history)
+    value @= prior.text
     select-text state prior.caret prior.anchor
 }
 
@@ -73,9 +73,9 @@ fun replace-selection value &+String state EditorState start Number end Number i
     next := interpolate (slice-text text 0 start) insert (slice-text text end)
     when (not (== next text)) {
         snapshot := snapshot-edit state text
-        @= state.undo (insert-at (@ state.undo) 0 snapshot)
-        @= state.redo []
-        @= value next
+        state.undo @= (insert-at (@ state.undo) 0 snapshot)
+        state.redo @= []
+        value @= next
     }
     caret := + start (length insert)
     select-text state caret caret
@@ -96,8 +96,8 @@ fun edit-text delivery EventDelivery id String value &+String state EditorState 
     size := length text
     caret := editor-caret state text
     anchor := @ state.anchor
-    when (< anchor 0) { anchor := caret }
-    anchor := LayoutResolve.smaller size anchor
+    when (< anchor 0) { anchor @= caret }
+    anchor @= LayoutResolve.smaller size anchor
     start := LayoutResolve.smaller caret anchor
     end := LayoutResolve.larger caret anchor
     extending := starts-with input.name "shift-"
@@ -115,7 +115,7 @@ fun edit-text delivery EventDelivery id String value &+String state EditorState 
     cond {
         (== input.name "ctrl-a") = { select-text state size 0 }
         (one-of input.name ["ctrl-c" "ctrl-x"]) = {
-            @= state.clipboard (slice-text text start end)
+            state.clipboard @= (slice-text text start end)
             when (and (not read-only) (== input.name "ctrl-x")) { replace-selection value state start end "" }
         }
         (and (== rows 1) (== input.name "enter")) = {
@@ -126,11 +126,11 @@ fun edit-text delivery EventDelivery id String value &+String state EditorState 
         (== input.name "ctrl-y") = { restore-edit state value state.redo state.undo }
         (== input.name "ctrl-v") = { replace-selection value state start end (@ state.clipboard) }
         (== input.name "backspace") = {
-            when (== start end) { start := LayoutResolve.larger 0 (- start 1) }
+            when (== start end) { start @= LayoutResolve.larger 0 (- start 1) }
             replace-selection value state start end ""
         }
         (== input.name "delete") = {
-            when (== start end) { end := LayoutResolve.smaller size (+ end 1) }
+            when (== start end) { end @= LayoutResolve.smaller size (+ end 1) }
             replace-selection value state start end ""
         }
         (and (> rows 1) (== input.name "enter")) = { replace-selection value state start end "\n" }
@@ -155,10 +155,10 @@ fun editor-face text String state EditorState width Number rows Number active Bo
         column := if current (- caret (line-start text caret)) else 0
         offset := if current (editor-offset value column width) else 0
         when current {
-            value := interpolate (slice-text value 0 column) "│" (slice-text value column)
+            value @= interpolate (slice-text value 0 column) "│" (slice-text value column)
         }
-        when (> index start) { result := append (move result) "\n" }
-        result := append (move result) (slice-text value offset)
+        when (> index start) { result @= append (move result) "\n" }
+        result @= append (move result) (slice-text value offset)
     }
     concat-text result
 }
@@ -256,13 +256,13 @@ fun rope text String -> Rope {
     chunks := []
     chunk := []
     for character (items text) {
-        chunk := append (move chunk) character
+        chunk @= append (move chunk) character
         when (== (length chunk) 512) {
-            chunks := append (move chunks) (concat-text chunk)
-            chunk := []
+            chunks @= append (move chunks) (concat-text chunk)
+            chunk @= []
         }
     }
-    when (< 0 (length chunk)) { chunks := append (move chunks) (concat-text chunk) }
+    when (< 0 (length chunk)) { chunks @= append (move chunks) (concat-text chunk) }
     Rope (&+ (move chunks))
 }
 
@@ -282,18 +282,18 @@ fun rope-replace source Rope start Number end Number insert String {
         finish := + position size
         when (< position start) {
             keep := LayoutResolve.smaller size (- start position)
-            before := append (move before) (if (== keep size) chunk else (slice-text chunk 0 keep))
+            before @= append (move before) (if (== keep size) chunk else (slice-text chunk 0 keep))
         }
         when (> finish end) {
             skip := LayoutResolve.larger 0 (- end position)
-            after := append (move after) (if (== skip 0) chunk else (slice-text chunk skip size))
+            after @= append (move after) (if (== skip 0) chunk else (slice-text chunk skip size))
         }
-        position := finish
+        position @= finish
     }
     added := rope insert
-    for chunk (items (@ added.chunks)) { before := append (move before) chunk }
-    for chunk (items after) { before := append (move before) chunk }
-    @= source.chunks (move before)
+    for chunk (items (@ added.chunks)) { before @= append (move before) chunk }
+    for chunk (items after) { before @= append (move before) chunk }
+    source.chunks @= (move before)
     nothing
 }
 

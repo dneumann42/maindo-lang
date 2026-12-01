@@ -41,7 +41,7 @@ fun add-children children (List Node) value -> (List Node) {
     when (is value List) {
         index := 0
         while (< index (length value)) {
-            children := add-children (move children) value.[index]
+            children @= add-children (move children) value.[index]
             index += 1
         }
         ^ move children
@@ -62,10 +62,10 @@ fun node-code direction block {
         statement := if (and (== (length form) 3) (== form.[0] '=)) {
             layout-property-code node (syntax-symbol-name form.[1]) form.[2]
         } else {
-            `($bind ~children (maindo.LayoutDsl.add-children (move ~children) ~form))
+            `($set ~children (maindo.LayoutDsl.add-children (move ~children) ~form))
         }
-        statements := append (move statements) statement
-        index := number-add index 1
+        statements @= append (move statements) statement
+        index @= number-add index 1
     }
     `{
         $bind ~node (maindo.LayoutModel.Node (direction = ~direction))

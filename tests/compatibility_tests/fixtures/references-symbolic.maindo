@@ -1,7 +1,7 @@
 owner := shared 1
 alias := owner
-@= alias 20
+alias @= 20
 assert (== (@ owner) 20)
 cell := unique 21
-@= cell (+ (@ cell) 1)
-echo (+ (read-ref owner) (@ cell))
+cell @= (+ (@ cell) 1)
+echo (+ (@ owner) (@ cell))

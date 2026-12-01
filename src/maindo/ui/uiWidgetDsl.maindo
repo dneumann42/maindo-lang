@@ -28,7 +28,7 @@ fun add-widget children (List Widget) value -> (List Widget) {
     when (is value List) {
         index := 0
         while (< index (length value)) {
-            children := add-widget (move children) value.[index]
+            children @= add-widget (move children) value.[index]
             index += 1
         }
         ^ move children
@@ -63,10 +63,10 @@ fun widget-code name direction block {
                 widget-property-code result (syntax-symbol-name form.[1]) form.[2]
             }
             (and (== size 4) (== form.[0] 'event)) = {
-                `($bind ~handlers (maindo.Core.append (move ~handlers) (maindo.UiEvents.on ~(form.[1]) (lambda ~(form.[2]) ~(form.[3])))))
+                `($set ~handlers (maindo.Core.append (move ~handlers) (maindo.UiEvents.on ~(form.[1]) (lambda ~(form.[2]) ~(form.[3])))))
             }
             (and (== size 2) (== form.[0] 'emits)) = {
-                `($bind ~declared (maindo.Core.append (move ~declared) ~(form.[1])))
+                `($set ~declared (maindo.Core.append (move ~declared) ~(form.[1])))
             }
             (and (== size 4) (== form.[0] 'after-layout)) = {
                 `($set-field ~result.after-layout (lambda ~(form.[1]) ~(form.[2]) ~(form.[3])))
@@ -76,15 +76,15 @@ fun widget-code name direction block {
                 `{
                     $bind ~value ~form
                     $if (maindo.Core.is ~value EventHandler) {
-                        $bind ~handlers (maindo.Core.append (move ~handlers) ~value)
+                        $set ~handlers (maindo.Core.append (move ~handlers) ~value)
                     } {
-                        $bind ~children (maindo.UiWidgetDsl.add-widget (move ~children) ~value)
+                        $set ~children (maindo.UiWidgetDsl.add-widget (move ~children) ~value)
                     }
                 }
             }
         }
-        statements := append (move statements) statement
-        index := number-add index 1
+        statements @= append (move statements) statement
+        index @= number-add index 1
     }
     `{
         $bind ~result (maindo.UiWidgetDsl.widget-base ~name ~direction)

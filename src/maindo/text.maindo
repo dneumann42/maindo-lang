@@ -18,9 +18,9 @@ fun join-with values (List ToString) separator (| Char String) -> String {
     parts := []
     index := 0
     while (< index (length values)) {
-        when (< 0 index) { parts := append (move parts) separator }
-        parts := append (move parts) (tostring values.[index])
-        index := + index 1
+        when (< 0 index) { parts @= append (move parts) separator }
+        parts @= append (move parts) (tostring values.[index])
+        index @= + index 1
     }
     concat-text parts
 }
@@ -29,8 +29,8 @@ fun repeat-text text (| Char String) count Number -> String {
     parts := []
     index := 0
     while (< index count) {
-        parts := append (move parts) text
-        index := + index 1
+        parts @= append (move parts) text
+        index @= + index 1
     }
     concat-text parts
 }
@@ -46,8 +46,8 @@ fun text-between characters (List Text) start Number end Number -> String {
     parts := []
     index := start
     while (< index end) {
-        parts := append (move parts) characters.[index]
-        index := + index 1
+        parts @= append (move parts) characters.[index]
+        index @= + index 1
     }
     concat-text parts
 }
@@ -68,7 +68,7 @@ fun matches-at characters List index Number pattern List -> Boolean {
     offset := 0
     while (< offset width) {
         unless (== characters.[(+ index offset)] pattern.[offset]) { ^ false }
-        offset := + offset 1
+        offset @= + offset 1
     }
     true
 }
@@ -81,7 +81,7 @@ fun find-text text String needle String -> (| Number Nothing) {
     index := 0
     while (<= index limit) {
         when (matches-at all index pattern) { ^ index }
-        index := + index 1
+        index @= + index 1
     }
     nothing
 }
@@ -113,11 +113,11 @@ fun split-text text String separator String -> (List String) {
     limit := - (length all) width
     while (<= index limit) {
         if (matches-at all index pattern) {
-            pieces := append (move pieces) (text-between all start index)
-            index := + index width
-            start := index
+            pieces @= append (move pieces) (text-between all start index)
+            index @= + index width
+            start @= index
         } else {
-            index := + index 1
+            index @= + index 1
         }
     }
     append (move pieces) (text-between all start (length all))
@@ -132,11 +132,11 @@ fun replace-text text String old String new (| Char String) -> String {
 ; line ending does not start another line.
 fun lines text String -> (List String) {
     pieces := split-text text "\n"
-    when (== pieces.[(- (length pieces) 1)] "") { pieces := drop-last (move pieces) }
+    when (== pieces.[(- (length pieces) 1)] "") { pieces @= drop-last (move pieces) }
     result := []
     for piece (items pieces) {
-        when (ends-with piece "\r") { piece := drop-last-character piece }
-        result := append (move result) piece
+        when (ends-with piece "\r") { piece @= drop-last-character piece }
+        result @= append (move result) piece
     }
     result
 }
@@ -152,10 +152,10 @@ fun trim-between text String trim-start Boolean trim-end Boolean -> String {
     start := 0
     end := length all
     when trim-start {
-        while (and (< start end) (whitespace all.[start])) { start := + start 1 }
+        while (and (< start end) (whitespace all.[start])) { start @= + start 1 }
     }
     when trim-end {
-        while (and (< start end) (whitespace all.[(- end 1)])) { end := - end 1 }
+        while (and (< start end) (whitespace all.[(- end 1)])) { end @= - end 1 }
     }
     text-between all start end
 }
@@ -169,8 +169,8 @@ fun shift-case text String first Number last Number offset Number -> String {
     parts := []
     for character (items text) {
         point := codepoint character
-        when (and (<= first point) (<= point last)) { character := char (+ point offset) }
-        parts := append (move parts) character
+        when (and (<= first point) (<= point last)) { character @= char (+ point offset) }
+        parts @= append (move parts) character
     }
     concat-text parts
 }
@@ -185,7 +185,7 @@ fun drop-last-character text String -> String {
 fun trim-line-ending text String -> String {
     all := characters text
     end := length all
-    while (and (< 0 end) (== all.[(- end 1)] #"\n")) { end := - end 1 }
+    while (and (< 0 end) (== all.[(- end 1)] #"\n")) { end @= - end 1 }
     text-between all 0 end
 }
 
@@ -199,7 +199,7 @@ method less-than left String right String -> Boolean {
         x := codepoint a.[index]
         y := codepoint b.[index]
         unless (== x y) { ^ < x y }
-        index := + index 1
+        index @= + index 1
     }
     < (length a) (length b)
 }
@@ -217,11 +217,11 @@ fun sort-range values (List String) start Number end Number -> (List String) {
     j := 0
     while (or (< i (length left)) (< j (length right))) {
         if (and (< i (length left)) (or (not (< j (length right))) (not (less-than right.[j] left.[i])))) {
-            merged := append (move merged) left.[i]
-            i := + i 1
+            merged @= append (move merged) left.[i]
+            i @= + i 1
         } else {
-            merged := append (move merged) right.[j]
-            j := + j 1
+            merged @= append (move merged) right.[j]
+            j @= + j 1
         }
     }
     merged

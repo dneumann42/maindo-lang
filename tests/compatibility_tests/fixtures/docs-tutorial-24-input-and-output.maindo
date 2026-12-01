@@ -6,10 +6,10 @@ assert (== (stream-read buffer) nothing)
 
 output := open-file-stream "tutorial-output.txt" "w"
 output.write "first\n"
-output := nothing
-output := open-file-stream "tutorial-output.txt" "a"
+output @= nothing
+output @= open-file-stream "tutorial-output.txt" "a"
 stream-write output "second\n"
-output := nothing
+output @= nothing
 input := open-file-stream "tutorial-output.txt" "r"
 assert (== (stream-read input) "first")
 assert (== (stream-read input) "second")

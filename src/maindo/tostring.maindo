@@ -39,11 +39,11 @@ fun render-collection-parts part -> String {
     count := length parts
     index := 0
     while (< index count) {
-        rendered := append (move rendered) (render-collection-parts items.[index])
+        rendered @= append (move rendered) (render-collection-parts items.[index])
         index += 1
     }
     when (or (== kind "record") (== kind "struct")) {
-        rendered := sort-text (move rendered)
+        rendered @= sort-text (move rendered)
     }
     text := join-with rendered " "
     when (== kind "list") { ^ interpolate "[" text "]" }

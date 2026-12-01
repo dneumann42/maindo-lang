@@ -9,9 +9,9 @@ struct NumberState [
 
 fun update-number delivery EventDelivery id String value &+Number proposed Number minimum Number maximum Number whole Boolean {
     next := if whole (// proposed 1) else proposed
-    next := LayoutResolve.clamp-size next minimum maximum
+    next @= LayoutResolve.clamp-size next minimum maximum
     when (not (== next (@ value))) {
-        @= value next
+        value @= next
         notify-change delivery id next
     }
     nothing
@@ -27,27 +27,27 @@ fun number-edit delivery EventDelivery id String value &+Number state NumberStat
     draft := @ state.draft
     cond {
         (one-of input.name ["up" "down" "right" "left"]) = {
-            @= state.editing false
+            state.editing @= false
             delta := if (one-of input.name ["up" "right"]) step else (- 0 step)
             update-number delivery id value (+ (@ value) delta) minimum maximum whole
         }
-        (== input.name "escape") = { @= state.editing false }
+        (== input.name "escape") = { state.editing @= false }
         (== input.name "enter") = {
-            @= state.editing false
+            state.editing @= false
             emit-from delivery.app delivery.current committed (record [id = id, value = (@ value)])
         }
         (numeric-input input) = {
-            draft := if (@ state.editing) (join-text draft input.text) else input.text
-            @= state.editing true
-            @= state.draft draft
+            draft @= if (@ state.editing) (join-text draft input.text) else input.text
+            state.editing @= true
+            state.draft @= draft
             parsed := number draft
             when (is parsed Number) { update-number delivery id value parsed minimum maximum whole }
         }
         (== input.name "backspace") = {
-            when (not (@ state.editing)) { draft := tostring (@ value) }
-            @= state.editing true
-            draft := drop-last-character draft
-            @= state.draft draft
+            when (not (@ state.editing)) { draft @= tostring (@ value) }
+            state.editing @= true
+            draft @= drop-last-character draft
+            state.draft @= draft
             parsed := number draft
             when (is parsed Number) { update-number delivery id value parsed minimum maximum whole }
         }
@@ -71,7 +71,7 @@ fun numeric-field id String value &+Number step Number minimum Number maximum Nu
         emits committed
         event key-event delivery { number-edit delivery id value model step minimum maximum whole }
         event lost-focus delivery {
-            @= model.editing false
+            model.editing @= false
             reemit delivery
         }
     }

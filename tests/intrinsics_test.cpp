@@ -117,7 +117,7 @@ TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
 {
     for (const std::string_view name : {"quote", "read", "eval", "$bind", "$set-field", "return", "$if", "$while",
                                        "catch-raised", "move", "read-ref", "@",
-                                       "write-ref", "@="})
+                                       "write-ref", "$set", "$rebind"})
     {
         CAPTURE(name);
         const Node form{Node::Type::List, {}, {{Node::Type::Symbol, std::string(name), {}}}};
@@ -186,7 +186,7 @@ TEST_CASE("Evaluated programs share an optional environment")
         eval "counter := 40" environment
         assert (== (eval "+ counter 2" environment) 42)
         ; Assignments to imported names update the environment too.
-        eval "counter := + counter 1" environment
+        eval "counter @= + counter 1" environment
         assert (== (eval "counter" environment) 41)
         assert (== (environment-names environment) [(symbol "counter")])
     )") == Object{Nothing{}});
@@ -322,11 +322,11 @@ TEST_CASE("String membership uses characters and size and lists reflect their el
         assert (== (class-name (class-of xs.[- i 1])) "(| Int String)")
         counter := &+ 0
         fun change-counter -> Int {
-            write-ref counter 1
+            counter @= 1
             42
         }
         assert (== (class-name (class-of (change-counter))) "Int")
-        assert (== (read-ref counter) 0)
+        assert (== (@ counter) 0)
         assert (== (class-name (class-of (fail "operand ran"))) "Never")
         true
     )maindo") == Object{Boolean{true}});

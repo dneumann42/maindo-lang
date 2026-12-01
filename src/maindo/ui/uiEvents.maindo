@@ -36,15 +36,15 @@ fun set-payload delivery EventDelivery value {
     when (and (not (== validator nothing)) (not (validator value))) {
         fail (interpolate "Invalid payload for " delivery.kind.name)
     }
-    state.payload := value
-    @= delivery.state state
+    state.payload @= value
+    delivery.state @= state
     nothing
 }
 
 fun reemit delivery EventDelivery {
     state := @ delivery.state
-    state.bubble := true
-    @= delivery.state state
+    state.bubble @= true
+    delivery.state @= state
     nothing
 }
 
@@ -110,16 +110,16 @@ fun event-depth app Ui -> Number { length (@ app.route) }
 fun with-route app Ui entries (List Mounted) dispatching Boolean action Callable {
     saved := @ app.route
     was-dispatching := @ app.dispatching
-    @= app.route (move entries)
-    @= app.dispatching dispatching
+    app.route @= (move entries)
+    app.dispatching @= dispatching
     failure := nothing
     failed := false
     try { (action) } catch error {
-        failure := error
-        failed := true
+        failure @= error
+        failed @= true
     }
-    @= app.route (move saved)
-    @= app.dispatching was-dispatching
+    app.route @= (move saved)
+    app.dispatching @= was-dispatching
     when failed { raise failure }
     nothing
 }
@@ -129,7 +129,7 @@ fun with-route app Ui entries (List Mounted) dispatching Boolean action Callable
 fun invoke-handler app Ui route (List Mounted) at Number handler EventHandler delivery EventDelivery {
     outer := []
     for index (range at (length route)) {
-        outer := append (move outer) route.[index]
+        outer @= append (move outer) route.[index]
     }
     with-route app (move outer) true (lambda { handle-event handler.action delivery })
 }
@@ -154,17 +154,17 @@ fun dispatch-route app Ui route (List Mounted) source String kind EventKind valu
     index := 0
     while (and (not consumed) (< index (length route))) {
         entry := route.[index]
-        path := append (move path) entry.key
+        path @= append (move path) entry.key
         handler := matching-handler entry.widget.handlers kind
         when (not (== handler nothing)) {
-            handled := append (move handled) entry.key
+            handled @= append (move handled) entry.key
             current := @ state
-            current.bubble := false
-            @= state current
+            current.bubble @= false
+            state @= current
             invoke-handler app route index handler (EventDelivery kind source entry.key state app)
-            consumed := not (@ state).bubble
+            consumed @= not (@ state).bubble
         }
-        index := if (== entry.key boundary) (length route) else (+ index 1)
+        index @= if (== entry.key boundary) (length route) else (+ index 1)
     }
     $append-list-ref app.events (EventRecord kind source (move path) (move handled) consumed)
     consumed

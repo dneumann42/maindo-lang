@@ -70,7 +70,7 @@ fun style parameters (List Number) -> Style {
 
 fun concat-numbers left (List Number) right (List Number) -> (List Number) {
     result := left
-    for value (items right) { result := append (move result) value }
+    for value (items right) { result @= append (move result) value }
     move result
 }
 
@@ -96,7 +96,7 @@ fun echo-styled spec Style text String {
 
 fun paint-parameters specs (List Style) -> (List Number) {
     parameters := []
-    for spec (items specs) { parameters := concat-numbers parameters spec.parameters }
+    for spec (items specs) { parameters @= concat-numbers parameters spec.parameters }
     parameters
 }
 
@@ -107,8 +107,8 @@ command paint forms... {
     specs := []
     index := 0
     while (< index last) {
-        specs := append (move specs) forms.[index]
-        index := number-add index 1
+        specs @= append (move specs) forms.[index]
+        index @= number-add index 1
     }
     `(std.Term.styled (std.Term.style (std.Term.paint-parameters [~@specs])) (maindo.Tostring.tostring ~(forms.[last])))
 }
@@ -357,8 +357,8 @@ fun exit-raw-mode {
             nothing
         }
     }
-    saved-terminal := nothing
-    raw-active     := false
+    saved-terminal @= nothing
+    raw-active     @= false
     nothing
 }
 
@@ -373,8 +373,8 @@ fun enter-raw-mode {
     }
     when (== settings nothing) { ^ nothing }
     exec { stty raw -echo min 1 time 0 }
-    saved-terminal := settings
-    raw-active     := true
+    saved-terminal @= settings
+    raw-active     @= true
     record [restore = lambda { (exit-raw-mode) }]
 }
 
@@ -388,9 +388,9 @@ fun with-raw-mode action Callable {
     result  := nothing
     failure := nothing
     try {
-        result := (action)
+        result @= (action)
     } catch error {
-        failure := error
+        failure @= error
     }
     restore := session.restore
     (restore)
@@ -416,15 +416,15 @@ fun read-tail-until count Number stop (String -> Object) -> String {
         while (and (not done) (< index count)) {
             next := (read-byte)
             if (== next "") {
-                done := true
+                done @= true
             } else {
-                text  := join-text text next
+                text  @= join-text text next
                 index += 1
-                done := stop next
+                done @= stop next
             }
         }
     } catch error {
-        failure := error
+        failure @= error
     }
     exec { stty min 1 time 0 }
     when (not (== failure nothing)) { (raise failure) }
@@ -536,15 +536,15 @@ fun read-key -> Key {
         ^ record [text = first, name = "escape"]
     }
     tail := introducer
-    when (== introducer "O") { tail := join-text introducer (read-tail 1) }
+    when (== introducer "O") { tail @= join-text introducer (read-tail 1) }
     when (== introducer "[") {
         final := (read-tail 1)
         when (== final "<") {
             ^ record [text = (join-text first (read-mouse-tail)), name = "mouse"]
         }
-        tail := join-text introducer final
+        tail @= join-text introducer final
         when (and (not (== final "")) (is-digit final.[0])) {
-            tail := join-text tail (read-tail-until 12 (lambda next {
+            tail @= join-text tail (read-tail-until 12 (lambda next {
                 code := codepoint next.[0]
                 and (>= code 64) (<= code 126)
             }))
@@ -667,18 +667,18 @@ fun term-cell-sequence row Number column Number cell PlacedCell -> String {
 }
 
 method term-write self NativeTermBuffer text String {
-    @= self.frame []
+    self.frame @= []
     print text
 }
 
 method term-put-cells self NativeTermBuffer cells (List PlacedCell) {
-    @= self.frame []
+    self.frame @= []
     output := ""
     index := 0
     while (< index (length cells)) {
         cell := cells.[index]
-        output := join-text output (term-cell-sequence cell.row cell.column cell)
-        index := + index 1
+        output @= join-text output (term-cell-sequence cell.row cell.column cell)
+        index @= + index 1
     }
     (print output)
     nothing
@@ -691,7 +691,7 @@ method term-put-grid self NativeTermBuffer rows (List (List Cell)) {
         ; Terminals supporting synchronized output display the diff atomically.
         print (if self.incremental (interpolate (ansi "?2026h") output (ansi "?2026l")) else output)
     }
-    when self.incremental { @= self.frame (move rows) }
+    when self.incremental { self.frame @= (move rows) }
     nothing
 }
 
@@ -702,36 +702,36 @@ method term-cursor self NativeTermBuffer row Number column Number {
 method term-read-key self NativeTermBuffer {
     size := @ self.size
     when (and (not (== size nothing)) (not (terminal-wait size.width size.height))) {
-        @= self.frame []
-        @= self.size (terminal-size)
+        self.frame @= []
+        self.size @= (terminal-size)
         ^ record [text = "", name = "resize"]
     }
     (read-key)
 }
 
 method term-clear self NativeTermBuffer {
-    @= self.frame []
+    self.frame @= []
     (clear-screen)
 }
 
 method term-erase-line self NativeTermBuffer {
-    @= self.frame []
+    self.frame @= []
     (clear-line)
 }
 
 method term-size self NativeTermBuffer -> TermSize {
     size := (terminal-size)
-    @= self.size size
+    self.size @= size
     when (and (not (== size nothing)) (== requested-width nothing)) { ^ size }
     record [width = (native-term-width), height = (native-term-height)]
 }
 
 method term-resize self NativeTermBuffer width Number height Number {
-    @= self.frame []
+    self.frame @= []
     columns := width
     rows := height
-    if (< columns 1) { columns := 1 }
-    if (< rows 1) { rows := 1 }
+    if (< columns 1) { columns @= 1 }
+    if (< rows 1) { rows @= 1 }
     requested-width := columns
     requested-height := rows
     print (ansi (interpolate "8;" rows ";" columns "t"))
@@ -745,7 +745,7 @@ method term-save-cursor self NativeTermBuffer { (save-cursor) }
 method term-restore-cursor self NativeTermBuffer { (restore-cursor) }
 
 method term-scroll self NativeTermBuffer lines Number {
-    @= self.frame []
+    self.frame @= []
     if (> lines 0) {
         (scroll-up lines)
     } else {
@@ -793,8 +793,8 @@ fun virtual-blank-row width Number -> (List Cell) {
     cells := []
     index := 0
     while (< index width) {
-        cells := append (move cells) (virtual-blank-cell)
-        index := + index 1
+        cells @= append (move cells) (virtual-blank-cell)
+        index @= + index 1
     }
     cells
 }
@@ -804,8 +804,8 @@ fun virtual-blank-grid width Number height Number -> (List (List Cell)) {
     index := 0
     row := virtual-blank-row width
     while (< index height) {
-        rows := append (move rows) row
-        index := + index 1
+        rows @= append (move rows) row
+        index @= + index 1
     }
     rows
 }
@@ -814,8 +814,8 @@ fun virtual-term-buffer (width Number = 80) (height Number = 24) {
     VirtualTermBuffer
     columns := width
     rows := height
-    if (< columns 1) { columns := 1 }
-    if (< rows 1) { rows := 1 }
+    if (< columns 1) { columns @= 1 }
+    if (< rows 1) { rows @= 1 }
     blank-grid := (virtual-blank-grid columns rows)
     VirtualTermBuffer (&+ (record [
         width = columns,
@@ -839,28 +839,28 @@ fun virtual-put-cell buffer VirtualTermBuffer character Char current (List Numbe
     row := buffer-state.row
     column := buffer-state.column
     if (> column width) {
-        column := 1
-        row := + row 1
+        column @= 1
+        row @= + row 1
     }
     if (> row height) {
         rows := buffer-state.cells
         index := 1
         while (< index (length rows)) {
-            rows := replace-at rows (- index 1) rows.[index]
-            index := + index 1
+            rows @= replace-at rows (- index 1) rows.[index]
+            index @= + index 1
         }
-        rows := (replace-at rows (- (length rows) 1)
+        rows @= (replace-at rows (- (length rows) 1)
             (virtual-blank-row width))
-        buffer-state.cells := rows
-        row := height
+        buffer-state.cells @= rows
+        row @= height
     }
     cell := record [text = (tostring character), style = (style current)]
     target := buffer-state.cells.[(- row 1)]
-    target := replace-at target (- column 1) cell
-    buffer-state.cells := replace-at buffer-state.cells (- row 1) target
-    buffer-state.row := row
-    buffer-state.column := + column 1
-    @= buffer.state buffer-state
+    target @= replace-at target (- column 1) cell
+    buffer-state.cells @= replace-at buffer-state.cells (- row 1) target
+    buffer-state.row @= row
+    buffer-state.column @= + column 1
+    buffer.state @= buffer-state
     nothing
 }
 
@@ -876,22 +876,22 @@ fun virtual-parse-sgr text (List Char) start Number {
         character := text.[index]
         code := (codepoint character)
         if (is-digit character) {
-            value := + (* value 10) (- code 48)
-            have := true
+            value @= + (* value 10) (- code 48)
+            have @= true
         } else {
             if (== code 59) {
-                parameters := append parameters value
-                value := 0
-                have := false
+                parameters @= append parameters value
+                value @= 0
+                have @= false
             } else {
-                if have { parameters := append parameters value }
+                if have { parameters @= append parameters value }
                 ^ record [parameters = parameters, next = (+ index 1),
                     final = character]
             }
         }
-        index := + index 1
+        index @= + index 1
     }
-    if have { parameters := append parameters value }
+    if have { parameters @= append parameters value }
     record [parameters = parameters, next = index, final = #"m"]
 }
 
@@ -901,28 +901,28 @@ fun virtual-drop-kind parameters (List Number) kind String -> (List Number) {
     while (< index (length parameters)) {
         code := parameters.[index]
         foreground := and (>= code 30) (<= code 37)
-        foreground := or foreground (and (>= code 90) (<= code 97))
+        foreground @= or foreground (and (>= code 90) (<= code 97))
         background := and (>= code 40) (<= code 47)
-        background := or background (and (>= code 100) (<= code 107))
+        background @= or background (and (>= code 100) (<= code 107))
         control := if (== kind "fg") { foreground } else { background }
         extended := if (== kind "fg") { (== code 38) } else { (== code 48) }
         if control {
-            index := + index 1
+            index @= + index 1
         } else {
             if extended {
-                index := + index 1
+                index @= + index 1
                 if (< index (length parameters)) {
                     mode := parameters.[index]
-                    index := + index 1
+                    index @= + index 1
                     if (== mode 5) {
-                        index := + index 1
+                        index @= + index 1
                     } else {
-                        if (== mode 2) { index := + index 3 }
+                        if (== mode 2) { index @= + index 3 }
                     }
                 }
             } else {
-                result := append result code
-                index := + index 1
+                result @= append result code
+                index @= + index 1
             }
         }
     }
@@ -935,19 +935,19 @@ fun virtual-apply-sgr current (List Number) parameters (List Number) -> (List Nu
     while (< index (length parameters)) {
         code := parameters.[index]
         if (== code 0) {
-            result := []
+            result @= []
         } else {
             if (== code 39) {
-                result := (virtual-drop-kind result "fg")
+                result @= (virtual-drop-kind result "fg")
             } else {
                 if (== code 49) {
-                    result := (virtual-drop-kind result "bg")
+                    result @= (virtual-drop-kind result "bg")
                 } else {
-                    result := append result code
+                    result @= append result code
                 }
             }
         }
-        index := + index 1
+        index @= + index 1
     }
     result
 }
@@ -966,60 +966,60 @@ fun virtual-write-text buffer VirtualTermBuffer source String {
                 parsed := (virtual-parse-sgr text (+ index 2))
                 final := (tostring parsed.final)
                 if (== final "m") {
-                    current := (virtual-apply-sgr current parsed.parameters)
+                    current @= (virtual-apply-sgr current parsed.parameters)
                 } else {
                     if (== final "H") {
                         target-row := 1
                         target-column := 1
                         if (> (length parsed.parameters) 0) {
-                            target-row := parsed.parameters.[0]
+                            target-row @= parsed.parameters.[0]
                         }
                         if (> (length parsed.parameters) 1) {
-                            target-column := parsed.parameters.[1]
+                            target-column @= parsed.parameters.[1]
                         }
-                        if (< target-row 1) { target-row := 1 }
-                        if (< target-column 1) { target-column := 1 }
+                        if (< target-row 1) { target-row @= 1 }
+                        if (< target-column 1) { target-column @= 1 }
                         if (> target-row buffer-state.height) {
-                            target-row := buffer-state.height
+                            target-row @= buffer-state.height
                         }
                         if (> target-column buffer-state.width) {
-                            target-column := buffer-state.width
+                            target-column @= buffer-state.width
                         }
-                        buffer-state.row := target-row
-                        buffer-state.column := target-column
-                        @= buffer.state buffer-state
+                        buffer-state.row @= target-row
+                        buffer-state.column @= target-column
+                        buffer.state @= buffer-state
                     }
                 }
-                index := parsed.next
+                index @= parsed.next
             } else {
-                index := + index 1
+                index @= + index 1
             }
         } else {
             if (== code 10) {
-                buffer-state.row := + buffer-state.row 1
+                buffer-state.row @= + buffer-state.row 1
                 if (> buffer-state.row buffer-state.height) {
                     (term-scroll buffer 1)
-                    buffer-state := @ buffer.state
-                    buffer-state.row := buffer-state.height
+                    buffer-state @= @ buffer.state
+                    buffer-state.row @= buffer-state.height
                 }
-                buffer-state.column := 1
-                @= buffer.state buffer-state
+                buffer-state.column @= 1
+                buffer.state @= buffer-state
             } else {
                 if (== code 13) {
-                    buffer-state.column := 1
-                    @= buffer.state buffer-state
+                    buffer-state.column @= 1
+                    buffer.state @= buffer-state
                 } else {
                     (virtual-put-cell buffer character current)
-                    buffer-state := @ buffer.state
+                    buffer-state @= @ buffer.state
                 }
             }
-            index := + index 1
+            index @= + index 1
         }
     }
-    buffer-state.style := current
-    buffer-state.placed := []
-    buffer-state.dirty := false
-    @= buffer.state buffer-state
+    buffer-state.style @= current
+    buffer-state.placed @= []
+    buffer-state.dirty @= false
+    buffer.state @= buffer-state
     nothing
 }
 
@@ -1031,18 +1031,18 @@ method term-write self VirtualTermBuffer text String {
 ; cell grid is rebuilt only if someone asks for `virtual-snapshot`.
 method term-put-cells self VirtualTermBuffer cells (List PlacedCell) {
     buffer-state := @ self.state
-    buffer-state.placed := cells
-    buffer-state.dirty := true
-    @= self.state buffer-state
+    buffer-state.placed @= cells
+    buffer-state.dirty @= true
+    self.state @= buffer-state
     nothing
 }
 
 method term-put-grid self VirtualTermBuffer rows (List (List Cell)) {
     buffer-state := @ self.state
-    buffer-state.cells := rows
-    buffer-state.placed := []
-    buffer-state.dirty := false
-    @= self.state buffer-state
+    buffer-state.cells @= rows
+    buffer-state.placed @= []
+    buffer-state.dirty @= false
+    self.state @= buffer-state
     nothing
 }
 
@@ -1050,13 +1050,13 @@ method term-cursor self VirtualTermBuffer row Number column Number {
     buffer-state := @ self.state
     target-row := row
     target-column := column
-    if (< target-row 1) { target-row := 1 }
-    if (< target-column 1) { target-column := 1 }
-    if (> target-row buffer-state.height) { target-row := buffer-state.height }
-    if (> target-column buffer-state.width) { target-column := buffer-state.width }
-    buffer-state.row := target-row
-    buffer-state.column := target-column
-    @= self.state buffer-state
+    if (< target-row 1) { target-row @= 1 }
+    if (< target-column 1) { target-column @= 1 }
+    if (> target-row buffer-state.height) { target-row @= buffer-state.height }
+    if (> target-column buffer-state.width) { target-column @= buffer-state.width }
+    buffer-state.row @= target-row
+    buffer-state.column @= target-column
+    self.state @= buffer-state
     nothing
 }
 
@@ -1066,29 +1066,29 @@ method term-read-key self VirtualTermBuffer {
         ^ record [text = "", name = "eof"]
     }
     key := buffer-state.input.[0]
-    buffer-state.input := (tail buffer-state.input)
-    @= self.state buffer-state
+    buffer-state.input @= (tail buffer-state.input)
+    self.state @= buffer-state
     key
 }
 
 method term-clear self VirtualTermBuffer {
     buffer-state := @ self.state
-    buffer-state.cells := buffer-state.blank
-    buffer-state.placed := []
-    buffer-state.dirty := false
-    buffer-state.row := 1
-    buffer-state.column := 1
-    @= self.state buffer-state
+    buffer-state.cells @= buffer-state.blank
+    buffer-state.placed @= []
+    buffer-state.dirty @= false
+    buffer-state.row @= 1
+    buffer-state.column @= 1
+    self.state @= buffer-state
     nothing
 }
 
 method term-erase-line self VirtualTermBuffer {
     buffer-state := @ self.state
-    buffer-state.cells := (replace-at buffer-state.cells
+    buffer-state.cells @= (replace-at buffer-state.cells
         (- buffer-state.row 1) (virtual-blank-row buffer-state.width))
-    buffer-state.placed := []
-    buffer-state.dirty := false
-    @= self.state buffer-state
+    buffer-state.placed @= []
+    buffer-state.dirty @= false
+    self.state @= buffer-state
     nothing
 }
 
@@ -1100,8 +1100,8 @@ method term-size self VirtualTermBuffer {
 method term-resize self VirtualTermBuffer width Number height Number {
     columns := width
     rows := height
-    if (< columns 1) { columns := 1 }
-    if (< rows 1) { rows := 1 }
+    if (< columns 1) { columns @= 1 }
+    if (< rows 1) { rows @= 1 }
     buffer-state := @ self.state
     old-rows := buffer-state.cells
     resized := []
@@ -1109,34 +1109,34 @@ method term-resize self VirtualTermBuffer width Number height Number {
     while (< row-index rows) {
         source-row := []
         if (< row-index (length old-rows)) {
-            source-row := old-rows.[row-index]
+            source-row @= old-rows.[row-index]
         }
         target-row := (virtual-blank-row columns)
         column-index := 0
         limit := columns
-        if (> limit (length source-row)) { limit := length source-row }
+        if (> limit (length source-row)) { limit @= length source-row }
         while (< column-index limit) {
-            target-row := (replace-at target-row column-index
+            target-row @= (replace-at target-row column-index
                 source-row.[column-index])
-            column-index := + column-index 1
+            column-index @= + column-index 1
         }
-        resized := append resized target-row
-        row-index := + row-index 1
+        resized @= append resized target-row
+        row-index @= + row-index 1
     }
-    buffer-state.width := columns
-    buffer-state.height := rows
-    buffer-state.blank := (virtual-blank-grid columns rows)
-    buffer-state.cells := resized
-    buffer-state.placed := []
-    buffer-state.dirty := false
-    if (> buffer-state.row rows) { buffer-state.row := rows }
-    if (> buffer-state.column columns) { buffer-state.column := columns }
+    buffer-state.width @= columns
+    buffer-state.height @= rows
+    buffer-state.blank @= (virtual-blank-grid columns rows)
+    buffer-state.cells @= resized
+    buffer-state.placed @= []
+    buffer-state.dirty @= false
+    if (> buffer-state.row rows) { buffer-state.row @= rows }
+    if (> buffer-state.column columns) { buffer-state.column @= columns }
     saved-row := buffer-state.saved.[0]
     saved-column := buffer-state.saved.[1]
-    if (> saved-row rows) { saved-row := rows }
-    if (> saved-column columns) { saved-column := columns }
-    buffer-state.saved := [saved-row saved-column]
-    @= self.state buffer-state
+    if (> saved-row rows) { saved-row @= rows }
+    if (> saved-column columns) { saved-column @= columns }
+    buffer-state.saved @= [saved-row saved-column]
+    self.state @= buffer-state
     nothing
 }
 
@@ -1144,8 +1144,8 @@ method term-flush self VirtualTermBuffer { nothing }
 
 method term-save-cursor self VirtualTermBuffer {
     buffer-state := @ self.state
-    buffer-state.saved := [buffer-state.row buffer-state.column]
-    @= self.state buffer-state
+    buffer-state.saved @= [buffer-state.row buffer-state.column]
+    self.state @= buffer-state
     nothing
 }
 
@@ -1153,11 +1153,11 @@ method term-restore-cursor self VirtualTermBuffer {
     buffer-state := @ self.state
     row := buffer-state.saved.[0]
     column := buffer-state.saved.[1]
-    if (> row buffer-state.height) { row := buffer-state.height }
-    if (> column buffer-state.width) { column := buffer-state.width }
-    buffer-state.row := row
-    buffer-state.column := column
-    @= self.state buffer-state
+    if (> row buffer-state.height) { row @= buffer-state.height }
+    if (> column buffer-state.width) { column @= buffer-state.width }
+    buffer-state.row @= row
+    buffer-state.column @= column
+    self.state @= buffer-state
     nothing
 }
 
@@ -1166,29 +1166,29 @@ method term-scroll self VirtualTermBuffer lines Number {
     width := buffer-state.width
     rows := buffer-state.cells
     count := lines
-    if (< count 0) { count := (- 0 count) }
+    if (< count 0) { count @= (- 0 count) }
     index := 0
     while (< index count) {
         if (> lines 0) {
-            rows := (tail rows)
-            rows := append rows (virtual-blank-row width)
+            rows @= (tail rows)
+            rows @= append rows (virtual-blank-row width)
         } else {
-            rows := (drop-last rows)
+            rows @= (drop-last rows)
             with-blank := []
-            with-blank := append with-blank (virtual-blank-row width)
+            with-blank @= append with-blank (virtual-blank-row width)
             row-index := 0
             while (< row-index (length rows)) {
-                with-blank := append with-blank rows.[row-index]
-                row-index := + row-index 1
+                with-blank @= append with-blank rows.[row-index]
+                row-index @= + row-index 1
             }
-            rows := with-blank
+            rows @= with-blank
         }
-        index := + index 1
+        index @= + index 1
     }
-    buffer-state.cells := rows
-    buffer-state.placed := []
-    buffer-state.dirty := false
-    @= self.state buffer-state
+    buffer-state.cells @= rows
+    buffer-state.placed @= []
+    buffer-state.dirty @= false
+    self.state @= buffer-state
     nothing
 }
 
@@ -1203,8 +1203,8 @@ fun virtual-build-grid placed (List PlacedCell) width Number height Number -> (L
         index := 0
         while (< index (length placed)) {
             cell := placed.[index]
-            if (== cell.row target-row) { candidates := append candidates cell }
-            index := + index 1
+            if (== cell.row target-row) { candidates @= append candidates cell }
+            index @= + index 1
         }
         row := []
         column := 1
@@ -1214,15 +1214,15 @@ fun virtual-build-grid placed (List PlacedCell) width Number height Number -> (L
             while (< candidate-index (length candidates)) {
                 candidate := candidates.[candidate-index]
                 if (== candidate.column column) {
-                    cell := record [text = candidate.text, style = candidate.style]
+                    cell @= record [text = candidate.text, style = candidate.style]
                 }
-                candidate-index := + candidate-index 1
+                candidate-index @= + candidate-index 1
             }
-            row := append row cell
-            column := + column 1
+            row @= append row cell
+            column @= + column 1
         }
-        rows := append rows row
-        row-index := + row-index 1
+        rows @= append rows row
+        row-index @= + row-index 1
     }
     rows
 }
@@ -1230,10 +1230,10 @@ fun virtual-build-grid placed (List PlacedCell) width Number height Number -> (L
 fun virtual-snapshot buffer VirtualTermBuffer -> (List (List Cell)) {
     buffer-state := @ buffer.state
     if buffer-state.dirty {
-        buffer-state.cells := (virtual-build-grid buffer-state.placed
+        buffer-state.cells @= (virtual-build-grid buffer-state.placed
             buffer-state.width buffer-state.height)
-        buffer-state.dirty := false
-        @= buffer.state buffer-state
+        buffer-state.dirty @= false
+        buffer.state @= buffer-state
     }
     buffer-state.cells
 }
@@ -1251,21 +1251,21 @@ fun virtual-lines buffer VirtualTermBuffer -> (List String) {
         parts := []
         cursor := 0
         while (< cursor (length row)) {
-            parts := append (move parts) row.[cursor].text
-            cursor := + cursor 1
+            parts @= append (move parts) row.[cursor].text
+            cursor @= + cursor 1
         }
-        lines := append lines (concat-text parts)
-        index := + index 1
+        lines @= append lines (concat-text parts)
+        index @= + index 1
     }
     lines
 }
 
 fun queue-virtual-key buffer VirtualTermBuffer text String name String {
     buffer-state := @ buffer.state
-    buffer-state.input := append buffer-state.input (record [
+    buffer-state.input @= append buffer-state.input (record [
         text = text,
         name = name
     ])
-    @= buffer.state buffer-state
+    buffer.state @= buffer-state
     nothing
 }
