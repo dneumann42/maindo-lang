@@ -1,9 +1,12 @@
+PREFIX ?= /usr/local
+DESTDIR ?=
+
 CACHE_DIR := .maindocache
 BUILD_DIR := $(CACHE_DIR)/build
 TARGET := bin/maindo
 LLVM_CONFIG ?= llvm-config
 LLVM_LIBS = $(shell $(LLVM_CONFIG) --ldflags --libs orcjit native passes --system-libs)
-TOOLCHAIN_LIBS = $(LLVM_LIBS) -lclang-cpp -llldELF -llldCommon
+TOOLCHAIN_LIBS = -rdynamic -ldl $(LLVM_LIBS) -lclang-cpp -llldELF -llldCommon
 CLI_DIR := $(BUILD_DIR)/cli
 COMMANDS_DIR := $(BUILD_DIR)/commands
 
@@ -11,7 +14,14 @@ CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 
 SOURCES := $(sort $(shell find src -type f -name '*.cpp'))
 OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES))
-DEPS := $(OBJECTS:.o=.d)
+CORE_OBJECTS := $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
+PROGRAM_ENTRY := $(BUILD_DIR)/program_entry.o
+# Objects linked into executables by src/native_build.cpp.
+RUNTIME_OBJECTS := $(PROGRAM_ENTRY) $(addprefix $(BUILD_DIR)/, \
+  runtime.o reader.o diagnostics.o primitives.o classes.o native_layout.o \
+  serialization.o typecheck.o evaluator.o lowering.o compiler.o native_int.o libraries.o native_jit.o)
+CLI_OBJECTS := $(OBJECTS) $(CLI_DIR)/entry.o
+DEPS := $(OBJECTS:.o=.d) $(PROGRAM_ENTRY:.o=.d)
 
 DOCTEST_VERSION := 2.4.12
 DOCTEST_DIR := $(BUILD_DIR)/deps/doctest-$(DOCTEST_VERSION)
@@ -19,16 +29,24 @@ DOCTEST_HEADER := $(DOCTEST_DIR)/doctest/doctest.h
 DOCTEST_SHA256 := 94029a7d32da24a56249658147dbd2b33ff0b9ed665295cbbaf19aafff5b0ced
 TEST_TARGET := $(BUILD_DIR)/tests/maindo-tests
 TEST_OBJECTS := $(patsubst tests/%.cpp,$(BUILD_DIR)/tests/%.o,$(wildcard tests/*.cpp))
-CORE_OBJECTS := $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
 TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(CORE_OBJECTS)
+
+DOCS_DIR := $(dir $(TARGET))docs
+DOCS_PAGE := $(DOCS_DIR)/index.html
+DOCS_APP := $(sort $(wildcard docs/app/*.maindo docs/app/*.js))
 
 export NAME
 
 SOURCE_HASH := $(shell cat $(sort $(wildcard src/*.cpp src/*.hpp)) | sha256sum | cut -c1-16)
 
-.PHONY: all clean run test format gen_test gen_test_suite
+.PHONY: all install clean run test format gen_test gen_test_suite docs docs-check
 
 all: $(TARGET) $(COMMANDS_DIR)/.ready
+
+install: $(TARGET) $(RUNTIME_OBJECTS)
+	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/libexec/maindo"
+	install -m 755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/maindo"
+	install -m 644 $(foreach object,$(RUNTIME_OBJECTS),"$(object)") "$(DESTDIR)$(PREFIX)/libexec/maindo"
 
 $(COMMANDS_DIR)/.ready: $(TARGET)
 	@mkdir -p "$(@D)"
@@ -36,42 +54,45 @@ $(COMMANDS_DIR)/.ready: $(TARGET)
 	rm -f "$(@D)/warm.ll"
 	touch "$@"
 
-$(TARGET): $(OBJECTS) $(CLI_DIR)/entry.o $(BUILD_DIR)/program_entry.o Makefile
+$(TARGET): $(CLI_OBJECTS) $(PROGRAM_ENTRY) Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS) $(CLI_DIR)/entry.o -rdynamic -ldl $(TOOLCHAIN_LIBS) $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(CLI_OBJECTS) $(TOOLCHAIN_LIBS) $(LDLIBS)
 
 $(CLI_DIR)/compile: tools/compile_cli.cpp $(CORE_OBJECTS) Makefile
 	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) -rdynamic -ldl $(TOOLCHAIN_LIBS) $(LDLIBS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -std=c++23 -o "$@" $< $(CORE_OBJECTS) $(TOOLCHAIN_LIBS) $(LDLIBS)
 
 $(CLI_DIR)/entry.o: src/maindo/cli.maindo $(CLI_DIR)/compile
 	MAINDO_COMMAND_CACHE="$(abspath $(COMMANDS_DIR))" $(CLI_DIR)/compile "$<" "$@.tmp"
 	mv "$@.tmp" "$@"
 
-$(BUILD_DIR)/native_build.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
-$(BUILD_DIR)/native_build.o: CPPFLAGS += -DMAINDO_CLANG_DRIVER='"$(shell $(LLVM_CONFIG) --bindir)/clang++"'
+$(PROGRAM_ENTRY): tools/program_entry.cpp Makefile
+$(OBJECTS): $(BUILD_DIR)/%.o: src/%.cpp Makefile
 
-$(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
+$(PROGRAM_ENTRY) $(OBJECTS):
+	@mkdir -p "$(@D)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
-$(BUILD_DIR)/native_build.o: CPPFLAGS += -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"'
-$(BUILD_DIR)/native_build.o: CPPFLAGS += -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
+$(BUILD_DIR)/native_build.o $(BUILD_DIR)/native_jit.o: CPPFLAGS += -I"$(shell $(LLVM_CONFIG) --includedir)"
+$(BUILD_DIR)/native_build.o: CPPFLAGS += \
+  -DMAINDO_CLANG_DRIVER='"$(shell $(LLVM_CONFIG) --bindir)/clang++"' \
+  -DMAINDO_LLVM_LIBRARY='"$(shell $(LLVM_CONFIG) --link-shared --libfiles orcjit native)"' \
+  -DMAINDO_BUILD_DIR='"$(abspath $(BUILD_DIR))"'
 
 $(BUILD_DIR)/evaluator.o: CPPFLAGS += -DMAINDO_COMMAND_DIR='"$(abspath $(COMMANDS_DIR))"'
 $(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell $(LLVM_CONFIG) --version)-$(shell $(LLVM_CONFIG) --host-target)"'
 $(BUILD_DIR)/lowering.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
 $(BUILD_DIR)/lowering.o: $(sort $(wildcard src/*.cpp src/*.hpp))
-$(BUILD_DIR)/libraries.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
+$(BUILD_DIR)/libraries.o $(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
 $(BUILD_DIR)/libraries.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
-$(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
 $(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc
 
 STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
 BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
-LAYOUT_MODULES := $(wildcard src/maindo/layout/*.maindo)
-UI_MODULES := $(wildcard src/maindo/ui/*.maindo)
-REPL_MODULES := $(wildcard src/maindo/repl/*.maindo)
+MODULE_DIRS := $(addprefix src/maindo/,layout ui repl)
+NESTED_MODULES := $(wildcard $(addsuffix /*.maindo,$(MODULE_DIRS)))
 
-$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(LAYOUT_MODULES) $(UI_MODULES) $(REPL_MODULES) src/maindo src/maindo/layout src/maindo/ui src/maindo/repl Makefile
+$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(NESTED_MODULES) src/maindo $(MODULE_DIRS) Makefile
 $(BUILD_DIR)/builtin_base.inc: src/maindo/base.maindo Makefile
 
 $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:
@@ -82,14 +103,6 @@ $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:
 	  od -An -v -tu1 "$$file" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }'; \
 	  printf '});\n'; \
 	done > "$@"
-
-$(BUILD_DIR)/program_entry.o: tools/program_entry.cpp src/diagnostics.hpp Makefile
-	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -c "$<" -o "$@"
-
-$(BUILD_DIR)/%.o: src/%.cpp Makefile
-	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -MMD -MP -c "$<" -o "$@"
 
 clean:
 	$(RM) -r -- "$(BUILD_DIR)" "$(TARGET)" "$(DOCS_DIR)"
@@ -119,7 +132,7 @@ test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	./$(TARGET) -r tests/ui.maindo
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests Makefile
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) -rdynamic -ldl $(TOOLCHAIN_LIBS) $(LDLIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) $(TOOLCHAIN_LIBS) $(LDLIBS)
 
 $(BUILD_DIR)/tests/%.o: tests/%.cpp Makefile | $(DOCTEST_HEADER)
 	@mkdir -p "$(@D)"
@@ -140,14 +153,6 @@ gen_test:
 gen_test_suite:
 	sh tests/generate.sh suite "$${NAME:-example}"
 
--include $(DEPS) $(TEST_OBJECTS:.o=.d)
-
-DOCS_DIR := $(dir $(TARGET))docs
-DOCS_PAGE := $(DOCS_DIR)/index.html
-DOCS_APP := $(sort $(wildcard docs/app/*.maindo docs/app/*.js))
-
-.PHONY: docs docs-check
-
 docs: $(DOCS_PAGE)
 
 docs-check: docs
@@ -160,3 +165,5 @@ $(DOCS_PAGE): $(TARGET) $(DOCS_APP) Makefile
 	./$(TARGET) --run --no-eval docs/app/main.maindo > "$$tmp"; \
 	chmod 644 "$$tmp"; \
 	mv "$$tmp" "$@"
+
+-include $(DEPS) $(TEST_OBJECTS:.o=.d)

@@ -106,7 +106,15 @@ private:
 
 void build(std::string_view ir, const std::filesystem::path &output, bool enable_eval, bool optimize)
 {
-    const std::filesystem::path objects = MAINDO_BUILD_DIR;
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const auto executable = fs::read_symlink("/proc/self/exe", error);
+    auto objects = fs::path(MAINDO_BUILD_DIR);
+    if (!error)
+    {
+        const auto installed = executable.parent_path().parent_path() / "libexec" / "maindo";
+        if (fs::is_regular_file(installed / "program_entry.o", error)) objects = installed;
+    }
     const auto object = output.parent_path() / "program.o";
     emit_native_object(ir, object, optimize);
     std::vector<std::string> command{
