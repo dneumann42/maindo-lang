@@ -1,4 +1,5 @@
 #include "lowering.hpp"
+#include "../ui/layout.hpp"
 
 namespace maindo::lowering_detail
 {

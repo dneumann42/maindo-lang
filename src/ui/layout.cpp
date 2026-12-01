@@ -1,4 +1,6 @@
-#include "runtime.hpp"
+#include "layout.hpp"
+#include "../classes/methods.hpp"
+#include "../runtime/state.hpp"
 
 #include <cmath>
 #include <limits>
@@ -6,8 +8,67 @@
 
 namespace maindo
 {
+extern "C" void md_layout_operator(std::uint64_t index, NativeProcedure operation)
+{
+    runtime_detail::modules->layout_methods.at(index) = operation;
+}
+
 namespace
 {
+using class_detail::MethodReadLock;
+
+bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, bool comparison)
+{
+    static const Type numeric{"Number", {}};
+    static const Type arithmetic{"Function", {{"Self", {}}, {"Object", {}}, {"Object", {}}}};
+    static const Type comparison_type{"Function", {{"Self", {}}, {"Object", {}}, {"Boolean", {}}}};
+    const MethodReadLock lock;
+    const auto &methods = generic->methods;
+    return expected && generic->signature == (comparison ? comparison_type : arithmetic) &&
+        methods.size() == 1 && methods.front().implementation.native == expected &&
+        methods.front().types.size() == 2 && methods.front().types[0] == numeric &&
+        methods.front().types[1] == numeric;
+}
+
+bool native_widget_measure(const Object &value)
+{
+    const auto *generic = value.get_if<GenericRef>();
+    if (!generic) return false;
+    static const Type signature{"Function", {{"Self", {}}, {"Number", {}}, {"Extent", {}}}};
+    static const std::vector<Type> parameters{{"Function", {{"Number", {}}, {"Extent", {}}}}, {"Number", {}}};
+    const MethodReadLock lock;
+    const auto &methods = (*generic)->methods;
+    if ((*generic)->signature != signature || methods.size() != 1 ||
+        methods.front().types != parameters) return false;
+    const auto &source = methods.front().implementation.source;
+    // The implicit widget measurer is equivalent to this forwarding method.
+    return source && !source->captures &&
+        source->expression == "(lambda callback (Number -> Extent) width Number -> Extent {(callback width)})";
+}
+
+bool native_layout_math()
+{
+    auto *modules = runtime_detail::modules;
+    if (!modules) return false;
+    runtime_detail::ExecutionLock execution(modules);
+    if (named_type("Number") || named_type("Int") || named_type("Real")) return false;
+    static const auto names = [] {
+        std::array<std::string, layout_operators.size()> keys;
+        for (std::size_t i = 0; i < keys.size(); ++i)
+            keys[i] = "maindo:Core." + std::string(layout_operators[i]);
+        return keys;
+    }();
+    for (std::size_t i = 0; i < names.size(); ++i)
+    {
+        const auto slot = modules->slots.find(names[i]);
+        if (slot == modules->slots.end()) return false;
+        const auto *generic = slot->second.value.get_if<GenericRef>();
+        if (!generic || !matches_native_binary(*generic, modules->layout_methods[i], i >= 4))
+            return false;
+    }
+    return true;
+}
+
 struct Unsupported {};
 
 const Object &field(const Object &value, std::string_view key)

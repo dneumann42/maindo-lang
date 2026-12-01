@@ -124,33 +124,6 @@ extern "C" void md_initialize(const char *name, Box *(*initialize)())
         take(md_start(name, initialize));
 }
 
-extern "C" void md_layout_operator(std::uint64_t index, NativeProcedure operation)
-{
-    modules->layout_methods.at(index) = operation;
-}
-
-bool maindo::native_layout_math()
-{
-    if (!modules) return false;
-    ExecutionLock execution(modules);
-    if (named_type("Number") || named_type("Int") || named_type("Real")) return false;
-    static const auto names = [] {
-        std::array<std::string, layout_operators.size()> keys;
-        for (std::size_t i = 0; i < keys.size(); ++i)
-            keys[i] = "maindo:Core." + std::string(layout_operators[i]);
-        return keys;
-    }();
-    for (std::size_t i = 0; i < names.size(); ++i)
-    {
-        const auto slot = modules->slots.find(names[i]);
-        if (slot == modules->slots.end()) return false;
-        const auto *generic = slot->second.value.get_if<GenericRef>();
-        if (!generic || !matches_native_binary(*generic, modules->layout_methods[i], i >= 4))
-            return false;
-    }
-    return true;
-}
-
 extern "C" bool md_native_int_types()
 {
     return !maindo::named_type("Int") && !maindo::named_type("Number");

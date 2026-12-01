@@ -450,12 +450,6 @@ inline Object invoke(const Object &callable, std::vector<Object> args)
     return (*as<Callable>(callable).value)(std::move(args));
 }
 
-inline constexpr std::array<std::string_view, 6> layout_operators{"+", "-", "*", "/", "<=", ">="};
-bool native_layout_math();
-bool native_widget_measure(const Object &value);
-bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, bool comparison);
-Object native_layout(const Object &root, const Object &viewport, const List &bindings);
-bool native_mounted_has_key(const Object &root, const Object &key);
 Object terminal_size();
 std::string read_terminal_byte(int timeout_ms);
 Object read_terminal_paste();

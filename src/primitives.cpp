@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "ui/layout.hpp"
 #include "diagnostics.hpp"
 #include "envs.hpp"
 #include "eval_internal.hpp"

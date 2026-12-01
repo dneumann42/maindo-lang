@@ -1,6 +1,7 @@
 #pragma once
 
 #include "boxes.hpp"
+#include "../ui/layout.hpp"
 #include "../native_int.hpp"
 
 #include <set>
