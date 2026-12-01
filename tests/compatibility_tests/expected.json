@@ -634,31 +634,37 @@
       "cache": {
         "exists": true,
         "builds": [],
-        "other": []
+        "other": [
+          "commands"
+        ]
       }
     }
   ],
   "repl-long": [
     {
       "exit": 0,
-      "stdout": "Maindo repl (0.0.0)\n>> >> 1:1: expected an expression\n<eval>:1:1\n 1 | )\n   | ^\nSource trace\n  at parse (<eval>:1:1)\nsrc/maindo/cli.maindo:20:5\n 19 |     start := maindo.Repl.start-repl\n 20 |     (start)\n    |     ^\n 21 | }\nStack trace (most recent call first)\n  at evaluate (<builtin>/maindo/repl.maindo:15:19)\n  at start-repl (<builtin>/maindo/repl.maindo:31:34)\n  at launch-repl (src/maindo/cli.maindo:20:5)\n  at dispatch (src/maindo/cli.maindo:55:11)\n  at Cli (src/maindo/cli.maindo:83:5)\n>> 42\n>> ",
+      "stdout": "Maindo repl (0.0.0)\n>> >> 1:1: expected an expression\n<eval>:1:1\n 1 | )\n   | ^\nSource trace\n  at parse (<eval>:1:1)\nsrc/maindo/cli.maindo:20:5\n 19 |     start := maindo.Repl.start-repl\n 20 |     (start)\n    |     ^\n 21 | }\nStack trace (most recent call first)\n  at evaluate (<builtin>/maindo/repl.maindo:23:19)\n  at line-repl (<builtin>/maindo/repl.maindo:39:35)\n  at start-repl (<builtin>/maindo/repl.maindo:248:9)\n  at launch-repl (src/maindo/cli.maindo:20:5)\n  at dispatch (src/maindo/cli.maindo:55:11)\n  at Cli (src/maindo/cli.maindo:83:5)\n>> 42\n>> ",
       "stderr": "",
       "cache": {
         "exists": true,
         "builds": [],
-        "other": []
+        "other": [
+          "commands"
+        ]
       }
     }
   ],
   "repl-short": [
     {
       "exit": 0,
-      "stdout": "Maindo repl (0.0.0)\n>> oops\n<eval>:1:1\n 1 | fail \"oops\"\n   | ^\nStack trace (most recent call first)\n  at Repl (<eval>:1:1)\n  at evaluate (<builtin>/maindo/repl.maindo:15:19)\n  at start-repl (<builtin>/maindo/repl.maindo:31:34)\n  at launch-repl (src/maindo/cli.maindo:20:5)\n  at dispatch (src/maindo/cli.maindo:55:11)\n  at Cli (src/maindo/cli.maindo:83:5)\n>> ",
+      "stdout": "Maindo repl (0.0.0)\n>> oops\n<eval>:1:1\n 1 | fail \"oops\"\n   | ^\nStack trace (most recent call first)\n  at Repl (<eval>:1:1)\n  at evaluate (<builtin>/maindo/repl.maindo:23:19)\n  at line-repl (<builtin>/maindo/repl.maindo:39:35)\n  at start-repl (<builtin>/maindo/repl.maindo:248:9)\n  at launch-repl (src/maindo/cli.maindo:20:5)\n  at dispatch (src/maindo/cli.maindo:55:11)\n  at Cli (src/maindo/cli.maindo:83:5)\n>> ",
       "stderr": "",
       "cache": {
         "exists": true,
         "builds": [],
-        "other": []
+        "other": [
+          "commands"
+        ]
       }
     }
   ],

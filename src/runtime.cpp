@@ -250,6 +250,28 @@ bool wait_terminal_input(std::int64_t columns, std::int64_t rows)
     }
 }
 
+std::string read_terminal_byte(int timeout_ms)
+{
+    if (timeout_ms >= 0)
+    {
+        pollfd input{STDIN_FILENO, POLLIN, 0};
+        int ready;
+        do { ready = poll(&input, 1, timeout_ms); }
+        while (ready < 0 && errno == EINTR);
+        if (ready == 0) return {};
+        if (ready < 0)
+            throw std::system_error(errno, std::generic_category(), "wait for terminal byte");
+    }
+
+    char byte;
+    ssize_t count;
+    do { count = read(STDIN_FILENO, &byte, 1); }
+    while (count < 0 && errno == EINTR);
+    if (count < 0)
+        throw std::system_error(errno, std::generic_category(), "read terminal byte");
+    return count == 0 ? std::string{} : std::string(1, byte);
+}
+
 Object read_terminal_paste()
 {
     constexpr std::string_view end = "\x1b[201~";

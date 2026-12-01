@@ -21,6 +21,12 @@ chapters := [
             ", or end of input to leave."
         }
 
+        p {
+            "In a terminal, Enter evaluates the input, Up and Down recall commands, "
+            "and Page Up and Page Down scroll the transcript. Ctrl+D exits. "
+            "When input or output is redirected, the REPL uses a line prompt."
+        }
+
         Handbook.snippet "text" ">> total := 40
 nothing
 >> + total 2

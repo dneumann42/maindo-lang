@@ -20,7 +20,7 @@ export [
     enter-raw-mode exit-raw-mode with-raw-mode raw-mode-active
     read-byte read-char read-key key-name key-sequence-name reset-style
 
-    term-write term-put-cells term-put-grid term-cursor term-read-key
+    term-write term-put-cells term-put-grid term-put-row term-cursor term-read-key
     term-clear term-erase-line
     term-size term-resize term-flush term-save-cursor term-restore-cursor
     term-scroll term-raw-mode TermBuffer Style Key TermSize Cell PlacedCell
@@ -399,7 +399,7 @@ fun with-raw-mode action Callable {
 }
 
 fun read-byte -> String {
-    exec { head -c 1 }
+    $terminal-read-byte false
 }
 
 fun read-char -> String {
@@ -407,27 +407,13 @@ fun read-char -> String {
 }
 
 fun read-tail-until count Number stop (String -> Object) -> String {
-    text    := ""
-    failure := nothing
-    exec { stty min 0 time 1 }
-    done := false
-    try {
-        index := 0
-        while (and (not done) (< index count)) {
-            next := (read-byte)
-            if (== next "") {
-                done @= true
-            } else {
-                text  @= join-text text next
-                index += 1
-                done @= stop next
-            }
-        }
-    } catch error {
-        failure @= error
+    text := ""
+    for index (range 0 count) {
+        next := $terminal-read-byte true
+        when (== next "") { ^ text }
+        text @= join-text text next
+        when (stop next) { ^ text }
     }
-    exec { stty min 1 time 0 }
-    when (not (== failure nothing)) { (raise failure) }
     text
 }
 
@@ -501,15 +487,8 @@ fun key-sequence-name tail String -> String {
 }
 
 fun input-character first String -> String {
-    ; The reader returns one raw byte. Match a UTF-8 leading byte without
-    ; trying to decode an incomplete scalar as a Maindo Char.
-    for lead (range 194 245) {
-        when (== first (byte lead)) {
-            count := if (< lead 224) 1 else (if (< lead 240) 2 else 3)
-            ^ join-text first (read-tail count)
-        }
-    }
-    first
+    count := $terminal-utf8-tail-size first
+    if (== count 0) first else (join-text first (read-tail count))
 }
 
 fun read-mouse-tail -> String {
@@ -622,7 +601,8 @@ class TermBuffer term-write term-put-cells term-put-grid term-cursor \
 struct NativeTermBuffer [
     incremental Boolean = false
     size (&+ (| TermSize Nothing)) = (&+ nothing)
-    frame (&+ (List (List Cell))) = (&+ [])
+    ; Rows are validated on entry. Keep replacing a row independent of frame size.
+    frame &+List = (&+ [])
 ]
 
 ; `term-resize` sends the xterm CSI 8;rows;cols t request and remembers it,
@@ -684,15 +664,31 @@ method term-put-cells self NativeTermBuffer cells (List PlacedCell) {
     nothing
 }
 
-method term-put-grid self NativeTermBuffer rows (List (List Cell)) {
-    previous := if self.incremental (@ self.frame) else []
-    output := $terminal-grid-diff rows (move previous) (lambda number Number -> String { tostring number })
+fun write-grid-diff self NativeTermBuffer rows (List (List Cell)) previous (List (List Cell)) first-row Number {
+    output := $terminal-grid-diff rows (move previous) first-row
     when (not (== output "")) {
         ; Terminals supporting synchronized output display the diff atomically.
         print (if self.incremental (interpolate (ansi "?2026h") output (ansi "?2026l")) else output)
     }
+    nothing
+}
+
+method term-put-grid self NativeTermBuffer rows (List (List Cell)) {
+    previous := if self.incremental (check-type (@ self.frame) (List (List Cell))) else []
+    write-grid-diff self rows (move previous) 0
     when self.incremental { self.frame @= (move rows) }
     nothing
+}
+
+; Replace one complete row of an incremental frame without diffing other rows.
+fun term-put-row self NativeTermBuffer index Number row (List Cell) -> Boolean {
+    frame := @ self.frame
+    when (or (< index 0) (>= index (length frame))) { ^ false }
+    before := check-type frame.[index] (List Cell)
+    when (not (== (length before) (length row))) { ^ false }
+    write-grid-diff self [row] [before] index
+    self.frame @= (replace-at (move frame) index row)
+    true
 }
 
 method term-cursor self NativeTermBuffer row Number column Number {

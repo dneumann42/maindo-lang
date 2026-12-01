@@ -439,6 +439,7 @@ bool matches_native_binary(const GenericRef &generic, NativeProcedure expected, 
 Object native_layout(const Object &root, const Object &viewport, const List &bindings);
 bool native_mounted_has_key(const Object &root, const Object &key);
 Object terminal_size();
+std::string read_terminal_byte(int timeout_ms);
 Object read_terminal_paste();
 bool wait_terminal_input(std::int64_t columns, std::int64_t rows);
 Object program_arguments();

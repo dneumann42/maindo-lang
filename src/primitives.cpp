@@ -9,6 +9,8 @@
 #include <iterator>
 #include <locale.h>
 #include <span>
+#include <sstream>
+#include <unistd.h>
 #include <unordered_set>
 
 namespace maindo
@@ -227,13 +229,17 @@ namespace
     X(RealPower, "real-power", 2, "Number Number -> Real") \
     X(Less, "<", 2, "Number Number -> Boolean") \
     X(NumberLessOrEqual, "number-less-or-equal", 2, "Number Number -> Boolean") \
+    X(InteractiveTerminal, "$interactive-terminal", 0, "-> Boolean") \
+    X(CaptureOutput, "$capture-output", 2, "(-> Nothing) (String String -> (| String Nothing)) -> String") \
     X(TerminalSize, "terminal-size", 0, "-> (| (Record .height Int .width Int) Nothing)") \
     X(TerminalWait, "terminal-wait", 2, "Number Number -> Boolean") \
+    X(TerminalByte, "$terminal-read-byte", 1, "Boolean -> String") \
+    X(TerminalLead, "$terminal-utf8-tail-size", 1, "String -> Int") \
     X(TerminalPaste, "terminal-paste", 0, "-> String") \
     X(TerminalRaster, "$terminal-raster", 3, "Surface Viewport List -> (List (List Cell))") \
     X(TerminalText, "$terminal-text", 1, "String -> String") \
     X(TerminalLines, "$terminal-lines", 2, "String (| Number Nothing) -> (List (Record .text String .width Real))") \
-    X(TerminalDiff, "$terminal-grid-diff", 3, "(List (List Cell)) (List (List Cell)) (Number -> String) -> String") \
+    X(TerminalDiff, "$terminal-grid-diff", 3, "(List (List Cell)) (List (List Cell)) Number -> String") \
     X(AppendRef, "$append-list-ref", 2, "(SharedRef (List a)) a -> Nothing") \
     X(NativeLayout, "$native-layout", 3, "Node Viewport List -> (| Placement Nothing); Widget Viewport List -> (| (Record .hooks Boolean .tree Mounted) Nothing)") \
     X(MountedHasKey, "$mounted-has-key", 2, "Object Object -> Boolean") \
@@ -669,7 +675,7 @@ Object terminal_composite(List grid, const List &layers)
     return grid;
 }
 
-std::string terminal_grid_diff(const List &grid, const List &previous, const Object &format)
+std::string terminal_grid_diff(const List &grid, const List &previous, std::int64_t first_row)
 {
     const auto &rows = grid.items;
     const auto &old_rows = previous.items;
@@ -677,19 +683,16 @@ std::string terminal_grid_diff(const List &grid, const List &previous, const Obj
         (!rows.empty() && as<List>(rows.front()).items.size() != as<List>(old_rows.front()).items.size());
 
     std::string output;
-    const auto append_number = [&](const Object &number) {
-        output += string_bytes(invoke(format, {number}));
-    };
     for (std::size_t y = 0; y < rows.size(); ++y)
     {
         if (!full && rows[y] == old_rows[y]) continue;
         const auto &cells = as<List>(rows[y]).items;
         const auto position = [&](std::size_t column) {
             output += "\x1b[";
-            append_number(Int{static_cast<std::int64_t>(y + 1)});
+            output += std::to_string(first_row + static_cast<std::int64_t>(y + 1));
             output += ';';
             if (column == 1) output += '1';
-            else append_number(Int{static_cast<std::int64_t>(column)});
+            else output += std::to_string(column);
             output += 'H';
         };
         const auto *old = full ? nullptr : &as<List>(old_rows[y]).items;
@@ -721,7 +724,7 @@ std::string terminal_grid_diff(const List &grid, const List &previous, const Obj
                     for (std::size_t i = 0; i < parameters.size(); ++i)
                     {
                         if (i) output += ';';
-                        append_number(parameters[i]);
+                        output += number_literal(as_real(parameters[i]));
                     }
                     output += 'm';
                 }
@@ -741,6 +744,23 @@ std::string terminal_grid_diff(const List &grid, const List &previous, const Obj
 
 namespace
 {
+struct CapturedConsole
+{
+    std::ostringstream output;
+    const Object &reader;
+    std::streambuf *previous;
+    CapturedConsole *parent;
+};
+
+thread_local CapturedConsole *captured_console = nullptr;
+
+struct RedirectOutput
+{
+    std::streambuf *previous;
+    explicit RedirectOutput(std::streambuf *target) : previous(std::cout.rdbuf(target)) {}
+    ~RedirectOutput() { std::cout.rdbuf(previous); }
+};
+
 struct PrimitiveArguments
 {
     std::span<Object *const> values;
@@ -885,6 +905,11 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return Nothing{};
     }
     case Opcode::ReadInputLine:
+        if (const auto *console = captured_console)
+        {
+            RedirectOutput restore{console->previous};
+            return invoke(console->reader, {args[0], String{console->output.str()}});
+        }
         return read_input_line(string_bytes(args[0]));
     case Opcode::Exec:
     {
@@ -1283,12 +1308,37 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (op == Opcode::RealPower) return Real{std::pow(lhs, rhs)};
         throw std::runtime_error("unknown primitive");
     }
+    case Opcode::InteractiveTerminal:
+        return Boolean{isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)};
+    case Opcode::CaptureOutput:
+    {
+        CapturedConsole console{{}, args[1], std::cout.rdbuf(), captured_console};
+        RedirectOutput redirect{console.output.rdbuf()};
+        struct RestoreConsole
+        {
+            CapturedConsole *previous;
+            ~RestoreConsole() { captured_console = previous; }
+        } restore{console.parent};
+        captured_console = &console;
+        invoke(args[0], {});
+        return String{std::move(console.output).str()};
+    }
     case Opcode::TerminalSize:
         return terminal_size();
     case Opcode::TerminalWait:
     {
         return Boolean{wait_terminal_input(static_cast<std::int64_t>(as_real(args[0])),
                                            static_cast<std::int64_t>(as_real(args[1])))};
+    }
+    case Opcode::TerminalByte:
+        return String{read_terminal_byte(truth(args[0]) ? 100 : -1)};
+    case Opcode::TerminalLead:
+    {
+        const auto &text = string_bytes(args[0]);
+        if (text.empty()) return Int{0};
+        const auto lead = static_cast<unsigned char>(text.front());
+        if (lead < 0xc2 || lead > 0xf4) return Int{0};
+        return Int{lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3};
     }
     case Opcode::TerminalPaste:
         return read_terminal_paste();
@@ -1301,7 +1351,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::TerminalComposite:
         return terminal_composite(as<List>(args[0]), as<List>(args[1]));
     case Opcode::TerminalDiff:
-        return String{terminal_grid_diff(as<List>(args[0]), as<List>(args[1]), args[2])};
+        return String{terminal_grid_diff(as<List>(args[0]), as<List>(args[1]), cell_coordinate(args[2]))};
     case Opcode::NativeLayout:
         return native_layout(args[0], args[1], as<List>(args[2]));
     case Opcode::MountedHasKey:
