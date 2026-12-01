@@ -71,7 +71,7 @@ assert (> (length tree.children) 0)
         p {
             "Buttons and text links take an activation callback. Checkboxes and switches edit a shared Boolean. Text fields, multiline fields, and code editors edit a shared String. Pass a persistent "
             code { "EditorState" }
-            " to keep selection and caret state. Use "
+            " to keep selection and caret state. In the terminal, the focused editor shows the terminal’s own cursor at its caret, as Vim does: a bar where typing inserts text, or a block in a read-only editor. The cursor never shifts the text. Use "
             code { "rope-editor" }
             " with a "
             code { "Rope" }

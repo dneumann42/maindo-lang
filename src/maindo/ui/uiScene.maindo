@@ -256,6 +256,12 @@ fun render-frame driver UiDriver app Ui view WidgetLike -> Mounted {
     render-checked driver app view
 }
 
+; Where a widget's caret is, or nothing when it shows none.
+fun widget-caret app Ui entry Mounted -> (| Caret Nothing) {
+    caret := entry.widget.caret
+    if (== caret nothing) nothing else (caret app entry)
+}
+
 fun widget-face app Ui entry Mounted -> String {
     face := entry.widget.face
     if (== face nothing) entry.widget.text else (face app entry)

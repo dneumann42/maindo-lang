@@ -7,7 +7,7 @@ include uiDates
 export [Widget Mounted Ui EventKind EventState EventHandler EventDelivery EventRecord Input
     WidgetLike to-widget UiDriver driver-viewport measure-text present next-input
     EventAction handle-event View build-view
-    widget-face hovered-tooltip overlays is-overlay popover dialog render-frame draw step run
+    Caret widget-caret widget-face hovered-tooltip overlays is-overlay popover dialog render-frame draw step run
     WidgetRole plain-role text-role button-role checkbox-role field-role
     widget item row column box handle-events slot on define-event emit emit-from reemit payload set-payload
     input-payload key-payload change-payload Change current-entry

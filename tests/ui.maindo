@@ -2,7 +2,7 @@ require std as s
 use s.Term as term
 use maindo.Layout import [Viewport Extent]
 use maindo.Ui as view-ui
-use maindo.Ui import [Disclosure EditorState CalendarDate build-view]
+use maindo.Ui import [Disclosure EditorState CalendarDate Caret build-view]
 use maindo.Ui import [ui EventDelivery handle-event to-widget Widget driver-viewport
     measure-text present next-input Ui Mounted Input]
 use maindo.Tui as tui
@@ -462,3 +462,24 @@ assert (== (@ commits) 2)
 view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
 assert (== (@ commits) 2)
 assert (== (@ line-text) "c")
+
+; An editor draws its text unchanged and reports where the caret is, so the
+; terminal can put its own cursor there. A long line scrolls to keep the
+; caret's cell inside the editor.
+caret-app := (ui)
+caret-driver := tui.terminal-driver (term.virtual-term-buffer 32 4)
+caret-text := &+ "hello"
+caret-state := (EditorState)
+caret-tree := view-ui.draw caret-driver caret-app (view-ui.text-field "caret" caret-text 8 (state = caret-state))
+caret-field := caret-tree
+view-ui.set-focus caret-app caret-field.key
+view-ui.select-text caret-state 3 3
+assert (== (view-ui.widget-face caret-app caret-field) "hello")
+cell := check-type (view-ui.widget-caret caret-app caret-field) Caret
+assert (and (== cell.column 3) (== cell.row 0) cell.bar)
+caret-text @= "abcdefghijkl"
+view-ui.select-text caret-state 12 12
+assert (== (view-ui.widget-face caret-app caret-field) "fghijkl")
+assert (== (check-type (view-ui.widget-caret caret-app caret-field) Caret).column 7)
+view-ui.blur caret-app
+assert (== (view-ui.widget-caret caret-app caret-field) nothing)

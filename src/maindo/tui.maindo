@@ -3,7 +3,7 @@ use s.Term as term
 use s.Term import [TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
     hide-cursor show-cursor reset-style Style Key NativeTermBuffer]
 use maindo.Ui as view-ui
-use maindo.Ui import [ui Ui Mounted Input driver-viewport measure-text present next-input UiDriver WidgetLike View]
+use maindo.Ui import [ui Ui Mounted Input Caret driver-viewport measure-text present next-input UiDriver WidgetLike View]
 use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
 use maindo.LayoutResolve import [smaller larger]
@@ -163,6 +163,51 @@ fun terminal-look driver TerminalDriver -> TerminalLook {
     if (is look TerminalTheme) (TerminalLook look.background look) else (TerminalLook look nothing)
 }
 
+fun inside bounds Rect x Number y Number -> Boolean {
+    and (>= x (edge bounds.x)) (< x (edge (+ bounds.x bounds.width))) \
+        (>= y (edge bounds.y)) (< y (edge (+ bounds.y bounds.height)))
+}
+
+; The screen cell of the focused widget's caret, or nothing when it has none
+; or something hides it: an enclosing widget clips it or a popup covers it.
+fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
+    key := @ app.focus
+    path := view-ui.widget-path tree key
+    when (== (length path) 0) { ^ nothing }
+    entry := path.[0]
+    cell := view-ui.widget-caret app entry
+    when (== cell nothing) { ^ nothing }
+    viewport := Viewport tree.bounds.width tree.bounds.height 1
+    padding := entry.widget.layout.padding
+    x := + (edge (+ entry.bounds.x (Layout.to-px padding.left viewport))) cell.column
+    y := + (edge (+ entry.bounds.y (Layout.to-px padding.top viewport))) cell.row
+    for ancestor (items path) {
+        unless (inside ancestor.bounds x y) { ^ nothing }
+    }
+    owners := []
+    for ancestor (items path) { owners @= append (move owners) ancestor.key }
+    for overlay (items (view-ui.overlays app)) {
+        popup := view-ui.find-widget app overlay.key
+        when (and (not (== popup nothing)) (not (one-of overlay.key owners)) (inside popup.bounds x y)) { ^ nothing }
+    }
+    Caret x y cell.bar
+}
+
+; Like Vim, show the terminal's own cursor at the caret instead of drawing
+; one into the text: a bar between characters while editing, or a block on a
+; read-only character. Hide it when no caret is visible.
+fun place-cursor driver TerminalDriver app Ui tree Mounted -> Nothing {
+    unless (is driver.buffer NativeTermBuffer) { ^ nothing }
+    cell := caret-cell app tree
+    if (== cell nothing) {
+        print (term.ansi "?25l")
+    } else {
+        print (interpolate (term.ansi (interpolate (+ cell.row 1) ";" (+ cell.column 1) "H"))
+            (term.ansi (if cell.bar "6 q" else "2 q")) (term.ansi "?25h"))
+    }
+    nothing
+}
+
 method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     viewport := Viewport tree.bounds.width tree.bounds.height 1
     screen := Clip 0 viewport.width 0 viewport.height
@@ -203,6 +248,7 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     }
     when (> (length layers) 0) { grid @= $terminal-composite (move grid) (move layers) }
     term.term-put-grid driver.buffer (move grid)
+    place-cursor driver app tree
     term.term-flush driver.buffer
     nothing
 }
@@ -218,7 +264,10 @@ fun present-row driver TerminalDriver app Ui tree Mounted row Number -> Nothing 
         clip := Clip 0 viewport.width 0 1
         surface := build-surface app tree clip viewport look.style look.theme 0 row
         grid := $terminal-raster (move surface) (Viewport viewport.width 1 1) [look.style]
-        when (term.term-put-row buffer row grid.[0]) { ^ nothing }
+        when (term.term-put-row buffer row grid.[0]) {
+            place-cursor driver app tree
+            ^ nothing
+        }
     }
     present driver app tree
 }
@@ -289,6 +338,8 @@ fun with-terminal-driver action (TerminalDriver -> Nothing) \
         term.term-write buffer (term.ansi "?1006l")
         term.term-write buffer (term.ansi "?1003l")
         (reset-style)
+        ; Restore the terminal's default cursor shape.
+        term.term-write buffer (term.ansi "0 q")
         (show-cursor)
         (exit-alternate-screen)
         when (not (== failure nothing)) { raise failure }

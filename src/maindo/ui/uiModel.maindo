@@ -48,6 +48,11 @@ struct Overlay [
     modal Boolean = false
 ]
 
+; Where a focused widget's text cursor sits, in cells from the top left of its
+; content. A bar cursor marks an insertion point between characters, and a
+; block cursor covers one, as in Vim's insert and normal modes.
+struct Caret [column Number row Number (bar Boolean = true)]
+
 struct Widget [
     name String
     id String = ""
@@ -62,6 +67,7 @@ struct Widget [
     handlers (List EventHandler) = []
     children (List Widget) = []
     face (| (Ui Mounted -> String) Nothing) = nothing
+    caret (| (Ui Mounted -> (| Caret Nothing)) Nothing) = nothing
     wrap Boolean = true
     tooltip String = ""
     scroll-offset (| &+Number Nothing) = nothing

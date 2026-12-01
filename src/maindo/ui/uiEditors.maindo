@@ -154,13 +154,22 @@ fun editor-face text String state EditorState width Number rows Number active Bo
         current := and active (== (+ index 1) line)
         column := if current (- caret (line-start text caret)) else 0
         offset := if current (editor-offset value column width) else 0
-        when current {
-            value @= interpolate (slice-text value 0 column) "│" (slice-text value column)
-        }
         when (> index start) { result @= append (move result) "\n" }
         result @= append (move result) (slice-text value offset)
     }
     concat-text result
+}
+
+; The caret's cell in the editor face. The face scrolls each line so that the
+; caret's cell stays inside the editor.
+fun editor-caret-cell text String state EditorState width Number rows Number read-only Boolean -> Caret {
+    caret := editor-caret state text
+    start := line-start text caret
+    row := - (length (split-text (slice-text text 0 caret) "\n")) 1
+    line := slice-text text start (line-end text caret)
+    column := - caret start
+    offset := editor-offset line column width
+    Caret (text-column (slice-text line offset column) 0) (- row (editor-scroll text caret rows)) (not read-only)
 }
 
 fun editor-widget name String id String value &+String state EditorState width Number rows Number tab-index Number placeholder String read-only Boolean -> Widget {
@@ -177,6 +186,9 @@ fun editor-widget name String id String value &+String state EditorState width N
         emits committed
         face = (lambda app node {
             editor-face (@ value) state width rows (focused app node.key) placeholder
+        })
+        caret = (lambda app node {
+            if (focused app node.key) (editor-caret-cell (@ value) state width rows read-only) else nothing
         })
         event key-event delivery { edit-text delivery id value state rows read-only }
         event pointer-down delivery {
@@ -241,8 +253,8 @@ fun editor-hit delivery EventDelivery text String state EditorState width Number
     offset := if (>= column 0) (editor-offset line column width) else 0
     x := - input.x bounds.x
     index := offset
-    while (and (< index (length line))
-        (> x (+ (text-column (slice-text line offset index) 0) (if (and (>= column 0) (> index column)) 1 else 0)))) {
+    ; A click on a character puts the caret before it.
+    while (and (< index (length line)) (>= x (text-column (slice-text line offset (+ index 1)) 0))) {
         index += 1
     }
     position := index
