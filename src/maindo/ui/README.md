@@ -14,7 +14,9 @@
 | `uiControls.maindo` | Provides basic controls and text widgets such as buttons, labels, checkboxes, switches, and headings. |
 | `uiChoices.maindo` | Implements tabs, combo boxes, and multiselect controls, with shared keyboard and disclosure behavior. |
 | `uiScrolling.maindo` | Defines scroll panels, scroll areas, and scrollbars with clamped positions and track interaction. |
-| `uiEditors.maindo` | Implements text input and code editors, including selection, undo and redo, and editor state and text storage. |
+| `uiKeymaps.maindo` | Binds key sequences in Emacs notation to command names, with prefix keys and keymaps that inherit from parents. |
+| `uiEditing.maindo` | Defines editor state and the Emacs editing commands (motion, mark, kill ring, undo, search, arguments) and the default keymaps. |
+| `uiEditors.maindo` | Implements text fields, multiline fields, code editors, and rope editors, which run their keys through a keymap. |
 | `uiNumbers.maindo` | Builds numeric fields on the editor machinery and reconciles entered text with numeric values. |
 | `uiDates.maindo` | Defines duration, time, and calendar models and the controls that edit them. |
 | `uiComposites.maindo` | Composes controls into cards, sections, lists, toolbars, and nested menus. |

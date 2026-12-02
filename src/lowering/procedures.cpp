@@ -173,13 +173,7 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
     auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
     if (native_emission) function.make_local();
     if (method && names.empty())
-    {
-        MethodCandidate candidate{&function, {}};
-        for (const auto &parameter : definition.parameters)
-            candidate.parameters.push_back(parameter.annotation ? *parameter.annotation : Type{"Object", {}});
-        method_candidates[*method].push_back(std::move(candidate));
         record_numeric_method(code, *method, scope, definition, function);
-    }
     auto local = definition;
     local.space = scope.space;
     local.document = scope.document;

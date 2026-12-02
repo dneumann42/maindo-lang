@@ -70,7 +70,6 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
             if (const auto *entry = own(active, name); entry && entry->function)
                 procedure(*entry->function, *entry->definition, {}, name);
     lower_reachable_definitions();
-    optimize_dispatch();
     finish_integer_functions();
     return module.str();
 }

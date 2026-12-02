@@ -60,6 +60,8 @@ struct Widget [
     text String = ""
     role WidgetRole = plain-role
     focusable Boolean = false
+    ; A widget that captures Tab receives it as a key before Tab moves focus.
+    captures-tab Boolean = false
     tab-index Number = 0
     enabled Boolean = true
     emits (List EventKind) = []

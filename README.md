@@ -80,7 +80,7 @@ enter `reload Counter` to compile and publish the replacement. Use
 `include Counter` to bring the module’s exports into the unqualified REPL scope.
 
 The interactive terminal shows project modules in a sidebar. Select a module
-and click **Use**, **Reload**, or **Include**. **Ctrl+B** toggles the module view.
+and click **Use**, **Reload**, or **Include**. **C-x C-b** toggles the module view.
 
 The search box at the top of the sidebar looks through every module's
 definitions. Modules with matching definitions open and show only those
@@ -88,13 +88,18 @@ definitions. Enter in the search box edits the first match, and **Escape**
 clears it.
 
 Click a definition to edit it. The REPL selects its module with `in-module`
-and puts the definition's source in the prompt. A definition that spans lines
-gets a multi-line prompt, where Enter starts a new line and **Alt+Enter** runs
-it. **Alt+Enter** in a one-line prompt starts a second line.
+and puts the definition's source in the prompt.
+
+The prompt is a code editor with Emacs keys. **Return** starts a new line,
+and **Alt+Return** runs the input.
+**Up** and **Down** move between lines and reach the history from the first
+and last lines, and **M-p** and **M-n** always browse it. **C-d** on an empty
+prompt and **C-x C-c** exit. The footer shows a pending prefix such as `C-x-`,
+the incremental search, and command messages, as Emacs's echo area does.
 
 A definition that runs but differs from its file is *staged*. The badge on the
 right of the top bar counts staged definitions, and the sidebar marks them
-with ●. **Save**, or **Ctrl+S**, writes each one in place of the definition
+with ●. **Save**, or **C-x C-s**, writes each one in place of the definition
 with the same name in its module's file, or at the end of the file for a new
 one. Nothing is written until you save. Running a definition that matches its
 file unstages it, and `reload` drops the module's staged definitions. With
@@ -134,6 +139,41 @@ the next such line. `in-module` alone returns to the REPL's own scope. Input
 that starts with its own `in-module` line runs in the module it names and
 leaves the selection unchanged. `reload`, `use`, and `include` act on the
 REPL session whichever module is selected.
+
+### Editing keys
+
+Text fields, multiline fields, code editors, and the REPL prompt share one
+editor with Emacs keys: motion (`C-f`, `M-f`, `C-n`, `C-a`, `M-<`, `M-}`,
+`C-M-f`), the mark and region (`C-SPC`, `C-x C-x`, `C-x h`), the kill ring
+(`C-k`, `M-d`, `C-w`, `M-w`, `C-y`, `M-y`), undo (`C-/`) and redo (`C-?`,
+`C-M-_`), prefix arguments (`C-u`, `M-5`, `M--`), incremental search (`C-s`,
+`C-r`), transposition and case (`C-t`, `M-t`, `M-u`, `M-c`), indentation and
+comments (`TAB`, `C-x TAB`, `M-;`, `C-x C-;`), `C-q`, `M-z`, `M-g g`, and more.
+Shift with a motion key extends the selection, and typing replaces an active
+region.
+
+Each key runs a named command through a keymap, and the bindings and
+commands are Maindo code in `src/maindo/ui/uiEditing.maindo`. A program can
+define its own commands and keymaps. A keymap that does not bind a key asks
+its parents. A command that no editor defines is emitted as
+`ui.editor-command`, so the widgets around the editor can run it:
+
+```maindo
+use maindo.Ui as ui
+use maindo.Ui import [EditorContext EditorCommandRequest]
+
+ui.define-editor-command "insert-todo" (lambda ctx EditorContext n Number {
+    ui.insert-text ctx "; TODO: "
+}) (writes = true)
+
+keys := ui.make-keymap [ui.editor-keymap]
+ui.bind-keys keys ["C-c t" "insert-todo" "C-c C-c" "compile-buffer"]
+; ui.code-editor "source" text state (keymap = keys)
+; event ui.editor-command delivery { ... } runs compile-buffer.
+```
+
+Single-line fields use `ui.field-keymap`, where Return commits and Up and Down
+go to the enclosing widgets. Binding a key to `"pass"` hands it on the same way.
 
 ### Attach to a running program over HTTP
 
@@ -357,16 +397,16 @@ terminal and the REPL in another, then change the program's code while it runs.
    fun project-label project String -> String { interpolate "• " project }
    ```
 
-   Change `"• "` to `"★ "` and press Enter. The program's list uses the new
+   Change `"• "` to `"★ "` and press **Alt+Return**. The program's list uses the new
    label. The badge on the right of the top bar counts the staged definitions,
    including those from steps 4 and 6, and the sidebar marks `project-label ●`.
    Click `view` in the sidebar to edit a definition that spans lines. Press
-   **Alt+Enter** to run it.
+   **Alt+Return** to run it.
 
-   Press **Ctrl+S** or click **Save**. The REPL writes every staged definition
+   Press **C-x C-s** or click **Save**. The REPL writes every staged definition
    to its file and reports each file it changed, and the badge reads
    **✓ saved**. Run `git diff examples/project-manager` to see the changes.
-9. Press **Ctrl+Q** in the program and **Ctrl+D** in the REPL to quit. Delete
+9. Press **Ctrl+Q** in the program and **C-x C-c** in the REPL to quit. Delete
    `examples/project-manager/workspace/` to remove the generated projects; Git
    ignores that directory. Run `git checkout examples/project-manager` to undo
    step 5 and the saved definitions.

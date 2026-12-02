@@ -2,7 +2,7 @@ require std as s
 use s.Term as term
 use maindo.Layout import [Viewport Extent]
 use maindo.Ui as view-ui
-use maindo.Ui import [Disclosure EditorState CalendarDate Caret build-view]
+use maindo.Ui import [Disclosure EditorState CalendarDate Caret build-view Keymap EditorCommandRequest]
 use maindo.Ui import [ui EventDelivery handle-event to-widget Widget driver-viewport
     measure-text present next-input Ui Mounted Input]
 use maindo.Tui as tui
@@ -215,15 +215,18 @@ view-ui.set-focus app tree.children.[3].key
 view-ui.dispatch-input app (view-ui.key-input "up")
 assert (== (@ number-value) 6)
 
+; C-x h marks the whole buffer, and typing replaces the region. C-/ undoes
+; and C-M-_ redoes.
 view-ui.set-focus app tree.children.[4].key
-view-ui.dispatch-input app (view-ui.key-input "ctrl-a")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
+view-ui.dispatch-input app (view-ui.key-input "h" "h")
 view-ui.dispatch-input app (view-ui.key-input "é" "é")
 view-ui.dispatch-input app (view-ui.key-input "enter")
 view-ui.dispatch-input app (view-ui.key-input "t" "t")
 assert (== (@ document) "é\nt")
-view-ui.dispatch-input app (view-ui.key-input "ctrl-z")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-_")
 assert (== (@ document) "é\n")
-view-ui.dispatch-input app (view-ui.key-input "ctrl-y")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-alt-_")
 assert (== (@ document) "é\nt")
 assert (== (term.key-sequence-name "[1;2D") "shift-left")
 
@@ -256,7 +259,8 @@ view-ui.rope-replace source 4 7 "three"
 assert (== (view-ui.rope-text source) "one\nthree")
 tree @= view-ui.draw driver app (view-ui.rope-editor "source" source editor 14 3)
 view-ui.set-focus app tree.children.[0].key
-view-ui.dispatch-input app (view-ui.key-input "ctrl-a")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
+view-ui.dispatch-input app (view-ui.key-input "h" "h")
 view-ui.dispatch-input app (view-ui.key-input "X" "X")
 assert (== (view-ui.rope-text source) "X")
 
@@ -483,3 +487,211 @@ assert (== (view-ui.widget-face caret-app caret-field) "fghijkl")
 assert (== (check-type (view-ui.widget-caret caret-app caret-field) Caret).column 7)
 view-ui.blur caret-app
 assert (== (view-ui.widget-caret caret-app caret-field) nothing)
+
+; Terminal keys are named for their Ctrl and Alt chords, including the
+; kitty keyboard protocol's and modifyOtherKeys' reports of Ctrl+Enter.
+assert (== (term.key-name (byte 6)) "ctrl-f")
+assert (== (term.key-name (byte 31)) "ctrl-_")
+assert (== (term.modified-key-name "[13;5u") "ctrl-enter")
+assert (== (term.modified-key-name "[27;5;13~") "ctrl-enter")
+assert (== (term.modified-key-name "[102;3u") "alt-f")
+assert (== (term.modified-key-name "[1;5D") "ctrl-left")
+assert (== (term.modified-key-name "[3;5~") "ctrl-delete")
+assert (== (view-ui.emacs-key "ctrl-enter") "C-RET")
+assert (== (view-ui.emacs-key "ctrl-alt-f") "C-M-f")
+assert (== (view-ui.emacs-key "alt-shift-f") "M-F")
+assert (== (view-ui.emacs-key "ctrl-shift-left") "C-S-<left>")
+assert (== (view-ui.emacs-key "shift-a") "A")
+assert (== (view-ui.emacs-key "shift-tab") "<backtab>")
+assert (== (view-ui.emacs-key "page-up") "<prior>")
+assert (== (view-ui.emacs-key "alt--") "M--")
+
+; Keymaps bind sequences, and a keymap falls back on its parents.
+base-map := (view-ui.make-keymap)
+view-ui.bind-key base-map "C-x C-f" "find-file"
+view-ui.bind-key base-map "C-f" "forward-char"
+child-map := view-ui.make-keymap [base-map]
+view-ui.bind-key child-map "C-x C-s" "save-buffer"
+assert (== (view-ui.keymap-lookup child-map ["C-x" "C-s"]) "save-buffer")
+assert (== (view-ui.keymap-lookup child-map ["C-x" "C-f"]) "find-file")
+assert (== (view-ui.keymap-lookup child-map ["C-f"]) "forward-char")
+assert (is (view-ui.keymap-lookup child-map ["C-x"]) Keymap)
+assert (== (view-ui.keymap-lookup child-map ["C-q"]) nothing)
+
+; The editor's Emacs keys.
+emacs-app := (ui)
+emacs-driver := tui.terminal-driver (term.virtual-term-buffer 40 8)
+emacs-text := &+ ""
+emacs-state := (EditorState)
+emacs-commits := &+ 0
+emacs-tree := view-ui.draw emacs-driver emacs-app (view-ui.handle-events {
+    event view-ui.committed delivery { emacs-commits @= (+ (@ emacs-commits) 1) }
+    view-ui.code-editor "emacs" emacs-text emacs-state 30 5
+})
+view-ui.set-focus emacs-app emacs-tree.children.[0].key
+press := lambda name String {
+    text := if (== (length name) 1) name else ""
+    view-ui.dispatch-input emacs-app (view-ui.key-input name text)
+    nothing
+}
+; The file binds items to a list above, so walk the characters by index.
+type-text := lambda text String {
+    all := characters text
+    for index (range 0 (length all)) {
+        piece := concat-text [all.[index]]
+        press (if (== piece " ") "space" else piece)
+    }
+    nothing
+}
+reset := lambda text String caret Number {
+    emacs-text @= text
+    view-ui.select-text emacs-state caret caret
+    nothing
+}
+caret-at := lambda -> Number { view-ui.editor-caret emacs-state (@ emacs-text) }
+
+type-text "hello world"
+assert (== (@ emacs-text) "hello world")
+press "ctrl-a"
+assert (== (caret-at) 0)
+press "alt-f"
+assert (== (caret-at) 5)
+press "ctrl-e"
+assert (== (caret-at) 11)
+press "alt-b"
+assert (== (caret-at) 6)
+; Typed characters undo as one step.
+press "ctrl-_"
+assert (== (@ emacs-text) "")
+
+; Return starts a new line and Alt+Return commits.
+reset "a" 1
+press "enter"
+assert (== (@ emacs-text) "a\n")
+press "alt-enter"
+assert (== (@ emacs-commits) 1)
+assert (== (@ emacs-text) "a\n")
+
+; Killing and yanking: kills in a row join, and M-y cycles the ring.
+reset "one two three" 0
+press "alt-d"
+press "alt-d"
+assert (== (@ emacs-text) " three")
+press "ctrl-e"
+press "ctrl-y"
+assert (== (@ emacs-text) " threeone two")
+reset "alpha\nbeta" 0
+press "ctrl-k"
+assert (== (@ emacs-text) "\nbeta")
+press "ctrl-k"
+assert (== (@ emacs-text) "beta")
+press "ctrl-y"
+assert (== (@ emacs-text) "alpha\nbeta")
+reset "x" 1
+press "ctrl-y"
+press "alt-y"
+assert (== (@ emacs-text) "xone two")
+
+; The mark and the region.
+reset "abc def" 0
+press "ctrl-space"
+press "alt-f"
+press "ctrl-w"
+assert (== (@ emacs-text) " def")
+press "ctrl-g"
+
+; Lines keep their column, and C-u repeats a command.
+reset "abcd\nx\nabcd" 3
+press "ctrl-n"
+press "ctrl-n"
+assert (== (caret-at) 10)
+reset "abcdef" 0
+press "ctrl-u"
+press "ctrl-f"
+assert (== (caret-at) 4)
+press "ctrl-u"
+press "2"
+press "ctrl-b"
+assert (== (caret-at) 2)
+press "alt-3"
+press "x"
+assert (== (@ emacs-text) "abxxxcdef")
+
+; Transposing and changing case.
+reset "ab" 1
+press "ctrl-t"
+assert (== (@ emacs-text) "ba")
+reset "one two" 3
+press "alt-t"
+assert (== (@ emacs-text) "two one")
+reset "hello there" 0
+press "alt-u"
+press "alt-c"
+assert (== (@ emacs-text) "HELLO There")
+reset "first\nsecond" 7
+press "ctrl-x"
+press "ctrl-t"
+assert (== (@ emacs-text) "second\nfirst")
+
+; Balanced expressions, indentation and comments.
+reset "(a (b c)) d" 0
+press "ctrl-alt-f"
+assert (== (caret-at) 9)
+press "ctrl-alt-b"
+assert (== (caret-at) 0)
+reset "fun f {" 7
+press "enter"
+assert (== (@ emacs-text) "fun f {\n    ")
+reset "x := 1" 0
+press "ctrl-x"
+press "ctrl-;"
+assert (== (@ emacs-text) "; x := 1")
+reset "x := 1" 0
+press "tab"
+assert (== (@ emacs-text) "    x := 1")
+
+; Incremental search.
+reset "find the second the" 0
+press "ctrl-s"
+type-text "the"
+assert (== (caret-at) 8)
+press "ctrl-s"
+assert (== (caret-at) 19)
+press "enter"
+press "ctrl-x"
+press "ctrl-x"
+assert (== (caret-at) 0)
+
+; An undefined key after a prefix is consumed, and the status shows it.
+reset "" 0
+press "ctrl-x"
+assert (== (view-ui.editor-status emacs-state) "C-x-")
+press "q"
+assert (== (@ emacs-text) "")
+
+; Commands that the editor does not define go to the enclosing widgets.
+custom-map := view-ui.make-keymap [view-ui.editor-keymap]
+view-ui.bind-key custom-map "C-c C-c" "custom-run"
+requested := &+ ""
+custom-tree := view-ui.draw emacs-driver emacs-app (view-ui.handle-events {
+    event view-ui.editor-command delivery {
+        requested @= (check-type (view-ui.payload delivery) EditorCommandRequest).name
+    }
+    view-ui.code-editor "custom" emacs-text emacs-state 30 5 (keymap = custom-map)
+})
+view-ui.set-focus emacs-app custom-tree.children.[0].key
+press "ctrl-c"
+press "ctrl-c"
+assert (== (@ requested) "custom-run")
+
+; A text field commits on Return and passes Up on.
+field-text := &+ "q"
+field-commits := &+ 0
+field-tree := view-ui.draw emacs-driver emacs-app (view-ui.handle-events {
+    event view-ui.committed delivery { field-commits @= (+ (@ field-commits) 1) }
+    view-ui.text-field "field" field-text 10
+})
+view-ui.set-focus emacs-app field-tree.children.[0].key
+press "enter"
+assert (== (@ field-commits) 1)
+assert (not (view-ui.dispatch-input emacs-app (view-ui.key-input "up")))

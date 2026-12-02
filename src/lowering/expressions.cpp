@@ -435,11 +435,6 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     else
         callable = expression(code, scope, p.front());
     push_arguments(code, scope, args, p);
-    if (auto *site = dispatch_site(scope, p, target))
-    {
-        trace_site(code);
-        return *emit_call(code, *site, {callable, args});
-    }
     return runtime(code, "md_invoke", {callable, args});
 }
 }

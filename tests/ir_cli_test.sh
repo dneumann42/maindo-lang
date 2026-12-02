@@ -522,8 +522,6 @@ assert (== (score 1) 20)
 echo "dispatch checked"
 MAINDO
 [ "$("$maindo" --run --no-eval --emit-ir "$dispatch_ir" "$dispatch_source")" = 'dispatch checked' ]
-grep -F 'call ptr @"md_dispatch_prepare"' "$dispatch_ir" >/dev/null
-grep -F 'invoke ptr @"maindo.lambda.' "$dispatch_ir" >/dev/null
 
 native_source="$fixture/project/src/native-scalars.maindo"
 native_ir="$fixture/native-scalars.ll"

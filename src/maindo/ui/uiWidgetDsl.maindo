@@ -10,7 +10,7 @@ fun widget-property-code target name String value {
     layout := member-code target (symbol "layout")
     when (== name "direction") { ^ `($set-field ~(member-code layout (symbol "direction")) ~value) }
     unless (one-of name ["id" "layout" "text" "tooltip" "scroll-offset" "wrap" "face" "caret" "role" "focusable"
-                         "tab-index" "enabled"]) {
+                         "captures-tab" "tab-index" "enabled"]) {
         ^ layout-property-code layout name value
     }
     `($set-field ~(member-code target (symbol name)) ~value)

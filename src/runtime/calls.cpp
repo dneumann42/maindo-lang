@@ -90,13 +90,12 @@ Box *invoke_boxed(const Callable &callable, Box *args)
     return box((*callable.value)(std::move(values.edit_list())));
 }
 
-Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic, NativeProcedure candidate)
+Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic)
 {
     auto target = [&] {
-        try { return maindo::prepare_dispatch(generic, args->value.get_if<List>()->items, candidate); }
+        try { return maindo::prepare_dispatch(generic, args->value.get_if<List>()->items); }
         catch (...) { md_drop(args); md_drop(callable); throw; }
     }();
-    if (target.direct) return nullptr;
     md_drop(callable);
     return invoke_boxed(target.implementation, args);
 }
@@ -105,7 +104,7 @@ Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic, Native
 extern "C" Box *md_invoke(Box *callable, Box *args)
 {
     if (const auto *generic = immediate(callable) ? nullptr : callable->value.get_if<GenericRef>())
-        return invoke_dispatch(callable, args, *generic, nullptr);
+        return invoke_dispatch(callable, args, *generic);
     auto function = take(callable);
     if (const auto *target = function.get_if<Callable>())
         return invoke_boxed(*target, args);
@@ -113,16 +112,3 @@ extern "C" Box *md_invoke(Box *callable, Box *args)
     return box(maindo::invoke(function, std::move(values.edit_list())));
 }
 
-// A null result hands the original arguments to the direct IR call.
-extern "C" Box *md_dispatch_prepare(Box *callable, Box *args, NativeProcedure candidate)
-{
-    if (const auto *generic = immediate(callable) ? nullptr : callable->value.get_if<GenericRef>())
-        return invoke_dispatch(callable, args, *generic, candidate);
-    return md_invoke(callable, args);
-}
-
-extern "C" Box *md_dispatch_finish(Box *callable, Box *result)
-{
-    md_drop(callable);
-    return result;
-}

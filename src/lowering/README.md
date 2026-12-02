@@ -16,7 +16,7 @@ Lowering takes a source library and turns it into an LLVM module. It owns progra
 | `procedures.cpp` | Lowers parameters, function bodies, and closure captures into callable native procedures. |
 | `expressions.cpp` | Lowers literals, forms, references, member access, assignments, and calls, choosing direct or runtime operations where applicable. |
 | `control_flow.cpp` | Emits block sequencing, branches, loops, exception paths, and cleanup for local values. |
-| `dispatch.cpp` | Builds guarded generic-call wrappers and records recognized numeric methods for integer and layout fast paths. |
+| `dispatch.cpp` | Records recognized numeric methods for integer and layout fast paths. |
 | `integers.cpp` | Uses the native integer planner to emit integer procedures and guarded fast paths with boxed fallback. |
 | `ir.cpp` | Provides helpers for emitting runtime calls, constants, source annotations, and control transfers through the IR builder. |
 

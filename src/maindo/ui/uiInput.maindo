@@ -167,8 +167,14 @@ fun dispatch-key app Ui input Input -> Boolean {
             dismiss-overlay app overlay
         }
     }
-    when (== input.name "tab") { focus-next app, ^ true }
-    when (== input.name "shift-tab") { focus-prev app, ^ true }
+    when (one-of input.name ["tab" "shift-tab"]) {
+        focused-entry := find-widget app (@ app.focus)
+        when (and (== overlay nothing) (not (== focused-entry nothing)) focused-entry.widget.captures-tab) {
+            when (send-input app (@ app.focus) key-event input overlay) { ^ true }
+        }
+        if (== input.name "tab") (focus-next app) else (focus-prev app)
+        ^ true
+    }
     root := scene app
     when (== root nothing) { ^ false }
     key := @ app.focus

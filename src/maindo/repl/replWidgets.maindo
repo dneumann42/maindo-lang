@@ -1,5 +1,5 @@
 use maindo.Ui as ui
-use maindo.Ui import [Widget WidgetRole EditorState EventAction EventDelivery]
+use maindo.Ui import [Widget WidgetRole EditorState EventAction EventDelivery Keymap]
 use maindo.Layout import [grow Edges px]
 use maindo.LayoutResolve import [larger smaller]
 use maindo.ReplEval import [repl-title repl-prompt]
@@ -32,14 +32,17 @@ ui.widget repl-heading title String -> Widget {
     }
 }
 
-ui.widget repl-shortcuts width Number multiline Boolean -> Widget {
+; The footer shows the prompt's status, such as a pending C-x or a search,
+; and otherwise the main keys.
+ui.widget repl-shortcuts width Number status String -> Widget {
     ui.box {
         text = cond {
-            multiline = (if (>= width 52) "Alt+Enter Run  PgUp/PgDn Scroll  ^S Save  ^D Exit" else "Alt+Enter Run  ^S Save")
-            (>= width 62) = "↑/↓ History  PgUp/PgDn Scroll  ^B Modules  ^S Save  ^D Exit"
-            true = "PgUp/PgDn Scroll  ^S Save  ^D Exit"
+            (not (== status "")) = status
+            (>= width 72) = "M-RET Run  M-p/M-n History  C-x C-s Save  C-x C-b Modules  C-x C-c Exit"
+            (>= width 46) = "M-RET Run  M-p/M-n History  C-x C-s Save"
+            true = "M-RET Run  C-x C-s Save"
         }
-        role = ui.muted-role
+        role = (if (== status "") ui.muted-role else ui.heading-role)
         height = 1
         wrap = false
     }
@@ -54,9 +57,11 @@ ui.widget repl-transcript text String rows Number -> Widget {
     }
 }
 
-; Input that spans lines gets an editor of that many rows, where Enter starts
-; a new line and Alt+Enter submits.
-ui.widget repl-input id String value &+String editor EditorState width Number (prefix String = "") (rows Number = 1) -> Widget {
+; The prompt is a code editor with keymap, where Return starts a new line
+; and Alt+Return submits. Without a keymap it is a field that
+; Return submits, for reading a line of input.
+ui.widget repl-input id String value &+String editor EditorState width Number (prefix String = "") (rows Number = 1) \
+    (keymap (| Keymap Nothing) = nothing) -> Widget {
     field-width := - width (length prefix)
     ui.row {
         height = rows
@@ -69,10 +74,10 @@ ui.widget repl-input id String value &+String editor EditorState width Number (p
                 wrap = false
             }
         }
-        if (> rows 1) {
-            ui.multiline-field id value editor field-width rows 1
-        } else {
+        if (== keymap nothing) {
             ui.text-field id value field-width (state = editor) (tab-index = 1)
+        } else {
+            ui.code-editor id value editor field-width rows (tab-index = 1) (keymap = keymap)
         }
     }
 }
@@ -156,6 +161,8 @@ struct ReplScreen [
     input &+String
     input-rows Number
     editor EditorState
+    keymap Keymap
+    status String
     staged Number
     selected Number
     select (Number -> Nothing)
@@ -167,6 +174,7 @@ struct ReplScreen [
     toggle-modules EventAction
     submit EventAction
     keys EventAction
+    commands EventAction
     wheel EventAction
 ]
 
@@ -571,6 +579,8 @@ ui.widget repl-screen model ReplScreen -> Widget {
         when (and (not (== focused nothing)) (== focused.widget.id "input")) { ui.handle-event model.submit delivery }
     }
     event ui.key-event delivery { ui.handle-event model.keys delivery }
+    ; Keys in the prompt that name REPL commands, such as C-x C-s.
+    event ui.editor-command delivery { ui.handle-event model.commands delivery }
     edge := panel-edge model.width model.rows
     ui.column {
         width = (grow)
@@ -604,11 +614,11 @@ ui.widget repl-screen model ReplScreen -> Widget {
         }
         if model.framed-input {
             outlined model.input-width model.input-rows 1 true true true \
-                (repl-input "input" model.input model.editor (- model.input-width 2) (join-text " " (repl-prompt)) model.input-rows)
+                (repl-input "input" model.input model.editor (- model.input-width 2) (join-text " " (repl-prompt)) model.input-rows model.keymap)
         } else {
             repl-input "input" model.input model.editor model.input-width \
-                (if (>= model.input-width (+ 3 (length (repl-prompt)))) (repl-prompt) else "") model.input-rows
+                (if (>= model.input-width (+ 3 (length (repl-prompt)))) (repl-prompt) else "") model.input-rows model.keymap
         }
-        when model.footer { repl-shortcuts model.input-width (> model.input-rows 1) }
+        when model.footer { repl-shortcuts model.input-width model.status }
     }
 }

@@ -149,25 +149,12 @@ struct Space
 
 using GenericBinding = std::pair<const Space *, std::string>;
 
-struct MethodCandidate
-{
-    Function *function;
-    std::vector<Type> parameters;
-};
-
 struct IntegerFunction
 {
     const Definition *definition;
     IntPlan::Names names;
     IntPlan plan;
     Function *native = nullptr;
-};
-
-struct DispatchSite
-{
-    GenericBinding binding;
-    std::vector<Type> arguments;
-    Function *wrapper;
 };
 
 struct Code
@@ -430,14 +417,6 @@ private:
     std::optional<GenericBinding> generic_binding(const Scope &scope, const Node &callee,
                                                   const Entry *entry);
 
-    // Hints rank native candidates. Runtime dispatch remains authoritative,
-    // including for structural types, imported code, and redefined methods.
-    static bool dispatch_subtype(const Type &actual, const Type &expected);
-
-    Function *dispatch_site(const Scope &scope, const std::vector<Node> &parts, const Entry *entry);
-
-    void optimize_dispatch();
-
     void record_numeric_method(Code &code, const GenericBinding &binding, const Scope &scope,
                                const Definition &definition, Function &function);
 
@@ -493,9 +472,6 @@ private:
     std::map<const Node *, Type> inferred_types;
     std::map<std::uint32_t, Function *> integer_primitives;
     std::set<GenericBinding> generic_bindings;
-    std::map<GenericBinding, std::vector<MethodCandidate>> method_candidates;
-    std::vector<DispatchSite> dispatch_sites;
-    std::map<std::pair<GenericBinding, std::vector<std::string>>, Function *> dispatch_wrappers;
 
     llvm_ir::Module module;
     bool eval_enabled;

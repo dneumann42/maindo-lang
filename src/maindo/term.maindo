@@ -18,7 +18,7 @@ export [
     scroll-up scroll-down set-scroll-region reset-scroll-region
     enter-alternate-screen exit-alternate-screen
     enter-raw-mode exit-raw-mode with-raw-mode raw-mode-active
-    read-byte read-char read-key key-name key-sequence-name reset-style
+    read-byte read-char read-key key-name key-sequence-name modified-key-name reset-style
 
     term-write term-put-cells term-put-grid term-put-row term-cursor term-read-key
     term-clear term-erase-line
@@ -421,30 +421,88 @@ fun read-tail count Number -> String {
     read-tail-until count (lambda next { false })
 }
 
+; The name of a key that the terminal sends as one character. Control
+; characters name their Ctrl chord. Carriage return is Enter and line feed is
+; Ctrl+J, as in raw mode.
 fun key-name text String -> String {
     when (== text "") { ^ "eof" }
+    code := codepoint text.[0]
     cond {
         (== text "\t")             = "tab"
         (== text " ")              = "space"
-        (== text (byte 13))        = "enter"
-        (== text (byte 10))        = "enter"
-        (== text (byte 8))         = "backspace"
-        (== text (byte 127))       = "backspace"
-        (== text (byte 27))        = "escape"
-        (== text (byte 0))         = "ctrl-space"
-        (== text (byte 2))         = "ctrl-b"
-        (== text (byte 3))         = "ctrl-c"
-        (== text (byte 4))         = "ctrl-d"
-        (== text (byte 1))         = "ctrl-a"
-        (== text (byte 5))         = "ctrl-e"
-        (== text (byte 17))         = "ctrl-q"
-        (== text (byte 19))         = "ctrl-s"
-        (== text (byte 22))         = "ctrl-v"
-        (== text (byte 24))         = "ctrl-x"
-        (== text (byte 25))         = "ctrl-y"
-        (== text (byte 26))         = "ctrl-z"
+        (== code 13)               = "enter"
+        (== code 8)                = "backspace"
+        (== code 127)              = "backspace"
+        (== code 27)               = "escape"
+        (== code 0)                = "ctrl-space"
+        (and (>= code 1) (<= code 26)) = join-text "ctrl-" (char (+ code 96))
+        (== code 28)               = "ctrl-\\"
+        (== code 29)               = "ctrl-]"
+        (== code 30)               = "ctrl-^"
+        (== code 31)               = "ctrl-_"
         true                      = text
     }
+}
+
+; The prefix for an xterm modifier parameter, which is one more than the sum
+; of Shift 1, Alt 2 and Ctrl 4.
+fun modifier-prefix modifiers Number -> String {
+    bits := - modifiers 1
+    when (< bits 0) { ^ "" }
+    concat-text [
+        (if (== (% (// bits 4) 2) 1) "ctrl-" else "")
+        (if (== (% (// bits 2) 2) 1) "alt-" else "")
+        (if (== (% bits 2) 1) "shift-" else "")
+    ]
+}
+
+; The name of a key given by its Unicode code point, as the kitty keyboard
+; protocol and xterm's modifyOtherKeys report it.
+fun codepoint-key-name code Number -> String {
+    cond {
+        (== code 13)  = "enter"
+        (== code 9)   = "tab"
+        (== code 27)  = "escape"
+        (== code 127) = "backspace"
+        (== code 8)   = "backspace"
+        (== code 32)  = "space"
+        true          = concat-text [(char code)]
+    }
+}
+
+fun csi-parameter parameters (List String) index Number fallback Number -> Number {
+    when (>= index (length parameters)) { ^ fallback }
+    ; Kitty separates alternate keys and event types with colons.
+    number-or (split-text parameters.[index] ":").[0] fallback
+}
+
+; Name a CSI key sequence with modifiers, such as "[13;5u" for Ctrl+Enter or
+; "[27;5;13~" for the same key with modifyOtherKeys.
+fun modified-key-name tail String -> String {
+    size := length tail
+    when (< size 3) { ^ "unknown" }
+    final := slice-text tail (- size 1)
+    parameters := split-text (slice-text tail 1 (- size 1)) ";"
+    first := csi-parameter parameters 0 0
+    modifiers := csi-parameter parameters 1 1
+    base := cond {
+        (== final "u") = codepoint-key-name first
+        (and (== final "~") (== first 27)) = {
+            ^ join-text (modifier-prefix modifiers) (codepoint-key-name (csi-parameter parameters 2 0))
+        }
+        (== final "~") = key-sequence-name (interpolate "[" first "~")
+        (one-of final ["A" "B" "C" "D" "H" "F"]) = key-sequence-name (join-text "[" final)
+        (one-of final ["P" "Q" "R" "S"]) = key-sequence-name (join-text "O" final)
+        true = "unknown"
+    }
+    when (== base "unknown") { ^ base }
+    join-text (modifier-prefix modifiers) base
+}
+
+; Escape followed by a key is Alt with that key.
+fun alt-key-name text String -> String {
+    name := key-name text
+    if (starts-with name "ctrl-") (join-text "ctrl-alt-" (slice-text name 5)) else (join-text "alt-" name)
 }
 
 fun key-sequence-name tail String -> String {
@@ -517,29 +575,37 @@ fun read-key -> Key {
         ^ record [text = first, name = "escape"]
     }
     ; Terminals send Alt+Enter as escape followed by Enter.
-    when (one-of introducer [(byte 13) (byte 10)]) {
+    when (== introducer (byte 13)) {
         ^ record [text = (join-text first introducer), name = "alt-enter"]
     }
+    when (not (one-of introducer ["[" "O"])) {
+        text := input-character introducer
+        ^ record [text = (join-text first text), name = (alt-key-name text)]
+    }
     tail := introducer
-    when (== introducer "O") { tail @= join-text introducer (read-tail 1) }
+    when (== introducer "O") {
+        final := (read-tail 1)
+        when (== final "") { ^ record [text = (join-text first introducer), name = "alt-O"] }
+        tail @= join-text introducer final
+    }
     when (== introducer "[") {
         final := (read-tail 1)
+        when (== final "") { ^ record [text = (join-text first introducer), name = "alt-["] }
         when (== final "<") {
             ^ record [text = (join-text first (read-mouse-tail)), name = "mouse"]
         }
         tail @= join-text introducer final
         when (and (not (== final "")) (is-digit final.[0])) {
-            tail @= join-text tail (read-tail-until 12 (lambda next {
+            tail @= join-text tail (read-tail-until 24 (lambda next {
                 code := codepoint next.[0]
                 and (>= code 64) (<= code 126)
             }))
         }
     }
     when (== tail "[200~") { ^ record [text = (terminal-paste), name = "paste"] }
-    record [
-        text = (join-text first tail)
-        name = (key-sequence-name tail)
-    ]
+    name := key-sequence-name tail
+    when (== name "unknown") { name @= modified-key-name tail }
+    record [text = (join-text first tail), name = name]
 }
 
 ; ---------------------------------------------------------------------------

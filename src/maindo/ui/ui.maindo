@@ -19,7 +19,11 @@ export [Widget Mounted Ui EventKind EventState EventHandler EventDelivery EventR
     card card-panel stat-card card-row section prose labeled list-row list-card widget-list
     menu sub-menu tool-bar menu-item menu-separator scrollbar scroll-panel scroll-area set-scroll-position
     Rope rope rope-text rope-replace
-    EditorState editor-caret select-text committed multiline-field code-editor rope-editor
+    EditorState editor-caret editor-anchor select-text committed multiline-field code-editor rope-editor
+    line-start line-end vertical-caret editor-status
+    Keymap KeyBinding make-keymap bind-key bind-keys keymap-lookup keymap-dispatch emacs-key
+    EditorContext EditorCommand EditorCommandRequest editor-command define-editor-command find-editor-command
+    editor-command-names run-editor-command insert-text editor-keymap field-keymap kill-ring
     label button checkbox text-field text-link switch heading body-text caption overline badge spacer
     h1 h2 h3 h4 h5 h6 empty-slot
     NumberState number-field int-number-field
