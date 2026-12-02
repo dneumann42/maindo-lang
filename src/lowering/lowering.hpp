@@ -504,7 +504,6 @@ private:
     const Space *core = nullptr;
     std::map<const Function *, IntegerFunction> integer_functions;
     std::map<unsigned, Function *> integer_guards;
-    std::array<Function *, static_cast<unsigned>(IntegerOperator::Count)> integer_methods{};
     std::size_t next_integer_function = 0;
     // A generic a native region calls with Int arguments. Each site's entry
     // check stores the method it selected in the site's target global.

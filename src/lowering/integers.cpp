@@ -137,22 +137,12 @@ void Lowering::finish_integer_functions()
         auto allowed = Value::boolean(true);
         if (numeric_aliases_possible)
             allowed = *block->call(module.declare("md_native_int_types", IRType::integer(1)));
-        for (unsigned i = 0; i < integer_methods.size(); ++i)
+        for (unsigned i = 0; i < static_cast<unsigned>(IntegerOperator::Count); ++i)
         {
             if (!(operators & (1u << i))) continue;
             const auto name = core->key + "." + std::string(integer_generic(static_cast<IntegerOperator>(i)));
-            const auto valid = [&] {
-                if (native_emission)
-                {
-                    auto &test = module.declare("md_native_int_operator_at", IRType::integer(1),
-                                                {ptr(), ptr(), i64()});
-                    return *block->call(test, {literal_bytes(core->key), literal_bytes(name), size(i)});
-                }
-                if (!integer_methods[i]) return Value::boolean(false);
-                auto &test = module.declare("md_native_int_operator", IRType::integer(1), {ptr(), ptr(), ptr()});
-                return *block->call(test, {literal_bytes(core->key), literal_bytes(name),
-                                          integer_methods[i]->address()});
-            }();
+            auto &test = module.declare("md_native_int_operator", IRType::integer(1), {ptr(), ptr(), i64()});
+            const auto valid = *block->call(test, {literal_bytes(core->key), literal_bytes(name), size(i)});
             allowed = block->binary(llvm_ir::IntOp::And, allowed, valid);
         }
         block->ret(allowed);

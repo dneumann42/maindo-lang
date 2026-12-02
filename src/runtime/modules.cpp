@@ -161,9 +161,17 @@ extern "C" bool md_native_int_types()
     return !maindo::named_type("Int") && !maindo::named_type("Number");
 }
 
-extern "C" bool md_native_int_operator(const char *space, const char *name, NativeProcedure expected)
+extern "C" void md_note_native_int_operator(std::uint64_t index, NativeProcedure operation)
 {
-    if (!modules->initialized.contains(space)) return false;
+    modules->integer_operators.at(index) = operation;
+}
+
+// Whether Core's operator generic name still selects the noted method for two
+// Ints, so a native region may inline the operator at index.
+extern "C" bool md_native_int_operator(const char *space, const char *name, std::uint64_t index)
+{
+    const auto expected = modules->integer_operators.at(index);
+    if (!expected || !modules->initialized.contains(space)) return false;
     const auto slot = modules->slots.find(name);
     if (slot == modules->slots.end()) return false;
     const auto *generic = slot->second.value.get_if<GenericRef>();
@@ -172,17 +180,6 @@ extern "C" bool md_native_int_operator(const char *space, const char *name, Nati
     static const std::vector<Object> arguments{Int{0}, Int{0}};
     try { return maindo::prepare_dispatch(*generic, arguments, expected).direct; }
     catch (const std::runtime_error &) { return false; }
-}
-
-extern "C" void md_note_native_int_operator(std::uint64_t index, NativeProcedure operation)
-{
-    modules->integer_operators.at(index) = operation;
-}
-
-extern "C" bool md_native_int_operator_at(const char *space, const char *name, std::uint64_t index)
-{
-    const auto expected = modules->integer_operators.at(index);
-    return expected && md_native_int_operator(space, name, expected);
 }
 
 extern "C" bool md_native_int_argument(Box *slot)

@@ -93,11 +93,7 @@ void Lowering::record_numeric_method(Code &code, const GenericBinding &binding, 
             parameter.name == primitive) return;
     }
     if (integer)
-    {
-        const auto index = static_cast<unsigned>(*op);
-        integer_methods[index] = &function;
-        effect(code, "md_note_native_int_operator", {size(index), function.address()});
-    }
+        effect(code, "md_note_native_int_operator", {size(static_cast<unsigned>(*op)), function.address()});
     if (layout != layout_operators.end())
         effect(code, "md_layout_operator", {size(layout - layout_operators.begin()), function.address()});
 }
