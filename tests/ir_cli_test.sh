@@ -669,3 +669,17 @@ fi
 grep -F 'integer overflow' "$fixture/error" >/dev/null
 grep -F 'at increment ' "$fixture/error" >/dev/null
 grep -F 'at outer ' "$fixture/error" >/dev/null
+
+# Overflow in a method a native region selected replays through the boxed path.
+if "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error" <<'MAINDO'
+generic scale Self -> Int
+method scale n Int -> Int { * n 4611686018427387904 }
+fun scaled n Int -> Int { scale n }
+echo (scaled 2)
+MAINDO
+then
+    exit 1
+fi
+grep -F 'integer overflow' "$fixture/error" >/dev/null
+grep -F 'at <lambda> ' "$fixture/error" >/dev/null
+grep -F 'at scaled ' "$fixture/error" >/dev/null

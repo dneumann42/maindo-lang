@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 
 namespace maindo
 {
@@ -23,13 +24,21 @@ struct IntPlan
     using Resolve = std::function<const llvm_ir::Function *(std::string_view, std::size_t)>;
     // Checks that a primitive or standard operator has its expected binding.
     using Available = std::function<bool(std::string_view, IntegerBinding)>;
+    // Resolution supplies the site of a generic called with Int arguments.
+    using ResolveGeneric = std::function<std::optional<unsigned>(std::string_view, std::size_t)>;
+    // The global holding the native method a site's entry check selected.
+    using SiteTarget = std::function<llvm_ir::Value(unsigned)>;
     std::map<const Node *, const llvm_ir::Function *> calls;
+    std::map<const Node *, unsigned> generic_calls;
     unsigned operators = 0;
+    // Every generic site the region can reach, including through its callees.
+    std::set<unsigned> sites;
 
     static std::optional<IntPlan> analyze(const Node &body, const Names &parameters,
-                                          const Resolve &resolve, const Available &available);
+                                          const Resolve &resolve, const Available &available,
+                                          const ResolveGeneric &resolve_generic);
     void emit(llvm_ir::Function &entry, const Node &body, const Names &parameters,
               const std::function<const llvm_ir::Function &(const llvm_ir::Function *)> &native,
-              const SourceText *document = nullptr) const;
+              const SiteTarget &site_target, const SourceText *document = nullptr) const;
 };
 }

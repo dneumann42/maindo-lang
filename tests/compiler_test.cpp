@@ -792,6 +792,97 @@ into-list (args)
     CHECK_THROWS_WITH(maindo::eval(Read("into-list (args) (args)")), "wrong argument count for command into-list");
 }
 
+TEST_CASE("Generic call sites follow method changes and rebinding")
+{
+    CHECK(maindo::eval(R"maindo(
+generic kind Self -> String
+method kind value Number -> String { "number" }
+fun classify value { kind value }
+fun repeat value times Int -> String {
+    result := ""
+    i := 0
+    while (< i times) {
+        set result (kind value)
+        set i (+ i 1)
+    }
+    result
+}
+
+; One call site sees each scalar shape in turn.
+assert (== (classify 1) "number")
+assert (== (classify 1.5) "number")
+assert (== (repeat 1 3) "number")
+
+; A narrower method registered later replaces the cached choice.
+register-typed-method kind [Int] (lambda value Int -> String { "int" })
+assert (== (classify 1) "int")
+assert (== (classify 1.5) "number")
+assert (== (repeat 1 3) "int")
+
+; Redefining a method for the same types takes effect on the next call.
+register-typed-method kind [Int] (lambda value Int -> String { "int again" })
+assert (== (repeat 1 3) "int again")
+
+; A method that captures runs through the regular path.
+suffix := "!"
+register-typed-method kind [Int] (lambda value Int -> String { "captured\(suffix)" })
+assert (== (repeat 1 3) "captured!")
+
+; Arguments with no scalar shape, and calls without a method, keep their behavior.
+assert (== (try { classify "text" } catch error { error }) "no applicable method for kind on (String)")
+assert (== (try { classify [1] } catch error { error }) "no applicable method for kind on (List)")
+
+; Rebinding a generic, which registers no method, still reaches the new generic.
+generic first Self -> String
+method first value Int -> String { "first" }
+generic second Self -> String
+method second value Int -> String { "second" }
+fun call-first value Int -> String { first value }
+assert (== (call-first 1) "first")
+set first second
+call-first 1
+)maindo") == Object{String{"second"}});
+}
+
+TEST_CASE("Native integer code calls the method a generic currently selects")
+{
+    CHECK(maindo::eval(R"maindo(
+generic step Self Self -> Int
+method step a Number b Number -> Int { 1 }
+fun total n Int -> Int {
+    sum := 0
+    i := 0
+    while (< i n) {
+        set sum (+ sum (step i 2))
+        set i (+ i 1)
+    }
+    sum
+}
+assert (== (total 10) 10)
+
+; A narrower method registered later is selected on the next entry.
+register-typed-method step [Int Int] (lambda a Int b Int -> Int { + a b })
+assert (== (total 4) 14)
+
+; Redefining it takes effect on the next entry too.
+register-typed-method step [Int Int] (lambda a Int b Int -> Int { * a b })
+assert (== (total 4) 12)
+
+; A method without a native integer entry keeps the boxed path.
+register-typed-method step [Int Int] (lambda a Int b Int -> Int { (length "abc") })
+assert (== (total 4) 12)
+
+; Recursion through a generic.
+generic fib Self -> Int
+method fib n Int -> Int {
+    if (< n 2) n else (+ (fib (- n 1)) (fib (- n 2)))
+}
+fun fib-of n Int -> Int { fib n }
+assert (== (fib-of 20) 6765)
+total 3
+)maindo") == Object{Number{9}});
+}
+
 TEST_CASE("Eval returns live values and keeps their compiled functions available")
 {
     const auto source = R"maindo(

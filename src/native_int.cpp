@@ -66,6 +66,7 @@ struct Analysis
 {
     const IntPlan::Resolve &resolve;
     const IntPlan::Available &available;
+    const IntPlan::ResolveGeneric &resolve_generic;
     IntPlan plan{};
 
     bool value(const Node &node, const LocalNames &names)
@@ -89,6 +90,11 @@ struct Analysis
         }
         else if (const auto *target = core ? nullptr : resolve(op, parts.size() - 1))
             plan.calls.emplace(&node, target);
+        else if (const auto site = core ? std::nullopt : resolve_generic(op, parts.size() - 1))
+        {
+            plan.generic_calls.emplace(&node, *site);
+            plan.sites.insert(*site);
+        }
         else
             return false;
         return std::ranges::all_of(std::span(parts).subspan(1), [&](const Node &arg) {
@@ -158,6 +164,7 @@ struct Emit
 {
     const IntPlan &plan;
     const std::function<const Function &(const Function *)> &native;
+    const IntPlan::SiteTarget &site_target;
     Function &function;
     Block *block;
     Block &bailout;
@@ -185,6 +192,18 @@ struct Emit
             for (std::size_t i = 1; i < parts.size(); ++i) args.push_back(value(parts[i], locals));
             args.push_back(failed.pointer());
             const auto result = *block->call(native(callee->second), args);
+            guard(block->load(failed));
+            return result;
+        }
+        if (auto site = plan.generic_calls.find(&node); site != plan.generic_calls.end())
+        {
+            std::vector<Value> args;
+            for (std::size_t i = 1; i < parts.size(); ++i) args.push_back(value(parts[i], locals));
+            args.push_back(failed.pointer());
+            // The entry check chose this method, and nothing in a native
+            // region can change the generic's methods before it returns.
+            const auto method = block->load(Address(IRType::pointer(), site_target(site->second)));
+            const auto result = block->call_pointer(method, IRType::integer(64), args);
             guard(block->load(failed));
             return result;
         }
@@ -325,9 +344,10 @@ bool exact_int(const std::shared_ptr<const ::Type> &type)
 }
 
 std::optional<IntPlan> IntPlan::analyze(const Node &body, const IntPlan::Names &parameters,
-                                        const Resolve &resolve, const Available &available)
+                                        const Resolve &resolve, const Available &available,
+                                        const ResolveGeneric &resolve_generic)
 {
-    Analysis analysis{resolve, available};
+    Analysis analysis{resolve, available, resolve_generic};
     LocalNames names(parameters.begin(), parameters.end());
     if (names.size() != parameters.size() || !analysis.statement(body, names, true)) return {};
     return std::move(analysis.plan);
@@ -335,7 +355,7 @@ std::optional<IntPlan> IntPlan::analyze(const Node &body, const IntPlan::Names &
 
 void IntPlan::emit(Function &entry, const Node &body, const Names &parameters,
                    const std::function<const Function &(const Function *)> &native,
-                   const SourceText *document) const
+                   const SiteTarget &site_target, const SourceText *document) const
 {
     Function::SourceScope source(entry, ir_source_note(document, body));
     auto &start = entry.add_block();
@@ -345,6 +365,6 @@ void IntPlan::emit(Function &entry, const Node &body, const Names &parameters,
     bailout.ret(Value::signed_int(IRType::integer(64), 0));
     Locals locals;
     for (std::size_t i = 0; i < parameters.size(); ++i) locals.emplace(parameters[i], entry.parameter(i));
-    Emit{*this, native, entry, &start, bailout, failed, document}.statement(body, locals, true);
+    Emit{*this, native, site_target, entry, &start, bailout, failed, document}.statement(body, locals, true);
 }
 }

@@ -9,7 +9,7 @@ This directory implements the runtime services that LLVM-generated Maindo code c
 | `boxes.hpp` | Defines boxed slots and the arena that gives live slots stable addresses and reuses released storage. |
 | `values.cpp` | Packs immediate values, manages boxed values and slots, creates borrows, and decodes and caches compiled constants. |
 | `arguments.cpp` | Builds argument and collection lists and binds positional, labelled, defaulted, and rest arguments for procedures. |
-| `calls.cpp` | Creates native closures, restores their owning program when called, executes primitives, and invokes callables or selected methods. |
+| `calls.cpp` | Creates native closures, restores their owning program when called, executes primitives, and invokes callables or selected methods. Resolution cells remember the method a generic call site selected for one scalar argument shape until the dispatch generation changes. |
 | `fields.cpp` | Implements member access, record and struct field updates, and reads and writes through references. |
 | `modules.cpp` | Manages module globals and initialization, runtime class and type declarations, integer fast-path state, and rollback of module reload bookkeeping. |
 | `eval.cpp` | Bridges compiled code and code compiled at run time through imported slots, tracked environment bindings, and saved eval functions, commands, and type scopes. |

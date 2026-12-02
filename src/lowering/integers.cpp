@@ -3,16 +3,69 @@
 
 namespace maindo::lowering_detail
 {
-bool Lowering::integer_signature(const Entry *entry)
+bool Lowering::integer_definition(const Definition &definition)
 {
-    if (!entry || !entry->function) return false;
-    const auto &definition = *entry->definition;
     const auto &result = definition.body->annotation;
     return (!result || exact_int(result) || *result == Type{"Number", {}}) &&
            std::ranges::all_of(definition.parameters, [](const Parameter &parameter) {
                return parameter.annotation && !parameter.fallback &&
                    (exact_int(parameter.annotation) || *parameter.annotation == Type{"Number", {}});
            });
+}
+
+bool Lowering::integer_signature(const Entry *entry)
+{
+    return entry && entry->function && integer_definition(*entry->definition);
+}
+
+std::optional<IntPlan> Lowering::plan_integer_function(const Scope &scope, const Definition &definition,
+                                                       const IntPlan::Names &parameters, const Entry *self,
+                                                       bool settled)
+{
+    // A redefinition replaces a live function's cell, so native code may
+    // call directly only into the function itself.
+    const auto resolve_call = [&](std::string_view name, std::size_t arity) -> const Function * {
+        const auto *callee = resolve(scope, name);
+        const bool callable = native_call_name(name) && integer_signature(callee) &&
+            callee->space == scope.space && (!live(*callee) || callee == self) &&
+            callee->definition->parameters.size() == arity;
+        return callable && (!settled || integer_functions.contains(callee->function)) ? callee->function : nullptr;
+    };
+    const auto available = [&](std::string_view name, IntegerBinding binding) {
+        const auto *target = resolve(scope, name);
+        if (binding == IntegerBinding::Primitive) return !target;
+        return core && target && target == own(*core, name);
+    };
+    // The method a generic selects is only known at run time, so the call
+    // goes through a site that the region's entry check fills.
+    const auto resolve_generic = [&](std::string_view name, std::size_t arity) -> std::optional<unsigned> {
+        const auto *target = resolve(scope, name);
+        if (!native_call_name(name) || !target || !generic_entry(*target) || arity == 0 ||
+            arity > max_scalar_shape_arguments)
+            return std::nullopt;
+        for (unsigned i = 0; i < integer_sites.size(); ++i)
+            if (integer_sites[i].generic == target && integer_sites[i].arity == arity) return i;
+        integer_sites.push_back({target, arity});
+        return static_cast<unsigned>(integer_sites.size() - 1);
+    };
+    auto plan = IntPlan::analyze(*definition.body, parameters, resolve_call, available, resolve_generic);
+    if (plan && settled)
+        for (const auto &[node, callee] : plan->calls)
+        {
+            const auto &called = integer_functions.at(callee).plan;
+            plan->operators |= called.operators;
+            plan->sites.insert(called.sites.begin(), called.sites.end());
+        }
+    return plan;
+}
+
+void Lowering::plan_integer_method(const Scope &scope, const Definition &definition, const Function &function)
+{
+    if (!integer_definition(definition)) return;
+    IntPlan::Names parameters;
+    for (const auto &parameter : definition.parameters) parameters.push_back(parameter.name);
+    if (auto plan = plan_integer_function(scope, definition, parameters, nullptr, true))
+        integer_functions.emplace(&function, IntegerFunction{&definition, std::move(parameters), std::move(*plan)});
 }
 
 void Lowering::prepare_integer_functions()
@@ -22,28 +75,13 @@ void Lowering::prepare_integer_functions()
     {
         Scope scope;
         scope.space = &space;
-        const Entry *caller = nullptr;
-        // A redefinition replaces a live function's cell, so native code may
-        // call directly only into the function itself.
-        const auto resolve_call = [&](std::string_view name, std::size_t arity) -> const Function * {
-            const auto *callee = resolve(scope, name);
-            return native_call_name(name) && integer_signature(callee) && callee->space == &space &&
-                (!live(*callee) || callee == caller) &&
-                callee->definition->parameters.size() == arity ? callee->function : nullptr;
-        };
-        const auto available = [&](std::string_view name, IntegerBinding binding) {
-            const auto *target = resolve(scope, name);
-            if (binding == IntegerBinding::Primitive) return !target;
-            return core && target && target == own(*core, name);
-        };
         for (const auto &[name, entry] : space.entries)
         {
             if (space.already_linked || !integer_signature(&entry)) continue;
-            caller = &entry;
             IntPlan::Names parameters;
             for (const auto &parameter : entry.definition->parameters)
                 parameters.push_back(parameter.name);
-            if (auto plan = IntPlan::analyze(*entry.definition->body, parameters, resolve_call, available))
+            if (auto plan = plan_integer_function(scope, *entry.definition, parameters, &entry, false))
                 integer_functions.emplace(entry.function, IntegerFunction{
                     &*entry.definition, std::move(parameters), std::move(*plan)});
         }
@@ -67,10 +105,16 @@ void Lowering::prepare_integer_functions()
                 continue;
             }
             auto operators = plan.operators;
+            auto sites = plan.sites;
             for (const auto &[node, callee] : plan.calls)
-                operators |= integer_functions.at(callee).plan.operators;
-            changed |= operators != plan.operators;
+            {
+                const auto &called = integer_functions.at(callee).plan;
+                operators |= called.operators;
+                sites.insert(called.sites.begin(), called.sites.end());
+            }
+            changed |= operators != plan.operators || sites != plan.sites;
             plan.operators = operators;
+            plan.sites = std::move(sites);
             ++it;
         }
     } while (changed);
@@ -83,7 +127,9 @@ void Lowering::finish_integer_functions()
             entry.plan.emit(*entry.native, *entry.definition->body, entry.names,
                             [&](const Function *callee) -> const Function & {
                                 return *integer_functions.at(callee).native;
-                            }, native_emission ? entry.definition->document : nullptr);
+                            },
+                            [&](unsigned site) { return integer_site_target(site); },
+                            native_emission ? entry.definition->document : nullptr);
 
     for (const auto &[operators, guard] : integer_guards)
     {
@@ -139,6 +185,15 @@ void Lowering::native_integer_entry(Code &code, const Scope &scope)
         const auto is_int = *call(code, "md_native_int_argument", IRType::integer(1),
                                    {scope.slots.find(name)->second});
         allowed = code.block->binary(llvm_ir::IntOp::And, allowed, is_int);
+    }
+    for (const auto site : entry.plan.sites)
+    {
+        const auto &generic = *integer_sites[site].generic;
+        const auto ready = *call(code, "md_resolution_int_ready", IRType::integer(1), {
+            integer_site_cell(site), literal_bytes(generic.space->storage_key),
+            literal_bytes(generic.space->storage_key + "." + generic.name),
+            size(integer_sites[site].arity), integer_site_target(site)});
+        allowed = code.block->binary(llvm_ir::IntOp::And, allowed, ready);
     }
     code.block->branch(allowed, fast, boxed);
     code.block = &fast;

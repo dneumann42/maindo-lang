@@ -234,7 +234,16 @@ private:
 
     void register_definitions(Space &space, const Node &program, bool overlay);
 
+    static bool integer_definition(const Definition &definition);
     static bool integer_signature(const Entry *entry);
+    // Plans definition as a native integer function in scope. Before
+    // pruning, any same-module integer function may be a callee; afterwards
+    // (settled) only the functions that survived pruning may be.
+    std::optional<IntPlan> plan_integer_function(const Scope &scope, const Definition &definition,
+                                                 const IntPlan::Names &parameters, const Entry *self,
+                                                 bool settled);
+    // Gives a method's lambda a native integer entry when its body allows one.
+    void plan_integer_method(const Scope &scope, const Definition &definition, const Function &function);
 
     // These forms are lowered before ordinary name resolution, so a
     // definition by one of their names could never be called.
@@ -293,6 +302,7 @@ private:
                              bool allow_defaults = true);
 
     std::optional<Value> emit_call(Code &code, const Function &function, const std::vector<Value> &args);
+    Value emit_call_pointer(Code &code, Value target, const std::vector<Value> &args);
 
     // A program that can evaluate code calls a project module's functions
     // through cells that redefinition updates. Built-in modules and command
@@ -414,8 +424,13 @@ private:
 
     Value closure_source(Code &code, const Node &lambda, const std::vector<std::string> &parameters = {});
 
+    static bool generic_entry(const Entry &entry);
     std::optional<GenericBinding> generic_binding(const Scope &scope, const Node &callee,
                                                   const Entry *entry);
+
+    // Calls a generic through a resolution cell: the method the cell holds
+    // runs directly, and any other call takes md_invoke.
+    Value cached_generic_call(Code &code, Scope &scope, const std::vector<Node> &parts, Value callable);
 
     void record_numeric_method(Code &code, const GenericBinding &binding, const Scope &scope,
                                const Definition &definition, Function &function);
@@ -491,6 +506,18 @@ private:
     std::map<unsigned, Function *> integer_guards;
     std::array<Function *, static_cast<unsigned>(IntegerOperator::Count)> integer_methods{};
     std::size_t next_integer_function = 0;
+    // A generic a native region calls with Int arguments. Each site's entry
+    // check stores the method it selected in the site's target global.
+    struct IntegerSite
+    {
+        const Entry *generic;
+        std::size_t arity;
+    };
+    std::vector<IntegerSite> integer_sites;
+    Value integer_site_cell(unsigned site) { return module.pointer_global("maindo.int-site." + std::to_string(site) + ".cell"); }
+    Value integer_site_target(unsigned site) { return module.pointer_global("maindo.int-site." + std::to_string(site) + ".target"); }
+    // Method definitions outlive closure(), which planned them.
+    std::deque<Definition> method_definitions;
     std::set<const Space *> linking, linked;
     std::vector<Space> spaces;
     std::set<const Space *> queued_modules;
@@ -502,6 +529,7 @@ private:
     std::vector<const Entry *> pending_functions;
     std::set<const Entry *> queued_functions;
     std::size_t next_lambda = 0;
+    std::size_t next_resolution_cell = 0;
     std::map<std::string, Function *, std::less<>> live_trampolines;
     // The names an in-module overlay defines.
     std::set<std::string, std::less<>> overlay_definitions;

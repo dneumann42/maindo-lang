@@ -11,6 +11,15 @@ std::optional<Value> Lowering::emit_call(Code &code, const Function &function, c
     return result;
 }
 
+Value Lowering::emit_call_pointer(Code &code, Value target, const std::vector<Value> &args)
+{
+    if (!code.unwind) return code.block->call_pointer(target, ptr(), args);
+    auto &next = code.function.add_block();
+    auto result = code.block->invoke_pointer(target, ptr(), args, next, *code.unwind);
+    code.block = &next;
+    return result;
+}
+
 std::optional<Value> Lowering::call(Code &code, std::string_view name, IRType type, std::vector<Value> args)
 {
     std::vector<IRType> types;

@@ -175,6 +175,9 @@ struct Callable
     std::shared_ptr<const CallableSource> source{};
     NativeProcedure native = nullptr;
     std::weak_ptr<maindo::runtime_detail::ModuleState> program{};
+    // The unboxed entry, int64_t(int64_t..., bool *failed), of a native
+    // integer method. It is set only when native is.
+    void *native_int = nullptr;
     bool operator==(const Callable &other) const
     {
         return value == other.value && signature == other.signature;

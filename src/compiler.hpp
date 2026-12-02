@@ -117,6 +117,8 @@ public:
   std::optional<Value> call(const Function &callee, const std::vector<Value> &args = {});
   // Calls the function at an address computed at run time.
   Value call_pointer(const Value &callee, Type result, const std::vector<Value> &args);
+  Value invoke_pointer(const Value &callee, Type result, const std::vector<Value> &args,
+                       const Block &normal, const Block &unwind);
   std::optional<Value> invoke(const Function &callee, const std::vector<Value> &args,
                               const Block &normal, const Block &unwind);
   Value caught_exception();
@@ -133,6 +135,7 @@ private:
   std::string operand(const Value &value) const;
   std::string typed(const Value &value) const;
   std::string target(const Block &block) const;
+  std::string indirect_operands(const Value &callee, Type result, const std::vector<Value> &args) const;
   std::string call_operands(const Function &callee, const std::vector<Value> &args) const;
   void require_open() const;
   Value emit_value(Type type, std::string instruction);

@@ -26,5 +26,4 @@ bool conforms(const Type &actual, const GenericRef &generic, const TypeScope &sc
               const Object *value = nullptr);
 
 extern thread_local std::uint64_t unstable_checks;
-std::uint64_t current_dispatch_generation();
 }

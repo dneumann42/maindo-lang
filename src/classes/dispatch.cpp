@@ -21,23 +21,15 @@ struct DispatchCacheEntry
     std::weak_ptr<runtime_detail::ModuleState> program;
 };
 
-// These scalar variants have no value-dependent type membership. Symbols,
-// collections, structs, and references can match based on their contents.
 std::uint32_t scalar_shape(const std::vector<Object> &args)
 {
-    if (args.size() > 8) return 0;
+    if (args.size() > max_scalar_shape_arguments) return 0;
     std::uint32_t shape = 1;
     for (const auto &arg : args)
     {
-        unsigned kind;
-        if (arg.get_if<Int>()) kind = 0;
-        else if (arg.get_if<Real>()) kind = 1;
-        else if (arg.get_if<String>()) kind = 2;
-        else if (arg.get_if<Char>()) kind = 3;
-        else if (arg.get_if<Boolean>()) kind = 4;
-        else if (arg.get_if<Nothing>()) kind = 5;
-        else return 0;
-        shape = (shape << 3) | kind;
+        const auto kind = scalar_kind(arg);
+        if (!kind) return 0;
+        shape = add_scalar_kind(shape, *kind);
     }
     return shape;
 }
@@ -69,9 +61,20 @@ bool narrower(const Type &left, const Type &right, const Object &argument)
 }
 }
 
-std::uint64_t class_detail::current_dispatch_generation()
+std::uint64_t current_dispatch_generation()
 {
     return dispatch_generation.load(std::memory_order_acquire);
+}
+
+std::optional<unsigned> scalar_kind(const Object &value)
+{
+    if (value.get_if<Int>()) return 0;
+    if (value.get_if<Real>()) return 1;
+    if (value.get_if<String>()) return 2;
+    if (value.get_if<Char>()) return 3;
+    if (value.get_if<Boolean>()) return 4;
+    if (value.get_if<Nothing>()) return 5;
+    return std::nullopt;
 }
 
 void invalidate_dispatch_cache()

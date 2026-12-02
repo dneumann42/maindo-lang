@@ -89,7 +89,7 @@ Value Lowering::entry_value(Code &code, const Scope &scope, const Entry &entry)
     lambda.children.front().lexeme = "lambda";
     const auto procedure = live(entry) ? live_trampoline(entry).address() : entry.function->address();
     return runtime(code, "md_closure", {procedure, null(),
-        constant(code, procedure_signature(*entry.definition, *entry.form)), closure_source(code, lambda)});
+        constant(code, procedure_signature(*entry.definition, *entry.form)), closure_source(code, lambda), null()});
 }
 
 Value Lowering::module_value(Code &code, const Scope &scope, const Space &space)

@@ -423,7 +423,6 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
             operands.push_back(primitive_argument(code, scope, p, i));
         return primitive_call(code, *primitive, operands);
     }
-    auto args = runtime(code, "md_args");
     auto callable = null();
     if (target && op.empty())
     {
@@ -434,6 +433,9 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     }
     else
         callable = expression(code, scope, p.front());
+    if (p.size() > 1 && p.size() - 1 <= max_scalar_shape_arguments && generic_binding(scope, p.front(), target))
+        return cached_generic_call(code, scope, p, callable);
+    auto args = runtime(code, "md_args");
     push_arguments(code, scope, args, p);
     return runtime(code, "md_invoke", {callable, args});
 }

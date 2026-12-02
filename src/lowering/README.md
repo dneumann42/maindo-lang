@@ -16,8 +16,8 @@ Lowering takes a source library and turns it into an LLVM module. It owns progra
 | `procedures.cpp` | Lowers parameters, function bodies, and closure captures into callable native procedures. |
 | `expressions.cpp` | Lowers literals, forms, references, member access, assignments, and calls, choosing direct or runtime operations where applicable. |
 | `control_flow.cpp` | Emits block sequencing, branches, loops, exception paths, and cleanup for local values. |
-| `dispatch.cpp` | Records recognized numeric methods for integer and layout fast paths. |
-| `integers.cpp` | Uses the native integer planner to emit integer procedures and guarded fast paths with boxed fallback. |
+| `dispatch.cpp` | Emits generic calls through resolution cells, which run the method a call site last selected directly, and records recognized numeric methods for integer and layout fast paths. |
+| `integers.cpp` | Uses the native integer planner to emit integer functions and methods, and guarded fast paths with boxed fallback. A region's entry check selects the methods of the generics it calls, so its calls run them unboxed. |
 | `ir.cpp` | Provides helpers for emitting runtime calls, constants, source annotations, and control transfers through the IR builder. |
 
 The compiler links once to find commands and again after expansion to see the definitions they produce. The [type checker](../typecheck/README.md) analyzes that expanded view. Once the entry is lowered, reachable procedures and module initializers are emitted until the worklists are empty. The emitted calls rely on the [runtime ABI](../runtime/README.md).

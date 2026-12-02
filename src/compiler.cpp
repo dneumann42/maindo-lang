@@ -368,19 +368,34 @@ std::optional<Value> Block::call(const Function &callee, const std::vector<Value
   return std::nullopt;
 }
 
-Value Block::call_pointer(const Value &callee, Type result, const std::vector<Value> &args)
+std::string Block::indirect_operands(const Value &callee, Type result, const std::vector<Value> &args) const
 {
-  require_open();
   require(callee.type() == Type::pointer(), "indirect callee must be a pointer");
   require(!result.is_void(), "indirect call requires a result");
-  std::string instruction = "call " + result.str() + ' ' + operand(callee) + '(';
+  std::string instruction = result.str() + ' ' + operand(callee) + '(';
   for (std::size_t i = 0; i < args.size(); ++i)
   {
     if (i != 0)
       instruction += ", ";
     instruction += typed(args[i]);
   }
-  return emit_value(result, instruction + ')');
+  return instruction + ')';
+}
+
+Value Block::call_pointer(const Value &callee, Type result, const std::vector<Value> &args)
+{
+  require_open();
+  return emit_value(result, "call " + indirect_operands(callee, result, args));
+}
+
+Value Block::invoke_pointer(const Value &callee, Type result, const std::vector<Value> &args,
+                            const Block &normal, const Block &unwind)
+{
+  require_open();
+  auto value = emit_value(result, "invoke " + indirect_operands(callee, result, args) +
+                                      " to " + target(normal) + " unwind " + target(unwind));
+  terminated_ = true;
+  return value;
 }
 
 std::optional<Value> Block::invoke(const Function &callee, const std::vector<Value> &args,

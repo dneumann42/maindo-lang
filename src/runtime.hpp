@@ -148,6 +148,16 @@ struct DispatchTarget
     bool direct = false;
 };
 void invalidate_dispatch_cache();
+// Bumped by every change that can alter which method a dispatch selects.
+std::uint64_t current_dispatch_generation();
+// These scalar variants have no value-dependent type membership, so every
+// value of one kind selects the same method. Symbols, collections, structs,
+// and references can match based on their contents and have no kind.
+std::optional<unsigned> scalar_kind(const Object &value);
+inline constexpr std::size_t max_scalar_shape_arguments = 8;
+// A shape packs the kinds of up to max_scalar_shape_arguments arguments
+// after a leading 1, so the empty shape is 1 and 0 means "not scalar".
+inline std::uint32_t add_scalar_kind(std::uint32_t shape, unsigned kind) { return (shape << 3) | kind; }
 DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Object> &args,
                                 NativeProcedure candidate = nullptr);
 Object dispatch(const GenericRef &generic, std::vector<Object> args);

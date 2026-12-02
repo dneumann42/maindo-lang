@@ -172,13 +172,22 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
     }
     auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
     if (native_emission) function.make_local();
-    if (method && names.empty())
-        record_numeric_method(code, *method, scope, definition, function);
     auto local = definition;
     local.space = scope.space;
     local.document = scope.document;
     local.defining_environment = scope.defining_environment;
-    procedure(function, local, names, "<lambda>", &scope.annotations);
+    // Only a method that captures nothing can be selected without its closure.
+    const bool native_method = method && names.empty();
+    const auto &body = native_method ? method_definitions.emplace_back(std::move(local)) : local;
+    if (native_method)
+    {
+        record_numeric_method(code, *method, scope, definition, function);
+        plan_integer_method(scope, body, function);
+    }
+    procedure(function, body, names, "<lambda>", &scope.annotations);
+    const auto integer = integer_functions.find(&function);
+    const auto native_int = integer != integer_functions.end() && integer->second.native
+        ? integer->second.native->address() : null();
     auto captures = names.empty() ? null() : runtime(code, "md_args");
     std::vector<std::string> parameters;
     for (const auto &name : names)
@@ -189,6 +198,6 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
                              name + " " + type_text(annotation->second));
     }
     return runtime(code, "md_closure", {function.address(), captures,
-        constant(code, procedure_signature(definition, lambda)), closure_source(code, lambda, parameters)});
+        constant(code, procedure_signature(definition, lambda)), closure_source(code, lambda, parameters), native_int});
 }
 }
