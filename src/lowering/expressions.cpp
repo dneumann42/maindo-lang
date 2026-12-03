@@ -50,6 +50,7 @@ Value Lowering::direct_arguments(Code &code, Scope &scope, const std::vector<Nod
     const auto storage = code.block->entry_slots(ptr(), std::max<std::size_t>(arity, 1));
     for (std::size_t i = 0; i < arity; ++i)
     {
+        // Lowering an argument can move code.block, so read it afterwards.
         auto value = expression(code, scope, parts[i + 1]);
         code.block->store(value, code.block->offset(storage, size(i)));
     }

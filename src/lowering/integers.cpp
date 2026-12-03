@@ -19,8 +19,7 @@ bool Lowering::integer_signature(const Entry *entry)
 }
 
 std::optional<IntPlan> Lowering::plan_integer_function(const Scope &scope, const Definition &definition,
-                                                       const IntPlan::Names &parameters, const Entry *self,
-                                                       bool settled)
+                                                       const IntPlan::Names &parameters, const Entry *self)
 {
     // A redefinition replaces a live function's cell, so native code may
     // call directly only into the function itself.
@@ -29,7 +28,7 @@ std::optional<IntPlan> Lowering::plan_integer_function(const Scope &scope, const
         const bool callable = native_call_name(name) && integer_signature(callee) &&
             callee->space == scope.space && (!live(*callee) || callee == self) &&
             callee->definition->parameters.size() == arity;
-        return callable && (!settled || integer_functions.contains(callee->function)) ? callee->function : nullptr;
+        return callable ? callee->function : nullptr;
     };
     const auto available = [&](std::string_view name, IntegerBinding binding) {
         const auto *target = resolve(scope, name);
@@ -48,15 +47,23 @@ std::optional<IntPlan> Lowering::plan_integer_function(const Scope &scope, const
         integer_sites.push_back({target, arity});
         return static_cast<unsigned>(integer_sites.size() - 1);
     };
-    auto plan = IntPlan::analyze(*definition.body, parameters, resolve_call, available, resolve_generic);
-    if (plan && settled)
-        for (const auto &[node, callee] : plan->calls)
-        {
-            const auto &called = integer_functions.at(callee).plan;
-            plan->operators |= called.operators;
-            plan->sites.insert(called.sites.begin(), called.sites.end());
-        }
-    return plan;
+    return IntPlan::analyze(*definition.body, parameters, resolve_call, available, resolve_generic);
+}
+
+bool Lowering::inherit_callees(IntPlan &plan) const
+{
+    auto operators = plan.operators;
+    auto sites = plan.sites;
+    for (const auto &[node, callee] : plan.calls)
+    {
+        const auto found = integer_functions.find(callee);
+        if (found == integer_functions.end()) return false;
+        operators |= found->second.plan.operators;
+        sites.insert(found->second.plan.sites.begin(), found->second.plan.sites.end());
+    }
+    plan.operators = operators;
+    plan.sites = std::move(sites);
+    return true;
 }
 
 void Lowering::plan_integer_method(const Scope &scope, const Definition &definition, const Function &function)
@@ -64,7 +71,7 @@ void Lowering::plan_integer_method(const Scope &scope, const Definition &definit
     if (!integer_definition(definition)) return;
     IntPlan::Names parameters;
     for (const auto &parameter : definition.parameters) parameters.push_back(parameter.name);
-    if (auto plan = plan_integer_function(scope, definition, parameters, nullptr, true))
+    if (auto plan = plan_integer_function(scope, definition, parameters, nullptr); plan && inherit_callees(*plan))
         integer_functions.emplace(&function, IntegerFunction{&definition, std::move(parameters), std::move(*plan)});
 }
 
@@ -81,7 +88,7 @@ void Lowering::prepare_integer_functions()
             IntPlan::Names parameters;
             for (const auto &parameter : entry.definition->parameters)
                 parameters.push_back(parameter.name);
-            if (auto plan = plan_integer_function(scope, *entry.definition, parameters, &entry, false))
+            if (auto plan = plan_integer_function(scope, *entry.definition, parameters, &entry))
                 integer_functions.emplace(entry.function, IntegerFunction{
                     &*entry.definition, std::move(parameters), std::move(*plan)});
         }
@@ -96,25 +103,15 @@ void Lowering::prepare_integer_functions()
         for (auto it = integer_functions.begin(); it != integer_functions.end();)
         {
             auto &plan = it->second.plan;
-            if (std::ranges::any_of(plan.calls, [&](const auto &call) {
-                    return !integer_functions.contains(call.second);
-                }))
+            const auto operators = plan.operators;
+            const auto sites = plan.sites.size();
+            if (!inherit_callees(plan))
             {
                 it = integer_functions.erase(it);
                 changed = true;
                 continue;
             }
-            auto operators = plan.operators;
-            auto sites = plan.sites;
-            for (const auto &[node, callee] : plan.calls)
-            {
-                const auto &called = integer_functions.at(callee).plan;
-                operators |= called.operators;
-                sites.insert(called.sites.begin(), called.sites.end());
-            }
-            changed |= operators != plan.operators || sites != plan.sites;
-            plan.operators = operators;
-            plan.sites = std::move(sites);
+            changed |= operators != plan.operators || sites != plan.sites.size();
             ++it;
         }
     } while (changed);

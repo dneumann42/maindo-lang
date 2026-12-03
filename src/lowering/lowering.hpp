@@ -236,12 +236,14 @@ private:
 
     static bool integer_definition(const Definition &definition);
     static bool integer_signature(const Entry *entry);
-    // Plans definition as a native integer function in scope. Before
-    // pruning, any same-module integer function may be a callee; afterwards
-    // (settled) only the functions that survived pruning may be.
+    // Plans definition as a native integer function in scope. Any
+    // same-module integer function may be a callee until inherit_callees
+    // checks that it kept a native entry.
     std::optional<IntPlan> plan_integer_function(const Scope &scope, const Definition &definition,
-                                                 const IntPlan::Names &parameters, const Entry *self,
-                                                 bool settled);
+                                                 const IntPlan::Names &parameters, const Entry *self);
+    // Adds the operator guards and generic sites of plan's callees to its
+    // own. False when a callee has no native entry, so plan cannot have one.
+    bool inherit_callees(IntPlan &plan) const;
     // Gives a method's lambda a native integer entry when its body allows one.
     void plan_integer_method(const Scope &scope, const Definition &definition, const Function &function);
 

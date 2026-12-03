@@ -21,7 +21,7 @@ cd "$fixture"
 [ "$("$maindo" --run --no-eval "$source")" = 42 ]
 [ -z "$(find "$cache" -mindepth 1 -print)" ]
 
-explicit_ir="$fixture/export.ll"
+explicit_ir="$fixture/project/export.ll"
 [ "$("$maindo" --run --no-eval --emit-ir "$explicit_ir" "$source")" = 42 ]
 [ -z "$(find "$cache" -mindepth 1 -print)" ]
 test -s "$explicit_ir"

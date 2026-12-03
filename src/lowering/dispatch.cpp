@@ -26,13 +26,11 @@ std::optional<GenericBinding> Lowering::generic_binding(const Scope &scope, cons
 Value Lowering::cached_generic_call(Code &code, Scope &scope, const std::vector<Node> &parts, Value callable)
 {
     const auto count = parts.size() - 1;
-    const auto storage = code.block->entry_slots(ptr(), count);
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        // Lowering an argument can move code.block, so read it afterwards.
-        auto value = expression(code, scope, parts[i + 1]);
-        code.block->store(value, code.block->offset(storage, size(i)));
-    }
+    const auto args = direct_arguments(code, scope, parts, count);
+    // The arguments' stack slots, without the tag that marks them as arguments.
+    const auto tagged = code.block->pointer_cast(args, i64());
+    const auto storage = llvm_ir::Address(ptr(), code.block->pointer_cast(
+        code.block->binary(llvm_ir::IntOp::And, tagged, size(~value_abi::arguments_tag)), ptr()));
     const auto cell = module.pointer_global("maindo.resolution." + std::to_string(next_resolution_cell++));
     const auto target = runtime(code, "md_resolution_target", {cell, callable, storage.pointer(), size(count)});
 
@@ -45,9 +43,6 @@ Value Lowering::cached_generic_call(Code &code, Scope &scope, const std::vector<
     code.block = &direct;
     effect(code, "md_drop", {callable});
     trace_site(code);
-    const auto address = code.block->pointer_cast(storage.pointer(), i64());
-    const auto args = code.block->pointer_cast(
-        code.block->binary(llvm_ir::IntOp::Or, address, size(value_abi::arguments_tag)), ptr());
     const auto direct_result = emit_call_pointer(code, target, {args, null()});
     auto &direct_end = *code.block;
     direct_end.jump(done);

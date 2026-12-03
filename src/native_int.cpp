@@ -186,24 +186,19 @@ struct Emit
         if (node.type == Node::Type::Symbol) return locals.at(symbol(node));
 
         const auto &parts = node.children;
-        if (auto callee = plan.calls.find(&node); callee != plan.calls.end())
+        const auto direct = plan.calls.find(&node);
+        const auto site = plan.generic_calls.find(&node);
+        if (direct != plan.calls.end() || site != plan.generic_calls.end())
         {
             std::vector<Value> args;
             for (std::size_t i = 1; i < parts.size(); ++i) args.push_back(value(parts[i], locals));
             args.push_back(failed.pointer());
-            const auto result = *block->call(native(callee->second), args);
-            guard(block->load(failed));
-            return result;
-        }
-        if (auto site = plan.generic_calls.find(&node); site != plan.generic_calls.end())
-        {
-            std::vector<Value> args;
-            for (std::size_t i = 1; i < parts.size(); ++i) args.push_back(value(parts[i], locals));
-            args.push_back(failed.pointer());
-            // The entry check chose this method, and nothing in a native
-            // region can change the generic's methods before it returns.
-            const auto method = block->load(Address(IRType::pointer(), site_target(site->second)));
-            const auto result = block->call_pointer(method, IRType::integer(64), args);
+            // A generic's entry check chose its method, and nothing in a
+            // native region can change the generic's methods before it returns.
+            const auto result = direct != plan.calls.end()
+                ? *block->call(native(direct->second), args)
+                : block->call_pointer(block->load(Address(IRType::pointer(), site_target(site->second))),
+                                      IRType::integer(64), args);
             guard(block->load(failed));
             return result;
         }
