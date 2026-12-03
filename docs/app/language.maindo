@@ -71,7 +71,8 @@ assert (== nothing nothing)
             code { "=" }
             " syntax builds a pair, as in "
             code { "(name = value)" }
-            ", which also represents named arguments and parameter defaults."
+            ". The same syntax spells parameter defaults and, written directly in a call, "
+            "named arguments."
         }
 
         Handbook.example "assert (== (+ 20 22) 42)
@@ -874,7 +875,8 @@ assert (== reply \"Hello, Ada!\")
             code { "catch" }
             " as its message string, the way "
             code { "fail" }
-            " raises it. Integer division by zero and integer overflow are faults: "
+            " raises it. Integer division by zero, integer overflow, and running out of "
+            "stack in unbounded recursion are faults: "
             code { "catch" }
             " does not stop them, and they end the program."
         }
@@ -936,6 +938,21 @@ assert (not (or))
             "any order. A required parameter can be supplied by name. Omitted defaults "
             "are evaluated in parameter order and can use earlier parameters."
         }
+
+        p {
+            "A named argument is call syntax: only an argument written as "
+            code { "(name = expression)" }
+            ", with a bare name on the left, names a parameter. A pair held in a "
+            "variable or returned by a call is an ordinary value and fills the next "
+            "positional parameter."
+        }
+
+        Handbook.example "fun show value { value }
+
+setting := (name = 1)
+assert (== (show setting) setting)
+assert (== (show (value = 1)) 1)
+"
 
         Handbook.example "fun price base (fee = 2) (total = (+ base fee)) {
     when (< base 0) { ^ nothing }

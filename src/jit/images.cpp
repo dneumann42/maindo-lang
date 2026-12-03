@@ -6,34 +6,57 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <mutex>
 
 namespace maindo
 {
 namespace
 {
 std::atomic<bool> project_cache_default = false;
+
+std::mutex &project_source_mutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
+std::filesystem::path &project_source()
+{
+    static std::filesystem::path source;
+    return source;
+}
 }
 
 void use_project_cache() { project_cache_default = true; }
+
+void set_project_source(const std::filesystem::path &source)
+{
+    std::lock_guard lock(project_source_mutex());
+    project_source() = source;
+}
 
 namespace jit_detail
 {
 bool project_cache_enabled() { return project_cache_default; }
 
-// Where retained evaluation IR is saved: the cache of the compiler that
-// launched this program with -r, the project cache inside the compiler, or
-// else the user's cache, since a standalone program cannot expect to write to
-// the directory it runs in.
+// Where retained evaluation IR and compiled commands are saved: the cache of
+// the compiler that launched this program with -r, the cache of the project
+// being compiled, or else the user's cache, since a standalone program cannot
+// expect to write to the directory it runs in.
 std::filesystem::path eval_cache()
 {
-    namespace fs = std::filesystem;
     if (const auto *run = std::getenv("MAINDO_RUN_CACHE"); run && *run) return run;
-    if (project_cache_default) return build_cache::project_cache({});
-    if (const auto *xdg = std::getenv("XDG_CACHE_HOME"); xdg && fs::path(xdg).is_absolute())
-        return fs::path(xdg) / "maindo";
-    if (const auto *home = std::getenv("HOME"); home && fs::path(home).is_absolute())
-        return fs::path(home) / ".cache" / "maindo";
-    return fs::temp_directory_path() / "maindo";
+    if (project_cache_default)
+    {
+        std::filesystem::path source;
+        {
+            std::lock_guard lock(project_source_mutex());
+            source = project_source();
+        }
+        return build_cache::project_cache(source);
+    }
+    if (auto user = build_cache::user_cache()) return *user;
+    throw std::runtime_error("no private cache directory is available");
 }
 
 [[noreturn]] void raise_eval_error(std::string_view kind, const std::exception &error)
@@ -79,12 +102,15 @@ EvalCache::Image compile_eval_image(const std::string &text)
     // retained by any values that still reference the compiled code.
     NativeJit jit;
     auto native = jit.compile(text, "maindo_entry", true);
-    return {std::move(native.storage), reinterpret_cast<void *(*)(void *)>(native.entry)};
+    EvalCache::Image image{std::move(native.storage), reinterpret_cast<void *(*)(void *)>(native.entry)};
+    // Nothing links to an isolated image, so it can go once nothing uses its code.
+    image.releasable = true;
+    return image;
 }
 
 Object run_eval(EvalCache::Image image, Bindings &bindings, bool preserve_native)
 {
-    try { return md_run_eval(image.entry, bindings, std::move(image.library)); }
+    try { return md_run_eval(image.entry, bindings, std::move(image.library), image.releasable); }
     catch (const Diagnostic &error)
     {
         if (preserve_native && error.original) std::rethrow_exception(error.original);

@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <map>
+#include <set>
 
 namespace maindo
 {
@@ -32,6 +33,9 @@ struct SourceLibrary
 {
     std::vector<SourceModule> modules;
     std::size_t entry = 0;
+    // Module names found on disk for each library, loaded or not. Only
+    // diagnostics use it, so it is not packed for later evaluation.
+    std::map<std::string, std::set<std::string>, std::less<>> available{};
 };
 
 inline std::string capital_name(std::string_view name)

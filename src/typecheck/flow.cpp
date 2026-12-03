@@ -38,7 +38,8 @@ bool Checker::same(const Scope &left, const Scope &right)
     if (left.dead != right.dead || left.vars.size() != right.vars.size()) return false;
     return std::ranges::equal(left.vars, right.vars, [](const auto &a, const auto &b) {
         return a.first == b.first && a.second.type == b.second.type &&
-            a.second.borrows == b.second.borrows && a.second.guards == b.second.guards;
+            a.second.borrows == b.second.borrows && a.second.guards == b.second.guards &&
+            a.second.truth == b.second.truth && a.second.facts == b.second.facts;
     });
 }
 

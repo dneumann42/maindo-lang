@@ -33,17 +33,60 @@ void Checker::run()
     }
     if (!record_type) return;
     for (const auto &[node, type] : recorded) record_type(*node, type);
-    // A function's own node records its type: declared parameter types,
-    // or Object, and the results its body produces.
-    for (const auto &[definition, result] : results)
+    for (const auto &[definition, result] : results) record_type(*definition, runtime_signature(*definition, result));
+}
+
+// The type a function value records for runtime function type checks:
+// declared parameter types, or Object, and the results its body produces.
+// A body checked only for the argument types of its calls promises no
+// result for an Object parameter, so each argument types it was checked
+// with, in every closure of it, adds a function type the value has.
+Type Checker::runtime_signature(const Node &definition, const Type &result)
+{
+    Type base{"Function", {}};
+    const auto first = head(definition) == "fun" ? 2 : 1;
+    bool declared = true;
+    for (const auto &parameter : parameters(definition, first))
     {
-        Type function{"Function", {}};
-        const auto first = head(*definition) == "fun" ? 2 : 1;
-        for (const auto &parameter : parameters(*definition, first))
-            function.subclass.push_back(parameter.annotation ? *parameter.annotation : object);
-        function.subclass.push_back(result);
-        record_type(*definition, function);
+        base.subclass.push_back(parameter.annotation ? *parameter.annotation : object);
+        declared = declared && parameter.annotation;
     }
+    base.subclass.push_back(declared ? result : object);
+    const auto found = proofs.find(&definition);
+    if (found == proofs.end()) return base;
+    const auto &checked = found->second;
+    std::set<std::size_t> instances;
+    for (std::size_t id = 0; id < closures.size(); ++id)
+        if (closures[id].definition == &definition) instances.insert(closures[id].captured.empty() ? 0 : id);
+    for (const auto &[id, _] : checked) instances.insert(id);
+    const auto any = checked.find(*instances.begin());
+    if (any == checked.end()) return base;
+    std::vector<Type> members;
+    for (const auto &[key, proof] : any->second)
+    {
+        if (members.size() == 16) break;
+        auto returned = proof.result;
+        bool everywhere = true;
+        for (const auto id : instances)
+        {
+            const auto other = checked.find(id);
+            const auto same = other == checked.end() ? nullptr : &other->second;
+            if (!same || !same->contains(key))
+            {
+                everywhere = false;
+                break;
+            }
+            returned = join(returned, same->at(key).result);
+        }
+        if (!everywhere || proof.arguments.size() + 1 != base.subclass.size()) continue;
+        Type member{"Function", proof.arguments};
+        member.subclass.push_back(mentions_closure(returned) ? object : returned);
+        if (member != base && !std::ranges::contains(members, member)) members.push_back(std::move(member));
+    }
+    if (members.empty()) return base;
+    // Calls a type check of eval code cannot match fall back to the last.
+    members.push_back(std::move(base));
+    return named("Intersection", std::move(members));
 }
 
 std::string Checker::describe_definition(const Node &form)

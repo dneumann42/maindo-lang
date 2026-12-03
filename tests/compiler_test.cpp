@@ -638,22 +638,22 @@ alias (second = 22) (first = 20)
 
     const auto entry = ir.find("define ptr @\"maindo_entry\"");
     REQUIRE(entry != std::string::npos);
-    // Named arguments lower to pair values, and the callee binds them by key.
-    const auto first_pair = ir.find("call ptr @\"md_primitive\"", entry);
+    // Named arguments lower to private markers, and the callee binds them by key.
+    const auto first_named = ir.find("call void @\"md_push_named\"", entry);
     const auto direct = ir.find("call ptr @\"maindo.fun.pair\"", entry);
-    const auto indirect = ir.find("call ptr @\"md_invoke\"", entry);
-    REQUIRE(first_pair != std::string::npos);
+    const auto indirect = ir.find("call ptr @\"md_invoke_named\"", entry);
+    REQUIRE(first_named != std::string::npos);
     REQUIRE(direct != std::string::npos);
     REQUIRE(indirect != std::string::npos);
-    CHECK(first_pair < direct);
+    CHECK(first_named < direct);
     CHECK(direct < indirect);
 
-    const auto next_pair = ir.find("call ptr @\"md_primitive\"", direct);
-    REQUIRE(next_pair != std::string::npos);
-    const auto last_pair = ir.find("call ptr @\"md_primitive\"", next_pair + 1);
-    REQUIRE(last_pair != std::string::npos);
-    CHECK(next_pair < indirect);
-    CHECK(last_pair < indirect);
+    const auto next_named = ir.find("call void @\"md_push_named\"", direct);
+    REQUIRE(next_named != std::string::npos);
+    const auto last_named = ir.find("call void @\"md_push_named\"", next_named + 1);
+    REQUIRE(last_named != std::string::npos);
+    CHECK(next_named < indirect);
+    CHECK(last_named < indirect);
 }
 
 TEST_CASE("Generated IR guards default expressions with an argument presence check")

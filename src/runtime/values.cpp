@@ -151,6 +151,12 @@ extern "C" Box *md_borrow(Box *slot)
     if (!slot->borrow) slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{slot->value});
     return box(BorrowedRef{slot->borrow, modules->weak_from_this()});
 }
+extern "C" Box *md_borrow_typed(Box *slot, Box *type)
+{
+    auto constraint = std::make_shared<const Type>(maindo::as<Type>(take(type)));
+    if (!slot->borrow) slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{slot->value});
+    return box(BorrowedRef{slot->borrow, modules->weak_from_this(), std::this_thread::get_id(), std::move(constraint)});
+}
 extern "C" Box *md_move(Box *value)
 {
     return temporary(maindo::move_from(value->value));

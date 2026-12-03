@@ -58,6 +58,8 @@ extern "C" void *md_repl_input(void *entry, void *environment)
 {
     return eval_with_bindings(md_take(entry), {}, environment,
         [](Object input, maindo::Bindings slots, const maindo::Bindings *imports, Environment *scope) {
+            // Traces of errors in the input stop at the REPL that evaluates it.
+            const maindo::TraceBoundary boundary;
             try
             {
                 if (!scope) throw std::runtime_error("REPL requires an environment");

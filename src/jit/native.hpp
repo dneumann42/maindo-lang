@@ -27,7 +27,8 @@ public:
 
     Image compile(std::string_view ir, std::string_view entry, bool isolated = false);
 
-    Image load_object(const std::filesystem::path &path, std::string_view entry);
+    // Loads object code from memory that the caller has already read and checked.
+    Image load_object(std::string_view object, std::string_view entry);
 
 private:
     Image find_entry(std::string_view entry, std::shared_ptr<void> image);

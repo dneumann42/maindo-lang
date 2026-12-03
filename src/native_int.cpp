@@ -1,5 +1,6 @@
 #include "native_int.hpp"
 
+#include "diagnostics.hpp"
 #include "runtime.hpp"
 #include "eval_internal.hpp"
 
@@ -360,6 +361,19 @@ void IntPlan::emit(Function &entry, const Node &body, const Names &parameters,
     bailout.ret(Value::signed_int(IRType::integer(64), 0));
     Locals locals;
     for (std::size_t i = 0; i < parameters.size(); ++i) locals.emplace(parameters[i], entry.parameter(i));
-    Emit{*this, native, site_target, entry, &start, bailout, failed, document}.statement(body, locals, true);
+    Emit emit{*this, native, site_target, entry, &start, bailout, failed, document};
+    // A region that calls can recurse without bound. Leaving it before the
+    // stack runs out lets the boxed replay report the overflow.
+    if (!calls.empty() || !generic_calls.empty())
+    {
+        // The failure flag's slot holds the end of the stack in its second word.
+        const auto i64 = IRType::integer(64);
+        const auto end = start.load(start.offset(Address(i64, failed.pointer()), Value::signed_int(i64, 1)));
+        auto &stack_pointer = entry.module().declare("llvm.stacksave.p0", IRType::pointer());
+        const auto here = start.pointer_cast(*start.call(stack_pointer), i64);
+        emit.guard(start.compare(IntPredicate::Ult, start.binary(IntOp::Sub, here, end),
+                                 Value::unsigned_int(i64, stack_reserve)));
+    }
+    emit.statement(body, locals, true);
 }
 }

@@ -68,6 +68,19 @@ inline bool pair_form(const Node &node)
            node.children.size() == 3 && head(node) == "=";
 }
 
+// A call argument written as (name = value) with a bare symbol key names a
+// parameter. Any other argument, including a pair value, is positional.
+inline std::string_view argument_name(const Node &node)
+{
+    return pair_form(node) ? symbol(node.children[1]) : std::string_view{};
+}
+
+inline bool has_named_arguments(const std::vector<Node> &parts)
+{
+    return parts.size() > 1 && std::any_of(parts.begin() + 1, parts.end(),
+                                           [](const Node &part) { return !argument_name(part).empty(); });
+}
+
 struct Scope;
 struct Space;
 struct Target
@@ -93,6 +106,9 @@ struct Scope
     std::optional<Value> environment;
     std::uint64_t defining_environment = 0;
     std::set<std::string, std::less<>> environment_names;
+    // The bindings an eval program receives from the code that runs it,
+    // with the types the program was checked with.
+    std::map<std::string, Type, std::less<>> imported_types;
 };
 
 struct Parameter
@@ -155,6 +171,11 @@ struct IntegerFunction
     IntPlan::Names names;
     IntPlan plan;
     Function *native = nullptr;
+    // A method's checked entry: its native function, or null when its
+    // operator guards or generic sites do not hold right now.
+    Function *checked = nullptr;
+    // The global holding the dispatch generation in which checked last passed.
+    std::optional<Value> checked_generation{};
 };
 
 struct Code
@@ -258,6 +279,9 @@ private:
     void finish_integer_functions();
 
     void native_integer_entry(Code &code, const Scope &scope);
+    // Whether entry's operator guards and generic sites hold, filling the sites.
+    Value integer_entry_ready(Block &block, const IntegerFunction &entry);
+    void checked_integer_entry(Function &function);
 
     void compile_procedures(const Space &space);
 
@@ -270,6 +294,9 @@ private:
     Space *find_module(std::string_view library, std::string_view name, const Space *caller = nullptr);
 
     const Space *find_module(std::string_view library, std::string_view name, const Space *caller = nullptr) const;
+    // The error for a module name that does not resolve, listing the modules
+    // the library does have.
+    std::string unknown_module(std::string_view library, std::string_view shown) const;
 
     // A name bound in scope or in its module, which then cannot name a
     // module or library.
@@ -475,8 +502,7 @@ private:
     // as that generic's method lets dispatch call it directly.
     Value primitive_argument(Code &code, Scope &scope, const std::vector<Node> &parts, std::size_t index);
 
-    void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts,
-                        std::string_view push = "md_push");
+    void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts);
 
     Value direct_arguments(Code &code, Scope &scope, const std::vector<Node> &parts,
                            std::size_t arity);

@@ -106,7 +106,14 @@ nothing
             code { "$XDG_CACHE_HOME/maindo" }
             " or "
             code { "~/.cache/maindo" }
-            " instead."
+            " instead. The project cache is "
+            code { ".maindocache" }
+            " at the root of the source's Git project. The compiler runs cached command "
+            "code, so it uses a cache only when the directory and its files belong to "
+            "you and nobody else can write them. Without a Git root, or when that "
+            "directory is read-only or shared, the cache is in "
+            code { "projects" }
+            " under the user cache directory."
         }
 
         p {

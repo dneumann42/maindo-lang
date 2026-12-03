@@ -132,12 +132,20 @@ bool Lowering::mentions(const Node &node, std::string_view name)
 Type Lowering::procedure_signature(const Definition &definition, const Node &form)
 {
     if (const auto inferred = inferred_types.find(&form);
-        inferred != inferred_types.end() && inferred->second.name == "Function")
+        inferred != inferred_types.end() &&
+        (inferred->second.name == "Function" || inferred->second.name == "Intersection"))
         return inferred->second;
+    // A declared result holds only for the declared parameters: the body was
+    // checked for the argument types of its calls, not for any Object.
     Type signature{"Function", {}};
+    bool declared = true;
     for (const auto &parameter : definition.parameters)
+    {
         signature.subclass.push_back(parameter.annotation ? *parameter.annotation : Type{"Object", {}});
-    signature.subclass.push_back(definition.body->annotation ? *definition.body->annotation : Type{"Object", {}});
+        declared = declared && parameter.annotation;
+    }
+    signature.subclass.push_back(declared && definition.body->annotation ? *definition.body->annotation
+                                                                          : Type{"Object", {}});
     return signature;
 }
 
@@ -185,9 +193,12 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
         plan_integer_method(scope, body, function);
     }
     procedure(function, body, names, "<lambda>", &scope.annotations);
+    if (native_method) checked_integer_entry(function);
+    // A generic site calls the method's checked entry, never its native code
+    // directly, so a region entered elsewhere still runs the method's checks.
     const auto integer = integer_functions.find(&function);
-    const auto native_int = integer != integer_functions.end() && integer->second.native
-        ? integer->second.native->address() : null();
+    const auto native_int = integer != integer_functions.end() && integer->second.checked
+        ? integer->second.checked->address() : null();
     auto captures = names.empty() ? null() : runtime(code, "md_args");
     std::vector<std::string> parameters;
     for (const auto &name : names)

@@ -84,7 +84,9 @@ SourceText generated_source(Node &program)
     if (program.type == Node::Type::List && !parts.empty() &&
         parts.front().type == Node::Type::Symbol && parts.front().lexeme == "do")
     {
+        // The do head has no text, as when the reader makes it.
         program.offset = 0;
+        parts.front().offset = no_offset;
         for (std::size_t i = 1; i < parts.size(); ++i)
         {
             render_location(parts[i], source.text);

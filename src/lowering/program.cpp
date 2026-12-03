@@ -26,6 +26,7 @@ void Lowering::program_body(Function &function, const Space &space, const Node &
             scope.environment_names.insert(name);
             effect(code, "md_track_eval_binding", {module.bytes(name), value});
         }
+        else scope.imported_types.emplace(name, binding_type(slot, native_emission != nullptr));
     }
     // A command library never runs Base's top level: a command initializes
     // only the modules whose values it reads.

@@ -25,6 +25,10 @@ bool refers_to(const Type &type, std::string_view name, const TypeScope &scope)
     return visit(visit, type);
 }
 
+thread_local std::uint64_t assumed_subtypes;
+
+std::uint64_t subtype_assumptions() { return assumed_subtypes; }
+
 namespace
 {
 // The type of a field of a record type, or of a class or one of its capabilities.
@@ -117,16 +121,25 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
     if (expected.name == "Record" && source && has_fields(*source)) return true;
     if (const auto target = scope.declared_class(expected.name))
     {
-        // A requirement cannot prove itself through a method specialized on that requirement.
-        using Query = std::pair<Type, Type>;
+        // A field of a recursive class may hold the class again: that query
+        // holds unless another field fails. A requirement cannot prove itself
+        // through a method specialized on that requirement.
+        struct Query
+        {
+            Type actual, expected;
+            bool fields;
+        };
         thread_local std::vector<Query> active;
-        Query query{actual, expected};
-        if (std::ranges::find(active, query) != active.end())
+        if (const auto cycle = std::ranges::find_if(active, [&](const Query &query) {
+                return query.actual == actual && query.expected == expected;
+            });
+            cycle != active.end())
         {
             ++unstable_checks;
-            return false;
+            ++assumed_subtypes;
+            return cycle->fields;
         }
-        active.push_back(query);
+        active.push_back({actual, expected, true});
         struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
         if (has_fields(*target))
         {
@@ -137,6 +150,7 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
                 if (!found || (field.annotation && !subtype(*found, *field.annotation))) return false;
             }
         }
+        active.back().fields = false;
         return std::ranges::all_of(target->requirements, [&](const auto &generic) {
             return (source && std::ranges::find(source->requirements, generic) != source->requirements.end()) ||
                    conforms(actual, generic, scope);

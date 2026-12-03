@@ -4,7 +4,6 @@
 #include <cerrno>
 #include <pthread.h>
 #include <csignal>
-#include <fcntl.h>
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <system_error>
@@ -81,23 +80,6 @@ private:
     struct sigaction previous_action{};
 };
 
-class NonblockingInput
-{
-public:
-    NonblockingInput() : flags(fcntl(STDIN_FILENO, F_GETFL))
-    {
-        if (flags == -1 || fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) == -1)
-            throw std::system_error(errno, std::generic_category(), "configure stdin");
-    }
-
-    ~NonblockingInput()
-    {
-        fcntl(STDIN_FILENO, F_SETFL, flags);
-    }
-
-private:
-    int flags;
-};
 }
 
 namespace
@@ -199,7 +181,6 @@ Object read_input_line(const std::string &prompt)
     runtime_detail::require_local_terminal_input();
     std::lock_guard input_lock(console_input_mutex());
     InputInterrupt interrupt;
-    NonblockingInput input;
     write_console(prompt);
 
     std::string line;
@@ -207,12 +188,11 @@ Object read_input_line(const std::string &prompt)
     {
         runtime_detail::poll_http_repl();
         // Another host thread may receive SIGINT without waking this wait.
+        // Stdin stays blocking: its file description is shared with the
+        // parent shell, and a readable descriptor yields a byte without waiting.
         const timespec timeout{0, 50'000'000};
-        fd_set readable;
-        FD_ZERO(&readable);
-        FD_SET(STDIN_FILENO, &readable);
-        const auto ready = pselect(STDIN_FILENO + 1, &readable, nullptr, nullptr, &timeout,
-                                   &interrupt.wait_mask);
+        pollfd input{STDIN_FILENO, POLLIN, 0};
+        const auto ready = ppoll(&input, 1, &timeout, &interrupt.wait_mask);
         if (ready == -1)
         {
             if (errno == EINTR) continue;

@@ -68,10 +68,7 @@ bool has_type(const Object &value, const Type &type)
     if (type.name == "Function")
     {
         if (const auto *callable = value.get_if<Callable>())
-            {
-                if (!callable->signature) return true;
-                return is_subtype(*callable->signature, type);
-            }
+            return callable->signature ? is_subtype(*callable->signature, type) : type.subclass.empty();
         if (const auto *generic = value.get_if<GenericRef>())
             return (*generic)->signature && is_subtype(*(*generic)->signature, type);
         return false;

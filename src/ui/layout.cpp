@@ -10,6 +10,7 @@ namespace maindo
 {
 extern "C" void md_layout_operator(std::uint64_t index, NativeProcedure operation)
 {
+    runtime_detail::pin_running_image();
     runtime_detail::modules->layout_methods.at(index) = operation;
 }
 

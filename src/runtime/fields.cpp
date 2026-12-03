@@ -1,6 +1,7 @@
 #include "boxes.hpp"
 #include "../primitives.hpp"
 
+#include <optional>
 #include <span>
 
 using namespace maindo;
@@ -42,7 +43,11 @@ bool write_reference(Object &target, Object &value)
     return true;
 }
 
-Object update_field(const Object &target, std::span<const Object> path, Object value, FieldAssignment mode)
+// The updated record, or nothing when the write went through a reference.
+// Such a write can replace the binding that owns target, so nothing on the
+// path may be touched after it and no record needs rebuilding.
+std::optional<Object> update_field(const Object &target, std::span<const Object> path, Object value,
+                                   FieldAssignment mode)
 {
     const auto *instance = target.get_if<Struct>();
     const auto *record = record_fields(target);
@@ -55,7 +60,9 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
         const auto nested = record->values.find(key);
         if (nested == record->values.end())
             throw std::runtime_error("record key not found: " + name);
-        value = update_field(nested->second, path.subspan(1), std::move(value), mode);
+        auto inner = update_field(nested->second, path.subspan(1), std::move(value), mode);
+        if (!inner) return std::nullopt;
+        value = std::move(*inner);
     }
     else if (mode != FieldAssignment::Replace)
     {
@@ -63,7 +70,7 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
         {
             auto field = found->second;
             if (mode == FieldAssignment::Rebind) check_reference_replacement(field, value);
-            else if (write_reference(field, value)) return target;
+            else if (write_reference(field, value)) return std::nullopt;
         }
         else if (mode == FieldAssignment::Rebind)
             throw std::runtime_error("record key not found: " + name);
@@ -82,15 +89,25 @@ Object update_field(const Object &target, std::span<const Object> path, Object v
 
 }
 
+// Native integer code remembers the generics its sites name until the
+// dispatch generation changes, so replacing a generic value changes it.
+static void forget_generic(const Box &slot)
+{
+    if (slot.value.get_if<GenericRef>()) invalidate_dispatch_cache();
+}
+
 extern "C" void md_set(Box *slot, Box *value)
 {
     auto next = take(value);
-    if (!write_reference(slot->value, next)) assign(*slot, box(std::move(next)));
+    if (write_reference(slot->value, next)) return;
+    forget_generic(*slot);
+    assign(*slot, box(std::move(next)));
 }
 extern "C" void md_rebind(Box *slot, Box *value)
 {
     auto next = take(value);
     check_reference_replacement(slot->value, next);
+    forget_generic(*slot);
     assign(*slot, box(std::move(next)));
 }
 
@@ -101,11 +118,14 @@ extern "C" void md_set_field(Box *slot, Box *path, Box *value, std::uint64_t mod
     if (const auto *ref = slot->value.get_if<BorrowedRef>())
     {
         auto binding = maindo::live_binding(*ref);
-        binding->value = update_field(binding->value, fields, take(value), static_cast<FieldAssignment>(mode));
+        auto updated = update_field(binding->value, fields, take(value), static_cast<FieldAssignment>(mode));
+        if (!updated) return;
+        maindo::check_borrow_write(slot->value, *updated);
+        binding->value = std::move(*updated);
         return;
     }
     auto updated = update_field(slot->value, fields, take(value), static_cast<FieldAssignment>(mode));
-    assign(*slot, box(std::move(updated)));
+    if (updated) assign(*slot, box(std::move(*updated)));
 }
 extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
 {

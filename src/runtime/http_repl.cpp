@@ -7,6 +7,7 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/eventfd.h>
 #include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -17,12 +18,16 @@
 #include <cerrno>
 #include <charconv>
 #include <chrono>
-#include <condition_variable>
+#include <cstdint>
 #include <cstdlib>
+#include <list>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <thread>
+#include <vector>
 
 namespace maindo::runtime_detail
 {
@@ -163,102 +168,110 @@ bool authorized(std::string_view value, std::string_view expected)
     return difference == 0;
 }
 
-std::string request(int fd, std::string_view token)
+// One client connection. The server reads requests from many connections at
+// once, so an idle or slow client cannot delay another client's request.
+struct Connection
 {
-    const auto deadline = Clock::now() + 2s;
-    std::string input;
-    const auto receive = [&] {
-        char buffer[4096];
-        while (ready(fd, POLLIN, deadline))
-        {
-            const auto length = recv(fd, buffer, sizeof(buffer), 0);
-            if (length > 0)
-            {
-                input.append(buffer, length);
-                return;
-            }
-            if (length == 0) break;
-            if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) break;
-        }
-        throw ProtocolError{"400 Bad Request"};
-    };
+    enum class Phase { Reading, Queued, Offered, Evaluating, Writing };
 
-    auto end = input.find("\r\n\r\n");
-    while (end == std::string::npos && input.size() < max_header)
-    {
-        receive();
-        end = input.find("\r\n\r\n");
-    }
-    if (end == std::string::npos || end + 4 > max_header)
-        throw ProtocolError{"431 Request Header Fields Too Large"};
+    explicit Connection(int fd) : socket(fd) {}
 
-    auto header = std::string_view(input).substr(0, end);
-    const auto first = header.substr(0, header.find("\r\n"));
-    if (first != "POST /eval HTTP/1.1" && first != "POST /eval HTTP/1.0")
-        throw ProtocolError{"404 Not Found"};
-    header.remove_prefix(first.size());
-    std::optional<std::size_t> size;
+    FileDescriptor socket;
+    Phase phase = Phase::Reading;
     bool authenticated = false;
-    while (!header.empty())
+    Clock::time_point deadline = Clock::now() + 2s;
+    std::string input;
+    std::optional<std::size_t> body;
+    std::size_t size = 0;
+    std::string output;
+    std::size_t sent = 0;
+};
+
+// Parses the request received so far. Returns the body once all of it has
+// arrived, or nothing while more input is needed.
+std::optional<std::string> parse_request(Connection &connection, std::string_view token)
+{
+    const auto &input = connection.input;
+    if (!connection.body)
     {
-        header.remove_prefix(2);
-        const auto line = header.substr(0, header.find("\r\n"));
-        header.remove_prefix(line.size());
-        const auto colon = line.find(':');
-        if (colon == std::string_view::npos) throw ProtocolError{"400 Bad Request"};
-        std::string name(line.substr(0, colon));
-        for (auto &c : name)
-            if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-        const auto field = line.substr(colon + 1);
-        auto value = field.substr(std::min(field.find_first_not_of(" \t"), field.size()));
-        if (name == "transfer-encoding") throw ProtocolError{"400 Bad Request"};
-        if (name == "authorization")
+        const auto end = input.find("\r\n\r\n");
+        if (end == std::string::npos)
         {
-            if (authenticated || !value.starts_with("Bearer ") || !authorized(value.substr(7), token))
-                throw ProtocolError{"401 Unauthorized"};
-            authenticated = true;
+            if (input.size() >= max_header) throw ProtocolError{"431 Request Header Fields Too Large"};
+            return std::nullopt;
         }
-        if (name == "content-length")
+        if (end + 4 > max_header) throw ProtocolError{"431 Request Header Fields Too Large"};
+
+        auto header = std::string_view(input).substr(0, end);
+        const auto first = header.substr(0, header.find("\r\n"));
+        if (first != "POST /eval HTTP/1.1" && first != "POST /eval HTTP/1.0")
+            throw ProtocolError{"404 Not Found"};
+        header.remove_prefix(first.size());
+        std::optional<std::size_t> size;
+        bool authenticated = false;
+        while (!header.empty())
         {
-            std::size_t length = 0;
-            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), length);
-            if (size || parsed.ec != std::errc{} || parsed.ptr != value.end())
-                throw ProtocolError{"400 Bad Request"};
-            size = length;
+            header.remove_prefix(2);
+            const auto line = header.substr(0, header.find("\r\n"));
+            header.remove_prefix(line.size());
+            const auto colon = line.find(':');
+            if (colon == std::string_view::npos) throw ProtocolError{"400 Bad Request"};
+            std::string name(line.substr(0, colon));
+            for (auto &c : name)
+                if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+            const auto field = line.substr(colon + 1);
+            auto value = field.substr(std::min(field.find_first_not_of(" \t"), field.size()));
+            if (name == "transfer-encoding") throw ProtocolError{"400 Bad Request"};
+            if (name == "authorization")
+            {
+                if (authenticated || !value.starts_with("Bearer ") || !authorized(value.substr(7), token))
+                    throw ProtocolError{"401 Unauthorized"};
+                authenticated = true;
+            }
+            if (name == "content-length")
+            {
+                std::size_t length = 0;
+                const auto parsed = std::from_chars(value.data(), value.data() + value.size(), length);
+                if (size || parsed.ec != std::errc{} || parsed.ptr != value.end())
+                    throw ProtocolError{"400 Bad Request"};
+                size = length;
+            }
         }
+        if (!authenticated) throw ProtocolError{"401 Unauthorized"};
+        if (!size) throw ProtocolError{"411 Length Required"};
+        if (*size > max_body) throw ProtocolError{"413 Content Too Large"};
+        connection.body = end + 4;
+        connection.size = *size;
     }
-    if (!authenticated) throw ProtocolError{"401 Unauthorized"};
-    if (!size) throw ProtocolError{"411 Length Required"};
-    if (*size > max_body) throw ProtocolError{"413 Content Too Large"};
-    const auto body = end + 4;
-    while (input.size() - body < *size) receive();
-    return input.substr(body, *size);
+    if (input.size() - *connection.body < connection.size) return std::nullopt;
+    return input.substr(*connection.body, connection.size);
 }
 
-void respond(int fd, std::string_view status, std::string_view text)
+void start_response(Connection &connection, std::string_view status, std::string_view text)
 {
-    auto header = "HTTP/1.1 " + std::string(status) + "\r\nContent-Type: text/plain; charset=utf-8\r\n"
-                  "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n"
-                  "Content-Length: " + std::to_string(text.size()) + "\r\n\r\n";
-    const auto deadline = Clock::now() + 2s;
-    for (auto part : {std::string_view(header), text})
-        while (!part.empty() && ready(fd, POLLOUT, deadline))
-        {
-            const auto written = send(fd, part.data(), part.size(), MSG_NOSIGNAL);
-            if (written > 0) part.remove_prefix(written);
-            else if (written == 0 || (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)) return;
-        }
+    connection.output = "HTTP/1.1 " + std::string(status) + "\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                        "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n"
+                        "Content-Length: " + std::to_string(text.size()) + "\r\n\r\n";
+    connection.output += text;
+    connection.sent = 0;
+    connection.phase = Connection::Phase::Writing;
+    connection.deadline = Clock::now() + 2s;
 }
 }
 
 struct HttpRepl::State
 {
+    // Connections that have not sent a complete authorized request. When more
+    // arrive, the oldest is dropped, so a stream of idle connections cannot
+    // keep a valid client from being read.
+    static constexpr std::size_t max_unauthenticated = 16;
+
     FileDescriptor listener{socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)};
+    FileDescriptor wake{eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)};
     Credentials credentials;
     Evaluate evaluate;
     unsigned port;
     std::mutex mutex;
-    std::condition_variable_any changed;
     std::optional<std::string> pending;
     std::optional<HttpReplResult> result;
     std::jthread worker;
@@ -267,6 +280,7 @@ struct HttpRepl::State
         : evaluate(std::move(evaluator))
     {
         if (listener.fd < 0) socket_error("create HTTP REPL socket");
+        if (wake.fd < 0) socket_error("create HTTP REPL event");
         const int reuse = 1;
         if (setsockopt(listener.fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0)
             socket_error("configure HTTP REPL socket");
@@ -276,43 +290,172 @@ struct HttpRepl::State
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (bind(listener.fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0)
             socket_error("bind HTTP REPL to loopback");
-        if (listen(listener.fd, 8) < 0) socket_error("listen for HTTP REPL requests");
+        if (listen(listener.fd, 64) < 0) socket_error("listen for HTTP REPL requests");
         socklen_t size = sizeof(address);
         if (getsockname(listener.fd, reinterpret_cast<sockaddr *>(&address), &size) < 0)
             socket_error("read HTTP REPL port");
         port = ntohs(address.sin_port);
         credentials.publish(port);
-        worker = std::jthread([this](std::stop_token stop) {
-            while (!stop.stop_requested())
-            {
-                if (!ready(listener.fd, POLLIN, Clock::now() + 50ms)) continue;
-                FileDescriptor client(accept4(listener.fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC));
-                if (client.fd >= 0) serve(client.fd, stop);
-            }
-        });
+        worker = std::jthread([this](std::stop_token stop) { serve(stop); });
     }
 
-    void serve(int fd, std::stop_token stop)
+    void signal()
+    {
+        const std::uint64_t one = 1;
+        while (write(wake.fd, &one, sizeof(one)) < 0 && errno == EINTR) {}
+    }
+
+    // Serves every connection from one thread. Only one request at a time is
+    // handed to the program, which evaluates it at its next checkpoint.
+    void serve(std::stop_token stop)
+    {
+        std::list<Connection> connections;
+        std::list<std::pair<Connection *, std::string>> queue;
+        Connection *active = nullptr;
+        std::vector<pollfd> descriptors;
+        std::vector<Connection *> polled;
+        while (!stop.stop_requested())
+        {
+            auto now = Clock::now();
+            if (active) settle(active, now);
+            if (!active && !queue.empty())
+            {
+                active = queue.front().first;
+                {
+                    std::lock_guard lock(mutex);
+                    pending.emplace(std::move(queue.front().second));
+                }
+                queue.pop_front();
+                active->phase = Connection::Phase::Offered;
+                active->deadline = now + 2s;
+            }
+
+            for (auto &connection : connections)
+                if (connection.phase == Connection::Phase::Reading && now >= connection.deadline)
+                    start_response(connection, "400 Bad Request", "400 Bad Request");
+            std::erase_if(connections, [&](const Connection &connection) {
+                return connection.phase == Connection::Phase::Writing && now >= connection.deadline;
+            });
+
+            descriptors.assign({{listener.fd, POLLIN, 0}, {wake.fd, POLLIN, 0}});
+            polled.clear();
+            auto deadline = now + 50ms;
+            for (auto &connection : connections)
+            {
+                short events = 0;
+                if (connection.phase == Connection::Phase::Reading) events = POLLIN;
+                else if (connection.phase == Connection::Phase::Writing) events = POLLOUT;
+                if (connection.phase == Connection::Phase::Reading ||
+                    connection.phase == Connection::Phase::Writing ||
+                    connection.phase == Connection::Phase::Offered)
+                    deadline = std::min(deadline, connection.deadline);
+                if (!events) continue;
+                descriptors.push_back({connection.socket.fd, events, 0});
+                polled.push_back(&connection);
+            }
+            const auto wait = std::chrono::ceil<std::chrono::milliseconds>(deadline - now);
+            const auto count = ::poll(descriptors.data(), descriptors.size(),
+                                      static_cast<int>(std::max<std::int64_t>(wait.count(), 0)));
+            if (count <= 0) continue;
+
+            if (descriptors[1].revents)
+            {
+                std::uint64_t value = 0;
+                while (read(wake.fd, &value, sizeof(value)) < 0 && errno == EINTR) {}
+            }
+            for (std::size_t i = 0; i < polled.size(); ++i)
+            {
+                if (!descriptors[i + 2].revents) continue;
+                auto &connection = *polled[i];
+                if (connection.phase == Connection::Phase::Reading) receive(connection, queue);
+                else transmit(connection);
+            }
+            std::erase_if(connections, [](const Connection &connection) {
+                return connection.phase == Connection::Phase::Writing &&
+                       connection.sent == connection.output.size();
+            });
+            if (descriptors[0].revents) accept_clients(connections);
+        }
+    }
+
+    // Moves the offered request forward once the program takes it or answers.
+    void settle(Connection *&active, Clock::time_point now)
+    {
+        std::unique_lock lock(mutex);
+        if (active->phase == Connection::Phase::Offered && !pending) active->phase = Connection::Phase::Evaluating;
+        if (active->phase == Connection::Phase::Offered && now >= active->deadline)
+        {
+            pending.reset();
+            lock.unlock();
+            start_response(*active, "503 Service Unavailable", "Program has not reached a REPL checkpoint.\n");
+            active = nullptr;
+            return;
+        }
+        if (active->phase != Connection::Phase::Evaluating || !result) return;
+        auto response = std::move(*result);
+        result.reset();
+        lock.unlock();
+        start_response(*active, response.success ? "200 OK" : "422 Unprocessable Content", response.text);
+        active = nullptr;
+    }
+
+    void receive(Connection &connection, std::list<std::pair<Connection *, std::string>> &queue)
     {
         try
         {
-            auto source = request(fd, credentials.token);
-            std::unique_lock lock(mutex);
-            pending.emplace(std::move(source));
-            if (!changed.wait_for(lock, stop, 2s, [&] { return !pending; }))
+            char buffer[4096];
+            while (true)
             {
-                pending.reset();
-                lock.unlock();
-                if (!stop.stop_requested()) respond(fd, "503 Service Unavailable", "Program has not reached a REPL checkpoint.\n");
+                const auto length = recv(connection.socket.fd, buffer, sizeof(buffer), 0);
+                if (length > 0) connection.input.append(buffer, length);
+                else if (length < 0 && errno == EINTR) continue;
+                else if (length < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
+                else throw ProtocolError{"400 Bad Request"};
+                if (auto source = parse_request(connection, credentials.token))
+                {
+                    connection.authenticated = true;
+                    connection.phase = Connection::Phase::Queued;
+                    connection.input.clear();
+                    queue.emplace_back(&connection, std::move(*source));
+                    return;
+                }
+            }
+        }
+        catch (const ProtocolError &error) { start_response(connection, error.status, error.status); }
+    }
+
+    static void transmit(Connection &connection)
+    {
+        while (connection.sent < connection.output.size())
+        {
+            const auto written = send(connection.socket.fd, connection.output.data() + connection.sent,
+                                      connection.output.size() - connection.sent, MSG_NOSIGNAL);
+            if (written > 0) connection.sent += written;
+            else if (written < 0 && errno == EINTR) continue;
+            else if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
+            else
+            {
+                connection.sent = connection.output.size();
                 return;
             }
-            if (!changed.wait(lock, stop, [&] { return result.has_value(); })) return;
-            auto response = std::move(*result);
-            result.reset();
-            lock.unlock();
-            respond(fd, response.success ? "200 OK" : "422 Unprocessable Content", response.text);
         }
-        catch (const ProtocolError &error) { respond(fd, error.status, error.status); }
+    }
+
+    void accept_clients(std::list<Connection> &connections)
+    {
+        while (true)
+        {
+            const auto fd = accept4(listener.fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+            if (fd < 0) return;
+            const auto unauthenticated = std::ranges::count_if(connections, [](const Connection &connection) {
+                return !connection.authenticated;
+            });
+            if (static_cast<std::size_t>(unauthenticated) >= max_unauthenticated)
+                connections.erase(std::ranges::find_if(connections, [](const Connection &connection) {
+                    return !connection.authenticated;
+                }));
+            connections.emplace_back(fd);
+        }
     }
 
     bool poll()
@@ -324,7 +467,7 @@ struct HttpRepl::State
             if (!pending) return false;
             source = std::exchange(pending, {});
         }
-        changed.notify_one();
+        signal();
         remote_evaluation = true;
         struct Restore { ~Restore() { remote_evaluation = false; } } restore;
         const TraceBoundary boundary;
@@ -333,7 +476,7 @@ struct HttpRepl::State
             std::lock_guard lock(mutex);
             result.emplace(std::move(response));
         }
-        changed.notify_one();
+        signal();
         return true;
     }
 };

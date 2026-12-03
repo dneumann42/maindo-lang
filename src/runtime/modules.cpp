@@ -73,6 +73,9 @@ extern "C" Box *md_global(const char *name)
 extern "C" void md_global_set(const char *name, Box *value)
 {
     auto &slot = modules->slots[name];
+    // Native integer code remembers the generics its sites name until the
+    // dispatch generation changes.
+    if (slot.value.get_if<GenericRef>()) invalidate_dispatch_cache();
     assign(slot, value);
     if (!modules->registration_owner.empty())
         if (const auto *generic = slot.value.get_if<GenericRef>())
@@ -99,6 +102,7 @@ extern "C" FunctionCell *md_function_cell(const char *key)
 
 extern "C" void md_define_function(const char *key, NativeProcedure procedure)
 {
+    pin_running_image();
     auto *cell = md_function_cell(key);
     if (maindo::reload_transaction_active())
         maindo::record_reload_undo([cell, previous = cell->procedure] { cell->procedure = previous; });
@@ -140,6 +144,7 @@ extern "C" Box *md_start(const char *name, Box *(*initialize)())
     try
     {
         auto *result = initialize();
+        modules->finished.emplace(name);
         modules->initialized_fast.insert(name);
         return result;
     }
@@ -152,8 +157,9 @@ extern "C" Box *md_start(const char *name, Box *(*initialize)())
 
 extern "C" void md_initialize(const char *name, Box *(*initialize)())
 {
-    if (!modules->initialized_fast.contains(name) && !modules->initialized.contains(name))
-        take(md_start(name, initialize));
+    if (modules->initialized_fast.contains(name)) return;
+    if (modules->finished.contains(name)) modules->initialized_fast.insert(name);
+    else if (!modules->initialized.contains(name)) take(md_start(name, initialize));
 }
 
 extern "C" bool md_native_int_types()
@@ -163,6 +169,7 @@ extern "C" bool md_native_int_types()
 
 extern "C" void md_note_native_int_operator(std::uint64_t index, NativeProcedure operation)
 {
+    pin_running_image();
     modules->integer_operators.at(index) = operation;
 }
 
@@ -222,7 +229,7 @@ Object maindo::run_reload_transaction(const std::function<Object()> &initialize,
     const auto layout_methods = modules->layout_methods;
     const auto integer_operators = modules->integer_operators;
     auto initialized = modules->initialized;
-    auto initialized_fast = modules->initialized_fast;
+    auto finished = modules->finished;
     std::map<std::string, Object, std::less<>> slots;
     for (const auto &[key, slot] : modules->slots) slots.emplace(key, slot.value);
     std::vector<std::function<void()>> undo;
@@ -232,10 +239,7 @@ Object maindo::run_reload_transaction(const std::function<Object()> &initialize,
         // Generations share their module's state, so a module's methods go
         // only when its top level runs again to register their replacements.
         const auto rerun = [](const std::string &name, bool required) {
-            const auto finished = std::ranges::any_of(modules->initialized_fast, [&](const char *key) {
-                return name == key;
-            });
-            if (modules->initialized.contains(name) && !finished)
+            if (modules->initialized.contains(name) && !modules->finished.contains(name))
             {
                 if (!required) return;
                 const auto shown = name.substr(name.find(':') + 1);
@@ -243,6 +247,7 @@ Object maindo::run_reload_transaction(const std::function<Object()> &initialize,
                                          "evaluate its definitions with in-module " + shown + " instead");
             }
             modules->initialized.erase(name);
+            modules->finished.erase(name);
             std::erase_if(modules->initialized_fast, [&](const char *key) { return name == key; });
             if (auto found = modules->reload_removals.find(name); found != modules->reload_removals.end())
             {
@@ -271,7 +276,8 @@ Object maindo::run_reload_transaction(const std::function<Object()> &initialize,
         modules->layout_methods = layout_methods;
         modules->integer_operators = integer_operators;
         modules->initialized.swap(initialized);
-        modules->initialized_fast.swap(initialized_fast);
+        modules->finished.swap(finished);
+        modules->initialized_fast.clear();
         modules->globals_fast.clear();
         std::erase_if(modules->slots, [&](const auto &slot) { return !slots.contains(slot.first); });
         // A module that ran its top level again may have rebound its values.

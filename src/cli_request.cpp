@@ -1,5 +1,6 @@
 #include "cli_request.hpp"
 
+#include "eval_internal.hpp"
 #include "jit/jit.hpp"
 #include "libraries.hpp"
 #include "reader.hpp"
@@ -92,6 +93,7 @@ int execute_cli_request(const Record &record)
 {
     const auto request = decode_request(record);
     validate_output_paths(request);
+    set_project_source(request.source);
     if (request.input_mode == InputMode::Syntax)
     {
         std::cout << syntax_text(read_syntax(request)) << '\n';

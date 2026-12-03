@@ -43,8 +43,8 @@ Type maindo::binding_type(void *slot, bool preserve_callable_signature)
     {
         const auto signature = [](const Object &item) -> const Type * {
             const auto *function = item.get_if<Callable>();
-            if (function && function->signature && function->signature->name == "Function" &&
-                !function->signature->subclass.empty())
+            if (function && function->signature && !function->signature->subclass.empty() &&
+                (function->signature->name == "Function" || function->signature->name == "Intersection"))
                 return &*function->signature;
             return nullptr;
         };
@@ -111,6 +111,7 @@ Object maindo::saved_eval_command(std::uint64_t id)
 
 extern "C" void md_save_eval_function(std::uint64_t id, Box *value)
 {
+    pin_running_image();
     modules->eval_functions.insert_or_assign(id, ModuleState::EvalFunction{take(value), eval_environments.back().environment});
 }
 
@@ -131,21 +132,32 @@ extern "C" void md_track_eval_binding(const char *name, Box *slot)
     eval_environments.back().slots.insert_or_assign(name, slot);
 }
 
+namespace
+{
+void define_in_environment(const std::shared_ptr<Environment> &environment, const char *name, Box *value)
+{
+    if (value->value.get_if<UniqueRef>())
+        throw std::runtime_error("unique references cannot be stored in an environment");
+    environment->assign(Symbol{name}, value->value);
+    for (auto &frame : eval_environments)
+        if (frame.environment == environment)
+            if (const auto slot = frame.slots.find(name); slot != frame.slots.end() && slot->second != value)
+                assign(*slot->second, box(value->value));
+}
+}
+
 extern "C" void md_env_define(void *environment, const char *name, Box *value)
 {
     auto *holder = environment
         ? static_cast<Box *>(environment)->value.get_if<std::shared_ptr<Environment>>() : nullptr;
     if (!holder || !*holder || !name)
         throw std::runtime_error("eval environment is not available");
-    if (value->value.get_if<UniqueRef>())
-        throw std::runtime_error("unique references cannot be stored in an environment");
-    (*holder)->assign(Symbol{name}, value->value);
-    for (auto &frame : eval_environments)
-        if (frame.environment == *holder)
-            if (const auto slot = frame.slots.find(name); slot != frame.slots.end() && slot->second != value)
-                assign(*slot->second, box(value->value));
+    define_in_environment(*holder, name, value);
 }
 
+// Lowering uses the result as the binding's slot and never drops it, so each
+// function and name gets one stable slot, refreshed from the environment on
+// every read so later environment-define calls stay visible.
 extern "C" Box *md_eval_global(std::uint64_t id, const char *name, Box *expected)
 {
     const auto &environment = modules->eval_functions.at(id).environment;
@@ -153,10 +165,14 @@ extern "C" Box *md_eval_global(std::uint64_t id, const char *name, Box *expected
     auto value = environment->find(Symbol{name});
     if (!value || !maindo::has_type(*value, maindo::as<Type>(type)))
         throw std::runtime_error("environment binding has changed type: " + std::string(name));
-    return box(std::move(*value));
+    auto &slots = modules->eval_global_slots[id];
+    auto slot = slots.find(std::string_view(name));
+    if (slot == slots.end()) slot = slots.try_emplace(name).first;
+    slot->second.value = std::move(*value);
+    return &slot->second;
 }
 
 extern "C" void md_write_eval_global(std::uint64_t id, const char *name, Box *value)
 {
-    md_env_define(box(modules->eval_functions.at(id).environment), name, value);
+    define_in_environment(modules->eval_functions.at(id).environment, name, value);
 }

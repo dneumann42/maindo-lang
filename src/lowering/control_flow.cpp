@@ -126,6 +126,7 @@ Value Lowering::catch_raised(Code &code, const Scope &scope, const std::vector<N
     code.locals.push_back(error);
     auto handler_scope = scope;
     handler_scope.slots.insert_or_assign(name, error);
+    handler_scope.imported_types.erase(name);
     auto recovery = expression(code, handler_scope, parts[3]);
     effect(code, "md_assign", {result, recovery});
     cleanup(code, depth);

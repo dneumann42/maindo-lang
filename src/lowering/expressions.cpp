@@ -28,19 +28,25 @@ Value Lowering::primitive_argument(Code &code, Scope &scope, const std::vector<N
     return expression(code, scope, argument);
 }
 
-void Lowering::push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts,
-                              std::string_view push)
+void Lowering::push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts)
 {
-    // Pairs whose key is a symbol bind to the named parameter; every
-    // other argument, pair or not, fills the next positional slot.
+    // Named arguments are call syntax, so they travel as markers that no
+    // value can imitate; every other argument fills the next positional slot.
     for (std::size_t i = 1; i < parts.size(); ++i)
-        effect(code, push, {args, expression(code, scope, parts[i])});
+    {
+        if (const auto name = argument_name(parts[i]); !name.empty())
+            effect(code, "md_push_named", {args, literal_bytes(name), size(name.size()),
+                                           expression(code, scope, parts[i].children[2])});
+        else
+            effect(code, "md_push", {args, expression(code, scope, parts[i])});
+    }
 }
 
 Value Lowering::direct_arguments(Code &code, Scope &scope, const std::vector<Node> &parts,
                                  std::size_t arity)
 {
-    if (parts.size() != arity + 1)
+    // Stack arguments are positional only, so the callee binds them as they are.
+    if (parts.size() != arity + 1 || has_named_arguments(parts))
     {
         auto args = runtime(code, "md_args");
         push_arguments(code, scope, args, parts);
@@ -199,6 +205,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         auto value = runtime(code, "md_slot", {expression(code, scope, p[2])});
         scope.slots.insert_or_assign(std::string(name), value);
         scope.annotations.erase(name);
+        scope.imported_types.erase(name);
         code.locals.push_back(value);
         return constant(code, Nothing{});
     }
@@ -258,6 +265,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         {
             value = runtime(code, "md_slot", {value});
             scope.slots.insert_or_assign(std::string(name), value);
+            scope.imported_types.erase(name);
             code.locals.push_back(value);
             if (scope.environment && scope.top_level)
             {
@@ -325,6 +333,10 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
             // Only this module's code may empty or alias its bindings.
             const auto slot = binding_slot(code, scope, symbol(p[1]));
             check(slot.has_value(), std::string(op) + " requires a binding of this module");
+            // The code that runs eval relies on the types of its bindings.
+            if (const auto imported = scope.imported_types.find(symbol(p[1]));
+                borrow && imported != scope.imported_types.end())
+                return runtime(code, "md_borrow_typed", {*slot, constant(code, imported->second)});
             return runtime(code, op == "move" ? "md_move" : "md_borrow", {*slot});
         }
         // Reading or writing through a reference leaves the binding as it
@@ -387,7 +399,8 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         {
             // Only list is variadic: its arguments are the list's items.
             auto args = runtime(code, "md_args");
-            push_arguments(code, scope, args, p, "md_push_item");
+            for (std::size_t i = 1; i < p.size(); ++i)
+                effect(code, "md_push_item", {args, expression(code, scope, p[i])});
             return args;
         }
         arity(static_cast<std::size_t>(primitive->arity));
@@ -434,10 +447,15 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     }
     else
         callable = expression(code, scope, p.front());
-    if (p.size() > 1 && p.size() - 1 <= max_scalar_shape_arguments && generic_binding(scope, p.front(), target))
-        return cached_generic_call(code, scope, p, callable);
+    const bool named = has_named_arguments(p);
+    if (generic_binding(scope, p.front(), target))
+    {
+        check(!named, "a generic takes no named arguments");
+        if (p.size() > 1 && p.size() - 1 <= max_scalar_shape_arguments)
+            return cached_generic_call(code, scope, p, callable);
+    }
     auto args = runtime(code, "md_args");
     push_arguments(code, scope, args, p);
-    return runtime(code, "md_invoke", {callable, args});
+    return runtime(code, named ? "md_invoke_named" : "md_invoke", {callable, args});
 }
 }

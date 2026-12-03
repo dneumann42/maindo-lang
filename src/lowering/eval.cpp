@@ -20,8 +20,12 @@ void Lowering::stage_eval_declarations(const Space &active, SourceDeclarations &
                 std::ranges::all_of(active.entries.at(std::string(name)).definition->parameters,
                                     [](const Parameter &parameter) { return bool(parameter.annotation); }))
                 if (auto type = inferred_types.find(&form); type != inferred_types.end() &&
-                    type->second.name == "Function")
-                    saved.children.back().annotation = std::make_shared<const Type>(type->second.subclass.back());
+                    (type->second.name == "Function" || type->second.name == "Intersection"))
+                {
+                    // An intersection lists the declared signature last.
+                    const auto &signature = type->second.name == "Function" ? type->second : type->second.subclass.back();
+                    saved.children.back().annotation = std::make_shared<const Type>(signature.subclass.back());
+                }
             declarations.emplace(name, SourceDeclaration{std::move(saved), document, id});
         }
     staged_declarations = &declarations;

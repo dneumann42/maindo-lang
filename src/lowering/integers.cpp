@@ -119,7 +119,23 @@ void Lowering::prepare_integer_functions()
 
 void Lowering::finish_integer_functions()
 {
-    for (const auto &[boxed, entry] : integer_functions)
+    for (auto &[boxed, entry] : integer_functions)
+    {
+        if (entry.checked)
+        {
+            auto &start = entry.checked->add_block();
+            auto &check = entry.checked->add_block();
+            auto &valid = entry.checked->add_block();
+            auto &invalid = entry.checked->add_block();
+            const auto checked = *entry.checked_generation;
+            auto &begin = module.declare("md_native_int_check_begin", IRType::integer(1), {ptr()});
+            auto &end = module.declare("md_native_int_check_end", IRType::integer(1), {ptr(), IRType::integer(1)});
+            start.branch(*start.call(begin, {checked}), valid, check);
+            const auto ready = integer_entry_ready(check, entry);
+            check.branch(*check.call(end, {checked, ready}), valid, invalid);
+            valid.ret(entry.native->address());
+            invalid.ret(null());
+        }
         if (entry.native)
             entry.plan.emit(*entry.native, *entry.definition->body, entry.names,
                             [&](const Function *callee) -> const Function & {
@@ -127,6 +143,7 @@ void Lowering::finish_integer_functions()
                             },
                             [&](unsigned site) { return integer_site_target(site); },
                             native_emission ? entry.definition->document : nullptr);
+    }
 
     for (const auto &[operators, guard] : integer_guards)
     {
@@ -166,41 +183,67 @@ void Lowering::native_integer_entry(Code &code, const Scope &scope)
 
     auto &fast = code.function.add_block();
     auto &boxed = code.function.add_block();
-    auto allowed = *code.block->call(*guard);
+    auto allowed = *call(code, "md_native_int_enabled", IRType::integer(1), {});
     for (auto name : entry.names)
     {
         const auto is_int = *call(code, "md_native_int_argument", IRType::integer(1),
                                    {scope.slots.find(name)->second});
         allowed = code.block->binary(llvm_ir::IntOp::And, allowed, is_int);
     }
-    for (const auto site : entry.plan.sites)
-    {
-        const auto &generic = *integer_sites[site].generic;
-        const auto ready = *call(code, "md_resolution_int_ready", IRType::integer(1), {
-            integer_site_cell(site), literal_bytes(generic.space->storage_key),
-            literal_bytes(generic.space->storage_key + "." + generic.name),
-            size(integer_sites[site].arity), integer_site_target(site)});
-        allowed = code.block->binary(llvm_ir::IntOp::And, allowed, ready);
-    }
+    allowed = code.block->binary(llvm_ir::IntOp::And, allowed, integer_entry_ready(*code.block, entry));
     code.block->branch(allowed, fast, boxed);
     code.block = &fast;
     std::vector<Value> values;
     for (auto name : entry.names)
         values.push_back(*call(code, "md_unbox_integer", i64(), {scope.slots.find(name)->second}));
-    auto failed = fast.stack_slot(IRType::integer(1));
-    fast.store(Value::boolean(false), failed);
+    // The failure flag's second word holds the end of the stack, which
+    // native code checks before it recurses.
+    const auto words = fast.entry_slots(i64(), 2);
+    const auto failed = llvm_ir::Address(IRType::integer(1), words.pointer());
+    fast.store(size(0), words);
+    fast.store(*fast.call(module.declare("md_stack_end", i64())), fast.offset(words, size(1)));
     values.push_back(failed.pointer());
     auto result = *fast.call(*entry.native, values);
     // A native region has no observable effects. Replay on failure to
     // report the original error and its source stack through the boxed path.
     auto &success = code.function.add_block();
-    fast.branch(fast.load(failed), boxed, success);
+    auto &replay = code.function.add_block();
+    fast.branch(fast.load(failed), replay, success);
+    replay.call(module.declare("md_native_int_replay", IRType::void_type()));
+    replay.jump(boxed);
     code.block = &success;
     auto value = runtime(code, "md_integer", {result});
     cleanup(code, 0);
     trace_leave(success);
     success.ret(value);
     code.block = &boxed;
+}
+
+Value Lowering::integer_entry_ready(Block &block, const IntegerFunction &entry)
+{
+    auto allowed = *block.call(*integer_guards.at(entry.plan.operators));
+    for (const auto site : entry.plan.sites)
+    {
+        const auto &generic = *integer_sites[site].generic;
+        auto &test = module.declare("md_resolution_int_ready", IRType::integer(1), {ptr(), ptr(), ptr(), i64(), ptr()});
+        const auto ready = *block.call(test, {
+            integer_site_cell(site), literal_bytes(generic.space->storage_key),
+            literal_bytes(generic.space->storage_key + "." + generic.name),
+            size(integer_sites[site].arity), integer_site_target(site)});
+        allowed = block.binary(llvm_ir::IntOp::And, allowed, ready);
+    }
+    return allowed;
+}
+
+void Lowering::checked_integer_entry(Function &function)
+{
+    auto found = integer_functions.find(&function);
+    if (found == integer_functions.end() || !found->second.native) return;
+    auto &entry = found->second;
+    const auto number = std::to_string(next_integer_function++);
+    entry.checked = &module.declare("maindo.native-int.checked." + number, ptr());
+    entry.checked->make_local();
+    entry.checked_generation = module.pointer_global("maindo.native-int.valid." + number);
 }
 
 Function *Lowering::integer_primitive(const Primitive &primitive)

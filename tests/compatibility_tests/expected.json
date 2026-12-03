@@ -401,7 +401,7 @@
   "cli-help": [
     {
       "exit": 0,
-      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
+      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the interactive REPL over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
       "stderr": "",
       "cache": {
         "exists": false,
@@ -413,7 +413,7 @@
   "cli-help-short": [
     {
       "exit": 0,
-      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
+      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the interactive REPL over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
       "stderr": "",
       "cache": {
         "exists": false,
@@ -425,7 +425,7 @@
   "cli-help-precedence": [
     {
       "exit": 0,
-      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
+      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the interactive REPL over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
       "stderr": "",
       "cache": {
         "exists": false,
@@ -438,7 +438,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:86:17\n 85 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 86 |                 fail (interpolate \"unknown option \" argument)\n    |                 ^\n 87 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:86:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:88:14)\n",
+      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:86:17\n 85 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 86 |                 fail (interpolate \"unknown option \" argument)\n    |                 ^\n 87 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:86:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -450,7 +450,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:88:14)\n",
+      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -462,7 +462,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:88:14)\n",
+      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -474,7 +474,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:89:17\n 88 |             when (not (< position (length operands))) {\n 89 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n    |                 ^\n 90 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:89:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:88:14)\n",
+      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:89:17\n 88 |             when (not (< position (length operands))) {\n 89 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n    |                 ^\n 90 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:89:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -486,7 +486,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: choose one of --repl, --run, --build, --ast, or --format\nsrc/maindo/cli.maindo:37:9\n 36 |     when (> actions 1) {\n 37 |         fail \"choose one of --repl, --run, --build, --ast, or --format\"\n    |         ^\n 38 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:37:9)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: choose one of --repl, --run, --build, --ast, or --format\nsrc/maindo/cli.maindo:40:9\n 39 |     when (> actions 1) {\n 40 |         fail \"choose one of --repl, --run, --build, --ast, or --format\"\n    |         ^\n 41 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:40:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -498,7 +498,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --run expects PATH\nsrc/maindo/cli.maindo:59:51\n 58 | \n 59 |     when (and options.run (not options.source)) { fail \"--run expects PATH\" }\n    |                                                   ^\n 60 |     output := options.output\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:59:51)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: --run expects PATH\nsrc/maindo/cli.maindo:81:51\n 80 | \n 81 |     when (and options.run (not options.source)) { fail \"--run expects PATH\" }\n    |                                                   ^\n 82 |     output := options.output\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:81:51)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -510,7 +510,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: program arguments require --run\nsrc/maindo/cli.maindo:40:9\n 39 |     when (and (not options.run) (> (length parsed.rest) 0)) {\n 40 |         fail \"program arguments require --run\"\n    |         ^\n 41 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:40:9)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: program arguments require --run\nsrc/maindo/cli.maindo:43:9\n 42 |     when (and (not options.run) (> (length parsed.rest) 0)) {\n 43 |         fail \"program arguments require --run\"\n    |         ^\n 44 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:43:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -522,7 +522,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --format does not accept build options\nsrc/maindo/cli.maindo:44:13\n 43 |         when (or options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 44 |             fail \"--format does not accept build options\"\n    |             ^\n 45 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:44:13)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: --format does not accept build options\nsrc/maindo/cli.maindo:47:13\n 46 |         when (or options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 47 |             fail \"--format does not accept build options\"\n    |             ^\n 48 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:47:13)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -534,7 +534,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:54:13\n 53 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 54 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 55 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:54:13)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:60:13\n 59 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 60 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 61 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:60:13)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -546,7 +546,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:54:13\n 53 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 54 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 55 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:54:13)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:60:13\n 59 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 60 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 61 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:60:13)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -558,7 +558,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: linking requires an IR file\nsrc/maindo/cli.maindo:63:9\n 62 |     when (and (== options.ir \"-\") (or options.run output)) {\n 63 |         fail \"linking requires an IR file\"\n    |         ^\n 64 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:63:9)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: linking requires an IR file\nsrc/maindo/cli.maindo:85:9\n 84 |     when (and (== options.ir \"-\") (or options.run output)) {\n 85 |         fail \"linking requires an IR file\"\n    |         ^\n 86 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:85:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -594,7 +594,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unable to open input\n",
+      "stderr": "maindo: cannot open module <CASE>/missing\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -606,7 +606,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: cannot open source: missing\nsrc/maindo/cli.maindo:49:30\n 48 |         name := if (== path \"-\") \"<stdin>\" else path\n 49 |         write (format-source (read-source-file path) name)\n    |                              ^\n 50 |         ^ nothing\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:49:30)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: cannot open source: missing\nsrc/maindo/cli.maindo:52:30\n 51 |         name := if (== path \"-\") \"<stdin>\" else path\n 52 |         write (format-source (read-source-file path) name)\n    |                              ^\n 53 |         ^ nothing\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:52:30)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -620,7 +620,7 @@
       "stdout": "",
       "stderr": "maindo: cannot write missing/file: No such file or directory\n",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -632,39 +632,33 @@
       "stdout": "Maindo repl (0.0.0)\n>> nothing\n>> 42\n>> nothing\n>> 41\n>> ",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
-        "other": [
-          "commands"
-        ]
+        "other": []
       }
     }
   ],
   "repl-long": [
     {
       "exit": 0,
-      "stdout": "Maindo repl (0.0.0)\n>> >> 1:1: expected an expression\n<eval>:1:1\n 1 | )\n   | ^\nSource trace\n  at parse (<eval>:1:1)\nsrc/maindo/cli.maindo:20:5\n 19 |     start := maindo.Repl.start-repl\n 20 |     (start)\n    |     ^\n 21 | }\nStack trace (most recent call first)\n  at evaluate (<builtin>/maindo/replEval.maindo:14:19)\n  at line-repl (<builtin>/maindo/replEval.maindo:30:35)\n  at start-repl (<builtin>/maindo/repl.maindo:11:9)\n  at launch-repl (src/maindo/cli.maindo:20:5)\n  at dispatch (src/maindo/cli.maindo:55:11)\n  at Cli (src/maindo/cli.maindo:83:5)\n>> 42\n>> ",
+      "stdout": "Maindo repl (0.0.0)\n>> >> 1:1: expected an expression\n<repl>:1:1\n 1 | )\n   | ^\nSource trace\n  at parse (<repl>:1:1)\n>> 42\n>> ",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
-        "other": [
-          "commands"
-        ]
+        "other": []
       }
     }
   ],
   "repl-short": [
     {
       "exit": 0,
-      "stdout": "Maindo repl (0.0.0)\n>> oops\n<eval>:1:1\n 1 | fail \"oops\"\n   | ^\nStack trace (most recent call first)\n  at ReplEval (<eval>:1:1)\n  at evaluate (<builtin>/maindo/replEval.maindo:14:19)\n  at line-repl (<builtin>/maindo/replEval.maindo:30:35)\n  at start-repl (<builtin>/maindo/repl.maindo:11:9)\n  at launch-repl (src/maindo/cli.maindo:20:5)\n  at dispatch (src/maindo/cli.maindo:55:11)\n  at Cli (src/maindo/cli.maindo:83:5)\n>> ",
+      "stdout": "Maindo repl (0.0.0)\n>> oops\n<repl>:1:1\n 1 | fail \"oops\"\n   | ^\nStack trace (most recent call first)\n  at <program> (<repl>:1:1)\n>> ",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
-        "other": [
-          "commands"
-        ]
+        "other": []
       }
     }
   ],
@@ -686,7 +680,7 @@
       "stdout": "",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -703,7 +697,7 @@
       "stdout": "",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -725,7 +719,7 @@
       "stdout": "[\"--flag\" \"\" \"two words\"]\n",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -786,7 +780,7 @@
       },
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -803,7 +797,7 @@
       "stdout": "",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -820,7 +814,7 @@
       "stdout": "42\n",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -1144,7 +1138,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/maindo/core.maindo:68:24)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/maindo/core.maindo:71:24)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-raise": [
@@ -1186,28 +1180,28 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: cannot open file stream: missing\n<stdin>:1:1\n 1 | open-file-stream \"missing\" \"r\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:43:19)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: cannot open file stream: missing\n<stdin>:1:1\n 1 | open-file-stream \"missing\" \"r\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:42:19)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-invalid-file-mode": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: file stream mode must be r, w, or a\n<stdin>:1:1\n 1 | open-file-stream \"unused\" \"invalid\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:43:19)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: file stream mode must be r, w, or a\n<stdin>:1:1\n 1 | open-file-stream \"unused\" \"invalid\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/maindo/io.maindo:42:19)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdin-write": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:62:57)\n  at stream-write (<builtin>/maindo/io.maindo:55:5)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:61:57)\n  at stream-write (<builtin>/maindo/io.maindo:54:5)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdout-read": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:63:28)\n  at stream-read (<builtin>/maindo/io.maindo:51:5)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:62:28)\n  at stream-read (<builtin>/maindo/io.maindo:50:5)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-eval-disabled": [
@@ -1702,7 +1696,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown module Missing\n<CASE>/app/main.maindo:1:1\n 1 | use Missing\n   | ^\nSource trace\n  at module linkage (<CASE>/app/main.maindo:1:1)\n"
+      "stderr": "maindo: unknown module Missing; available modules: Main\n<CASE>/app/main.maindo:1:1\n 1 | use Missing\n   | ^\nSource trace\n  at module linkage (<CASE>/app/main.maindo:1:1)\n"
     }
   ],
   "library-unknown-import": [
@@ -1718,7 +1712,7 @@
       "stdout": "",
       "stderr": "maindo: byte expects an integer from 0 to 255\n<CASE>/app/broken.maindo:2:5\n 1 | fun explode ignored {\n 2 |     byte 256\n   |     ^\n 3 | }\nStack trace (most recent call first)\n  at explode (<CASE>/app/broken.maindo:2:5)\n  at call-it (<CASE>/app/main.maindo:2:15)\n  at Main (<CASE>/app/main.maindo:3:1)\n",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -2032,7 +2026,7 @@
       "stdout": "",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -2042,7 +2036,7 @@
       "stdout": "5\n",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -2076,7 +2070,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --ast does not accept build options\nsrc/maindo/cli.maindo:66:9\n 65 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir options.link-ir)) {\n 66 |         fail \"--ast does not accept build options\"\n    |         ^\n 67 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:66:9)\n  at Cli (src/maindo/cli.maindo:88:5)\n",
+      "stderr": "maindo: --ast does not accept build options\nsrc/maindo/cli.maindo:88:9\n 87 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir options.link-ir)) {\n 88 |         fail \"--ast does not accept build options\"\n    |         ^\n 89 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:88:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
       "artifacts": {
         "out": null
       }
@@ -2175,7 +2169,7 @@
     {
       "exit": 1,
       "stdout": "4\n",
-      "stderr": "maindo: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/core.maindo:112:5)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
+      "stderr": "maindo: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/core.maindo:115:5)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
     }
   ],
   "lists-reject-nothing": [
@@ -2237,7 +2231,7 @@
   "module-reach-eval": [
     {
       "exit": 0,
-      "stdout": "42\n('runtime-error = \"unknown module other\")\n",
+      "stdout": "42\n('runtime-error = \"unknown module other; available modules: Main Numbers\")\n",
       "stderr": ""
     }
   ],
@@ -2282,7 +2276,7 @@
       "stdout": "",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }
@@ -2292,7 +2286,7 @@
       "stdout": "",
       "stderr": "",
       "cache": {
-        "exists": true,
+        "exists": false,
         "builds": [],
         "other": []
       }

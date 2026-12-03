@@ -84,6 +84,9 @@ struct TypeScope
 };
 const TypeScope &runtime_types();
 bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope = runtime_types());
+// Counts subtype queries answered by assuming one still in progress; their
+// answers hold only within that outer query.
+std::uint64_t subtype_assumptions();
 bool is_symbol_type(const Type &type, const TypeScope &scope = runtime_types());
 // Whether type mentions name, directly or through named type definitions.
 bool refers_to(const Type &type, std::string_view name, const TypeScope &scope);
@@ -428,11 +431,24 @@ inline Object read_reference(const Object &ref)
     return local_referent(ref);
 }
 
+// A borrow eval made of a typed binding admits only values of that type.
+inline void check_borrow_write(const Object &ref, const Object &value)
+{
+    if (const auto *borrow = ref.get_if<BorrowedRef>(); borrow && borrow->constraint &&
+        !has_type(value, *borrow->constraint))
+        throw std::runtime_error("expected " + type_text(*borrow->constraint) + ", got " +
+                                 std::string(object_type(value)));
+}
+
 inline void write_reference(const Object &ref, Object value)
 {
     if (const auto *shared = ref.get_if<SharedRef>(); shared && shared->value)
         shared->value->store(std::move(value));
-    else local_referent(ref) = std::move(value);
+    else
+    {
+        check_borrow_write(ref, value);
+        local_referent(ref) = std::move(value);
+    }
 }
 
 inline Object move_from(Object &value)

@@ -1,7 +1,10 @@
 #include "../runtime.hpp"
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <fcntl.h>
+#include <optional>
+#include <spawn.h>
 #include <sys/wait.h>
 #include <system_error>
 #include <unistd.h>
@@ -10,8 +13,42 @@ extern char **environ;
 
 namespace maindo
 {
+namespace
+{
+void check_spawn(int error)
+{
+    if (error) throw std::system_error(error, std::generic_category(), "configure exec redirection");
+}
+
+// Children inherit only stdin, stdout, and stderr. Without closefrom the
+// runtime's own descriptors still close on exec, since it opens them O_CLOEXEC.
+void close_inherited(posix_spawn_file_actions_t &actions)
+{
+#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 34)
+    check_spawn(posix_spawn_file_actions_addclosefrom_np(&actions, STDERR_FILENO + 1));
+#else
+    (void)actions;
+#endif
+}
+
+struct SpawnActions
+{
+    posix_spawn_file_actions_t actions;
+    SpawnActions() { check_spawn(posix_spawn_file_actions_init(&actions)); }
+    ~SpawnActions() { posix_spawn_file_actions_destroy(&actions); }
+    SpawnActions(const SpawnActions &) = delete;
+    SpawnActions &operator=(const SpawnActions &) = delete;
+};
+}
+
 int spawn_and_wait(char *const argv[], char *const environment[], const posix_spawn_file_actions_t *actions)
 {
+    std::optional<SpawnActions> defaults;
+    if (!actions)
+    {
+        close_inherited(defaults.emplace().actions);
+        actions = &defaults->actions;
+    }
     pid_t child;
     if (int error = posix_spawnp(&child, argv[0], actions, nullptr, argv, environment))
         throw std::system_error(error, std::generic_category(), argv[0]);
@@ -24,11 +61,6 @@ int spawn_and_wait(char *const argv[], char *const environment[], const posix_sp
 
 namespace
 {
-void check_spawn(int error)
-{
-    if (error) throw std::system_error(error, std::generic_category(), "configure exec redirection");
-}
-
 class Capture
 {
     struct CloseFile
@@ -37,20 +69,32 @@ class Capture
     };
 
 public:
-    Capture() : file(std::tmpfile())
+    Capture()
     {
-        if (!file) throw std::system_error(errno, std::generic_category(), "create exec capture");
-        if (fileno(file.get()) > STDERR_FILENO) return;
-        const int fd = fcntl(fileno(file.get()), F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
-        if (fd == -1) throw std::system_error(errno, std::generic_category(), "duplicate exec capture");
-        auto *stream = fdopen(fd, "w+b");
-        if (!stream)
+        // Anonymous and close-on-exec, so a concurrent spawn cannot inherit it.
+        int fd = open(P_tmpdir, O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+        if (fd == -1)
+        {
+            char name[] = P_tmpdir "/maindo-exec-XXXXXX";
+            fd = mkostemp(name, O_CLOEXEC);
+            if (fd != -1) unlink(name);
+        }
+        if (fd == -1) throw std::system_error(errno, std::generic_category(), "create exec capture");
+        if (fd <= STDERR_FILENO)
+        {
+            const int moved = fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+            const int error = errno;
+            close(fd);
+            if (moved == -1) throw std::system_error(error, std::generic_category(), "duplicate exec capture");
+            fd = moved;
+        }
+        file.reset(fdopen(fd, "w+b"));
+        if (!file)
         {
             const int error = errno;
             close(fd);
             throw std::system_error(error, std::generic_category(), "open exec capture");
         }
-        file.reset(stream);
     }
 
     void redirect(posix_spawn_file_actions_t &actions, int target) const
@@ -95,13 +139,11 @@ Object exec_command(std::vector<std::string> command)
 
     // Separate files let the child write to either stream while the caller waits.
     const Capture output, errors;
-    posix_spawn_file_actions_t actions;
-    check_spawn(posix_spawn_file_actions_init(&actions));
-    auto destroy_actions = [](posix_spawn_file_actions_t *value) { posix_spawn_file_actions_destroy(value); };
-    const std::unique_ptr<posix_spawn_file_actions_t, decltype(destroy_actions)> cleanup(&actions, destroy_actions);
-    output.redirect(actions, STDOUT_FILENO);
-    errors.redirect(actions, STDERR_FILENO);
-    const int status = spawn_and_wait(argv.data(), environ, &actions);
+    SpawnActions spawn;
+    output.redirect(spawn.actions, STDOUT_FILENO);
+    errors.redirect(spawn.actions, STDERR_FILENO);
+    close_inherited(spawn.actions);
+    const int status = spawn_and_wait(argv.data(), environ, &spawn.actions);
     auto error = errors.read();
     if (!error.empty()) raise_value(String{std::move(error)});
     if (status != 0)

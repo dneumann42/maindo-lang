@@ -1,6 +1,7 @@
 #include "internal.hpp"
 
 #include "../runtime.hpp"
+#include "../runtime/state.hpp"
 
 #include <sstream>
 
@@ -55,6 +56,8 @@ Object eval_value(Object value, Bindings bindings, const char *library, std::siz
         return value;
 
     const auto saved = scope ? scope->declaration_snapshot() : nullptr;
+    // The image cache is keyed by the address of the caller's packed library.
+    if (library) runtime_detail::pin_running_image();
     const auto compile = [&] {
         std::optional<SourceLibrary> modules;
         if (library)

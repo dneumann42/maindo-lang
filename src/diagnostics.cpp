@@ -2,6 +2,8 @@
 #include "eval_internal.hpp"
 #include "utf8.hpp"
 
+#include <pthread.h>
+
 #include <algorithm>
 #include <ostream>
 #include <sstream>
@@ -21,13 +23,23 @@ struct Position
     std::size_t column = 1;
 };
 
+// A leading byte order mark is not part of the first line.
+std::size_t content_start(std::string_view text)
+{
+    return text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+}
+
 Position position(std::string_view text, std::uint32_t offset)
 {
     Position result;
-    const auto limit = std::min<std::size_t>(offset, text.size());
-    for (std::size_t i = 0; i < limit; ++i)
+    result.start = content_start(text);
+    auto limit = std::clamp<std::size_t>(offset, result.start, std::max(result.start, text.size()));
+    // The \n of a \r\n ends the same line as its \r.
+    if (limit < text.size() && text[limit] == '\n' && limit > result.start && text[limit - 1] == '\r')
+        --limit;
+    for (std::size_t i = result.start; i < limit; ++i)
     {
-        if (text[i] == '\r' && i + 1 < limit && text[i + 1] == '\n') ++i;
+        if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') ++i;
         if (text[i] == '\r' || text[i] == '\n')
         {
             ++result.line;
@@ -45,11 +57,38 @@ struct Frame
     const char *file;
     std::string_view text;
     std::uint32_t offset;
+    // The frame replays a failed native integer region on the boxed path.
+    bool replay = false;
 };
 
 thread_local std::vector<Frame> frames;
 thread_local std::size_t trace_floor = 0;
+// One past the index of the frame whose replay disables native regions.
+thread_local std::size_t replay_frame = 0;
+thread_local std::uintptr_t stack_end = 0;
+
+[[gnu::cold, gnu::noinline]] std::uintptr_t find_stack_end() noexcept
+{
+    pthread_attr_t attributes;
+    if (pthread_getattr_np(pthread_self(), &attributes) != 0) return 1;
+    void *low = nullptr;
+    std::size_t size = 0;
+    const bool found = pthread_attr_getstack(&attributes, &low, &size) == 0;
+    pthread_attr_destroy(&attributes);
+    return found && size > 2 * stack_reserve ? reinterpret_cast<std::uintptr_t>(low) : 1;
 }
+
+[[gnu::always_inline]] inline std::uintptr_t current_stack_end() noexcept
+{
+    if (!stack_end) [[unlikely]] stack_end = find_stack_end();
+    return stack_end;
+}
+}
+
+// The lowest address of this thread's stack, or 1 when it is unknown.
+// Code running within stack_reserve bytes of it reports a stack overflow.
+// Code on any other stack is never within that window.
+extern "C" std::uintptr_t md_stack_end() noexcept { return current_stack_end(); }
 
 TraceBoundary::TraceBoundary() noexcept : previous(std::exchange(trace_floor, frames.size())) {}
 TraceBoundary::~TraceBoundary() { trace_floor = previous; }
@@ -74,13 +113,13 @@ std::string source_window(std::string_view name, std::string_view text, std::uin
         const auto digits = std::to_string(number);
         out << ' ' << std::string(width - digits.size(), ' ') << digits << " | " << contents << '\n';
     };
-    if (at.start > 0)
+    if (at.line > 1)
     {
         auto previous_end = at.start - 1;
         if (text[previous_end] == '\n' && previous_end > 0 && text[previous_end - 1] == '\r')
             --previous_end;
         const auto newline = previous_end > 0 ? text.find_last_of("\r\n", previous_end - 1) : text.npos;
-        const auto start = newline == text.npos ? 0 : newline + 1;
+        const auto start = newline == text.npos ? content_start(text) : newline + 1;
         row(at.line - 1, text.substr(start, previous_end - start));
     }
     row(at.line, line);
@@ -134,11 +173,29 @@ std::string stack_trace()
         });
     if (origin != end) out << source_window(origin->file, origin->text, origin->offset);
     out << "Stack trace (most recent call first)\n";
+    // Deep recursion would print one line per frame, so runs of an identical
+    // line are folded, and the middle of a still-long trace is elided.
+    std::vector<std::pair<std::string, std::size_t>> lines;
     for (auto it = frames.rbegin(); it != end; ++it)
     {
-        out << "  at " << it->name << " (" << it->file;
-        if (it->offset != no_offset) out << ':' << source_position(it->text, it->offset);
-        out << ")\n";
+        std::string line = "  at " + std::string(it->name) + " (" + std::string(it->file);
+        if (it->offset != no_offset) line += ':' + source_position(it->text, it->offset);
+        line += ")\n";
+        if (!lines.empty() && lines.back().first == line) ++lines.back().second;
+        else lines.emplace_back(std::move(line), 1);
+    }
+    constexpr std::size_t head = 40, tail = 20;
+    for (std::size_t i = 0; i < lines.size(); ++i)
+    {
+        if (lines.size() > head + tail + 1 && i == head)
+        {
+            std::size_t omitted = 0;
+            for (; i < lines.size() - tail; ++i) omitted += lines[i].second;
+            out << "  ... " << omitted << " more frames\n";
+        }
+        const auto &[line, count] = lines[i];
+        out << line;
+        if (count > 1) out << "  [previous line repeated " << count - 1 << " more times]\n";
     }
     return out.str();
 }
@@ -155,9 +212,28 @@ void restore_trace(std::size_t depth) noexcept
     if (frames.size() > depth) frames.resize(depth);
 }
 
+TraceSite trace_site() noexcept
+{
+    if (frames.empty()) return {};
+    return {frames.back().file, frames.back().text, frames.back().offset};
+}
+
+void restore_trace(std::size_t depth, const TraceSite &site) noexcept
+{
+    restore_trace(depth);
+    if (site.file && frames.size() == depth)
+    {
+        frames.back().file = site.file;
+        frames.back().text = site.text;
+        frames.back().offset = site.offset;
+    }
+}
+
 extern "C" void md_trace_enter(const char *name, const char *file, const char *text, std::uint64_t length)
 {
     frames.push_back({name, file, {text, length}, no_offset});
+    if (reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0)) - current_stack_end() < stack_reserve) [[unlikely]]
+        throw Fault("stack overflow");
 }
 
 extern "C" void md_trace_site(const char *file, const char *text, std::uint64_t length,
@@ -171,6 +247,23 @@ extern "C" void md_trace_site(const char *file, const char *text, std::uint64_t 
 }
 
 extern "C" void md_trace_leave() { frames.pop_back(); }
+
+// Whether native integer regions may run: not while a frame below replays a
+// failed region on the boxed path to report its fault. Nested regions would
+// only fail again, and replay once per level of recursion.
+extern "C" bool md_native_int_enabled()
+{
+    return !replay_frame || replay_frame > frames.size() || !frames[replay_frame - 1].replay;
+}
+
+// Marks the current frame as replaying a failed region.
+extern "C" void md_native_int_replay()
+{
+    if (frames.empty()) return;
+    if (md_native_int_enabled()) replay_frame = frames.size();
+    frames.back().replay = true;
+}
+
 extern "C" std::uint64_t md_trace_depth() { return trace_depth(); }
 
 Diagnostic::Diagnostic(std::string message, std::string details, std::exception_ptr original,

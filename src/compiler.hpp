@@ -175,6 +175,7 @@ public:
   Type result_type() const;
   Value address() const;
   Value parameter(std::size_t index) const;
+  Module &module() const { return module_; }
   void set_personality(const Function &personality);
   void make_local() { local_ = true; }
   void inline_locally() { make_local(); inline_locally_ = true; }

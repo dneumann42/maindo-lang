@@ -1,8 +1,10 @@
 #include "state.hpp"
 #include "../primitives.hpp"
 
+#include <atomic>
 #include <deque>
 #include <mutex>
+#include <optional>
 
 using namespace maindo;
 using namespace maindo::runtime_detail;
@@ -53,6 +55,7 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
 extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signature, Box *source,
                            void *native_int)
 {
+    pin_running_image();
     auto type = maindo::as<Type>(take(signature));
     auto captured = captures ? std::make_shared<Object>(take(captures)) : nullptr;
     auto source_parts = take(source);
@@ -77,6 +80,7 @@ extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signat
             if (!state && (!modules || !arena))
                 throw std::runtime_error("function called after its program ended");
             ExecutionLock execution(state ? state.get() : modules);
+            if (!state) forget_released_addresses(*modules);
             if (!state || (modules == state.get() && arena)) return call();
             Boxes values;
             Installed installed(state.get(), &values);
@@ -110,11 +114,24 @@ namespace
 // A call site's memory of the method its generic last selected for arguments
 // of one scalar shape. Any change that could alter that choice bumps the
 // dispatch generation, which retires the cell until its next refill.
+//
+// One image can run in several programs at once on different threads: the
+// executable's own code, shared command images, and the base library all
+// do. So a cell is a seqlock: readers retry the regular path when a refill
+// is in progress, and a refill that finds another one running skips caching.
 struct ResolutionCell
 {
-    std::uint64_t generation = 0;
-    std::weak_ptr<const Generic> generic;
-    std::uint32_t shape = 0;
+    std::atomic<std::uint32_t> sequence{0};
+    std::atomic<std::uint64_t> generation{0};
+    std::atomic<std::uint64_t> generic{0};
+    std::atomic<const ModuleState *> program{nullptr};
+    std::atomic<std::uint32_t> shape{0};
+    std::atomic<NativeProcedure> target{nullptr};
+    std::atomic<void *> int_target{nullptr};
+};
+
+struct Resolution
+{
     NativeProcedure target = nullptr;
     void *int_target = nullptr;
 };
@@ -136,13 +153,8 @@ std::uint32_t argument_shape(Box *const *args, std::uint64_t count)
     return shape;
 }
 
-bool same_generic(const std::weak_ptr<const Generic> &cached, const GenericRef &generic)
-{
-    return !cached.owner_before(generic) && !generic.owner_before(cached);
-}
-
-NativeProcedure refill(ResolutionCell &cell, const GenericRef &generic, Box *const *args,
-                       std::uint64_t count, std::uint32_t shape)
+Resolution refill(ResolutionCell &cell, const GenericRef &generic, Box *const *args,
+                  std::uint64_t count, std::uint32_t shape)
 {
     std::vector<Object> values;
     values.reserve(count);
@@ -158,28 +170,53 @@ NativeProcedure refill(ResolutionCell &cell, const GenericRef &generic, Box *con
     // A null target remembers that this shape takes the regular path.
     const bool direct = target && target->implementation.native &&
                         can_call_native(target->implementation.program);
-    cell = {generation, generic, shape, direct ? target->implementation.native : nullptr,
-            direct ? target->implementation.native_int : nullptr};
-    return cell.target;
+    const Resolution resolution{direct ? target->implementation.native : nullptr,
+                                direct ? target->implementation.native_int : nullptr};
+    auto sequence = cell.sequence.load(std::memory_order_relaxed);
+    if (sequence & 1 || !cell.sequence.compare_exchange_strong(sequence, sequence + 1, std::memory_order_relaxed))
+        return resolution;
+    std::atomic_thread_fence(std::memory_order_release);
+    cell.generation.store(generation, std::memory_order_relaxed);
+    cell.generic.store(generic->identity, std::memory_order_relaxed);
+    cell.program.store(modules, std::memory_order_relaxed);
+    cell.shape.store(shape, std::memory_order_relaxed);
+    cell.target.store(resolution.target, std::memory_order_relaxed);
+    cell.int_target.store(resolution.int_target, std::memory_order_relaxed);
+    cell.sequence.store(sequence + 2, std::memory_order_release);
+    return resolution;
 }
 
 ResolutionCell &cell_at(ResolutionCell **slot)
 {
-    if (!*slot)
+    const std::atomic_ref<ResolutionCell *> published(*slot);
+    if (auto *cell = published.load(std::memory_order_acquire)) return *cell;
+    // Cells outlive every image that refers to them, as retained code does.
+    static std::mutex mutex;
+    static std::deque<ResolutionCell> cells;
+    const std::lock_guard lock(mutex);
+    auto *cell = published.load(std::memory_order_relaxed);
+    if (!cell)
     {
-        // Cells outlive every image that refers to them, as retained code does.
-        static std::mutex mutex;
-        static std::deque<ResolutionCell> cells;
-        const std::lock_guard lock(mutex);
-        if (!*slot) *slot = &cells.emplace_back();
+        cell = &cells.emplace_back();
+        published.store(cell, std::memory_order_release);
     }
-    return **slot;
+    return *cell;
 }
 
-bool current(const ResolutionCell &cell, const GenericRef &generic, std::uint32_t shape)
+// The cell's choice when it still applies to this call.
+std::optional<Resolution> current(const ResolutionCell &cell, const GenericRef &generic, std::uint32_t shape)
 {
-    return cell.shape == shape && cell.generation == current_dispatch_generation() &&
-           same_generic(cell.generic, generic);
+    const auto sequence = cell.sequence.load(std::memory_order_acquire);
+    if (sequence & 1) return std::nullopt;
+    const bool same = cell.shape.load(std::memory_order_relaxed) == shape &&
+                      cell.generic.load(std::memory_order_relaxed) == generic->identity &&
+                      cell.program.load(std::memory_order_relaxed) == modules &&
+                      cell.generation.load(std::memory_order_relaxed) == current_dispatch_generation();
+    const Resolution resolution{cell.target.load(std::memory_order_relaxed),
+                                cell.int_target.load(std::memory_order_relaxed)};
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (!same || cell.sequence.load(std::memory_order_relaxed) != sequence) return std::nullopt;
+    return resolution;
 }
 }
 
@@ -193,8 +230,8 @@ extern "C" NativeProcedure md_resolution_target(ResolutionCell **slot, Box *call
     const auto shape = argument_shape(args, count);
     if (!shape) return nullptr;
     auto &cell = cell_at(slot);
-    if (current(cell, *generic, shape)) return cell.target;
-    return refill(cell, *generic, args, count, shape);
+    if (const auto cached = current(cell, *generic, shape)) return cached->target;
+    return refill(cell, *generic, args, count, shape).target;
 }
 
 // Whether a native integer region may call the generic in module slot name
@@ -218,13 +255,57 @@ extern "C" bool md_resolution_int_ready(ResolutionCell **slot, const char *space
     std::uint32_t shape = 1;
     for (std::uint64_t i = 0; i < count; ++i) shape = add_scalar_kind(shape, *scalar_kind(Int{0}));
     auto &cell = cell_at(slot);
-    if (!current(cell, *generic, shape))
+    auto resolution = current(cell, *generic, shape);
+    if (!resolution)
     {
         std::vector<Box *> samples(count, reinterpret_cast<Box *>(value_abi::integer(0)));
-        refill(cell, *generic, samples.data(), count, shape);
+        resolution = refill(cell, *generic, samples.data(), count, shape);
     }
-    *target = cell.int_target;
-    return cell.int_target;
+    // The method's entry checks its own operators and sites, so a region
+    // reaching it through this site runs only code valid right now.
+    *target = resolution->int_target ? reinterpret_cast<void *(*)()>(resolution->int_target)() : nullptr;
+    return *target;
+}
+
+namespace
+{
+struct IntegerCheck
+{
+    std::uint64_t *checked;
+    std::uint64_t generation;
+};
+thread_local std::vector<IntegerCheck> integer_checks;
+// The outermost check that an inner one assumed valid to break a cycle.
+thread_local std::size_t assumed_check = SIZE_MAX;
+}
+
+// Whether a native method's entry checks can be skipped: they passed in the
+// current dispatch generation, or they are already running on this thread
+// further up, which then decides for both.
+extern "C" bool md_native_int_check_begin(std::uint64_t *checked)
+{
+    const auto generation = current_dispatch_generation();
+    if (std::atomic_ref(*checked).load(std::memory_order_acquire) == generation) return true;
+    for (std::size_t i = 0; i < integer_checks.size(); ++i)
+        if (integer_checks[i].checked == checked)
+        {
+            assumed_check = std::min(assumed_check, i);
+            return true;
+        }
+    integer_checks.push_back({checked, generation});
+    return false;
+}
+
+// Records the result of the checks md_native_int_check_begin started.
+// A result that assumed an unfinished outer check is not remembered.
+extern "C" bool md_native_int_check_end(std::uint64_t *checked, bool valid)
+{
+    const auto generation = integer_checks.back().generation;
+    integer_checks.pop_back();
+    if (assumed_check < integer_checks.size()) return valid;
+    assumed_check = SIZE_MAX;
+    if (valid) std::atomic_ref(*checked).store(generation, std::memory_order_release);
+    return valid;
 }
 
 extern "C" Box *md_invoke(Box *callable, Box *args)
@@ -236,5 +317,19 @@ extern "C" Box *md_invoke(Box *callable, Box *args)
         return invoke_boxed(*target, args);
     auto values = take(args);
     return box(maindo::invoke(function, std::move(values.edit_list())));
+}
+
+// A call that names arguments. Only a fun or lambda binds them; any other
+// callable would receive the private markers as values.
+extern "C" Box *md_invoke_named(Box *callable, Box *args)
+{
+    const auto *function = immediate(callable) ? nullptr : callable->value.get_if<Callable>();
+    if (!function || !function->source)
+    {
+        md_drop(args);
+        md_drop(callable);
+        throw std::runtime_error("only a function defined with fun or lambda takes named arguments");
+    }
+    return md_invoke(callable, args);
 }
 

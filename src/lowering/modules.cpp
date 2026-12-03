@@ -146,6 +146,21 @@ const Space *Lowering::find_module(std::string_view library, std::string_view na
     return nullptr;
 }
 
+std::string Lowering::unknown_module(std::string_view library, std::string_view shown) const
+{
+    std::set<std::string> names;
+    for (const auto &space : spaces)
+        if (space.source->library == library && !space.source->name.empty()) names.insert(space.source->name);
+    if (source)
+        if (const auto found = source->available.find(library); found != source->available.end())
+            names.insert(found->second.begin(), found->second.end());
+    std::string message = "unknown module " + std::string(shown);
+    if (names.empty()) return message + "; the library has no modules";
+    message += "; available modules:";
+    for (const auto &name : names) message += " " + name;
+    return message;
+}
+
 bool Lowering::bound(const Scope &scope, std::string_view name) const
 {
     return scope.slots.contains(name) ||
@@ -168,8 +183,9 @@ const Space *Lowering::module_ref(const Scope &scope, const Node &node) const
         if (!library.empty())
         {
             auto *result = find_module(library, term_name(node.children[2]), scope.space);
-            check(result, "unknown module " + std::string(library) + "." +
-                              std::string(term_name(node.children[2])));
+            if (!result)
+                check(false, unknown_module(library, std::string(library) + "." +
+                                                         std::string(term_name(node.children[2]))));
             return result;
         }
         return nullptr;
@@ -226,7 +242,7 @@ void Lowering::link_exports(Space &space, bool preliminary)
             const auto &parts = form.children;
             check(parts.size() == 2, "include expects a module name");
             auto *target = find_module(space.source->library, name_of(parts[1]), &space);
-            check(target, "unknown module " + syntax_text(parts[1]));
+            if (!target) check(false, unknown_module(space.source->library, syntax_text(parts[1])));
             link_exports(*target, preliminary);
             space.dependencies.push_back(target);
             for (const auto &[name, entry] : target->exports)
@@ -302,7 +318,14 @@ void Lowering::link_directives(Space &space, const Node &program, bool prelimina
                     target = find_module(alias->second, term_name(qualified[2]), &space);
             }
             else target = find_module(space.source->library, name_of(p[1]), &space);
-            check(target, "unknown module " + syntax_text(p[1]));
+            if (!target)
+            {
+                const auto qualified = head(p[1]) == "." && p[1].children.size() == 3
+                    ? space.foreign.find(symbol(p[1].children[1])) : space.foreign.end();
+                check(false, unknown_module(qualified != space.foreign.end() ? qualified->second
+                                                                             : space.source->library,
+                                            syntax_text(p[1])));
+            }
             if (std::find(space.dependencies.begin(), space.dependencies.end(), target) == space.dependencies.end())
                 space.dependencies.push_back(target);
             const auto option = p.size() == 4 ? symbol(p[2]) : std::string_view{};

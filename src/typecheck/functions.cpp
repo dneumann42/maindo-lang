@@ -105,7 +105,7 @@ Type Checker::lambda(const Node &node, Scope &scope)
 
 // Whether a closure can stand where a function of type expected goes.
 // Code may call a Callable with any arguments, so a closure is one when
-// its body accepts any.
+// its body accepts any its declared parameters admit.
 bool Checker::closure_conforms(const Type &actual, const Type &expected)
 {
     const auto id = std::stoul(actual.name.substr(3));
@@ -115,7 +115,8 @@ bool Checker::closure_conforms(const Type &actual, const Type &expected)
     {
         Type any{"Function", {}};
         for (const auto &parameter : parameters)
-            if (!parameter.fallback && !parameter.rest) any.subclass.push_back(object);
+            if (!parameter.fallback && !parameter.rest)
+                any.subclass.push_back(parameter.annotation ? *parameter.annotation : object);
         any.subclass.push_back(object);
         return closure_conforms(actual, any);
     }
@@ -288,6 +289,19 @@ Type Checker::check_body(const Node &definition, std::size_t first, std::size_t 
     }
     auto [found, added] = results.try_emplace(&definition, result);
     if (!added) found->second = join(found->second, result);
+    if (std::ranges::all_of(args, [](const auto &arg) { return arg && !mentions_closure(*arg); }) &&
+        std::ranges::none_of(parameters, &Parameter::rest))
+    {
+        std::string key;
+        std::vector<Type> arguments;
+        for (const auto &arg : args)
+        {
+            key += type_text(*arg) + " ";
+            arguments.push_back(*arg);
+        }
+        auto [proof, fresh] = proofs[&definition][closure].try_emplace(key, Proof{std::move(arguments), result});
+        if (!fresh) proof->second.result = join(proof->second.result, result);
+    }
     return result;
 }
 
@@ -399,9 +413,24 @@ Type Checker::call_value(const Type &type, const std::vector<Argument> &args, co
              std::string(args.size() == 1 ? "Int" : "Int String") + " -> Object) to call it with arguments");
     }
     if (plain.name == "Intersection")
+    {
+        // A function type a runtime test confirmed bounds the result.
+        const Type *function = nullptr;
+        for (const auto &member : plain.subclass)
+            if (member.name == "Function" && !member.subclass.empty())
+            {
+                function = &member;
+                if (args.size() + 1 == member.subclass.size() &&
+                    std::ranges::all_of(std::views::iota(std::size_t{0}, args.size()), [&](std::size_t i) {
+                        return args[i].label.empty() && subtype(args[i].type, member.subclass[i]);
+                    }))
+                    return call_value(member, args, node);
+            }
+        if (function) return call_value(*function, args, node);
         for (const auto &member : plain.subclass)
             if (closure_type(member) || member.name == "Function" || member == generic_type)
                 return call_value(member, args, node);
+    }
     fail(node, "cannot call a value of type " + show(type));
 }
 

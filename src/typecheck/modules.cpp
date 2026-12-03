@@ -371,8 +371,11 @@ void Checker::check_module(std::size_t m)
     const Switch in(*this, m);
     Scope scope;
     for (const auto &binding : module.source.bindings)
-        scope.vars.insert_or_assign(binding.name, Var{binding.type,
-            binding.fixed ? std::make_shared<const Type>(binding.type) : nullptr});
+    {
+        Var var{binding.type, binding.fixed ? std::make_shared<const Type>(binding.type) : nullptr};
+        var.imported = binding.fixed;
+        scope.vars.insert_or_assign(binding.name, std::move(var));
+    }
     for (const auto &form : top_forms(m))
         if (binding_form(form) && definition(form.children[1]) == &form)
         {

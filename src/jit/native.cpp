@@ -1,5 +1,7 @@
 #include "native.hpp"
 
+#include <atomic>
+
 #include <llvm-c/Analysis.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/IRReader.h>
@@ -14,6 +16,9 @@
 
 namespace maindo
 {
+// Declared with the module state in runtime/state.hpp.
+namespace runtime_detail { extern std::atomic<std::uint64_t> released_images; }
+
 namespace
 {
 std::string error_message(LLVMErrorRef error)
@@ -46,6 +51,8 @@ struct ImageStorage
         std::lock_guard lock(jit_mutex());
         if (auto error = LLVMOrcResourceTrackerRemove(tracker)) LLVMConsumeError(error);
         LLVMOrcReleaseResourceTracker(tracker);
+        // Later images may be mapped at this one's addresses.
+        runtime_detail::released_images.fetch_add(1, std::memory_order_release);
     }
 };
 }
@@ -245,17 +252,14 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
     return find_entry(entry, std::move(image));
 }
 
-NativeJit::Image NativeJit::load_object(const std::filesystem::path &path, std::string_view entry)
+NativeJit::Image NativeJit::load_object(std::string_view object, std::string_view entry)
 {
     std::lock_guard operation(jit_mutex());
     {
         std::lock_guard lock(state->diagnostics_mutex);
         state->diagnostics.clear();
     }
-    LLVMMemoryBufferRef input = nullptr;
-    char *message = nullptr;
-    const bool failed = LLVMCreateMemoryBufferWithContentsOfFile(path.c_str(), &input, &message);
-    check_ir(failed, message);
+    auto *input = LLVMCreateMemoryBufferWithMemoryRangeCopy(object.data(), object.size(), "maindo-commands");
     auto image = std::make_shared<ImageStorage>(state,
         LLVMOrcJITDylibCreateResourceTracker(LLVMOrcLLJITGetMainJITDylib(state->jit)));
     check(LLVMOrcLLJITAddObjectFileWithRT(state->jit, image->tracker, input));

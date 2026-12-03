@@ -1,6 +1,9 @@
 #include "../runtime.hpp"
-#include <fstream>
+#include <cerrno>
+#include <ext/stdio_filebuf.h>
+#include <fcntl.h>
 #include <sstream>
+#include <unistd.h>
 
 namespace maindo
 {
@@ -34,7 +37,32 @@ List stream_operations(std::shared_ptr<std::istream> input,
             if (!*output) throw std::runtime_error("stream write failed");
             return Nothing{};
         });
-    return List{{Callable{std::move(read)}, Callable{std::move(write)}}};
+    // Runtime function type checks see only a recorded signature.
+    const Type nothing{"Nothing", {}};
+    const Type text{"String", {}};
+    Type line{"Function", {Type{"Union", {text, nothing}}}};
+    Type put{"Function", {text, nothing}};
+    return List{{Callable{std::move(read), std::move(line)}, Callable{std::move(write), std::move(put)}}};
+}
+
+// std::fstream cannot open with O_CLOEXEC, and an open stream must not leak
+// into the processes exec starts. The buffer owns and closes the descriptor.
+template <typename Stream> struct DescriptorStream : Stream
+{
+    __gnu_cxx::stdio_filebuf<char> buffer;
+    DescriptorStream(int fd, std::ios::openmode mode) : Stream(nullptr), buffer(fd, mode | std::ios::binary)
+    {
+        this->rdbuf(&buffer);
+    }
+};
+
+int open_stream_file(const std::string &path, int flags)
+{
+    int fd;
+    do fd = open(path.c_str(), flags | O_CLOEXEC, 0666);
+    while (fd == -1 && errno == EINTR);
+    if (fd == -1) throw std::runtime_error("cannot open file stream: " + path);
+    return fd;
 }
 }
 
@@ -44,15 +72,16 @@ Object file_stream_operations(const std::string &path, std::string_view mode)
         throw std::runtime_error("file stream path contains a null byte");
     if (mode == "r")
     {
-        auto input = std::make_shared<std::ifstream>(path, std::ios::binary);
-        if (!*input) throw std::runtime_error("cannot open file stream: " + path);
+        const int fd = open_stream_file(path, O_RDONLY);
+        auto input = std::make_shared<DescriptorStream<std::istream>>(fd, std::ios::in);
         return stream_operations(std::move(input), nullptr);
     }
     if (mode == "w" || mode == "a")
     {
-        const auto flags = mode == "a" ? std::ios::app : std::ios::trunc;
-        auto output = std::make_shared<std::ofstream>(path, std::ios::binary | flags);
-        if (!*output) throw std::runtime_error("cannot open file stream: " + path);
+        const bool append = mode == "a";
+        const int fd = open_stream_file(path, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC));
+        auto output = std::make_shared<DescriptorStream<std::ostream>>(
+            fd, std::ios::out | (append ? std::ios::app : std::ios::trunc));
         return stream_operations(nullptr, std::move(output));
     }
     throw std::runtime_error("file stream mode must be r, w, or a");

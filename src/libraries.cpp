@@ -260,6 +260,7 @@ private:
                 result.modules[index].program = read_module(result.modules[index].source, visible);
         }
         else read_imported_postfix(result, true);
+        for (const auto &[key, path] : available) result.available[key.first].insert(key.second);
         return std::move(result);
     }
 

@@ -60,6 +60,12 @@ Node Form(std::string_view name, std::vector<Node> args = {})
     Fail(reader, reader.index, message);
 }
 
+// Points at a term when it has a source offset, else at the reader.
+[[noreturn]] void Fail(const Reader &reader, const Node &term, const std::string &message)
+{
+    Fail(reader, term.offset == maindo::no_offset ? reader.index : term.offset, message);
+}
+
 class Nesting
 {
 public:
@@ -74,6 +80,21 @@ public:
         if (reader.nesting >= 512) Fail(reader, "syntax nesting limit exceeded");
         ++reader.nesting;
     }
+
+private:
+    Reader &reader;
+    unsigned previous;
+};
+
+// Sets the template depth for a scope and restores it even when reading fails.
+class TemplateDepth
+{
+public:
+    TemplateDepth(Reader &reader, unsigned depth) : reader(reader), previous(reader.templates)
+    {
+        reader.templates = depth;
+    }
+    ~TemplateDepth() { reader.templates = previous; }
 
 private:
     Reader &reader;
@@ -208,11 +229,14 @@ Grouping GroupTerms(const Reader &reader, const std::vector<Node> &terms)
     return Grouping::Plain;
 }
 
-// The reader marks ~x as ($insert x) and ~@xs as ($splice xs).
-bool IsMarker(const Node &node, std::string_view name)
+// The reader marks ~x and ~@xs as one-child lists tagged by lexeme. Source
+// syntax never gives a list these lexemes, so ($insert x) stays literal.
+constexpr std::string_view InsertMarker = "~";
+constexpr std::string_view SpliceMarker = "~@";
+
+bool IsMarker(const Node &node, std::string_view marker)
 {
-    return node.type == Type::List && node.lexeme.empty() && node.children.size() == 2 &&
-           IsNamed(node.children[0], name);
+    return node.type == Type::List && node.lexeme == marker && node.children.size() == 1;
 }
 
 Node Combine(Reader &reader, std::vector<Node> terms,
@@ -267,7 +291,7 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     if (grouping == Grouping::Return)
     {
         if (terms.size() == 1)
-            Fail(reader, "expected an expression after '^'");
+            Fail(reader, terms.front(), "expected an expression after '^'");
         terms.erase(terms.begin());
         const auto rest = GroupTerms(reader, terms);
         auto form = Form("return", {Combine(reader, std::move(terms), rest)});
@@ -275,12 +299,11 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         return form;
     }
     if (!terms.empty() && (IsNamed(terms.front(), "@=") || IsNamed(terms.front(), "@@=")))
-        Fail(reader, "assignment operator requires a left operand");
+        Fail(reader, terms.front(), "assignment operator requires a left operand");
     if (grouping == Grouping::Postfix)
     {
         if (terms.size() == 2)
-            Fail(reader,
-                 "expected an expression after '" + terms[1].lexeme + "'");
+            Fail(reader, terms[1], "expected an expression after '" + terms[1].lexeme + "'");
         Node left = std::move(terms[0]);
         Node command = std::move(terms[1]);
         // The marker distinguishes infix pairs from a prefix call to '='.
@@ -296,7 +319,7 @@ Node Combine(Reader &reader, std::vector<Node> terms,
     }
     // (~f) calls the inserted value, just as (f) calls f.
     const bool inserted = terms.size() == 1 &&
-        (IsMarker(terms.front(), "$insert") || IsMarker(terms.front(), "$splice"));
+        (IsMarker(terms.front(), InsertMarker) || IsMarker(terms.front(), SpliceMarker));
     if (terms.size() == 1 && !(parenthesized && inserted) &&
         (!parenthesized || terms.front().type == Type::List ||
          (terms.front().annotation && terms.front().type == Type::TypeLiteral &&
@@ -312,9 +335,9 @@ Node ReadTerm(Reader &reader, bool *hasPath = nullptr);
 Node Template(const Reader &reader, const Node &node)
 {
     Node result;
-    if (IsMarker(node, "$insert"))
-        result = node.children[1];
-    else if (IsMarker(node, "$splice"))
+    if (IsMarker(node, InsertMarker))
+        result = node.children[0];
+    else if (IsMarker(node, SpliceMarker))
         Fail(reader, "~@ splices into a list template");
     else if (node.type != Type::List)
     {
@@ -332,10 +355,10 @@ Node Template(const Reader &reader, const Node &node)
         };
         for (const auto &child : node.children)
         {
-            if (IsMarker(child, "$splice"))
+            if (IsMarker(child, SpliceMarker))
             {
                 flush();
-                parts.push_back(child.children[1]);
+                parts.push_back(child.children[0]);
             }
             else
                 run.push_back(Template(reader, child));
@@ -606,9 +629,10 @@ Node ReadPrimary(Reader &reader)
         if (reader.templates) Fail(reader, "templates cannot be nested");
         reader.next();
         SkipTrivia(reader, false);
-        ++reader.templates;
-        auto body = ReadTerm(reader);
-        --reader.templates;
+        auto body = [&] {
+            const TemplateDepth depth(reader, reader.templates + 1);
+            return ReadTerm(reader);
+        }();
         return Template(reader, body);
     }
     case '~':
@@ -618,13 +642,12 @@ Node ReadPrimary(Reader &reader)
         // in a string; a .field or .[i] after it belongs to the template.
         const bool splice = Peek(reader, 1) == '@';
         reader.next(splice ? 2 : 1);
-        --reader.templates;
+        const TemplateDepth depth(reader, reader.templates - 1);
         const auto opener = reader.index;
         auto value = reader.chr() == '('
             ? (reader.next(), ReadGroup(reader, opener, ')', false))
             : ReadPrimary(reader);
-        ++reader.templates;
-        return Form(splice ? "$splice" : "$insert", {std::move(value)});
+        return {Type::List, std::string(splice ? SpliceMarker : InsertMarker), {std::move(value)}};
     }
     default:
         if (IsDigit(reader.chr()) ||

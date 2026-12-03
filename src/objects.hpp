@@ -124,6 +124,9 @@ struct BorrowedRef
     std::weak_ptr<BorrowedBinding> binding;
     std::weak_ptr<maindo::runtime_detail::ModuleState> program;
     std::thread::id owner = std::this_thread::get_id();
+    // The type every value written through the reference must have, when
+    // eval borrows a binding of the code that runs it.
+    std::shared_ptr<const Type> constraint{};
     bool operator==(const BorrowedRef &other) const
     {
         return owner == other.owner && !binding.owner_before(other.binding) && !other.binding.owner_before(binding);
@@ -190,6 +193,12 @@ struct TypedMethod
     Callable implementation;
 };
 
+inline std::uint64_t next_generic_identity()
+{
+    static std::atomic<std::uint64_t> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
+
 struct Generic
 {
     std::string name;
@@ -197,6 +206,9 @@ struct Generic
     mutable std::vector<TypedMethod> methods{};
     std::optional<Type> signature{};
     mutable std::vector<std::pair<std::string, TypedMethod>> reload_methods{};
+    // Never reused, unlike an address, so caches shared between threads can
+    // recognize a generic without holding a reference to it.
+    std::uint64_t identity = next_generic_identity();
 };
 
 struct Object

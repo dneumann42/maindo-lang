@@ -24,6 +24,7 @@ public:
         void *(*entry)(void *);
         SourceDeclarations declarations{};
         std::shared_ptr<const std::string> ir{};
+        bool releasable = false;
     };
 
     // Generated library addresses stay valid for this execution. Cache only

@@ -106,12 +106,16 @@ Object saved_eval_command(std::uint64_t id);
 Object load_commands(const std::string &key, const std::function<std::string()> &ir);
 // Keep requested evaluation IR in the project cache for compiler invocations.
 void use_project_cache();
+// Selects the project cache from the compiled source rather than the current
+// directory. An empty path or "-" means the current directory.
+void set_project_source(const std::filesystem::path &source);
 Object run_program(void *(*entry)(void *), int argc, char **argv);
 }
 
 void *md_box(Object &&value);
 Object md_take(void *value);
-Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code);
+Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code,
+                   bool releasable = false);
 maindo::Bindings md_bindings(void *value);
 // The active eval environment is a stack so nested evaluations keep their own.
 void push_eval_environment(std::shared_ptr<Environment> scope);

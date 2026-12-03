@@ -13,6 +13,8 @@ TEST_LINK_OBJECTS := $(TEST_OBJECTS) $(CORE_OBJECTS)
 test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	./$(TEST_TARGET)
 	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
+	sh tests/cache_cli_test.sh "$(abspath $(TARGET))"
+	sh tests/runtime_memory_cli_test.sh "$(abspath $(TARGET))"
 	python3 tests/repl_reload_test.py "$(abspath $(TARGET))"
 	./$(TARGET) -r tests/layout.maindo
 	./$(TARGET) -r tests/ui.maindo

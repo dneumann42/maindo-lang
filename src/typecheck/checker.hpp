@@ -84,6 +84,8 @@ struct Var
     Type type;
     std::shared_ptr<const Type> annotation{};
     bool global = false;
+    // A binding an eval program receives from the code that runs it.
+    bool imported = false;
     std::vector<Type> borrows{};
     std::map<const Node *, Type> guards{};
     // Whether a branch has found the value true (1) or false (-1).
@@ -205,6 +207,15 @@ private:
     std::vector<Frame> frames;
     std::map<const Node *, Type> recorded;
     std::map<const Node *, Type> results;
+    // The result of each argument types a body was checked with, for each
+    // closure of the definition that captures bindings (0 for none).
+    struct Proof
+    {
+        std::vector<Type> arguments;
+        Type result;
+    };
+    std::map<const Node *, std::map<std::size_t, std::map<std::string, Proof>>> proofs;
+    Type runtime_signature(const Node &definition, const Type &result);
     std::map<const Node *, std::set<std::string>> mentioned;
     bool restart = false;
     // Methods of classes built while the program runs, checked for any arguments.
@@ -304,6 +315,8 @@ private:
     bool disjoint(const Type &left, const Type &right) const;
     Type meet(const Type &left, const Type &right) const;
     Type minus(const Type &left, const Type &right) const;
+    bool tests_signature(const Type &type) const;
+    bool holds_functions(const Type &type) const;
     Type truthy(const Type &type) const;
     Type falsy(const Type &type) const;
     Type general(const Type &type) const;

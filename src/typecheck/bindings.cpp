@@ -233,6 +233,14 @@ Type Checker::after_write(const Var &binding, Type value) const
 Type Checker::borrow(std::string_view op, const Node &target, Scope &scope)
 {
     const auto name = symbol(target);
+    // Functions, other modules and eval read a module binding at its
+    // declared type, even while a move leaves nothing in it.
+    const auto move_global = [&](Global &global) {
+        if (global.annotation && !subtype(none, *global.annotation))
+            fail(target, "cannot move " + std::string(name) + ": its declared type " + show(*global.annotation) +
+                 " excludes nothing; move a local binding or declare (| " + show(*global.annotation) + " Nothing)");
+        assign_global(global, none, target, scope);
+    };
     Type type;
     if (const auto var = scope.vars.find(name); !name.empty() && var != scope.vars.end())
     {
@@ -240,6 +248,10 @@ Type Checker::borrow(std::string_view op, const Node &target, Scope &scope)
         if (op == "move")
         {
             if (!var->second.borrows.empty()) fail(target, "cannot move " + std::string(name) + " while it is borrowed");
+            // The code that runs eval still reads the binding at its type.
+            if (var->second.imported && !subtype(none, *var->second.annotation))
+                fail(target, "cannot move " + std::string(name) + ": the code running eval relies on its type " +
+                     show(*var->second.annotation));
             var->second.type = none;
             var->second.truth = -1;
             var->second.facts.reset();
@@ -263,14 +275,14 @@ Type Checker::borrow(std::string_view op, const Node &target, Scope &scope)
             ++scope.version;
         }
         if (var->second.global && op == "move")
-            if (auto *global = global_of(*definition(target))) assign_global(*global, none, target, scope);
+            if (auto *global = global_of(*definition(target))) move_global(*global);
     }
     else
     {
         type = expression(target, scope);
         const auto *found = name.empty() ? nullptr : definition(target);
         auto *global = found && own(*found) ? global_of(*found) : nullptr;
-        if (global && op == "move") assign_global(*global, none, target, scope);
+        if (global && op == "move") move_global(*global);
     }
     if (type != never) note(target, type);
     return op == "move" ? type : named("Ref", {type});

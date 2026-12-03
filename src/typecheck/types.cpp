@@ -22,8 +22,9 @@ bool Checker::subtype(const Type &actual, const Type &expected) const
     if (mentions_closure(actual) || mentions_closure(expected)) return is_subtype(actual, expected, *this);
     auto key = std::pair{actual, expected};
     if (const auto found = subtypes.find(key); found != subtypes.end()) return found->second;
+    const auto assumptions = subtype_assumptions();
     const bool result = is_subtype(actual, expected, *this);
-    subtypes.emplace(std::move(key), result);
+    if (assumptions == subtype_assumptions()) subtypes.emplace(std::move(key), result);
     return result;
 }
 
@@ -149,10 +150,33 @@ Type Checker::meet(const Type &left, const Type &right) const
     return named("Intersection", {left, right});
 }
 
+// Whether a type mentions a function type with parameters, which a
+// runtime test checks against a function's recorded signature.
+bool Checker::tests_signature(const Type &type) const
+{
+    const auto plain = expand(type);
+    if (plain.name == "Function") return !plain.subclass.empty();
+    if (plain.name == "Union" || plain.name == "Intersection")
+        return std::ranges::any_of(plain.subclass, [&](const Type &member) { return tests_signature(member); });
+    return false;
+}
+
+// Whether a type includes functions. A function conforms to a function
+// type by what its body does with those arguments, while a runtime test
+// sees only its recorded signature.
+bool Checker::holds_functions(const Type &type) const
+{
+    const auto plain = expand(type);
+    if (closure_type(plain) || plain.name == "Function") return true;
+    if (plain.name == "Union" || plain.name == "Intersection")
+        return std::ranges::any_of(plain.subclass, [&](const Type &member) { return holds_functions(member); });
+    return false;
+}
+
 // The values of left that do not have type right.
 Type Checker::minus(const Type &left, const Type &right) const
 {
-    if (subtype(left, right)) return never;
+    if (subtype(left, right)) return holds_functions(left) && tests_signature(right) ? left : never;
     const auto plain = expand(left);
     if (plain.name == "Union") return unite_each(plain.subclass, [&](const Type &m) { return minus(m, right); });
     if (plain == number)
