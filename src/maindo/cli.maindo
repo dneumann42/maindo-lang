@@ -4,7 +4,7 @@ use maindo.Format import [format-source]
 
 parser := command-line {
     flag "repl" ["--repl" "-i"] "Start an interactive REPL"
-    option "repl-port" ["--repl-port"] "PORT" "Serve the interactive REPL over HTTP on loopback"
+    option "repl-port" ["--repl-port"] "PORT" "Serve the REPL, or with --run the program's REPL, over HTTP on loopback"
     option "connect" ["--connect" "-c"] "PORT" "Start a REPL that evaluates in the program serving PORT"
     flag "run" ["--run" "-r"] "Compile and run the source"
     flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
@@ -52,8 +52,8 @@ fun dispatch parsed {
         write (format-source (read-source-file path) name)
         ^ nothing
     }
-    when (and options.repl-port (not repl-mode)) {
-        fail "--repl-port requires --repl or --connect"
+    when (and options.repl-port (not (or repl-mode options.run))) {
+        fail "--repl-port requires --repl, --connect, or --run"
     }
     when repl-mode {
         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {
@@ -79,6 +79,13 @@ fun dispatch parsed {
     }
 
     when (and options.run (not options.source)) { fail "--run expects PATH" }
+    ; With --run, the program serves an HTTP REPL on this port from its start.
+    run-port := options.repl-port
+    when (is run-port String) {
+        port := number run-port
+        unless (and (is port Int) (>= port 0) (<= port 65535)) { fail "--repl-port requires a port number" }
+        when options.no-eval { fail "--repl-port needs dynamic evaluation, so it does not accept --no-eval" }
+    }
     output := options.output
     when (and options.build (not output)) { output @= "a.out" }
     when (and (== options.ir "-") (or options.run output)) {
@@ -100,6 +107,7 @@ fun dispatch parsed {
         keep-ir = options.keep-ir
         link-ir = options.link-ir
         arguments = parsed.rest
+        repl-port = (if (is run-port String) run-port else "")
     ]
 }
 

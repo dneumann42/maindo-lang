@@ -72,8 +72,10 @@ When nil, look next to this mode, then on `exec-path'."
                             (insert-file-contents errors)
                             (string-trim (buffer-string)))))
             (atomic-change-group
+              ;; Emacs 30 wants a function returning the replacement; later
+              ;; versions also take one, so pass that rather than the buffer.
               (if (fboundp 'replace-region-contents)
-                  (replace-region-contents (point-min) (point-max) output)
+                  (replace-region-contents (point-min) (point-max) (lambda () output))
                 (with-suppressed-warnings ((obsolete replace-buffer-contents))
                   (replace-buffer-contents output))))))
       (kill-buffer output)
@@ -175,9 +177,13 @@ When nil, look next to this mode, then on `exec-path'."
 
 ;;; Live evaluation
 
-;; Send code to the HTTP REPL of a running Maindo program. Start the
-;; program with a listener (see `start-http-repl'), then start a terminal
-;; REPL that evaluates in it and listens for Emacs:
+;; Send code to the HTTP REPL of a running Maindo program.  The simplest
+;; way is to run the program with a listener on `maindo-repl-port':
+;;
+;;   maindo -r main.maindo --repl-port 8788
+;;
+;; A program can also start its own listener (see `start-http-repl'); then
+;; start a terminal REPL that evaluates in it and listens for Emacs:
 ;;
 ;;   maindo --connect PROGRAM-PORT --repl-port 8788
 ;;
@@ -208,7 +214,7 @@ When nil, look next to this mode, then on `exec-path'."
   "Return the Authorization header line published for PORT."
   (let ((file (maindo--credential-file port)))
     (unless (file-readable-p file)
-      (user-error "No Maindo REPL on port %d; start one with `maindo --connect PORT --repl-port %d'"
+      (user-error "No Maindo REPL on port %d; run `maindo -r FILE --repl-port %d'"
                   port port))
     (with-temp-buffer
       (insert-file-contents file)

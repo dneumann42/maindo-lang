@@ -1,6 +1,14 @@
 #include "state.hpp"
 #include "../diagnostics.hpp"
 
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+// Defined with the compiler (jit/abi.cpp), so only programs built with
+// dynamic evaluation have it.
+extern "C" unsigned md_serve_launch_repl(unsigned port) __attribute__((weak));
+
 namespace maindo::runtime_detail
 {
 thread_local Boxes *arena;
@@ -78,6 +86,24 @@ Object maindo::program_arguments()
 
 namespace
 {
+// maindo --run --repl-port PORT asks the program, through MAINDO_REPL_PORT,
+// to serve an HTTP REPL before its own code runs. The variable is cleared
+// so programs this one starts do not try to take the same port.
+void serve_requested_repl()
+{
+    const auto *requested = std::getenv("MAINDO_REPL_PORT");
+    if (!requested || !*requested) return;
+    const std::string text = requested;
+    unsetenv("MAINDO_REPL_PORT");
+    if (!md_serve_launch_repl)
+        throw std::runtime_error("--repl-port needs a program built with dynamic evaluation");
+    std::size_t used = 0;
+    const auto port = std::stoul(text, &used);
+    if (used != text.size() || port > 65535) throw std::runtime_error("MAINDO_REPL_PORT must be a port number");
+    const auto listening = md_serve_launch_repl(static_cast<unsigned>(port));
+    std::cerr << "HTTP REPL listening on 127.0.0.1:" << listening << std::endl;
+}
+
 Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
            std::shared_ptr<void> code, bool releasable)
 {
@@ -124,6 +150,7 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
             unload.frame.pinned = !modules->code->try_emplace(image, std::move(code)).second || !releasable;
         }
         running_image = &unload.frame;
+        if (local_modules) serve_requested_repl();
         return take(static_cast<Box *>(entry(bindings)));
     }
     catch (const maindo::Raised &) { throw; }

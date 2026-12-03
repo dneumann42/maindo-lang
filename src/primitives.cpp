@@ -952,6 +952,12 @@ void with_captured_output(std::ostream &stream, const std::function<void()> &act
     action();
 }
 
+void write_output(std::string_view text)
+{
+    if (captured_output) *captured_output << text;
+    else write_console(text);
+}
+
 Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
 {
     if (id >= std::size(primitive_table)) throw std::runtime_error("unknown primitive");

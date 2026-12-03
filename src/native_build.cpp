@@ -144,7 +144,7 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
 int finish_build(std::string_view text, const std::filesystem::path &source,
                  const std::filesystem::path &ir_output, const std::filesystem::path &binary_output,
                  bool enable_eval, bool launch, bool keep_ir,
-                 std::span<const std::string> arguments)
+                 std::span<const std::string> arguments, const std::string &repl_port)
 {
     namespace fs = std::filesystem;
     const auto cache = build_cache::project_cache(source);
@@ -169,7 +169,9 @@ int finish_build(std::string_view text, const std::filesystem::path &source,
     std::vector<std::string> command{executable.string()};
     command.insert(command.end(), arguments.begin(), arguments.end());
     ProgramInterrupt interrupt;
+    // The program serves its HTTP REPL on this port before its code runs.
     return execute(std::move(command), {{"MAINDO_RUN_CACHE", cache.string()},
-                                        {"MAINDO_RUN_KEEP_IR", keep_ir ? "1" : "0"}});
+                                        {"MAINDO_RUN_KEEP_IR", keep_ir ? "1" : "0"},
+                                        {"MAINDO_REPL_PORT", repl_port}});
 }
 }

@@ -26,6 +26,7 @@ struct Request
     bool run;
     bool keep_ir;
     const List &arguments;
+    std::string repl_port;
 
     bool from_file() const { return source != "-"; }
 };
@@ -43,7 +44,7 @@ Request decode_request(const Record &record)
     if (flag("ast")) mode = InputMode::Syntax;
     else if (flag("link-ir")) mode = InputMode::LLVM;
     return {path("source"), path("ir"), path("output"), mode, flag("eval-enabled"),
-            flag("run"), flag("keep-ir"), as<List>(field("arguments"))};
+            flag("run"), flag("keep-ir"), as<List>(field("arguments")), as<String>(field("repl-port")).text};
 }
 
 void validate_output_paths(const Request &request)
@@ -106,6 +107,6 @@ int execute_cli_request(const Record &record)
     for (const auto &argument : request.arguments.items)
         arguments.push_back(as<String>(argument).text);
     return finish_build(ir, request.source, request.ir_output, request.binary_output,
-                        request.eval_enabled, request.run, request.keep_ir, arguments);
+                        request.eval_enabled, request.run, request.keep_ir, arguments, request.repl_port);
 }
 }

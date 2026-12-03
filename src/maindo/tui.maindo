@@ -75,7 +75,12 @@ fun face-style app entry inherited theme -> Style {
         when (not widget.enabled) { ^ term.join-style inherited term.dim }
         when (surface-active key app.pressed) { ^ term.join-style inherited term.reverse }
         when (surface-active key app.focus) { ^ term.join-style inherited (term.join-style term.bold term.reverse) }
-        when (surface-active key app.hover) { ^ term.join-style inherited term.underline }
+        ; Only controls show hover. A container under the pointer would
+        ; otherwise pass the underline to everything inside it.
+        when (and (surface-active key app.hover)
+            (or widget.focusable (one-of role [view-ui.button-role view-ui.tab-role]))) {
+            ^ term.join-style inherited term.underline
+        }
         ^ cond {
             (one-of role [view-ui.button-role view-ui.heading-role view-ui.title-role]) = (term.join-style inherited term.bold)
             (one-of role [view-ui.field-role view-ui.panel-role view-ui.bar-role]) = (term.join-style inherited term.on-bright-black)

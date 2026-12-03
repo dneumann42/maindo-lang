@@ -2,6 +2,7 @@
 
 #include "../runtime.hpp"
 #include "../runtime/state.hpp"
+#include "../primitives.hpp"
 
 #include <sstream>
 #include <unordered_set>
@@ -83,6 +84,20 @@ extern "C" void *md_repl_input(void *entry, void *environment)
             catch (const maindo::Fault &) { throw; }
             catch (const std::exception &error) { maindo::jit_detail::raise_eval_error("runtime-error", error); }
         });
+}
+
+// Serves an HTTP REPL for a program started with maindo --run --repl-port.
+// Input is evaluated like the terminal REPL's, in one environment kept for
+// the life of the program. The runtime calls this through a weak reference,
+// so programs built without the compiler do not link it.
+extern "C" unsigned md_serve_launch_repl(unsigned port)
+{
+    auto scope = std::make_shared<Environment>();
+    return maindo::runtime_detail::start_http_repl(Int{port}, [scope](std::string source) {
+        auto result = md_take(md_repl_input(md_box(String{std::move(source)}), md_box(Object{scope})));
+        maindo::write_output(maindo::display(result) + "\n");
+        return true;
+    });
 }
 
 extern "C" void *md_repl_module_exports(void *entry)
