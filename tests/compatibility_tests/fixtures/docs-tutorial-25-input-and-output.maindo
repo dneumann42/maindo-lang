@@ -3,9 +3,9 @@ assert (== (stream-read custom) "ready")
 stream-write custom "custom\n"
 
 string-ops := string-stream-operations "hello\n"
-read-string := string-ops.[0]
+read-string := string-ops.0
 assert (== (read-string) "hello")
 
 file-ops := file-stream-operations "tutorial-raw.txt" "w"
-write-file := check-type file-ops.[1] (String -> Nothing)
+write-file := check-type file-ops.1 (String -> Nothing)
 write-file "raw operations\n"

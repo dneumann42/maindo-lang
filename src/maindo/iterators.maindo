@@ -4,10 +4,10 @@ generic items Object -> Callable
 method items values List {
     index := &+ 0
     end := length values
-    lambda {
+    #{
         current := @ index
         when (not (< current end)) { ^ nothing }
-        value := values.[current]
+        value := values.(current)
         when (== value nothing) {
             index @= end
             ^ nothing
@@ -24,7 +24,7 @@ method items text String {
 
 fun range start Number end Number {
     cursor := &+ start
-    lambda {
+    #{
         current := @ cursor
         when (not (< current end)) { ^ nothing }
         next := + current 1
@@ -72,7 +72,7 @@ fun tail values List {
     result := []
     index := 1
     while (< index (length values)) {
-        result @= append (move result) values.[index]
+        result @= append (move result) values.(index)
         index @= + index 1
     }
     move result
@@ -83,7 +83,7 @@ fun drop-last values List {
     index := 0
     limit := - (length values) 1
     while (< index limit) {
-        result @= append (move result) values.[index]
+        result @= append (move result) values.(index)
         index @= + index 1
     }
     move result
@@ -97,7 +97,7 @@ fun replace-at values List index Number value {
         if (== cursor index) {
             result @= append (move result) value
         } else {
-            result @= append (move result) values.[cursor]
+            result @= append (move result) values.(cursor)
         }
         cursor @= + cursor 1
     }
@@ -110,7 +110,7 @@ fun insert-at values List index Number value {
     cursor := 0
     while (< cursor (length values)) {
         if (== cursor index) { result @= append (move result) value }
-        result @= append (move result) values.[cursor]
+        result @= append (move result) values.(cursor)
         cursor @= + cursor 1
     }
     if (== index (length values)) { result @= append (move result) value }

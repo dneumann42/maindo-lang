@@ -16,7 +16,7 @@ fun button id String text String action EventAction (tab-index Number = 0) -> Wi
 
 fun checkbox id String text String value &+Boolean (tab-index Number = 0) -> Widget {
     face := if (@ value) "[x] " else "[ ] "
-    toggle := lambda delivery {
+    toggle := #delivery {
         value @= (not (@ value))
         emit-from delivery.app delivery.current changed (record [id = id, value = (@ value)])
         nothing

@@ -404,6 +404,10 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
             return args;
         }
         arity(static_cast<std::size_t>(primitive->arity));
+        // (char "a") with a one-scalar literal is a constant.
+        if (op == "char" && p[1].type == Node::Type::String && !p[1].lexeme.empty())
+            if (const auto rune = utf8::decode(p[1].lexeme); rune.valid && rune.size == p[1].lexeme.size())
+                return constant(code, Char{rune.value});
         if (op == "class-of")
         {
             check(!compile_time, "class-of requires a checked expression");

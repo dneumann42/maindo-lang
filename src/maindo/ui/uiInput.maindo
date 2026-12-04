@@ -5,7 +5,7 @@ use maindo.Layout import [Rect]
 fun reveal-focus app Ui key String {
     path := widget-path (scene app) key
     when (== (length path) 0) { ^ nothing }
-    bounds := path.[0].bounds
+    bounds := path.0.bounds
     for ancestor (items path) {
         when (is-overlay app ancestor.key) { ^ nothing }
         offset := ancestor.widget.scroll-offset
@@ -56,8 +56,8 @@ fun tab-order entries (List Mounted) -> (List Mounted) {
             index := 0
             when (> rank 0) {
                 while (and (< index (length ordered))
-                    (> ordered.[index].widget.tab-index 0)
-                    (<= ordered.[index].widget.tab-index rank)) {
+                    (> ordered.(index).widget.tab-index 0)
+                    (<= ordered.(index).widget.tab-index rank)) {
                     index += 1
                 }
             }
@@ -88,7 +88,7 @@ fun move-focus app Ui direction Number {
         when (== entry.key current) { next @= % (+ (+ index direction) count) count }
         index += 1
     }
-    set-focus app ordered.[next].key
+    set-focus app ordered.(next).key
 }
 
 fun focus-next app Ui { move-focus app 1 }
@@ -106,7 +106,7 @@ fun hit app Ui entry x Number y Number {
     index := length entry.children
     while (> index 0) {
         index -= 1
-        child := entry.children.[index]
+        child := entry.children.(index)
         when (not (is-overlay app child.key)) {
             found := hit app child x y
             when (not (== found nothing)) { ^ found }

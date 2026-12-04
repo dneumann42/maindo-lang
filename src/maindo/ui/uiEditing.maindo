@@ -10,7 +10,7 @@ use maindo.LayoutResolve
 ; bound here, in Maindo, and programs can rebind them or add commands.
 
 ; An edit that undo or redo restores.
-class Edit Self.text String Self.caret Number Self.anchor Number
+class Edit [text String, caret Number, anchor Number]
 
 ; The caret and the selection anchor of an editor, with its mark, history,
 ; pending keys and searches. Create one per editor and reuse it each frame.
@@ -103,13 +103,13 @@ fun editor-command-names -> (List String) {
 
 fun line-start text String caret Number -> Number {
     all := characters text
-    while (and (> caret 0) (not (== all.[(- caret 1)] #"\n"))) { caret -= 1 }
+    while (and (> caret 0) (not (== all.(- caret 1) (char "\n")))) { caret -= 1 }
     caret
 }
 
 fun line-end text String caret Number -> Number {
     all := characters text
-    while (and (< caret (length all)) (not (== all.[caret] #"\n"))) { caret += 1 }
+    while (and (< caret (length all)) (not (== all.(caret) (char "\n")))) { caret += 1 }
     caret
 }
 
@@ -129,12 +129,12 @@ fun vertical-caret text String caret Number direction Number -> Number {
 }
 
 fun start-of-line all (List Char) p Number -> Number {
-    while (and (> p 0) (not (== all.[(- p 1)] #"\n"))) { p -= 1 }
+    while (and (> p 0) (not (== all.(- p 1) (char "\n")))) { p -= 1 }
     p
 }
 
 fun end-of-line all (List Char) p Number -> Number {
-    while (and (< p (length all)) (not (== all.[p] #"\n"))) { p += 1 }
+    while (and (< p (length all)) (not (== all.(p) (char "\n")))) { p += 1 }
     p
 }
 
@@ -151,7 +151,7 @@ fun previous-line-start all (List Char) p Number -> Number {
 fun line-index all (List Char) p Number -> Number {
     line := 0
     for index (range 0 (LayoutResolve.smaller p (length all))) {
-        when (== all.[index] #"\n") { line += 1 }
+        when (== all.(index) (char "\n")) { line += 1 }
     }
     line
 }
@@ -162,8 +162,8 @@ fun word-char character Char -> Boolean {
         (== code 95) (>= code 128)
 }
 
-fun blank-char character Char -> Boolean { or (== character #" ") (== character #"\t") }
-fun space-char character Char -> Boolean { or (blank-char character) (== character #"\n") (== (codepoint character) 13) }
+fun blank-char character Char -> Boolean { or (== character (char " ")) (== character (char "\t")) }
+fun space-char character Char -> Boolean { or (blank-char character) (== character (char "\n")) (== (codepoint character) 13) }
 fun opener character Char -> Boolean { one-of (codepoint character) [40 91 123] }
 fun closer character Char -> Boolean { one-of (codepoint character) [41 93 125] }
 fun quote-char character Char -> Boolean { == (codepoint character) 34 }
@@ -173,25 +173,25 @@ fun symbol-char character Char -> Boolean {
 
 fun blank-line-at all (List Char) start Number -> Boolean {
     p := start
-    while (and (< p (length all)) (blank-char all.[p])) { p += 1 }
-    or (>= p (length all)) (== all.[p] #"\n")
+    while (and (< p (length all)) (blank-char all.(p))) { p += 1 }
+    or (>= p (length all)) (== all.(p) (char "\n"))
 }
 
 fun indentation-end all (List Char) p Number -> Number {
     q := start-of-line all p
-    while (and (< q (length all)) (blank-char all.[q])) { q += 1 }
+    while (and (< q (length all)) (blank-char all.(q))) { q += 1 }
     q
 }
 
 fun forward-word-from all (List Char) p Number -> Number {
-    while (and (< p (length all)) (not (word-char all.[p]))) { p += 1 }
-    while (and (< p (length all)) (word-char all.[p])) { p += 1 }
+    while (and (< p (length all)) (not (word-char all.(p)))) { p += 1 }
+    while (and (< p (length all)) (word-char all.(p))) { p += 1 }
     p
 }
 
 fun backward-word-from all (List Char) p Number -> Number {
-    while (and (> p 0) (not (word-char all.[(- p 1)]))) { p -= 1 }
-    while (and (> p 0) (word-char all.[(- p 1)])) { p -= 1 }
+    while (and (> p 0) (not (word-char all.(- p 1)))) { p -= 1 }
+    while (and (> p 0) (word-char all.(- p 1))) { p -= 1 }
     p
 }
 
@@ -233,8 +233,8 @@ fun paragraph-backward all (List Char) p Number -> Number {
 ; and symbols. A semicolon starts a comment that runs to the end of its line.
 fun string-end all (List Char) p Number -> Number {
     p += 1
-    while (and (< p (length all)) (not (quote-char all.[p]))) {
-        when (== (codepoint all.[p]) 92) { p += 1 }
+    while (and (< p (length all)) (not (quote-char all.(p)))) {
+        when (== (codepoint all.(p)) 92) { p += 1 }
         p += 1
     }
     LayoutResolve.smaller (length all) (+ p 1)
@@ -243,7 +243,7 @@ fun string-end all (List Char) p Number -> Number {
 fun list-end all (List Char) p Number -> Number {
     depth := 0
     while (< p (length all)) {
-        current := all.[p]
+        current := all.(p)
         cond {
             (quote-char current) = { p @= string-end all p }
             (== (codepoint current) 59) = { p @= end-of-line all p }
@@ -266,7 +266,7 @@ fun list-start all (List Char) p Number -> Number {
     depth := 0
     while (> p 0) {
         p -= 1
-        current := all.[p]
+        current := all.(p)
         when (closer current) { depth += 1 }
         when (opener current) {
             depth -= 1
@@ -277,34 +277,34 @@ fun list-start all (List Char) p Number -> Number {
 }
 
 fun sexp-forward all (List Char) p Number -> Number {
-    while (and (< p (length all)) (space-char all.[p])) { p += 1 }
+    while (and (< p (length all)) (space-char all.(p))) { p += 1 }
     when (>= p (length all)) { ^ length all }
-    current := all.[p]
+    current := all.(p)
     cond {
         (opener current) = (list-end all p)
         (quote-char current) = (string-end all p)
         (closer current) = p
         true = {
-            while (and (< p (length all)) (symbol-char all.[p])) { p += 1 }
+            while (and (< p (length all)) (symbol-char all.(p))) { p += 1 }
             p
         }
     }
 }
 
 fun sexp-backward all (List Char) p Number -> Number {
-    while (and (> p 0) (space-char all.[(- p 1)])) { p -= 1 }
+    while (and (> p 0) (space-char all.(- p 1))) { p -= 1 }
     when (== p 0) { ^ 0 }
-    current := all.[(- p 1)]
+    current := all.(- p 1)
     cond {
         (closer current) = (list-start all p)
         (quote-char current) = {
             p -= 1
-            while (and (> p 0) (not (quote-char all.[(- p 1)]))) { p -= 1 }
+            while (and (> p 0) (not (quote-char all.(- p 1)))) { p -= 1 }
             LayoutResolve.larger 0 (- p 1)
         }
         (opener current) = p
         true = {
-            while (and (> p 0) (symbol-char all.[(- p 1)])) { p -= 1 }
+            while (and (> p 0) (symbol-char all.(- p 1))) { p -= 1 }
             p
         }
     }
@@ -322,7 +322,7 @@ fun enclosing-start all (List Char) p Number -> Number {
     depth := 0
     while (> p 0) {
         p -= 1
-        current := all.[p]
+        current := all.(p)
         when (closer current) { depth += 1 }
         when (opener current) {
             when (== depth 0) { ^ p }
@@ -334,7 +334,7 @@ fun enclosing-start all (List Char) p Number -> Number {
 
 ; A definition starts at a line whose first column holds a word character.
 fun definition-start-at all (List Char) line Number -> Boolean {
-    and (< line (length all)) (word-char all.[line])
+    and (< line (length all)) (word-char all.(line))
 }
 
 fun capitalize-text text String -> String {
@@ -395,7 +395,7 @@ fun snapshot-edit state EditorState text String -> Edit {
 fun restore-edit state EditorState value &+String from (&+ (List Edit)) into (&+ (List Edit)) -> Boolean {
     history := @ from
     when (== (length history) 0) { ^ false }
-    prior := history.[0]
+    prior := history.0
     into @= (insert-at (@ into) 0 (snapshot-edit state (@ value)))
     from @= (tail history)
     value @= prior.text
@@ -462,7 +462,7 @@ fun paste-text text String rows Number -> String {
 
 fun printable-input input Input -> Boolean {
     or (== input.name "space") (and (== input.name input.text) (> (length input.text) 0)
-        (>= (codepoint input.text.[0]) 32) (not (== (codepoint input.text.[0]) 127)))
+        (>= (codepoint input.text.0) 32) (not (== (codepoint input.text.0) 127)))
 }
 
 fun explicit-argument ctx EditorContext -> Boolean { @ ctx.state.explicit }
@@ -477,14 +477,14 @@ kill-index := 0
 
 fun push-kill ctx EditorContext text String forward Boolean -> Nothing {
     if (and (== (@ ctx.state.last-command) "kill-region") (> (length kill-ring) 0)) {
-        merged := if forward (join-text kill-ring.[0] text) else (join-text text kill-ring.[0])
+        merged := if forward (join-text kill-ring.0 text) else (join-text text kill-ring.0)
         kill-ring @= replace-at kill-ring 0 merged
     } else {
         kill-ring @= insert-at kill-ring 0 text
         when (> (length kill-ring) 60) { kill-ring @= drop-last kill-ring }
     }
     kill-index @= 0
-    ctx.state.clipboard @= kill-ring.[0]
+    ctx.state.clipboard @= kill-ring.0
     nothing
 }
 
@@ -505,7 +505,7 @@ fun current-kill offset Number -> String {
     when (== (length kill-ring) 0) { ^ "" }
     kill-index @= (% (+ kill-index offset) (length kill-ring))
     when (< kill-index 0) { kill-index @= (+ kill-index (length kill-ring)) }
-    kill-ring.[kill-index]
+    kill-ring.(kill-index)
 }
 
 ; The region to act on: the active region, or the text between the caret
@@ -592,7 +592,7 @@ indent-width := 4
 ; The lines from the one holding start to the one holding end, as the start
 ; of the first and the end of the last.
 fun line-span all (List Char) start Number end Number -> (List Number) {
-    last := if (and (> end start) (== all.[(- end 1)] #"\n")) (- end 1) else end
+    last := if (and (> end start) (== all.(- end 1) (char "\n"))) (- end 1) else end
     [(start-of-line all start) (end-of-line all last)]
 }
 
@@ -611,9 +611,9 @@ fun selected-lines ctx EditorContext -> (List Number) {
 fun shift-line line String amount Number -> String {
     when (> amount 0) { ^ if (== (trim-text line) "") line else (join-text (repeat-text " " amount) line) }
     all := characters line
-    when (and (> (length all) 0) (== all.[0] #"\t")) { ^ slice-text line 1 }
+    when (and (> (length all) 0) (== all.0 (char "\t"))) { ^ slice-text line 1 }
     count := 0
-    while (and (< count (magnitude amount)) (< count (length all)) (== all.[count] #" ")) { count += 1 }
+    while (and (< count (magnitude amount)) (< count (length all)) (== all.(count) (char " "))) { count += 1 }
     slice-text line count
 }
 
@@ -625,14 +625,14 @@ fun shift-lines ctx EditorContext amount Number -> Nothing {
     span := selected-lines ctx
     active := region-active state text
     parts := []
-    for line (items (split-text (slice-text text span.[0] span.[1]) "\n")) {
+    for line (items (split-text (slice-text text span.0 span.1) "\n")) {
         parts @= append parts (shift-line line amount)
     }
     block := join-with parts "\n"
-    edit ctx span.[0] span.[1] block
+    edit ctx span.0 span.1 block
     when active {
-        state.anchor @= span.[0]
-        state.caret @= (+ span.[0] (length block))
+        state.anchor @= span.0
+        state.caret @= (+ span.0 (length block))
         state.mark-active @= true
     }
     nothing
@@ -641,8 +641,8 @@ fun shift-lines ctx EditorContext amount Number -> Nothing {
 fun comment-start line String -> (| Number Nothing) {
     all := characters line
     p := 0
-    while (and (< p (length all)) (blank-char all.[p])) { p += 1 }
-    if (and (< p (length all)) (== (codepoint all.[p]) 59)) p else nothing
+    while (and (< p (length all)) (blank-char all.(p))) { p += 1 }
+    if (and (< p (length all)) (== (codepoint all.(p)) 59)) p else nothing
 }
 
 ; Comment the lines out, or uncomment them when every line that holds text
@@ -677,13 +677,13 @@ fun newline-text all (List Char) p Number -> String {
     start := start-of-line all p
     leading := []
     q := start
-    while (and (< q p) (blank-char all.[q])) {
-        leading @= append leading all.[q]
+    while (and (< q p) (blank-char all.(q))) {
+        leading @= append leading all.(q)
         q += 1
     }
     e := p
-    while (and (> e start) (blank-char all.[(- e 1)])) { e -= 1 }
-    deeper := and (> e start) (opener all.[(- e 1)])
+    while (and (> e start) (blank-char all.(- e 1))) { e -= 1 }
+    deeper := and (> e start) (opener all.(- e 1))
     concat-text ["\n" (concat-text leading) (if deeper (repeat-text " " indent-width) else "")]
 }
 
@@ -888,7 +888,7 @@ fun answer-prompt ctx EditorContext -> Nothing {
             ^ nothing
         }
         (== key "DEL") = { state.prompt @= (if (== typed "") "" else (slice-text typed 0 (- (length typed) 1))) }
-        (and (printable-input input) (is-digit input.text.[0])) = { state.prompt @= (join-text typed input.text) }
+        (and (printable-input input) (is-digit input.text.0)) = { state.prompt @= (join-text typed input.text) }
         true = { nothing }
     }
     editor-message ctx (interpolate "Goto line: " (@ state.prompt))
@@ -902,66 +902,66 @@ fun caret-of ctx EditorContext -> Number { editor-caret ctx.state (@ ctx.value) 
 fun chars-of ctx EditorContext -> (List Char) { characters (@ ctx.value) }
 
 ; Motion
-define-editor-command "forward-char" (lambda ctx EditorContext n Number { move-point ctx (+ (caret-of ctx) n) }) (motion = true)
-define-editor-command "backward-char" (lambda ctx EditorContext n Number { move-point ctx (- (caret-of ctx) n) }) (motion = true)
-define-editor-command "next-line" (lambda ctx EditorContext n Number { line-move ctx n }) (motion = true)
-define-editor-command "previous-line" (lambda ctx EditorContext n Number { line-move ctx (- 0 n) }) (motion = true)
-define-editor-command "forward-word" (lambda ctx EditorContext n Number {
+define-editor-command "forward-char" #ctx EditorContext n Number { move-point ctx (+ (caret-of ctx) n) } (motion = true)
+define-editor-command "backward-char" #ctx EditorContext n Number { move-point ctx (- (caret-of ctx) n) } (motion = true)
+define-editor-command "next-line" #ctx EditorContext n Number { line-move ctx n } (motion = true)
+define-editor-command "previous-line" #ctx EditorContext n Number { line-move ctx (- 0 n) } (motion = true)
+define-editor-command "forward-word" #ctx EditorContext n Number {
     move-point ctx (word-steps (chars-of ctx) (caret-of ctx) n)
-}) (motion = true)
-define-editor-command "backward-word" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "backward-word" #ctx EditorContext n Number {
     move-point ctx (word-steps (chars-of ctx) (caret-of ctx) (- 0 n))
-}) (motion = true)
-define-editor-command "move-beginning-of-line" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "move-beginning-of-line" #ctx EditorContext n Number {
     all := chars-of ctx
     line := start-of-line all (caret-of ctx)
     for index (range 1 n) { line @= next-line-start all line }
     move-point ctx line
-}) (motion = true)
-define-editor-command "move-end-of-line" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "move-end-of-line" #ctx EditorContext n Number {
     all := chars-of ctx
     line := caret-of ctx
     for index (range 1 n) { line @= next-line-start all line }
     move-point ctx (end-of-line all line)
-}) (motion = true)
-define-editor-command "back-to-indentation" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "back-to-indentation" #ctx EditorContext n Number {
     move-point ctx (indentation-end (chars-of ctx) (caret-of ctx))
-}) (motion = true)
-define-editor-command "beginning-of-buffer" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "beginning-of-buffer" #ctx EditorContext n Number {
     state := ctx.state
     unless (@ state.mark-active) { state.mark @= (caret-of ctx) }
     move-point ctx 0
     editor-message ctx "Mark set"
-}) (motion = true)
-define-editor-command "end-of-buffer" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "end-of-buffer" #ctx EditorContext n Number {
     state := ctx.state
     unless (@ state.mark-active) { state.mark @= (caret-of ctx) }
     move-point ctx (length (@ ctx.value))
     editor-message ctx "Mark set"
-}) (motion = true)
-define-editor-command "forward-paragraph" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "forward-paragraph" #ctx EditorContext n Number {
     all := chars-of ctx
     p := caret-of ctx
     for index (range 0 (magnitude n)) { p @= (if (< n 0) (paragraph-backward all p) else (paragraph-forward all p)) }
     move-point ctx p
-}) (motion = true)
-define-editor-command "backward-paragraph" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "backward-paragraph" #ctx EditorContext n Number {
     all := chars-of ctx
     p := caret-of ctx
     for index (range 0 (magnitude n)) { p @= (if (< n 0) (paragraph-forward all p) else (paragraph-backward all p)) }
     move-point ctx p
-}) (motion = true)
-define-editor-command "scroll-up-command" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "scroll-up-command" #ctx EditorContext n Number {
     lines := if (explicit-argument ctx) n else (scroll-lines ctx)
     ctx.state.top @= (+ (@ ctx.state.top) lines)
     line-move ctx lines
-}) (motion = true)
-define-editor-command "scroll-down-command" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "scroll-down-command" #ctx EditorContext n Number {
     lines := if (explicit-argument ctx) n else (scroll-lines ctx)
     ctx.state.top @= (LayoutResolve.larger 0 (- (@ ctx.state.top) lines))
     line-move ctx (- 0 lines)
-}) (motion = true)
-define-editor-command "recenter-top-bottom" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "recenter-top-bottom" #ctx EditorContext n Number {
     state := ctx.state
     line := line-index (chars-of ctx) (caret-of ctx)
     ; Repeating the command cycles the caret's line from the middle to the
@@ -973,17 +973,17 @@ define-editor-command "recenter-top-bottom" (lambda ctx EditorContext n Number {
         (== step 1) = line
         true = (- line (- ctx.rows 1))
     })
-})
-define-editor-command "goto-line" (lambda ctx EditorContext n Number {
+}
+define-editor-command "goto-line" #ctx EditorContext n Number {
     if (explicit-argument ctx) { goto-line ctx n } else { read-argument ctx "goto-line" "Goto line: " n }
-})
-define-editor-command "forward-sexp" (lambda ctx EditorContext n Number {
+}
+define-editor-command "forward-sexp" #ctx EditorContext n Number {
     move-point ctx (sexp-steps (chars-of ctx) (caret-of ctx) n)
-}) (motion = true)
-define-editor-command "backward-sexp" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "backward-sexp" #ctx EditorContext n Number {
     move-point ctx (sexp-steps (chars-of ctx) (caret-of ctx) (- 0 n))
-}) (motion = true)
-define-editor-command "backward-up-list" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "backward-up-list" #ctx EditorContext n Number {
     all := chars-of ctx
     p := caret-of ctx
     for index (range 0 (magnitude n)) {
@@ -991,29 +991,29 @@ define-editor-command "backward-up-list" (lambda ctx EditorContext n Number {
         when (>= start 0) { p @= start }
     }
     move-point ctx p
-}) (motion = true)
-define-editor-command "down-list" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "down-list" #ctx EditorContext n Number {
     all := chars-of ctx
     p := caret-of ctx
-    while (and (< p (length all)) (not (opener all.[p]))) { p += 1 }
+    while (and (< p (length all)) (not (opener all.(p)))) { p += 1 }
     move-point ctx (LayoutResolve.smaller (length all) (+ p 1))
-}) (motion = true)
-define-editor-command "beginning-of-defun" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "beginning-of-defun" #ctx EditorContext n Number {
     all := chars-of ctx
     line := start-of-line all (caret-of ctx)
     when (== line (caret-of ctx)) { line @= previous-line-start all line }
     while (and (> line 0) (not (definition-start-at all line))) { line @= previous-line-start all line }
     move-point ctx line
-}) (motion = true)
-define-editor-command "end-of-defun" (lambda ctx EditorContext n Number {
+} (motion = true)
+define-editor-command "end-of-defun" #ctx EditorContext n Number {
     all := chars-of ctx
     line := next-line-start all (caret-of ctx)
     while (and (< line (length all)) (not (definition-start-at all line))) { line @= next-line-start all line }
     move-point ctx line
-}) (motion = true)
+} (motion = true)
 
 ; The mark and the region
-define-editor-command "set-mark-command" (lambda ctx EditorContext n Number {
+define-editor-command "set-mark-command" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     caret := editor-caret state text
@@ -1032,8 +1032,8 @@ define-editor-command "set-mark-command" (lambda ctx EditorContext n Number {
             editor-message ctx "Mark set"
         }
     }
-})
-define-editor-command "exchange-point-and-mark" (lambda ctx EditorContext n Number {
+}
+define-editor-command "exchange-point-and-mark" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     mark := @ state.mark
@@ -1041,42 +1041,42 @@ define-editor-command "exchange-point-and-mark" (lambda ctx EditorContext n Numb
     caret := editor-caret state text
     state.caret @= (LayoutResolve.smaller mark (length text))
     set-mark-at state caret true
-})
-define-editor-command "mark-whole-buffer" (lambda ctx EditorContext n Number {
+}
+define-editor-command "mark-whole-buffer" #ctx EditorContext n Number {
     state := ctx.state
     state.caret @= 0
     set-mark-at state (length (@ ctx.value)) true
     editor-message ctx "Mark set"
-})
-define-editor-command "mark-word" (lambda ctx EditorContext n Number {
+}
+define-editor-command "mark-word" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     from := if (region-active state text) (editor-anchor state text) else (editor-caret state text)
     set-mark-at state (word-steps (characters text) from n) true
-})
-define-editor-command "mark-sexp" (lambda ctx EditorContext n Number {
+}
+define-editor-command "mark-sexp" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     from := if (region-active state text) (editor-anchor state text) else (editor-caret state text)
     set-mark-at state (sexp-steps (characters text) from n) true
-})
-define-editor-command "mark-paragraph" (lambda ctx EditorContext n Number {
+}
+define-editor-command "mark-paragraph" #ctx EditorContext n Number {
     state := ctx.state
     all := chars-of ctx
     caret := caret-of ctx
     end := paragraph-forward all caret
     state.caret @= (paragraph-backward all end)
     set-mark-at state end true
-})
-define-editor-command "keyboard-quit" (lambda ctx EditorContext n Number {
+}
+define-editor-command "keyboard-quit" #ctx EditorContext n Number {
     state := ctx.state
     deactivate-mark state (@ ctx.value)
     state.awaiting @= ""
     editor-message ctx "Quit"
-})
+}
 
 ; Killing and yanking
-define-editor-command "kill-line" (lambda ctx EditorContext n Number {
+define-editor-command "kill-line" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     end := cond {
@@ -1097,8 +1097,8 @@ define-editor-command "kill-line" (lambda ctx EditorContext n Number {
         }
     }
     kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (>= end caret)
-}) (writes = true)
-define-editor-command "kill-whole-line" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "kill-whole-line" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     start := start-of-line all caret
@@ -1106,39 +1106,39 @@ define-editor-command "kill-whole-line" (lambda ctx EditorContext n Number {
     for index (range 0 (LayoutResolve.larger 1 n)) { end @= next-line-start all end }
     when (and (== end (length all)) (> start 0) (== end (end-of-line all start))) { start @= (- start 1) }
     kill-text ctx start end true
-}) (writes = true)
-define-editor-command "kill-word" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "kill-word" #ctx EditorContext n Number {
     caret := caret-of ctx
     end := word-steps (chars-of ctx) caret n
     kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (> n 0)
-}) (writes = true)
-define-editor-command "backward-kill-word" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "backward-kill-word" #ctx EditorContext n Number {
     caret := caret-of ctx
     start := word-steps (chars-of ctx) caret (- 0 n)
     kill-text ctx (LayoutResolve.smaller caret start) (LayoutResolve.larger caret start) (< n 0)
-}) (writes = true)
-define-editor-command "kill-sexp" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "kill-sexp" #ctx EditorContext n Number {
     caret := caret-of ctx
     end := sexp-steps (chars-of ctx) caret n
     kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (> n 0)
-}) (writes = true)
-define-editor-command "backward-kill-sexp" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "backward-kill-sexp" #ctx EditorContext n Number {
     caret := caret-of ctx
     start := sexp-steps (chars-of ctx) caret (- 0 n)
     kill-text ctx (LayoutResolve.smaller caret start) (LayoutResolve.larger caret start) (< n 0)
-}) (writes = true)
-define-editor-command "kill-region" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "kill-region" #ctx EditorContext n Number {
     span := command-region ctx
-    unless (== span nothing) { kill-text ctx span.[0] span.[1] true }
-}) (writes = true)
-define-editor-command "kill-ring-save" (lambda ctx EditorContext n Number {
+    unless (== span nothing) { kill-text ctx span.0 span.1 true }
+} (writes = true)
+define-editor-command "kill-ring-save" #ctx EditorContext n Number {
     span := command-region ctx
     unless (== span nothing) {
-        push-kill ctx (slice-text (@ ctx.value) span.[0] span.[1]) true
+        push-kill ctx (slice-text (@ ctx.value) span.0 span.1) true
         deactivate-mark ctx.state (@ ctx.value)
     }
-})
-define-editor-command "yank" (lambda ctx EditorContext n Number {
+}
+define-editor-command "yank" #ctx EditorContext n Number {
     state := ctx.state
     entry := if (> (length kill-ring) 0) {
         kill-index @= 0
@@ -1151,8 +1151,8 @@ define-editor-command "yank" (lambda ctx EditorContext n Number {
     state.mark @= start
     state.yank-start @= start
     state.yank-end @= (+ start (length entry))
-}) (writes = true)
-define-editor-command "yank-pop" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "yank-pop" #ctx EditorContext n Number {
     state := ctx.state
     unless (and (== (@ state.last-command) "yank") (> (length kill-ring) 0)) {
         ^ editor-message ctx "Previous command was not a yank"
@@ -1162,13 +1162,13 @@ define-editor-command "yank-pop" (lambda ctx EditorContext n Number {
     edit ctx start (@ state.yank-end) entry
     state.yank-end @= (+ start (length entry))
     state.this-command @= "yank"
-}) (writes = true)
-define-editor-command "zap-to-char" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "zap-to-char" #ctx EditorContext n Number {
     read-argument ctx "zap-to-char" "Zap to char: " n
-}) (writes = true)
+} (writes = true)
 
 ; Deleting
-define-editor-command "delete-char" (lambda ctx EditorContext n Number {
+define-editor-command "delete-char" #ctx EditorContext n Number {
     caret := caret-of ctx
     end := clamp-offset (+ caret n) 0 (length (@ ctx.value))
     if (explicit-argument ctx) {
@@ -1176,8 +1176,8 @@ define-editor-command "delete-char" (lambda ctx EditorContext n Number {
     } else {
         edit ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) ""
     }
-}) (writes = true)
-define-editor-command "delete-forward-char" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "delete-forward-char" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     if (and (region-active state text) (not (explicit-argument ctx))) {
@@ -1187,8 +1187,8 @@ define-editor-command "delete-forward-char" (lambda ctx EditorContext n Number {
         end := clamp-offset (+ caret n) 0 (length text)
         edit ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) ""
     }
-}) (writes = true)
-define-editor-command "delete-backward-char" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "delete-backward-char" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     if (and (region-active state text) (not (explicit-argument ctx))) {
@@ -1198,28 +1198,28 @@ define-editor-command "delete-backward-char" (lambda ctx EditorContext n Number 
         start := clamp-offset (- caret n) 0 (length text)
         edit ctx (LayoutResolve.smaller caret start) (LayoutResolve.larger caret start) ""
     }
-}) (writes = true)
-define-editor-command "delete-horizontal-space" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "delete-horizontal-space" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     start := caret
-    while (and (> start 0) (blank-char all.[(- start 1)])) { start -= 1 }
+    while (and (> start 0) (blank-char all.(- start 1))) { start -= 1 }
     end := caret
     unless (explicit-argument ctx) {
-        while (and (< end (length all)) (blank-char all.[end])) { end += 1 }
+        while (and (< end (length all)) (blank-char all.(end))) { end += 1 }
     }
     edit ctx start end ""
-}) (writes = true)
-define-editor-command "just-one-space" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "just-one-space" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     start := caret
-    while (and (> start 0) (blank-char all.[(- start 1)])) { start -= 1 }
+    while (and (> start 0) (blank-char all.(- start 1))) { start -= 1 }
     end := caret
-    while (and (< end (length all)) (blank-char all.[end])) { end += 1 }
+    while (and (< end (length all)) (blank-char all.(end))) { end += 1 }
     edit ctx start end (repeat-text " " (magnitude n))
-}) (writes = true)
-define-editor-command "delete-blank-lines" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "delete-blank-lines" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     line := start-of-line all caret
@@ -1249,62 +1249,62 @@ define-editor-command "delete-blank-lines" (lambda ctx EditorContext n Number {
             }
         }
     }
-}) (writes = true)
-define-editor-command "delete-indentation" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "delete-indentation" #ctx EditorContext n Number {
     all := chars-of ctx
     start := start-of-line all (caret-of ctx)
     when (== start 0) { ^ nothing }
     q := start
-    while (and (< q (length all)) (blank-char all.[q])) { q += 1 }
+    while (and (< q (length all)) (blank-char all.(q))) { q += 1 }
     p := - start 1
-    while (and (> p 0) (blank-char all.[(- p 1)])) { p -= 1 }
-    joined := or (== p (start-of-line all p)) (>= q (length all)) (closer all.[q]) (and (> p 0) (opener all.[(- p 1)]))
+    while (and (> p 0) (blank-char all.(- p 1))) { p -= 1 }
+    joined := or (== p (start-of-line all p)) (>= q (length all)) (closer all.(q)) (and (> p 0) (opener all.(- p 1)))
     edit ctx p q (if joined "" else " ")
     move-point ctx p
-}) (writes = true)
+} (writes = true)
 
 ; Inserting
-define-editor-command "self-insert-command" (lambda ctx EditorContext n Number {
+define-editor-command "self-insert-command" #ctx EditorContext n Number {
     typed := if (and (== ctx.input.name "space") (== ctx.input.text "")) " " else ctx.input.text
     insert-text ctx (repeat-text typed (LayoutResolve.larger 1 n))
-}) (writes = true)
-define-editor-command "newline" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "newline" #ctx EditorContext n Number {
     all := chars-of ctx
     state := ctx.state
     text := @ ctx.value
     start := if (region-active state text) (region-start state text) else (editor-caret state text)
     insert-text ctx (repeat-text (newline-text all start) (LayoutResolve.larger 1 n))
-}) (writes = true)
-define-editor-command "electric-newline-and-maybe-indent" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "electric-newline-and-maybe-indent" #ctx EditorContext n Number {
     insert-text ctx (repeat-text "\n" (LayoutResolve.larger 1 n))
-}) (writes = true)
-define-editor-command "open-line" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "open-line" #ctx EditorContext n Number {
     caret := caret-of ctx
     edit ctx caret caret (repeat-text "\n" (LayoutResolve.larger 1 n))
     move-point ctx caret
-}) (writes = true)
-define-editor-command "split-line" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "split-line" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     column := - caret (start-of-line all caret)
     edit ctx caret caret (join-text "\n" (repeat-text " " column))
     move-point ctx caret
-}) (writes = true)
-define-editor-command "quoted-insert" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "quoted-insert" #ctx EditorContext n Number {
     read-argument ctx "quoted-insert" "C-q-" n
-}) (writes = true)
-define-editor-command "transpose-chars" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "transpose-chars" #ctx EditorContext n Number {
     all := chars-of ctx
     caret := caret-of ctx
     size := length all
     when (or (< size 2) (== caret 0)) { ^ editor-message ctx "Beginning of buffer" }
-    at-end := or (>= caret size) (== all.[caret] #"\n")
+    at-end := or (>= caret size) (== all.(caret) (char "\n"))
     first := if at-end (- caret 2) else (- caret 1)
     when (< first 0) { ^ nothing }
-    swapped := concat-text [all.[(+ first 1)] all.[first]]
+    swapped := concat-text [all.(+ first 1) all.(first)]
     edit ctx first (+ first 2) swapped
-}) (writes = true)
-define-editor-command "transpose-words" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "transpose-words" #ctx EditorContext n Number {
     all := chars-of ctx
     text := @ ctx.value
     second-end := forward-word-from all (caret-of ctx)
@@ -1316,8 +1316,8 @@ define-editor-command "transpose-words" (lambda ctx EditorContext n Number {
     }
     edit ctx first-start second-end (concat-text [(slice-text text second-start second-end)
         (slice-text text first-end second-start) (slice-text text first-start first-end)])
-}) (writes = true)
-define-editor-command "transpose-lines" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "transpose-lines" #ctx EditorContext n Number {
     all := chars-of ctx
     text := @ ctx.value
     caret := caret-of ctx
@@ -1327,7 +1327,7 @@ define-editor-command "transpose-lines" (lambda ctx EditorContext n Number {
     end := end-of-line all caret
     edit ctx previous end (concat-text [(slice-text text current end) "\n" (slice-text text previous (- current 1))])
     move-point ctx (if (< end (length all)) (+ end 1) else end)
-}) (writes = true)
+} (writes = true)
 
 fun change-words ctx EditorContext n Number convert (String -> String) -> Nothing {
     caret := caret-of ctx
@@ -1343,18 +1343,18 @@ fun change-region ctx EditorContext convert (String -> String) -> Nothing {
     span := command-region ctx
     when (== span nothing) { ^ nothing }
     caret := caret-of ctx
-    edit ctx span.[0] span.[1] (convert (slice-text (@ ctx.value) span.[0] span.[1]))
+    edit ctx span.0 span.1 (convert (slice-text (@ ctx.value) span.0 span.1))
     move-point ctx caret
 }
 
-define-editor-command "upcase-word" (lambda ctx EditorContext n Number { change-words ctx n uppercase }) (writes = true)
-define-editor-command "downcase-word" (lambda ctx EditorContext n Number { change-words ctx n lowercase }) (writes = true)
-define-editor-command "capitalize-word" (lambda ctx EditorContext n Number { change-words ctx n capitalize-text }) (writes = true)
-define-editor-command "upcase-region" (lambda ctx EditorContext n Number { change-region ctx uppercase }) (writes = true)
-define-editor-command "downcase-region" (lambda ctx EditorContext n Number { change-region ctx lowercase }) (writes = true)
+define-editor-command "upcase-word" #ctx EditorContext n Number { change-words ctx n uppercase } (writes = true)
+define-editor-command "downcase-word" #ctx EditorContext n Number { change-words ctx n lowercase } (writes = true)
+define-editor-command "capitalize-word" #ctx EditorContext n Number { change-words ctx n capitalize-text } (writes = true)
+define-editor-command "upcase-region" #ctx EditorContext n Number { change-region ctx uppercase } (writes = true)
+define-editor-command "downcase-region" #ctx EditorContext n Number { change-region ctx lowercase } (writes = true)
 
 ; Indentation and comments
-define-editor-command "indent-for-tab-command" (lambda ctx EditorContext n Number {
+define-editor-command "indent-for-tab-command" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     all := characters text
@@ -1365,27 +1365,27 @@ define-editor-command "indent-for-tab-command" (lambda ctx EditorContext n Numbe
         column := - caret (start-of-line all caret)
         insert-text ctx (repeat-text " " (- indent-width (% column indent-width)))
     }
-}) (writes = true)
-define-editor-command "indent-rigidly" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "indent-rigidly" #ctx EditorContext n Number {
     shift-lines ctx (if (explicit-argument ctx) n else indent-width)
-}) (writes = true)
-define-editor-command "indent-rigidly-left" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "indent-rigidly-left" #ctx EditorContext n Number {
     shift-lines ctx (- 0 indent-width)
-}) (writes = true)
-define-editor-command "indent-rigidly-right" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "indent-rigidly-right" #ctx EditorContext n Number {
     shift-lines ctx indent-width
-}) (writes = true)
-define-editor-command "comment-line" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "comment-line" #ctx EditorContext n Number {
     span := selected-lines ctx
     text := @ ctx.value
     active := region-active ctx.state text
-    edit ctx span.[0] span.[1] (toggle-comments (slice-text text span.[0] span.[1]))
+    edit ctx span.0 span.1 (toggle-comments (slice-text text span.0 span.1))
     unless active {
         all := chars-of ctx
         move-point ctx (next-line-start all (start-of-line all (caret-of ctx)))
     }
-}) (writes = true)
-define-editor-command "comment-dwim" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "comment-dwim" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     all := characters text
@@ -1396,36 +1396,36 @@ define-editor-command "comment-dwim" (lambda ctx EditorContext n Number {
     cond {
         (region-active state text) = {
             span := selected-lines ctx
-            edit ctx span.[0] span.[1] (toggle-comments (slice-text text span.[0] span.[1]))
+            edit ctx span.0 span.1 (toggle-comments (slice-text text span.0 span.1))
         }
         (== (trim-text line) "") = { edit ctx end end "; " }
         (contains-text line ";") = {
             position := + start (check-type (find-text line ";") Number)
             p := + position 1
-            while (and (< p end) (blank-char all.[p])) { p += 1 }
+            while (and (< p end) (blank-char all.(p))) { p += 1 }
             move-point ctx p
         }
         true = { edit ctx end end "  ; " }
     }
-}) (writes = true)
+} (writes = true)
 
 ; History
-define-editor-command "undo" (lambda ctx EditorContext n Number {
+define-editor-command "undo" #ctx EditorContext n Number {
     state := ctx.state
     done := false
     for index (range 0 (LayoutResolve.larger 1 n)) {
         when (restore-edit state ctx.value state.undo state.redo) { done @= true }
     }
     editor-message ctx (if done "Undo" else "No further undo information")
-}) (writes = true)
-define-editor-command "undo-redo" (lambda ctx EditorContext n Number {
+} (writes = true)
+define-editor-command "undo-redo" #ctx EditorContext n Number {
     state := ctx.state
     done := false
     for index (range 0 (LayoutResolve.larger 1 n)) {
         when (restore-edit state ctx.value state.redo state.undo) { done @= true }
     }
     editor-message ctx (if done "Redo" else "No further redo information")
-}) (writes = true)
+} (writes = true)
 
 ; Arguments
 fun argument-status state EditorState -> Nothing {
@@ -1435,23 +1435,23 @@ fun argument-status state EditorState -> Nothing {
     nothing
 }
 
-define-editor-command "universal-argument" (lambda ctx EditorContext n Number {
+define-editor-command "universal-argument" #ctx EditorContext n Number {
     ctx.state.universal @= (+ (@ ctx.state.universal) 1)
     argument-status ctx.state
-})
-define-editor-command "digit-argument" (lambda ctx EditorContext n Number {
+}
+define-editor-command "digit-argument" #ctx EditorContext n Number {
     key := emacs-key ctx.input.name
     ctx.state.digits @= (join-text (@ ctx.state.digits) (slice-text key (- (length key) 1)))
     argument-status ctx.state
-})
-define-editor-command "negative-argument" (lambda ctx EditorContext n Number {
+}
+define-editor-command "negative-argument" #ctx EditorContext n Number {
     digits := @ ctx.state.digits
     ctx.state.digits @= (if (starts-with digits "-") (slice-text digits 1) else (join-text "-" digits))
     argument-status ctx.state
-})
+}
 
 ; Searching and information
-define-editor-command "isearch-forward" (lambda ctx EditorContext n Number {
+define-editor-command "isearch-forward" #ctx EditorContext n Number {
     state := ctx.state
     caret := caret-of ctx
     state.searching @= 1
@@ -1461,8 +1461,8 @@ define-editor-command "isearch-forward" (lambda ctx EditorContext n Number {
     state.search-failed @= false
     deactivate-mark state (@ ctx.value)
     search-status state
-})
-define-editor-command "isearch-backward" (lambda ctx EditorContext n Number {
+}
+define-editor-command "isearch-backward" #ctx EditorContext n Number {
     state := ctx.state
     caret := caret-of ctx
     state.searching @= -1
@@ -1472,8 +1472,8 @@ define-editor-command "isearch-backward" (lambda ctx EditorContext n Number {
     state.search-failed @= false
     deactivate-mark state (@ ctx.value)
     search-status state
-})
-define-editor-command "count-words-region" (lambda ctx EditorContext n Number {
+}
+define-editor-command "count-words-region" #ctx EditorContext n Number {
     state := ctx.state
     text := @ ctx.value
     span := if (region-active state text) (slice-text text (region-start state text) (region-end state text)) else text
@@ -1482,29 +1482,29 @@ define-editor-command "count-words-region" (lambda ctx EditorContext n Number {
     p := 0
     while (< p (length all)) {
         next := forward-word-from all p
-        when (and (> next p) (word-char all.[(- next 1)])) { words += 1 }
+        when (and (> next p) (word-char all.(- next 1))) { words += 1 }
         p @= (if (> next p) next else (length all))
     }
     editor-message ctx (interpolate (if (region-active state text) "Region has " else "Buffer has ")
         (length (split-text span "\n")) " lines, " words " words, and " (length span) " characters")
-})
-define-editor-command "what-cursor-position" (lambda ctx EditorContext n Number {
+}
+define-editor-command "what-cursor-position" #ctx EditorContext n Number {
     text := @ ctx.value
     all := characters text
     caret := caret-of ctx
-    shown := if (< caret (length all)) (interpolate "Char: " (concat-text [all.[caret]]) " (" (codepoint all.[caret]) ") ") else ""
+    shown := if (< caret (length all)) (interpolate "Char: " (concat-text [all.(caret)]) " (" (codepoint all.(caret)) ") ") else ""
     editor-message ctx (interpolate shown "point=" (+ caret 1) " of " (+ (length all) 1)
         " line " (+ (line-index all caret) 1) " column " (- caret (start-of-line all caret)))
-})
+}
 
 ; Widgets
-define-editor-command "commit" (lambda ctx EditorContext n Number {
+define-editor-command "commit" #ctx EditorContext n Number {
     delivery := ctx.delivery
     emit-from delivery.app delivery.current committed (record [id = ctx.id, value = (@ ctx.value)])
-})
-define-editor-command "other-window" (lambda ctx EditorContext n Number {
+}
+define-editor-command "other-window" #ctx EditorContext n Number {
     focus-next ctx.delivery.app
-})
+}
 
 ; ---------------------------------------------------------------------------
 ; Keymaps
@@ -1650,7 +1650,7 @@ fun run-editor-command ctx EditorContext name String (n Number = 1) (shifted Boo
 
 fun argument-key state EditorState key String -> Boolean {
     and (> (@ state.universal) 0) (== (length (@ state.pending)) 0) \
-        (or (and (== (length key) 1) (is-digit key.[0])) (and (== key "-") (== (@ state.digits) "")))
+        (or (and (== (length key) 1) (is-digit key.0)) (and (== key "-") (== (@ state.digits) "")))
 }
 
 ; Handle a key in an editor with keymap.

@@ -8,10 +8,10 @@ fun escape-html value String -> String {
     parts := []
     for character (items value) {
         parts @= append (move parts) (cond {
-            (== character #"&") = "&amp;"
-            (== character #"<") = "&lt;"
-            (== character #">") = "&gt;"
-            (== character #"\"") = "&quot;"
+            (== character (char "&")) = "&amp;"
+            (== character (char "<")) = "&lt;"
+            (== character (char ">")) = "&gt;"
+            (== character (char "\"")) = "&quot;"
             true = character
         })
     }
@@ -21,9 +21,9 @@ fun escape-html value String -> String {
 fun html-name value String -> String {
     when (== value "") { fail "expected an HTML name" }
     for character (items value) {
-        when (or (<= (codepoint character) 32) (== character #"\"") (== character #"'")
-            (== character #"<") (== character #">") (== character #"/")
-            (== character #"=") (== character #"`")) {
+        when (or (<= (codepoint character) 32) (== character (char "\"")) (== character (char "'"))
+            (== character (char "<")) (== character (char ">")) (== character (char "/"))
+            (== character (char "=")) (== character (char "`"))) {
             fail (interpolate "invalid HTML name: " value)
         }
     }
@@ -55,7 +55,7 @@ fun child-markup value text-only Boolean raw-text Boolean -> String {
         parts := []
         index := 0
         while (< index (length value)) {
-            parts @= append (move parts) (child-markup value.[index] text-only raw-text)
+            parts @= append (move parts) (child-markup value.(index) text-only raw-text)
             index @= + index 1
         }
         ^ concat-text parts
@@ -86,7 +86,7 @@ fun render-element name String attributes String children String -> HtmlElement 
 fun element-markup name String attributes (List String) children List -> HtmlElement {
     element-name := html-name name
     kind := lowercase element-name
-    initial := codepoint kind.[0]
+    initial := codepoint kind.0
     when (or (< initial 97) (< 122 initial)) {
         fail "an HTML element name must start with an ASCII letter"
     }
@@ -109,14 +109,14 @@ fun fragment-markup children List -> HtmlElement {
 ; and fragment, a form like p { ... } is itself an element.
 
 fun element-code name block declarative {
-    when (or (== (length block) 0) (not (== block.[0] 'do))) { fail "expected an HTML element block" }
+    when (or (== (length block) 0) (not (== block.0 'do))) { fail "expected an HTML element block" }
     attributes := []
     children := []
     index := 1
     while (< index (length block)) {
-        form := block.[index]
-        if (and (== (length form) 3) (== form.[0] '=)) {
-            attribute := `(maindo.Html.attribute ~(syntax-atom-text form.[1]) ~(form.[2]))
+        form := block.(index)
+        if (and (== (length form) 3) (== form.0 '=)) {
+            attribute := `(maindo.Html.attribute ~(syntax-atom-text form.1) ~(form.2))
             attributes @= append (move attributes) attribute
         } else {
             children @= append (move children) (if declarative (child-code form) else form)
@@ -127,8 +127,8 @@ fun element-code name block declarative {
 }
 
 fun child-code form {
-    when (and (== (length form) 2) (not (== (length form.[1]) 0)) (== form.[1].[0] 'do)) {
-        ^ element-code (syntax-atom-text form.[0]) form.[1] true
+    when (and (== (length form) 2) (not (== (length form.1) 0)) (== form.1.0 'do)) {
+        ^ element-code (syntax-atom-text form.0) form.1 true
     }
     form
 }
@@ -144,11 +144,11 @@ fun comment text String -> HtmlElement {
 }
 
 command fragment block {
-    when (or (== (length block) 0) (not (== block.[0] 'do))) { ^ fail "fragment expects one block" }
+    when (or (== (length block) 0) (not (== block.0 'do))) { ^ fail "fragment expects one block" }
     children := []
     index := 1
     while (< index (length block)) {
-        children @= append (move children) (child-code block.[index])
+        children @= append (move children) (child-code block.(index))
         index @= number-add index 1
     }
     `(maindo.Html.fragment-markup ~(present-list-code children))

@@ -1,4 +1,4 @@
 result := try { eval "missing-name" } catch error { error }
 unless (is result Tuple) { fail "expected an eval error" }
-assert (== result.[0] 'runtime-error)
-assert (== result.[1] "unknown name: missing-name")
+assert (== result.0 'runtime-error)
+assert (== result.1 "unknown name: missing-name")

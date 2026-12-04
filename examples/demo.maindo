@@ -1,3 +1,7 @@
 fun factorial n Int -> Int {
     if (< n 2) { 1 } else { ^ * n (factorial (- n 1)) }
 }
+
+add := #a { #b { + a b } }
+
+echo ((add 10) 20)

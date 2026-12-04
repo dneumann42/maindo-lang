@@ -19,7 +19,7 @@ fun join-with values (List ToString) separator (| Char String) -> String {
     index := 0
     while (< index (length values)) {
         when (< 0 index) { parts @= append (move parts) separator }
-        parts @= append (move parts) (tostring values.[index])
+        parts @= append (move parts) (tostring values.(index))
         index @= + index 1
     }
     concat-text parts
@@ -46,7 +46,7 @@ fun text-between characters (List Text) start Number end Number -> String {
     parts := []
     index := start
     while (< index end) {
-        parts @= append (move parts) characters.[index]
+        parts @= append (move parts) characters.(index)
         index @= + index 1
     }
     concat-text parts
@@ -67,7 +67,7 @@ fun matches-at characters List index Number pattern List -> Boolean {
     when (or (< index 0) (< (length characters) (+ index width))) { ^ false }
     offset := 0
     while (< offset width) {
-        unless (== characters.[(+ index offset)] pattern.[offset]) { ^ false }
+        unless (== characters.(+ index offset) pattern.(offset)) { ^ false }
         offset @= + offset 1
     }
     true
@@ -132,7 +132,7 @@ fun replace-text text String old String new (| Char String) -> String {
 ; line ending does not start another line.
 fun lines text String -> (List String) {
     pieces := split-text text "\n"
-    when (== pieces.[(- (length pieces) 1)] "") { pieces @= drop-last (move pieces) }
+    when (== pieces.(- (length pieces) 1) "") { pieces @= drop-last (move pieces) }
     result := []
     for piece (items pieces) {
         when (ends-with piece "\r") { piece @= drop-last-character piece }
@@ -152,10 +152,10 @@ fun trim-between text String trim-start Boolean trim-end Boolean -> String {
     start := 0
     end := length all
     when trim-start {
-        while (and (< start end) (whitespace all.[start])) { start @= + start 1 }
+        while (and (< start end) (whitespace all.(start))) { start @= + start 1 }
     }
     when trim-end {
-        while (and (< start end) (whitespace all.[(- end 1)])) { end @= - end 1 }
+        while (and (< start end) (whitespace all.(- end 1))) { end @= - end 1 }
     }
     text-between all start end
 }
@@ -185,7 +185,7 @@ fun drop-last-character text String -> String {
 fun trim-line-ending text String -> String {
     all := characters text
     end := length all
-    while (and (< 0 end) (== all.[(- end 1)] #"\n")) { end @= - end 1 }
+    while (and (< 0 end) (== all.(- end 1) (char "\n"))) { end @= - end 1 }
     text-between all 0 end
 }
 
@@ -196,8 +196,8 @@ method less-than left String right String -> Boolean {
     b := characters right
     index := 0
     while (and (< index (length a)) (< index (length b))) {
-        x := codepoint a.[index]
-        y := codepoint b.[index]
+        x := codepoint a.(index)
+        y := codepoint b.(index)
         unless (== x y) { ^ < x y }
         index @= + index 1
     }
@@ -207,7 +207,7 @@ method less-than left String right String -> Boolean {
 ; The values in ascending order, by merge sort.
 fun sort-range values (List String) start Number end Number -> (List String) {
     when (< (- end start) 2) {
-        ^ if (< start end) [values.[start]] else []
+        ^ if (< start end) [values.(start)] else []
     }
     middle := // (+ start end) 2
     left := sort-range values start middle
@@ -216,11 +216,11 @@ fun sort-range values (List String) start Number end Number -> (List String) {
     i := 0
     j := 0
     while (or (< i (length left)) (< j (length right))) {
-        if (and (< i (length left)) (or (not (< j (length right))) (not (less-than right.[j] left.[i])))) {
-            merged @= append (move merged) left.[i]
+        if (and (< i (length left)) (or (not (< j (length right))) (not (less-than right.(j) left.(i))))) {
+            merged @= append (move merged) left.(i)
             i @= + i 1
         } else {
-            merged @= append (move merged) right.[j]
+            merged @= append (move merged) right.(j)
             j @= + j 1
         }
     }

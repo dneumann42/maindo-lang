@@ -113,9 +113,17 @@ assert (not false)
         p {
             "Use square brackets or "
             code { "list" }
-            " to build a list. Indices start at zero, so "
-            code { "values.[0]" }
-            " reads the first item. "
+            " to build a list. Inside brackets, commas and newlines only separate items, "
+            "so "
+            code { "[1 2 3]" }
+            " and "
+            code { "[1, 2, 3]" }
+            " are the same list, and a call inside a list needs parentheses. Indices "
+            "start at zero: "
+            code { "values.0" }
+            " reads the first item, and "
+            code { "values.(i)" }
+            " reads the item at a computed index. "
             code { "append" }
             " returns a list with one extra item. "
             code { "length" }
@@ -128,8 +136,12 @@ assert (not false)
             code { "record" }
             " a list of entries. Each "
             code { "key = value" }
-            " is a pair, and a bare name on the left becomes a symbol key. To compute a "
-            "key from a binding, use an expression such as "
+            " is a pair, and a bare name on the left becomes a symbol key. In a list, "
+            "each side of "
+            code { "=" }
+            " is one term, so write "
+            code { "record [total = (+ a b)]" }
+            ". To compute a key from a binding, use an expression such as "
             code { "(symbol name)" }
             ". Maindo uses the entry's zero-based position as the key for an item without "
             "an explicit pair. If you supply a key more than once, the last entry wins."
@@ -139,7 +151,7 @@ assert (not false)
             "Use "
             code { "entry.name" }
             " to read a field by its literal symbol key, or "
-            code { "entry.[key]" }
+            code { "entry.(key)" }
             " to evaluate an expression for the key. A string, a symbol with the same "
             "spelling, and quoted syntax are distinct values. Reading a missing key or "
             "an index outside the list raises an error."
@@ -149,13 +161,13 @@ assert (not false)
 assert (== numbers [20 21])
 more := append numbers 22
 assert (== (length more) 3)
-assert (== more.[0] 20)
-assert (== more.[2] 22)
+assert (== more.0 20)
+assert (== more.2 22)
 
 person := record [name = \"Ada\", age = 42]
 key := symbol \"age\"
 assert (== person.name \"Ada\")
-assert (== person.[key] 42)
+assert (== person.(key) 42)
 "
 
         p {
@@ -239,10 +251,10 @@ assert (== (to-source \"Ada\") \"\\\"Ada\\\"\")
 
         Handbook.example "entry := pair (symbol \"name\") \"Ada\"
 mixed := record [entry, \"second\", (\"name\" = \"string key\")]
-assert (== entry.[1] \"Ada\")
+assert (== entry.1 \"Ada\")
 assert (== mixed.name \"Ada\")
-assert (== mixed.[1] \"second\")
-assert (== mixed.[\"name\"] \"string key\")
+assert (== mixed.1 \"second\")
+assert (== mixed.(\"name\") \"string key\")
 assert (starts-with (check-type mixed.name String) \"Ad\")
 assert (== (number \"1e3\") 1000)
 echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
@@ -252,7 +264,7 @@ echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
             "A "
             code { "Char" }
             " represents one Unicode scalar value. Write it with "
-            code { "#\"…\"" }
+            code { "(char \"…\")" }
             " or construct it with "
             code { "char" }
             " from a code point or a one-scalar string. String indices start at zero "
@@ -266,13 +278,13 @@ echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
         }
 
         Handbook.example "text := \"café🙂\"
-initial := text.[0]
+initial := text.0
 assert (is initial Char)
-assert (== text.[3] #\"é\")
+assert (== text.3 (char \"é\"))
 assert (== (length text) 5)
-assert (== (char 128578) text.[4])
-assert (== (codepoint text.[4]) 128578)
-assert (== (tostring text.[4]) \"🙂\")
+assert (== (char 128578) text.4)
+assert (== (codepoint text.4) 128578)
+assert (== (tostring text.4) \"🙂\")
 "
 
         p {
@@ -290,7 +302,7 @@ assert (== (tostring text.[4]) \"🙂\")
             code { "maindo.Text" }
             ", which splits, searches, trims, and rebuilds strings. Positions count "
             "characters. Indexing "
-            code { "text.[i]" }
+            code { "text.(i)" }
             " walks the string from its start, so a loop over a long string should use "
             code { "for character (items text)" }
             " or "
@@ -306,13 +318,13 @@ assert (== (tostring text.[4]) \"🙂\")
         Handbook.example "line := \"  name=Ada Lovelace  \"
 parts := split-text (trim-text line) \"=\"
 assert (== parts [\"name\" \"Ada Lovelace\"])
-assert (== (find-text parts.[1] \"Love\") 4)
-assert (== (uppercase (slice-text parts.[1] 0 3)) \"ADA\")
+assert (== (find-text parts.1 \"Love\") 4)
+assert (== (uppercase (slice-text parts.1 0 3)) \"ADA\")
 assert (== (replace-text \"a-b-c\" \"-\" \", \") \"a, b, c\")
 assert (== (lines \"one\\ntwo\\n\") [\"one\" \"two\"])
 shouted := []
 for character (items \"héllo\") {
-    shouted @= append (move shouted) (if (== character #\"l\") #\"L\" else character)
+    shouted @= append (move shouted) (if (== character (char \"l\")) (char \"L\") else character)
 }
 assert (== (concat-text shouted) \"héLLo\")
 assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
@@ -322,7 +334,7 @@ assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
     (Handbook.chapter "types-and-inference" "Classifications and inference" (Html.fragment {
         p {
             "A classification can require fields or generic methods. "
-            code { "class HasAmount Self.amount Number" }
+            code { "class HasAmount [amount Number]" }
             " requires an "
             code { "amount" }
             " field of classification "
@@ -373,7 +385,7 @@ assert (== (decrement (apply-one identity 43)) 42)
         }
 
         Handbook.example "fun first values (List Number) -> Number {
-    values.[0]
+    values.0
 }
 numbers (List Number) := [42 43]
 result Number := (first numbers)
@@ -504,7 +516,7 @@ assert (== (unsafe-as \"42\" Number) 42)
         }
 
         Handbook.example "values := [1 2.0]
-total Number := + values.[0] values.[1]
+total Number := + values.0 values.1
 assert (== total 3)
 
 fun describe value (| Int String Nothing) -> String {
@@ -622,7 +634,7 @@ assert (is true Bool)
         }
 
         Handbook.example "struct Quantity amount Number unit String
-class HasAmount Self.amount Number
+class HasAmount [amount Number]
 
 value := Quantity 40 (unit = \"items\")
 assert (== value.amount 40)
@@ -634,7 +646,10 @@ assert (is (record [amount = 42]) HasAmount)
         p {
             "Use "
             code { "class" }
-            " to declare a classification. In the example, "
+            " to declare a classification. List its fields in brackets after the name, "
+            "as in "
+            code { "class HasAmount [amount Number]" }
+            ", and name any operations it requires after them. In the example, "
             code { "Quantity" }
             " and the record both satisfy "
             code { "HasAmount" }
@@ -712,8 +727,8 @@ assert (== (combine value 2) \"unsupported\")
         }
 
         Handbook.example "struct Quantity amount Number unit String
-class HasAmount Self.amount Number
-class HasUnit Self.unit String
+class HasAmount [amount Number]
+class HasUnit [unit String]
 
 class AmountInput (| Number HasAmount)
 fun amount-of value AmountInput -> Number {
@@ -884,10 +899,10 @@ assert (== reply \"Hello, Ada!\")
         Handbook.example "result := try {
     raise ('value-error = \"Expected a name\")
 } catch error {
-    if (is error Tuple) error.[1] else error
+    if (is error Tuple) error.1 else error
 }
 assert (== result \"Expected a name\")
-missing := try { [1 2].[5] } catch error { error }
+missing := try { [1 2].5 } catch error { error }
 assert (== missing \"list index 5 out of range (size 2)\")
 assert (error-details missing)
 "
@@ -965,15 +980,50 @@ assert (== (price (base = 40)) 42)
 assert (== (price -1) nothing)
 
 fun make-adder amount {
-    lambda value { + amount value }
+    #value { + amount value }
 }
 add-two := make-adder 2
 assert (== (add-two 40) 42)
 "
 
         p {
-            code { "lambda" }
-            " captures the enclosing local bindings it uses by copying their values. "
+            code { "#parameters { body }" }
+            " writes a closure as one term, so it can be an argument without "
+            "parentheses. It is short for "
+            code { "lambda parameters { body }" }
+            ", just as "
+            code { "^" }
+            " is short for "
+            code { "return" }
+            ". Parameters take the same forms as in "
+            code { "fun" }
+            ": classes, defaults, a rest parameter and a result class. They stay "
+            "on the line of the "
+            code { "#" }
+            ". The block ends the closure, so any terms after its closing brace are "
+            "more arguments to the enclosing call. "
+            code { "#{ body }" }
+            " takes no arguments."
+        }
+
+        Handbook.example "fun apply f value { f value }
+
+assert (== (apply #n { * n 2 } 21) 42)
+assert (== (apply #n Number (step = 2) -> Number { + n step } 40) 42)
+answer := #{ 42 }
+assert (== (answer) 42)
+count := #values... { length values }
+assert (== (count 1 2 3) 3)
+
+total := apply #n {
+    doubled := * n 2
+    + doubled 2
+} 20
+assert (== total 42)
+"
+
+        p {
+            "A closure captures the enclosing local bindings it uses by copying their values. "
             "If a captured value is a shared reference, the copy still points to the "
             "same cell, so the closure can see later writes. A local name appearing "
             "only inside a string passed to "
@@ -999,7 +1049,7 @@ assert (== (add-two 40) 42)
             " splices a list of forms. "
             code { "~" }
             " takes one name or parenthesized expression: "
-            code { "~(forms.[0])" }
+            code { "~(forms.0)" }
             " inserts the first form, "
             code { "~item.name" }
             " reads a field in the generated code, and "
@@ -1096,7 +1146,7 @@ assert (== (eval quoted) 42)
 assert (== (eval (read \"(+ base 2)\")) 42)
 assert (== (eval \"(+ base 2)\") 42)
 assert (== (eval (list '+ base 2)) 42)
-callback := check-type (eval \"lambda value { + value 2 }\") (Number -> Object)
+callback := check-type (eval \"#value { + value 2 }\") (Number -> Object)
 assert (== (callback 40) 42)
 "
 
@@ -1276,7 +1326,7 @@ echo arguments
 
         Handbook.example "fun countdown start {
     current := &+ start
-    lambda {
+    #{
         value := @ current
         when (< value 0) { ^ nothing }
         current @= (- value 1)
@@ -1522,16 +1572,16 @@ assert (== (stream-read input) \"second\")
             "callable at index one."
         }
 
-        Handbook.example "custom := stream (lambda { \"ready\" }) (lambda text { print text })
+        Handbook.example "custom := stream #{ \"ready\" } #text { print text }
 assert (== (stream-read custom) \"ready\")
 stream-write custom \"custom\\n\"
 
 string-ops := string-stream-operations \"hello\\n\"
-read-string := string-ops.[0]
+read-string := string-ops.0
 assert (== (read-string) \"hello\")
 
 file-ops := file-stream-operations \"tutorial-raw.txt\" \"w\"
-write-file := check-type file-ops.[1] (String -> Nothing)
+write-file := check-type file-ops.1 (String -> Nothing)
 write-file \"raw operations\\n\"
 "
 

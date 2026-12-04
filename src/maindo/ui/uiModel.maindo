@@ -21,7 +21,7 @@ struct EventKind [
     identity &+Nothing = (&+ nothing)
 ]
 struct EventState payload Object bubble Boolean
-class Change Self.id String Self.value Object
+class Change [id String, value Object]
 
 struct EventDelivery [
     kind EventKind

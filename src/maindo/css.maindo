@@ -5,16 +5,16 @@ export [css rule media media-text]
 ; values are still computed when the program runs.
 
 fun rule-code selector block {
-    when (or (== (length block) 0) (not (== block.[0] 'do))) { fail "rule expects a declaration block" }
+    when (or (== (length block) 0) (not (== block.0 'do))) { fail "rule expects a declaration block" }
     parts := [selector " {\n"]
     index := 1
     while (< index (length block)) {
-        declaration := block.[index]
-        when (not (and (== (length declaration) 3) (== declaration.[0] '=))) {
+        declaration := block.(index)
+        when (not (and (== (length declaration) 3) (== declaration.0 '=))) {
             fail "CSS declarations must use property = value"
         }
-        parts @= append (move parts) (join-text (join-text "    " (syntax-symbol-name declaration.[1])) ": ")
-        parts @= append (move parts) declaration.[2]
+        parts @= append (move parts) (join-text (join-text "    " (syntax-symbol-name declaration.1)) ": ")
+        parts @= append (move parts) declaration.2
         parts @= append (move parts) ";\n"
         index @= number-add index 1
     }
@@ -27,24 +27,35 @@ fun media-text condition String stylesheet String -> String {
 }
 
 fun entry-code entry {
-    when (== entry.[0] 'media) {
+    when (== entry.0 'media) {
         when (not (== (length entry) 3)) { ^ fail "media expects a query and rule block" }
-        ^ `(maindo.Css.media-text ~(entry.[1]) ~(rules-code entry.[2]))
+        ^ `(maindo.Css.media-text ~(entry.1) ~(rules-code entry.2))
     }
-    when (== entry.[0] 'rule) {
+    when (== entry.0 'rule) {
         when (not (== (length entry) 3)) { ^ fail "rule expects a selector and declaration block" }
-        ^ rule-code entry.[1] entry.[2]
+        ^ rule-code entry.1 entry.2
+    }
+    ; #hero { ... } reads as (lambda hero { ... }); here it is an id selector.
+    when (and (== entry.0 'lambda) (< 2 (length entry))) {
+        last     := number-subtract (length entry) 1
+        selector := join-text "#" (syntax-atom-text entry.1)
+        index    := 2
+        while (< index last) {
+            selector @= join-text (join-text selector " ") (syntax-atom-text entry.(index))
+            index    @= number-add index 1
+        }
+        ^ rule-code selector entry.(last)
     }
     when (not (== (length entry) 2)) { ^ fail "expected a CSS selector and declaration block" }
-    rule-code (syntax-atom-text entry.[0]) entry.[1]
+    rule-code (syntax-atom-text entry.0) entry.1
 }
 
 fun rules-code block {
-    when (or (== (length block) 0) (not (== block.[0] 'do))) { fail "expected a CSS rule block" }
+    when (or (== (length block) 0) (not (== block.0 'do))) { fail "expected a CSS rule block" }
     parts := []
     index := 1
     while (< index (length block)) {
-        parts @= append (move parts) (entry-code block.[index])
+        parts @= append (move parts) (entry-code block.(index))
         index @= number-add index 1
     }
     `(maindo.Io.interpolate ~@parts)

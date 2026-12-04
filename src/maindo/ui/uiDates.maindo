@@ -58,7 +58,7 @@ fun duration-picker id String value DurationValue (tab-index Number = 0) -> Widg
         event changed delivery {
             data := change-payload delivery
             index := data.value
-            when (and (== data.id "preset") (is index Number)) { value.amount @= presets.[index] }
+            when (and (== data.id "preset") (is index Number)) { value.amount @= presets.(index) }
             notify-change delivery id (record [amount = (@ value.amount), unit = (@ value.unit)])
         }
         int-number-field "amount" value.amount 1 1 99999 7 tab-index value.number
@@ -112,12 +112,12 @@ fun calendar-week value CalendarDate first Number days Number week Number tab-in
                 cell := spacer 4 1
                 when (and (>= day 1) (<= day days)) {
                     title := if (== day (@ value.day)) (interpolate "[" day "]") else (tostring day)
-                    control := text-link (tostring day) title (lambda delivery {
+                    control := text-link (tostring day) title #delivery {
                         when (not (== day (@ value.day))) {
                             value.day @= day
                             notify-change delivery "day" day
                         }
-                    }) tab-index
+                    } tab-index
                     cell @= calendar-cell (item control { emits changed })
                 }
                 widgets @= append (move widgets) cell

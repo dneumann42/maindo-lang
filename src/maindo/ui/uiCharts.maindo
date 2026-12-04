@@ -34,7 +34,7 @@ fun chart-range series (List ChartLine) {
 
 fun chart-sample line ChartLine history Number sample Number {
     index := - (+ sample (length line.values)) history
-    when (and (>= index 0) (< index (length line.values))) { ^ line.values.[index] }
+    when (and (>= index 0) (< index (length line.values))) { ^ line.values.(index) }
     nothing
 }
 
@@ -68,7 +68,7 @@ fun chart-text series (List ChartLine) bounds width Number height Number hover N
                 when (@ line.visible) {
                     value := chart-interpolate line bounds.count sample
                     when (and (is value Number) (finite value) (== y (chart-point value bounds height))) {
-                        glyph @= symbols.[(% index (length symbols))]
+                        glyph @= symbols.(% index (length symbols))
                     }
                 }
                 index += 1
@@ -87,7 +87,7 @@ fun chart-hover app Ui plot Mounted -> Number {
 
 fun chart-legend-text line ChartLine unit String sample Number history Number -> String {
     index := if (< sample 0) (- (length line.values) 1) else (- (+ sample (length line.values)) history)
-    value := if (and (>= index 0) (< index (length line.values))) line.values.[index] else nothing
+    value := if (and (>= index 0) (< index (length line.values))) line.values.(index) else nothing
     suffix := if (and (is value Number) (finite value)) (interpolate " " value unit) else ""
     interpolate (if (@ line.visible) "[x] " else "[ ] ") line.label suffix
 }
@@ -105,24 +105,24 @@ fun line-chart id String series (List ChartLine) (width Number = 32) (height Num
             event pointer-move delivery { nothing }
             width = width
             height = height
-            face = (lambda app plot { chart-text series bounds width height (chart-hover app plot) })
+            face = #app plot { chart-text series bounds width height (chart-hover app plot) }
         }
         row {
             gap = 1
             do {
                 legend := []
                 for index (range 0 (length series)) {
-                    line := series.[index]
+                    line := series.(index)
                     control := checkbox (tostring index) line.label line.visible
                     item := maindo.UiWidgetDsl.item control {
                         text = (chart-legend-text line unit -1 bounds.count)
-                        face = (lambda app entry {
+                        face = #app entry {
                             path := widget-path (scene app) entry.key
-                            plot := path.[2].children.[0]
+                            plot := path.2.children.0
                             column := chart-hover app plot
                             sample := if (or (< column 0) (== width 1)) column else (// (+ 0.5 (/ (* column (- bounds.count 1)) (- width 1))) 1)
                             chart-legend-text line unit sample bounds.count
-                        })
+                        }
                     }
                     legend @= append (move legend) item
                 }

@@ -46,10 +46,10 @@ fun tab-strip id String labels (List String) selected &+Number (tab-index Number
             children := []
             for index (range 0 (length labels)) {
                 active := == index (@ selected)
-                tab := button (tostring index) labels.[index] (lambda delivery {
+                tab := button (tostring index) labels.(index) #delivery {
                     change-choice delivery id selected index
                     set-focus delivery.app (parent-key delivery)
-                }) -1
+                } -1
                 ; The strip owns focus and event delivery. Tabs still accept clicks.
                 item := maindo.UiWidgetDsl.item tab {
                     role = (if active selected-role else tab-role)
@@ -128,19 +128,19 @@ fun disclosure title String id String state Disclosure options List option (Numb
     for index (range 0 count) {
         width @= LayoutResolve.larger width (+ 4 (text-column (option index) 0))
     }
-    popover anchor "options" width (LayoutResolve.smaller count 6) (lambda { state.open @= false }) \
-        (lambda columns rows {
+    popover anchor "options" width (LayoutResolve.smaller count 6) #{ state.open @= false } \
+        #columns rows {
             cursor := choice-index (@ state.cursor) count
             first := LayoutResolve.clamp-size (- cursor (- rows 1)) 0 (LayoutResolve.larger 0 (- count rows))
             choices := []
             for index (range first (LayoutResolve.smaller count (+ first rows))) {
                 face := interpolate (if (== index cursor) "› " else "  ") (option index)
-                item := button (tostring index) face (lambda delivery {
+                item := button (tostring index) face #delivery {
                     state.cursor @= index
                     choose delivery index
                     owner := top-overlay delivery.app
                     when (not (== owner nothing)) { set-focus delivery.app owner.owner }
-                }) -1
+                } -1
                 row := maindo.UiWidgetDsl.item item {
                     width = (grow)
                     height = 1
@@ -154,7 +154,7 @@ fun disclosure title String id String state Disclosure options List option (Numb
                 width = (grow)
                 move choices
             }
-        })
+        }
 }
 
 fun focus-within delivery EventDelivery -> Boolean {
@@ -167,27 +167,27 @@ fun focus-within delivery EventDelivery -> Boolean {
 
 fun parent-key delivery EventDelivery -> String {
     path := widget-path (scene delivery.app) delivery.current
-    when (> (length path) 1) { ^ path.[1].key }
+    when (> (length path) 1) { ^ path.1.key }
     ""
 }
 
 fun combo-box id String options (List String) selected &+Number state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
     index := @ selected
-    face := if (and (>= index 0) (< index (length options))) options.[index] else placeholder
+    face := if (and (>= index 0) (< index (length options))) options.(index) else placeholder
     when (and (not (@ state.open)) (>= index 0) (< index (length options))) { state.cursor @= index }
-    disclosure face id state options (lambda i { options.[i] }) (lambda delivery choice {
+    disclosure face id state options #i { options.(i) } #delivery choice {
         state.open @= false
         change-choice delivery id selected choice
-    }) tab-index
+    } tab-index
 }
 
 fun multi-select id String options List selected &+List state Disclosure (placeholder String = "Select…") (tab-index Number = 0) -> Widget {
     count := length (@ selected)
     face := if (== count 0) placeholder else (interpolate count " selected")
-    option := lambda index {
-        interpolate (if (one-of index (@ selected)) "[x] " else "[ ] ") options.[index]
+    option := #index {
+        interpolate (if (one-of index (@ selected)) "[x] " else "[ ] ") options.(index)
     }
-    disclosure face id state options option (lambda delivery choice {
+    disclosure face id state options option #delivery choice {
         next := []
         for index (items (@ selected)) {
             when (not (== index choice)) { next @= append (move next) index }
@@ -195,5 +195,5 @@ fun multi-select id String options List selected &+List state Disclosure (placeh
         when (== (length next) (length (@ selected))) { next @= append (move next) choice }
         selected @= next
         notify-change delivery id next
-    }) tab-index
+    } tab-index
 }

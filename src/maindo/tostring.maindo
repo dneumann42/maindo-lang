@@ -25,13 +25,13 @@ fun number-or text String fallback Number -> Number {
 fun render-collection-parts part -> String {
     when (is part String) { ^ part }
     unless (is part List) { fail "expected collection parts" }
-    kind := part.[0]
-    label := part.[1]
-    parts := part.[2]
+    kind := part.0
+    label := part.1
+    parts := part.2
     unless (is parts List) { fail "expected collection parts" }
     when (== kind "pair") {
-        key := render-collection-parts parts.[0]
-        value := render-collection-parts parts.[1]
+        key := render-collection-parts parts.0
+        value := render-collection-parts parts.1
         ^ interpolate "(" key " = " value ")"
     }
     rendered := []
@@ -39,7 +39,7 @@ fun render-collection-parts part -> String {
     count := length parts
     index := 0
     while (< index count) {
-        rendered @= append (move rendered) (render-collection-parts items.[index])
+        rendered @= append (move rendered) (render-collection-parts items.(index))
         index += 1
     }
     when (or (== kind "record") (== kind "struct")) {

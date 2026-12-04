@@ -4,10 +4,10 @@ fun show label value { echo label ": " (to-source value) }
 
 show "characters" (characters "aé界🙂")
 show "characters empty" (characters "")
-show "concat" (concat-text ["a" #"é" "" "界"])
+show "concat" (concat-text ["a" (char "é") "" "界"])
 show "concat empty" (concat-text [])
-show "join-text char" (join-text "a" #"é")
-show "join-with" (join-with [1 "two" #"3" false] "→")
+show "join-text char" (join-text "a" (char "é"))
+show "join-with" (join-with [1 "two" (char "3") false] "→")
 show "join-with empty" (join-with [] ", ")
 show "repeat" (repeat-text "é" 3)
 show "repeat zero" (repeat-text "ab" 0)
@@ -52,6 +52,6 @@ for character (items "aé界🙂") { count += 1 }
 show "items" count
 show "items empty" (into-list (items ""))
 show "record order" (record [b = 1, a = 2, é = 3])
-show "interpolate" (interpolate "x" 1 #"c" "é")
+show "interpolate" (interpolate "x" 1 (char "c") "é")
 try { split-text "a" "" } catch error { echo "split: " error }
 try { replace-text "a" "" "b" } catch error { echo "replace: " error }

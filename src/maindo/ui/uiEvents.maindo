@@ -71,7 +71,7 @@ fun widget-path root key String -> (List Mounted) {
 
 fun find-widget app Ui key String {
     path := widget-path (scene app) key
-    when (> (length path) 0) { ^ path.[0] }
+    when (> (length path) 0) { ^ path.0 }
     nothing
 }
 
@@ -89,19 +89,19 @@ fun active-modal app Ui {
     index := length entries
     while (> index 0) {
         index -= 1
-        when entries.[index].spec.modal { ^ entries.[index] }
+        when entries.(index).spec.modal { ^ entries.(index) }
     }
     nothing
 }
 
 fun top-overlay app Ui {
     entries := overlays app
-    if (== (length entries) 0) nothing else entries.[(- (length entries) 1)]
+    if (== (length entries) 0) nothing else entries.(- (length entries) 1)
 }
 
 fun current-widget-key app Ui -> String {
     route := @ app.route
-    when (> (length route) 0) { ^ route.[0].key }
+    when (> (length route) 0) { ^ route.0.key }
     ""
 }
 
@@ -129,15 +129,15 @@ fun with-route app Ui entries (List Mounted) dispatching Boolean action Callable
 fun invoke-handler app Ui route (List Mounted) at Number handler EventHandler delivery EventDelivery {
     outer := []
     for index (range at (length route)) {
-        outer @= append (move outer) route.[index]
+        outer @= append (move outer) route.(index)
     }
-    with-route app (move outer) true (lambda { handle-event handler.action delivery })
+    with-route app (move outer) true #{ handle-event handler.action delivery }
 }
 
 fun matching-handler handlers (List EventHandler) kind EventKind {
     index := 0
     while (< index (length handlers)) {
-        handler := handlers.[index]
+        handler := handlers.(index)
         when (== handler.kind.identity kind.identity) { ^ handler }
         index += 1
     }
@@ -153,7 +153,7 @@ fun dispatch-route app Ui route (List Mounted) source String kind EventKind valu
     consumed := false
     index := 0
     while (and (not consumed) (< index (length route))) {
-        entry := route.[index]
+        entry := route.(index)
         path @= append (move path) entry.key
         handler := matching-handler entry.widget.handlers kind
         when (not (== handler nothing)) {
@@ -177,7 +177,7 @@ fun send-to app Ui key String kind EventKind value -> Boolean {
 fun emit app Ui key String kind EventKind value -> Boolean {
     when (not (@ app.dispatching)) { ^ send-to app key kind value }
     route := tail (@ app.route)
-    source := if (> (length route) 0) route.[0].key else key
+    source := if (> (length route) 0) route.0.key else key
     dispatch-route app route source kind value
 }
 

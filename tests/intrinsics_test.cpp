@@ -25,7 +25,7 @@ assert (== (syntax-kind '"text") "string")
 assert (== (syntax-type '(List Int)) (List Int))
 assert (== (syntax-type 'x) nothing)
 assert (== (make-type "List" [Int]) (List Int))
-assert (== (syntax-type (syntax-annotate '(x = 1) Int).[1]) Int)
+assert (== (syntax-type (syntax-annotate '(x = 1) Int).1) Int)
 42
 )maindo";
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
@@ -179,7 +179,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         value := struct quantity (record [amount = 40])
         unless (is value Record) { fail "expected a struct" }
         assert (== (value-class value) quantity)
-        assert (== (class-name (class-capabilities (class-of 1)).[0]) "Number")
+        assert (== (class-name (class-capabilities (class-of 1)).0) "Number")
         assert (== (class-name (value-class (&+ 0))) "shared-reference")
         assert (== (class-name (value-class (&^ 0))) "unique-reference")
         assert (== (class-name (value-class (&! nothing))) "weak-reference")
@@ -191,7 +191,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         assert (== (measure-value measure value) 40)
         assert (== (send + value 2) 42)
         assert (== (send combine value 2) 42)
-        assert (== value.[(symbol "amount")] 40)
+        assert (== value.(symbol "amount") 40)
         assert (== value (struct quantity (record [amount = 40])))
         + 20 22
     )") == Object{Number{42}});
@@ -249,7 +249,7 @@ TEST_CASE("Evaluated programs share an optional environment")
 TEST_CASE("Rendered lambda values can be evaluated again")
 {
     CHECK(maindo::eval(R"(
-        original := record [action = lambda (value Number = 40) -> Number { + value 2 }]
+        original := record [action = (lambda (value Number = 40) -> Number { + value 2 })]
         restored := eval (tostring original)
         unless (is restored Record) { fail "expected a record" }
         defaulted := check-type restored.action Callable
@@ -295,26 +295,26 @@ TEST_CASE("Char literals survive source rendering and compiled evaluation")
 {
     auto value = maindo::eval(Read(R"maindo(
 fun first text String -> Char {
-    text.[0]
+    text.0
 }
 rune := first "🙂"
 assert (is rune Char)
 assert (== rune (char "🙂"))
 assert (== rune (char 128578))
-assert (== rune #"🙂")
+assert (== rune (char "🙂"))
 assert (== (codepoint rune) 128578)
 assert (== (tostring rune) "🙂")
-assert (== (tostring [rune]) "[#\"🙂\"]")
+assert (== (tostring [rune]) "[(char \"🙂\")]")
 assert (== (eval (to-source rune)) rune)
-assert (== (eval '#"\0") (char 0))
-assert (== (record [(#"🙂" = 7)]).[(char 128578)] 7)
-assert (== (into-list (items "é界")) [#"é" #"界"])
+assert (== (eval '(char "\0")) (char 0))
+assert (== (record [((char "🙂") = 7)]).(char 128578) 7)
+assert (== (into-list (items "é界")) [(char "é") (char "界")])
 assert (== "rune: \(rune)" "rune: 🙂")
 rune
 )maindo"));
     CHECK(value == Object{Char{U'🙂'}});
-    CHECK_THROWS(Read(R"(#"ab")"));
-    CHECK_THROWS(Read(R"maindo(#"\(1)")maindo"));
+    CHECK_THROWS(maindo::eval(Read(R"((char "ab"))")));
+    CHECK_THROWS_WITH(Read(R"(#"a")"), "1:1: a Char is written (char \"a\")");
 }
 
 TEST_CASE("String membership uses characters and size and lists reflect their elements")
@@ -328,14 +328,14 @@ TEST_CASE("String membership uses characters and size and lists reflect their el
 
         class Label String
         fun decorate value Label { concat-text [value "!"] }
-        fun first value String -> Char { value.[0] }
-        glyphs := Glyphs [#"é"]
+        fun first value String -> Char { value.0 }
+        glyphs := Glyphs [(char "é")]
         assert (is glyphs String)
-        assert (not (is (CharactersOnly [#"é"]) String))
+        assert (not (is (CharactersOnly [(char "é")]) String))
         assert (== (decorate glyphs) "é!")
         assert (== (tostring glyphs) "é")
-        assert (== (first glyphs) #"é")
-        assert (== (first "é") #"é")
+        assert (== (first glyphs) (char "é"))
+        assert (== (first "é") (char "é"))
         assert (== (class-name (class-of glyphs)) "Glyphs")
         assert (== (class-name (class-of "s")) "String")
         assert (== (class-name (class-of [1 "2" 3])) "(List (| Int String))")
@@ -347,7 +347,7 @@ TEST_CASE("String membership uses characters and size and lists reflect their el
         fun x { ^ 2 }
         i := (x)
         assert (== (class-name (class-of i)) "Int")
-        assert (== (class-name (class-of xs.[- i 1])) "(| Int String)")
+        assert (== (class-name (class-of xs.(- i 1))) "(| Int String)")
         counter := &+ 0
         fun change-counter -> Int {
             counter @= 1

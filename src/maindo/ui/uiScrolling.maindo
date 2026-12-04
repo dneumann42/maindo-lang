@@ -26,7 +26,7 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
         parts @= append (move parts) (if (== row thumb) "█" else "│")
     }
     face := concat-text parts
-    move-thumb := lambda delivery {
+    move-thumb := #delivery {
         entry := current-entry delivery
         y := - (input-payload delivery).y entry.bounds.y
         position := if (== rows 1) 0 else (// (+ 0.5 (/ (* (- y 0.5) limit) (- rows 1))) 1)

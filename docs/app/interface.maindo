@@ -93,7 +93,7 @@ form := ui.column {
     ui.text-field \"name\" text (placeholder = \"Name\") (state = editor)
     ui.int-number-field \"quantity\" quantity (minimum = 1) (maximum = 20)
     ui.combo-box \"priority\" [\"Normal\" \"Urgent\"] choice picker
-    ui.button \"clear\" \"Clear name\" (lambda delivery { text @= \"\" })
+    ui.button \"clear\" \"Clear name\" #delivery { text @= \"\" }
 }
 assert (== (length form.children) 5)
 "
@@ -116,7 +116,7 @@ time := (ui.TimeOfDay)
 date := (ui.CalendarDate)
 schedule := (ui.CalendarSchedule)
 
-tree := ui.tabbed-view \"settings\" [\"Members\" \"Schedule\"] tab (lambda index {
+tree := ui.tabbed-view \"settings\" [\"Members\" \"Schedule\"] tab #index {
     if (== index 0) {
         ui.multi-select \"members\" [\"Ada\" \"Grace\" \"Linus\"] members disclosure
     } else {
@@ -127,7 +127,7 @@ tree := ui.tabbed-view \"settings\" [\"Members\" \"Schedule\"] tab (lambda index
             ui.calendar-picker \"repeat\" schedule
         }
     }
-})
+}
 assert (> (length tree.children) 0)
 "
         Handbook.subheading "ui-composites" "Lists, tables, charts, menus, and overlays"
@@ -152,11 +152,11 @@ assert (> (length tree.children) 0)
 
 offset := &+ 0
 tree := ui.card \"Tasks\" {
-    ui.scroll-panel \"tasks\" 100 offset (lambda index {
+    ui.scroll-panel \"tasks\" 100 offset #index {
         ui.list-row (tostring index) {
             ui.label (interpolate \"Task \" (+ index 1))
         }
-    }) 5
+    } 5
 }
 assert (> (length tree.children) 0)
 "
@@ -185,9 +185,9 @@ offset := &+ 0
 units := [12 8 17]
 columns := [(ui.TableColumn \"Units\" 10)]
 tree := ui.column {
-    ui.data-table \"inventory\" columns (length units) (lambda row column {
-        ui.table-text units.[row] columns.[column].width
-    }) sort offset (compare = (lambda left right column { - units.[left] units.[right] }))
+    ui.data-table \"inventory\" columns (length units) #row column {
+        ui.table-text units.(row) columns.(column).width
+    } sort offset (compare = #left right column { - units.(left) units.(right) })
     ui.line-chart \"volume\" [(ui.ChartLine \"Units\" units)] (width = 24) (height = 5)
 }
 assert (== (length tree.children) 2)
@@ -197,23 +197,23 @@ assert (== (length tree.children) 2)
 file-menu := (ui.Disclosure)
 confirm := &+ false
 
-view := lambda {
+view := #{
     page := ui.column {
         ui.tool-bar {
             ui.menu \"file\" \"File\" file-menu {
-                ui.menu-item \"clear\" \"Clear…\" file-menu (lambda delivery { confirm @= true })
+                ui.menu-item \"clear\" \"Clear…\" file-menu #delivery { confirm @= true }
             }
         }
         ui.label \"Inventory\"
     }
-    close := lambda { confirm @= false }
+    close := #{ confirm @= false }
     if (@ confirm) {
-        ui.dialog page \"confirm\" 24 6 close (lambda columns rows {
+        ui.dialog page \"confirm\" 24 6 close #columns rows {
             ui.column {
                 ui.label \"Clear inventory?\"
-                ui.button \"cancel\" \"Cancel\" (lambda delivery { (close) })
+                ui.button \"cancel\" \"Cancel\" #delivery { (close) }
             }
-        })
+        }
     } else page
 }
 assert (== (view).overlay nothing)
@@ -286,7 +286,7 @@ submitted := &+ \"\"
 app := (ui.ui)
 driver := tui.terminal-driver (term.virtual-term-buffer 32 6)
 mounted := tui.draw driver app (search query submitted)
-ui.set-focus app mounted.children.[0].key
+ui.set-focus app mounted.children.0.key
 assert (ui.dispatch-input app (ui.key-input \"enter\"))
 assert (== (@ submitted) \"maindo\")
 assert (ui.dispatch-input app (ui.key-input \"escape\"))
@@ -337,9 +337,9 @@ use maindo.Ui import [Widget]
 
 ui.widget ticket-button number Number -> Widget {
     emits TicketChosen [number Number]
-    ui.button \"choose\" \"Choose ticket\" (lambda delivery {
+    ui.button \"choose\" \"Choose ticket\" #delivery {
         ui.emit-from delivery.app delivery.current event-TicketChosen (TicketChosen number)
-    })
+    }
 }
 
 ui.widget displayed-tickets -> Widget {
@@ -363,7 +363,7 @@ page := ui.handle-events {
 app := (ui.ui)
 driver := tui.terminal-driver (term.virtual-term-buffer 32 8)
 tree := tui.draw driver app page
-ui.set-focus app tree.children.[0].children.[0].key
+ui.set-focus app tree.children.0.children.0.key
 assert (ui.dispatch-input app (ui.key-input \"enter\"))
 echo (@ chosen)
 " "{\"stdout\": \"42\"}"
@@ -407,10 +407,10 @@ echo (@ chosen)
 use maindo.Tui as tui
 
 count := &+ 0
-view := lambda {
+view := #{
     ui.column {
         ui.heading (interpolate \"Count \" (@ count))
-        ui.button \"add\" \"Add one\" (lambda delivery { count @= (+ (@ count) 1) })
+        ui.button \"add\" \"Add one\" #delivery { count @= (+ (@ count) 1) }
     }
 }
 
@@ -436,23 +436,23 @@ use maindo.Ui as ui
 use maindo.Tui as tui
 
 buffer := term.virtual-term-buffer 32 6
-theme := lambda { term.join-style (term.rgb 243 247 255) (term.on-rgb 28 38 55) }
+theme := #{ term.join-style (term.rgb 243 247 255) (term.on-rgb 28 38 55) }
 driver := tui.terminal-driver buffer (base-style = theme)
 app := (ui.ui)
 count := &+ 0
-view := lambda {
+view := #{
     ui.column {
         ui.label (interpolate \"Count \" (@ count))
-        ui.button \"add\" \"Add one\" (lambda delivery { count @= (+ (@ count) 1) })
+        ui.button \"add\" \"Add one\" #delivery { count @= (+ (@ count) 1) }
     }
 }
 
 mounted := tui.draw driver app (view)
-ui.set-focus app mounted.children.[1].key
+ui.set-focus app mounted.children.1.key
 term.queue-virtual-key buffer \"\" \"enter\"
 assert (tui.step driver app (view))
 tui.draw driver app (view)
-assert (starts-with (term.virtual-lines buffer).[0] \"Count 1\")
+assert (starts-with (term.virtual-lines buffer).0 \"Count 1\")
 "
         p {
             "For a custom loop, call "

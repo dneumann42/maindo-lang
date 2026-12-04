@@ -43,7 +43,7 @@ fun render-all groups List render {
     result := []
     index := 0
     while (< index (length groups)) {
-        result @= append (move result) (render groups.[index])
+        result @= append (move result) (render groups.(index))
         index @= + index 1
     }
     move result
@@ -115,9 +115,9 @@ echo (doctype) "\n" (Html.html {
                             a { href = "#quick-reference", "Quick reference" }
                         }
                     }
-                    render-all groups (lambda group {
-                        render-all group.entries (lambda entry { article group.title entry })
-                    })
+                    render-all groups #group {
+                        render-all group.entries #entry { article group.title entry }
+                    }
                 }
             }
         }

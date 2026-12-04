@@ -232,7 +232,7 @@ use std.Term as term
 buffer := term.virtual-term-buffer 5 2
 term.term-write buffer \"Hello\"
 lines := term.virtual-lines buffer
-assert (== lines.[0] \"Hello\")
+assert (== lines.0 \"Hello\")
 "
     }))
 

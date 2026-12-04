@@ -12,7 +12,7 @@ void render_location(Node &node, std::string &text)
     if (text.size() >= no_offset) throw std::runtime_error("source exceeds the 32-bit location range");
     node.offset = static_cast<std::uint32_t>(text.size());
     if (node.type == Node::Type::Char)
-        text += "#" + string_literal(node.lexeme);
+        text += "(char " + string_literal(node.lexeme) + ')';
     else if (node.type == Node::Type::String)
         text += string_literal(node.lexeme);
     else if (node.type == Node::Type::List)

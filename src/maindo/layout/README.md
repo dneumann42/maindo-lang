@@ -46,7 +46,7 @@ tree := column {
 }
 
 placed := Layout.layout tree (Layout.Viewport 800 600 16)
-echo placed.children.[0].children.[1].bounds
+echo placed.children.0.children.1.bounds
 ```
 
 ## Authoring

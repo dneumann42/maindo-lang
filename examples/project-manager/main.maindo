@@ -45,7 +45,7 @@ fun valid-name text String -> Boolean {
 fun find-index values (List String) value String -> Number {
     index := 0
     while (< index (length values)) {
-        when (== values.[index] value) { ^ index }
+        when (== values.(index) value) { ^ index }
         index += 1
     }
     -1
@@ -73,7 +73,7 @@ fun create-project -> Nothing {
             name @= ""
             ui.select-text name-editor 0 0
             status @= interpolate "Created " project " from " \
-                templates.[(@ template-index)].name "."
+                templates.(@ template-index).name "."
         }
     }
     nothing
@@ -84,7 +84,7 @@ fun project-details -> Object {
     when (or (< index 0) (>= index (length (@ projects)))) {
         ^ ui.caption "Select a project to see its source."
     }
-    project := (@ projects).[index]
+    project := (@ projects).(index)
     source  := read-source-file \
         (interpolate (project-path project) "/main.maindo")
     ui.column {
@@ -105,12 +105,12 @@ fun project-list -> Object {
         do {
             buttons := []
             for row (range 0 (length (@ projects))) {
-                project := (@ projects).[row]
+                project := (@ projects).(row)
                 text    := if (== row (@ selected)) \
                     (interpolate (project-label project) " ◂") else \
                     (project-label project)
                 button  := ui.button (interpolate "project-" row) text \
-                    (lambda delivery { selected @= row })
+                    #delivery { selected @= row }
                 buttons @= append (move buttons) button
             }
             move buttons
@@ -132,9 +132,9 @@ fun new-project-form -> Object {
             ui.combo-box "template" names template-index template-picker
         }
         when (< (@ template-index) (length templates)) {
-            ui.caption templates.[(@ template-index)].summary
+            ui.caption templates.(@ template-index).summary
         }
-        ui.button "create" "Create" (lambda delivery { (create-project) })
+        ui.button "create" "Create" #delivery { (create-project) }
     }
 }
 
@@ -159,7 +159,7 @@ fun view -> Object {
 }
 
 arguments := (program-arguments)
-requested := if (> (length arguments) 0) (number arguments.[0]) else 8787
+requested := if (> (length arguments) 0) (number arguments.0) else 8787
 port      := start-http-repl (check-type requested Int) (make-environment)
 status @= interpolate "REPL on 127.0.0.1:" port ". Ctrl+Q quits."
 (refresh-projects)

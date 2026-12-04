@@ -69,12 +69,12 @@ assert (== (@ reported-depth) 3)
 assert (== (view-ui.event-depth app) 0)
 log := view-ui.event-log app
 assert (== (length log) 2)
-assert (== log.[0].kind.name translated.name)
-assert (== log.[1].source mounted.children.[0].children.[1].key)
-assert (== (length log.[1].handled-by) 3)
-assert (== (length log.[1].path) 3)
-assert (not (view-ui.emit app log.[1].source lost nothing))
-assert (not (view-ui.event-log app).[2].consumed)
+assert (== log.0.kind.name translated.name)
+assert (== log.1.source mounted.children.0.children.1.key)
+assert (== (length log.1.handled-by) 3)
+assert (== (length log.1.path) 3)
+assert (not (view-ui.emit app log.1.source lost nothing))
+assert (not (view-ui.event-log app).2.consumed)
 
 make-tree := lambda prepend {
     view-ui.column {
@@ -85,8 +85,8 @@ make-tree := lambda prepend {
 }
 first := view-ui.render-frame (Headless shows) app (make-tree false)
 second := view-ui.render-frame (Headless shows) app (make-tree true)
-assert (not (== first.children.[0].key second.children.[1].key))
-assert (== first.children.[1].key second.children.[2].key)
+assert (not (== first.children.0.key second.children.1.key))
+assert (== first.children.1.key second.children.2.key)
 
 buffer := term.virtual-term-buffer 24 8
 driver := tui.terminal-driver buffer
@@ -113,17 +113,17 @@ view := lambda {
 }
 
 tree @= tui.draw driver app (view)
-assert (starts-with (term.virtual-lines buffer).[1] " 界 title")
-row := tree.children.[1]
-a := row.children.[0].key
-b := row.children.[1].key
-c := row.children.[2].key
-d := row.children.[3]
+assert (starts-with (term.virtual-lines buffer).1 " 界 title")
+row := tree.children.1
+a := row.children.0.key
+b := row.children.1.key
+c := row.children.2.key
+d := row.children.3
 view-ui.dispatch-input app (view-ui.key-input "tab")
 assert (view-ui.focused app c)
 view-ui.dispatch-input app (view-ui.key-input "space" " ")
 assert (@ checked)
-assert (== (@ values).[(- (length (@ values)) 1)] "c")
+assert (== (@ values).(- (length (@ values)) 1) "c")
 view-ui.dispatch-input app (view-ui.key-input "tab")
 assert (view-ui.focused app b)
 view-ui.dispatch-input app (view-ui.key-input "tab")
@@ -132,7 +132,7 @@ view-ui.dispatch-input app (view-ui.key-input "shift-tab")
 assert (view-ui.focused app b)
 
 tree @= tui.draw driver app (view)
-d @= tree.children.[1].children.[3]
+d @= tree.children.1.children.3
 point-x := + d.bounds.x 0.5
 point-y := + d.bounds.y 0.5
 view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-down point-x point-y)
@@ -143,7 +143,7 @@ view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-down point-x p
 view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-up point-x point-y)
 assert (== (@ clicks) 1)
 
-view-ui.set-focus app tree.children.[2].key
+view-ui.set-focus app tree.children.2.key
 term.queue-virtual-key buffer "é" "é"
 assert (tui.step driver app (view))
 assert (== (@ text) "é")
@@ -188,7 +188,7 @@ build := lambda {
             view-ui.number-field "quantity" number-value 2 0 6
             view-ui.code-editor "text" document editor 14 2
             view-ui.scroll-panel "items" (length items) offset (lambda index {
-                view-ui.label items.[index] (tostring index)
+                view-ui.label items.(index) (tostring index)
             }) 1
         }
     })
@@ -196,13 +196,13 @@ build := lambda {
 
 term.term-resize buffer 40 22
 tree @= view-ui.draw driver app (build)
-tabs := tree.children.[1]
+tabs := tree.children.1
 assert (== tabs.widget.id "tabs")
 view-ui.set-focus app tabs.key
 view-ui.dispatch-input app (view-ui.key-input "right")
 assert (== (@ tab) 1)
 
-picker-node := tree.children.[2]
+picker-node := tree.children.2
 view-ui.set-focus app picker-node.key
 view-ui.dispatch-input app (view-ui.key-input "enter")
 assert (@ picker.open)
@@ -211,13 +211,13 @@ view-ui.dispatch-input app (view-ui.key-input "enter")
 assert (== (@ option) 1)
 assert (not (@ picker.open))
 
-view-ui.set-focus app tree.children.[3].key
+view-ui.set-focus app tree.children.3.key
 view-ui.dispatch-input app (view-ui.key-input "up")
 assert (== (@ number-value) 6)
 
 ; C-x h marks the whole buffer, and typing replaces the region. C-/ undoes
 ; and C-M-_ redoes.
-view-ui.set-focus app tree.children.[4].key
+view-ui.set-focus app tree.children.4.key
 view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
 view-ui.dispatch-input app (view-ui.key-input "h" "h")
 view-ui.dispatch-input app (view-ui.key-input "é" "é")
@@ -230,11 +230,11 @@ view-ui.dispatch-input app (view-ui.key-input "ctrl-alt-_")
 assert (== (@ document) "é\nt")
 assert (== (term.key-sequence-name "[1;2D") "shift-left")
 
-panel := tree.children.[5]
+panel := tree.children.5
 view-ui.dispatch-input app (view-ui.pointer-input view-ui.wheel-event (+ panel.bounds.x 0.5) (+ panel.bounds.y 0.5) 1 1)
 assert (== (@ offset) 1)
 tree @= view-ui.draw driver app (build)
-assert (== tree.children.[5].children.[0].children.[0].widget.text "Second")
+assert (== tree.children.5.children.0.children.0.widget.text "Second")
 
 assert (== (view-ui.table-order 3 (view-ui.TableSort 0) (lambda left right column { - right left })) [2 1 0])
 samples := view-ui.ChartLine "Samples" [-2 2 4]
@@ -248,7 +248,7 @@ assert (== (view-ui.days-in-month 2000 2) 29)
 assert (== (view-ui.days-in-month 2100 2) 28)
 date := CalendarDate (&+ 2024) (&+ 2) (&+ 29)
 tree @= view-ui.draw driver app (view-ui.date-picker "date" date)
-year := tree.children.[0].children.[1]
+year := tree.children.0.children.1
 view-ui.set-focus app year.key
 view-ui.dispatch-input app (view-ui.key-input "up")
 assert (== (@ date.year) 2025)
@@ -258,7 +258,7 @@ source := view-ui.rope "one\ntwo"
 view-ui.rope-replace source 4 7 "three"
 assert (== (view-ui.rope-text source) "one\nthree")
 tree @= view-ui.draw driver app (view-ui.rope-editor "source" source editor 14 3)
-view-ui.set-focus app tree.children.[0].key
+view-ui.set-focus app tree.children.0.key
 view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
 view-ui.dispatch-input app (view-ui.key-input "h" "h")
 view-ui.dispatch-input app (view-ui.key-input "X" "X")
@@ -301,13 +301,13 @@ scroll-view := lambda {
 }
 scroll-frame := lambda { tui.draw scroll-driver scroll-app (scroll-view) }
 (scroll-frame)
-assert (not (starts-with (term.virtual-lines scroll-buffer).[2] " Third"))
+assert (not (starts-with (term.virtual-lines scroll-buffer).2 " Third"))
 view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
 view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
 view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
 assert (== (@ scroll-offset) 1)
 (scroll-frame)
-assert (starts-with (term.virtual-lines scroll-buffer).[1] " Third")
+assert (starts-with (term.virtual-lines scroll-buffer).1 " Third")
 view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.pointer-down 1.5 1.5)
 view-ui.dispatch-input scroll-app (view-ui.pointer-input view-ui.pointer-up 1.5 1.5)
 assert (== (@ scroll-clicks) 1)
@@ -353,19 +353,19 @@ overlay-view := lambda {
     })) else page
 }
 overlay-tree := view-ui.draw overlay-driver overlay-app (overlay-view)
-trigger := overlay-tree.children.[0]
-select := overlay-tree.children.[3]
-following := overlay-tree.children.[4].bounds
+trigger := overlay-tree.children.0
+select := overlay-tree.children.3
+following := overlay-tree.children.4.bounds
 view-ui.set-focus overlay-app select.key
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
 overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
-assert (== overlay-tree.children.[4].bounds following)
-entry := (view-ui.overlays overlay-app).[0]
+assert (== overlay-tree.children.4.bounds following)
+entry := (view-ui.overlays overlay-app).0
 popup := view-ui.find-widget overlay-app entry.key
 when (== popup nothing) { fail "expected a mounted overlay" }
 assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
-assert (starts-with (term.virtual-lines overlay-buffer).[popup.bounds.y] " › One")
-second @= popup.children.[0].children.[1]
+assert (starts-with (term.virtual-lines overlay-buffer).(popup.bounds.y) " › One")
+second @= popup.children.0.children.1
 x := + second.bounds.x 0.5
 y := + second.bounds.y 0.5
 view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-down x y)
@@ -378,14 +378,14 @@ assert (== (length (view-ui.overlays overlay-app)) 0)
 view-ui.set-focus overlay-app trigger.key
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
 overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
-entry @= (view-ui.overlays overlay-app).[0]
+entry @= (view-ui.overlays overlay-app).0
 popup @= view-ui.find-widget overlay-app entry.key
 when (== popup nothing) { fail "expected a mounted overlay" }
-body @= popup.children.[0].children.[0]
-first @= body.children.[0]
-last := body.children.[1]
+body @= popup.children.0.children.0
+first @= body.children.0
+last := body.children.1
 right := - (+ popup.bounds.x popup.bounds.width) 1
-assert (== (term.virtual-snapshot overlay-buffer).[(- (+ popup.bounds.y popup.bounds.height) 2)].[right].text "│")
+assert (== (term.virtual-snapshot overlay-buffer).(- (+ popup.bounds.y popup.bounds.height) 2).(right).text "│")
 assert (== (view-ui.focused-key overlay-app) first.key)
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
 assert (@ modal-delivered)
@@ -395,7 +395,7 @@ view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-down 0
 view-ui.dispatch-input overlay-app (view-ui.pointer-input view-ui.pointer-up 0.5 0.5)
 assert (== (@ opened) 1)
 assert (@ modal)
-assert (starts-with (term.virtual-lines overlay-buffer).[0] " Open")
+assert (starts-with (term.virtual-lines overlay-buffer).0 " Open")
 view-ui.dispatch-input overlay-app (view-ui.key-input "escape")
 view-ui.draw overlay-driver overlay-app (overlay-view)
 assert (not (@ modal))
@@ -438,7 +438,7 @@ report-tree := view-ui.render-frame (Headless shows) app \
     (report-root (report-parent (report-source 7) received) delivered)
 assert (== (@ received) 7)
 assert (== (@ delivered) 8)
-source-key := report-tree.children.[0].children.[0].key
+source-key := report-tree.children.0.children.0.key
 assert (not (view-ui.emit app source-key (view-ui.define-event "WidgetReport") nothing))
 invalid := false
 try { view-ui.emit-from app source-key event-WidgetReport 7 } catch error { invalid @= true }
@@ -457,11 +457,11 @@ commit-tree := view-ui.draw commit-driver commit-app (view-ui.handle-events {
     view-ui.multiline-field "lines" lines-text (EditorState) 10 3
     view-ui.text-field "line" line-text 10
 })
-view-ui.set-focus commit-app commit-tree.children.[0].key
+view-ui.set-focus commit-app commit-tree.children.0.key
 view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
 assert (== (@ commits) 1)
 assert (== (@ lines-text) "a\nb")
-view-ui.set-focus commit-app commit-tree.children.[1].key
+view-ui.set-focus commit-app commit-tree.children.1.key
 assert (== (@ commits) 2)
 view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
 assert (== (@ commits) 2)
@@ -528,7 +528,7 @@ emacs-tree := view-ui.draw emacs-driver emacs-app (view-ui.handle-events {
     event view-ui.committed delivery { emacs-commits @= (+ (@ emacs-commits) 1) }
     view-ui.code-editor "emacs" emacs-text emacs-state 30 5
 })
-view-ui.set-focus emacs-app emacs-tree.children.[0].key
+view-ui.set-focus emacs-app emacs-tree.children.0.key
 press := lambda name String {
     text := if (== (length name) 1) name else ""
     view-ui.dispatch-input emacs-app (view-ui.key-input name text)
@@ -538,7 +538,7 @@ press := lambda name String {
 type-text := lambda text String {
     all := characters text
     for index (range 0 (length all)) {
-        piece := concat-text [all.[index]]
+        piece := concat-text [all.(index)]
         press (if (== piece " ") "space" else piece)
     }
     nothing
@@ -679,7 +679,7 @@ custom-tree := view-ui.draw emacs-driver emacs-app (view-ui.handle-events {
     }
     view-ui.code-editor "custom" emacs-text emacs-state 30 5 (keymap = custom-map)
 })
-view-ui.set-focus emacs-app custom-tree.children.[0].key
+view-ui.set-focus emacs-app custom-tree.children.0.key
 press "ctrl-c"
 press "ctrl-c"
 assert (== (@ requested) "custom-run")
@@ -691,7 +691,7 @@ field-tree := view-ui.draw emacs-driver emacs-app (view-ui.handle-events {
     event view-ui.committed delivery { field-commits @= (+ (@ field-commits) 1) }
     view-ui.text-field "field" field-text 10
 })
-view-ui.set-focus emacs-app field-tree.children.[0].key
+view-ui.set-focus emacs-app field-tree.children.0.key
 press "enter"
 assert (== (@ field-commits) 1)
 assert (not (view-ui.dispatch-input emacs-app (view-ui.key-input "up")))

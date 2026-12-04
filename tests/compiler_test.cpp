@@ -45,17 +45,17 @@ TEST_CASE("Dynamic eval raises catchable diagnostics and preserves raised values
     const auto source = R"maindo(
 syntax := try { eval ")" } catch error { error }
 unless (is syntax Tuple) { fail "expected a pair" }
-assert (== syntax.[0] 'syntax-error)
-assert (== syntax.[1] "1:1: expected an expression")
+assert (== syntax.0 'syntax-error)
+assert (== syntax.1 "1:1: expected an expression")
 assert (== (try { eval (read ")") } catch error { error }) syntax)
 unbound := try { eval "missing-name" } catch error { error }
 unless (is unbound Tuple) { fail "expected a pair" }
-assert (== unbound.[0] 'runtime-error)
-assert (== unbound.[1] "unknown name: missing-name")
-runtime := try { eval "[].[1]" } catch error { error }
+assert (== unbound.0 'runtime-error)
+assert (== unbound.1 "unknown name: missing-name")
+runtime := try { eval "[].1" } catch error { error }
 unless (is runtime Tuple) { fail "expected a pair" }
-assert (== runtime.[0] 'runtime-error)
-message := runtime.[1]
+assert (== runtime.0 'runtime-error)
+message := runtime.1
 unless (is message String) { fail "expected a message" }
 assert (< 0 (length message))
 assert (== (try { eval "raise nothing" } catch error { error }) nothing)
@@ -144,7 +144,7 @@ TEST_CASE("Commands can select syntax using compile-time conditions")
     const auto source = R"maindo(
 command maybe forms... {
     when (== (length forms) 0) { ^ 41 }
-    forms.[0]
+    forms.0
 }
 + (maybe) (maybe 1)
 )maindo";
@@ -249,7 +249,7 @@ fun recover {
     CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
     CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
     CHECK(maindo::eval(Read("try { eval (read \"raise 42\") } catch error { error }")) == Object{Number{42}});
-    CHECK(maindo::eval(Read("try { [].[1] } catch error { error }")) ==
+    CHECK(maindo::eval(Read("try { [].1 } catch error { error }")) ==
           Object{String{"list index 1 out of range (size 0)"}});
     CHECK_THROWS_WITH(maindo::eval(Read("try { number-floor-divide 1 0 } catch error { 0 }")),
                       "integer division by zero");
@@ -322,11 +322,47 @@ assert (== (first-match) 2)
     CHECK(maindo::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
 }
 
+TEST_CASE("Pair lists stay lists, record builds records, and classes list their fields")
+{
+    const auto source = R"maindo(
+pairs := [x = 1, y = 2]
+assert (is pairs List)
+assert (== (length pairs) 2)
+assert (is (list (x = 1) (y = 2)) List)
+point := record [x = 1, y = 2]
+assert (is point Record)
+assert (== point.y 2)
+assert (== (record pairs) point)
+
+class Point [x Number, y Number]
+assert (is point Point)
+assert (not (is (record [x = 1]) Point))
+
+generic area Self -> Number
+struct Square x Number side Number
+method area shape Square -> Number { * shape.side shape.side }
+class Shape [x Number] area
+assert (is (Square 0 2) Shape)
+assert (not (is point Shape))
+
+assert (is (char "a") Char)
+assert (== (to-source (char "a")) "(char \"a\")")
+fun make-adder n { lambda value { + value n } }
+((make-adder 1) 41)
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK(maindo::eval(Read("fun char text { 7 }, char \"a\"")) == Object{Number{7}});
+    CHECK_THROWS_WITH(maindo::eval(Read("class Bad [x Int = 0]")),
+                      doctest::Contains("a class field takes no default"));
+    CHECK_THROWS_WITH(maindo::eval(Read("class Bad [x]")), doctest::Contains("class field x requires a type"));
+    CHECK_THROWS_WITH(maindo::eval(Read("class Bad Self.x Int")), doctest::Contains("class Name [field Type]"));
+}
+
 TEST_CASE("Printed record source evaluates to the original value")
 {
     const auto value = maindo::eval(Read(R"maindo(
 record [
-    z = ["a\"b" "\\(" "\n" true '(+ 1 2) 'xs.[0]]
+    z = ["a\"b" "\\(" "\n" true '(+ 1 2) 'xs.0]
     "text key" = (record [42])
     7 = (symbol "two words")
     scale = (/ 1 3)
@@ -467,7 +503,7 @@ assert (> integral 9007199254740992.0)
 assert (!= 9007199254740992.0 integral)
 assert (== 2 2.0)
 items := record [(pair 2 "two")]
-assert (== items.[2.0] "two")
+assert (== items.(2.0) "two")
 assert (is (eval (to-source 2.0)) Real)
 integral
 )maindo";
@@ -579,7 +615,7 @@ assert (is (List Number) ToString)
 assert (is (Record Symbol Number) ToString)
 assert (== (tostring [false 42 "text"]) "[false 42 \"text\"]")
 assert (== (tostring (record [value = [false 42]])) "(record [(value = [false 42])])")
-assert (== (tostring (record [z = #"a", a = "text"])) "(record [(a = \"text\") (z = #\"a\")])")
+assert (== (tostring (record [z = (char "a"), a = "text"])) "(record [(a = \"text\") (z = (char \"a\"))])")
 assert (== (tostring (shared 42)) "<shared reference>")
 assert (== (tostring (unique 42)) "<unique reference>")
 assert (== (tostring [[(unique 42)]]) "[[<unique reference>]]")
@@ -687,7 +723,7 @@ fun bytes { "a\0b" }
 fun accepts value Object -> Boolean { is value (List Int) }
 assert (== (bytes) (join-text "a" (join-text (byte 0) "b")))
 assert (== (length (bytes)) 3)
-assert (== (bytes).[2] #"b")
+assert (== (bytes).2 (char "b"))
 assert (accepts [9223372036854775807])
 assert (not (accepts ["text"]))
 assert (accepts [1])
@@ -895,7 +931,7 @@ assert (== (send operation value) 42)
 assert (== (eval "operation") operation)
 
 callbacks := check-type (eval "[(lambda { lambda { 42 } })]") List
-make-callback := check-type callbacks.[0] Callable
+make-callback := check-type callbacks.0 Callable
 callback := check-type (make-callback) Callable
 assert (== (callback) 42)
 
@@ -1092,4 +1128,38 @@ TEST_CASE("Separate module emission calls published functions through their cell
     CHECK(ir.find("call ptr @\"maindo.live.project:Leaf.compute\"(ptr %") != std::string::npos);
     CHECK(ir.find("@\"maindo.cell.project:Leaf.compute\" = internal global ptr null") != std::string::npos);
     CHECK(ir.find(", ptr @\"maindo.init.project:Leaf#1\"") == std::string::npos);
+}
+
+TEST_CASE("A # term reads as a lambda that ends at its block")
+{
+    const auto same = [](std::string_view sigil, std::string_view spelled) {
+        CHECK(Read(sigil) == Read(spelled));
+    };
+    same("f #x { x }", "f (lambda x { x })");
+    same("f #{ 1 } 2", "f (lambda { 1 }) 2");
+    same("f # x y { + x y }", "f (lambda x y { + x y })");
+    same("f #ctx Number (n = 1) rest... -> Number { n } (k = 2)",
+         "f (lambda ctx Number (n = 1) rest... -> Number { n }) (k = 2)");
+    same("f #x \\\n y { x }", "f (lambda x y { x })");
+    same("f #x {\n    x\n} after", "f (lambda x { x }) after");
+    same("items := [#{ 1 } #x { x }]", "items := [(lambda { 1 }) (lambda x { x })]");
+    same("view := #{ 1 }", "view := lambda { 1 }");
+    same("command thunk body { `#{ ~body } }", "command thunk body { `(lambda { ~body }) }");
+    same("a#b", "a#b");
+
+    CHECK_THROWS_WITH(Read("f #x"), "1:3: expected '{' to finish the # lambda");
+    CHECK_THROWS_WITH(Read("f #x\n{ x }"), "1:3: expected '{' to finish the # lambda");
+    CHECK_THROWS_WITH(Read("[#x]"), "1:2: expected '{' to finish the # lambda");
+    CHECK_THROWS_WITH(Read("f #x -> { x }"), "1:6: expected a class and '{' after '->'");
+
+    const auto source = R"maindo(
+fun apply f value { f value }
+add := #a (b = 2) { + a b }
+total := apply #n Number -> Number {
+    + n 1
+} 40
+assert (== total 41)
+apply add 40
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Number{42}});
 }

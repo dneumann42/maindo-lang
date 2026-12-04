@@ -6,4 +6,4 @@ fun sample arg (default = 1) -> Number {
     ^ + arg \
         default
 }
-sample value.[0] (default = 42), echo 'item.b
+sample value.0 (default = 42), echo 'item.b

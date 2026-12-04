@@ -51,21 +51,21 @@ fun bind-key map Keymap sequence String name String -> Nothing {
     when (== (length keys) 0) { fail "Expected a key sequence" }
     current Keymap := map
     for index (range 0 (- (length keys) 1)) {
-        next := binding-target current keys.[index]
+        next := binding-target current keys.(index)
         unless (is next Keymap) {
             next @= (make-keymap)
-            set-binding current keys.[index] next
+            set-binding current keys.(index) next
         }
         current @= check-type next Keymap
     }
-    set-binding current keys.[(- (length keys) 1)] name
+    set-binding current keys.(- (length keys) 1) name
 }
 
 ; Bind each key sequence in pairs to the command that follows it.
 fun bind-keys map Keymap pairs (List String) -> Nothing {
     index := 0
     while (< (+ index 1) (length pairs)) {
-        bind-key map pairs.[index] pairs.[(+ index 1)]
+        bind-key map pairs.(index) pairs.(+ index 1)
         index += 2
     }
     nothing
@@ -78,7 +78,7 @@ fun keymap-lookup map Keymap keys (List String) -> Object {
     index := 0
     walking := true
     while (and walking (< index (length keys))) {
-        target := binding-target current keys.[index]
+        target := binding-target current keys.(index)
         cond {
             (== index (- (length keys) 1)) = { found @= target }
             (is target Keymap) = { current @= check-type target Keymap }

@@ -116,14 +116,14 @@ TEST_CASE("Recursive structural classes accept recursive records")
 {
     CHECK(maindo::eval(std::string_view(R"maindo(
 struct Link value Int next (| Link Nothing)
-class Chain Self.next (| Chain Nothing)
+class Chain [next (| Chain Nothing)]
 fun walk c Chain -> Int { 1 }
 assert (is (Link 1 nothing) Chain)
 walk (Link 1 (Link 2 nothing))
 )maindo")) == Object{Number{1}});
     CHECK_THROWS_WITH(maindo::eval(std::string_view(R"maindo(
 struct Bad value Int next String
-class Chain Self.next (| Chain Nothing)
+class Chain [next (| Chain Nothing)]
 fun walk c Chain -> Int { 1 }
 walk (Bad 1 "s")
 )maindo")), doctest::Contains("expected Chain, got Bad"));

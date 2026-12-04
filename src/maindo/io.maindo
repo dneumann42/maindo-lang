@@ -2,7 +2,7 @@ command interpolate forms... {
     parts := []
     index := 0
     while (< index (length forms)) {
-        parts @= append (move parts) `(maindo.Tostring.tostring ~(forms.[index]))
+        parts @= append (move parts) `(maindo.Tostring.tostring ~(forms.(index)))
         index @= number-add index 1
     }
     `(maindo.Core.concat-text [~@parts])
@@ -11,15 +11,15 @@ command interpolate forms... {
 ; exec runs one command line and returns what it printed. Bare words are
 ; text; parenthesized words and interpolated strings are evaluated.
 command exec block {
-    when (not (and (== (length block) 2) (== block.[0] 'do))) {
+    when (not (and (== (length block) 2) (== block.0 'do))) {
         ^ fail "exec expects a block containing one command"
     }
-    line := block.[1]
-    parts := if (and (< 0 (length line)) (not (== line.[0] 'interpolate))) line else [line]
+    line := block.1
+    parts := if (and (< 0 (length line)) (not (== line.0 'interpolate))) line else [line]
     words := []
     index := 0
     while (< index (length parts)) {
-        part := parts.[index]
+        part := parts.(index)
         words @= append (move words) (if (< 0 (length part)) part else (syntax-atom-text part))
         index @= number-add index 1
     }
@@ -35,7 +35,7 @@ fun stream read-operation write-operation {
 }
 
 fun native-stream operations (List Callable) {
-    stream (check-type operations.[0] (-> (| String Nothing))) (check-type operations.[1] (String -> Nothing))
+    stream (check-type operations.0 (-> (| String Nothing))) (check-type operations.1 (String -> Nothing))
 }
 
 fun open-file-stream path String mode String {
@@ -58,8 +58,8 @@ fun read-line (prompt String = "") {
     read-input-line prompt
 }
 
-stdin := stream (lambda { (read-line) }) (lambda text { fail "stdin is read-only" })
-stdout := stream (lambda { fail "stdout is write-only" }) (lambda text { write text })
+stdin := stream #{ (read-line) } #text { fail "stdin is read-only" }
+stdout := stream #{ fail "stdout is write-only" } #text { write text }
 
 command print forms... {
     `(maindo.Io.stream-write maindo.Io.stdout (maindo.Io.interpolate ~@forms))

@@ -153,7 +153,9 @@ When nil, look next to this mode, then on `exec-path'."
     ("\\(?:^\\|[ \t([{,]\\)\\([+-]?[0-9]+\\(?:\\.[0-9]+\\)?\\)\\_>"
      1 font-lock-constant-face)
     ("\\(?:^\\|[ \t]\\)\\(\\^\\|:=\\|=\\)\\(?:$\\|[ \t]\\)"
-     1 font-lock-keyword-face)))
+     1 font-lock-keyword-face)
+    ;; #params { body } is a lambda when # starts a term.
+    ("\\(?:^\\|[ \t([{,`]\\)\\(#\\)" 1 font-lock-keyword-face)))
 
 (defun maindo-indent-line ()
   "Indent the current Maindo line relative to its enclosing form."

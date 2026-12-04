@@ -1,11 +1,11 @@
 values := [1 2.0]
-total Number := + values.[0] values.[1]
+total Number := + values.0 values.1
 echo total
 mixed := [1 "a"]
-more := append mixed #"b"
+more := append mixed (char "b")
 items (List Object) := more
 echo (length items)
 empty := []
 numbers (List Int) := empty
 echo (length numbers)
-first Int := mixed.[0]
+first Int := mixed.0

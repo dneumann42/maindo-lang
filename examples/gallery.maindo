@@ -151,10 +151,10 @@ fun finish model Gallery answer String {
     dialog @= ""
 }
 
-fun ink color (List Number) -> Style { term.rgb color.[0] color.[1] color.[2] }
+fun ink color (List Number) -> Style { term.rgb color.0 color.1 color.2 }
 
 fun surface foreground (List Number) background (List Number) -> Style {
-    term.join-style (ink foreground) (term.on-rgb background.[0] background.[1] background.[2])
+    term.join-style (ink foreground) (term.on-rgb background.0 background.1 background.2)
 }
 
 fun gallery-style -> TerminalTheme {
@@ -178,11 +178,11 @@ fun gallery-style -> TerminalTheme {
             [47 70 104] [71 79 95] [39 44 56] [24 42 83]
             [242 243 247] [176 184 199] [155 193 249] [255 255 255]]
     }
-    text := palette.[8]
-    (tui.TerminalTheme (surface text palette.[0]) (surface text palette.[1])
-        (surface text palette.[2]) (surface palette.[11] palette.[7])
-        (surface text palette.[2]) (surface text palette.[3]) (surface text palette.[4])
-        (surface text palette.[5]) (surface text palette.[6]) (ink palette.[10]) (ink palette.[9]))
+    text := palette.8
+    (tui.TerminalTheme (surface text palette.0) (surface text palette.1)
+        (surface text palette.2) (surface palette.11 palette.7)
+        (surface text palette.2) (surface text palette.3) (surface text palette.4)
+        (surface text palette.5) (surface text palette.6) (ink palette.10) (ink palette.9))
 }
 
 ui.widget controls model Gallery -> Widget {
@@ -190,19 +190,19 @@ ui.widget controls model Gallery -> Widget {
     ui.column {
         width = (grow)
         gap = 1
-        gallery-section "Theme" (lambda {
+        gallery-section "Theme" #{
             ui.labeled "Look" { ui.combo-box "theme" theme-names model.theme model.theme-menu }
-        })
-        gallery-section "Toggles & buttons" (lambda {
+        }
+        gallery-section "Toggles & buttons" #{
             ui.row {
                 gap = 2
                 ui.checkbox "vsync" "VSync" model.vsync
                 ui.switch "wifi" "Wifi" model.wifi
-                ui.button "increment" "Increment" (lambda delivery { change-count model 1 })
+                ui.button "increment" "Increment" #delivery { change-count model 1 }
                 ui.badge "beta"
             }
-        })
-        gallery-section "Dropdowns" (lambda {
+        }
+        gallery-section "Dropdowns" #{
             ui.item "dropdowns" {
                 direction = (if narrow Layout.layout-y else Layout.layout-x)
                 gap = (if narrow 0 else 2)
@@ -213,20 +213,20 @@ ui.widget controls model Gallery -> Widget {
                     ui.multi-select "modules" module-names model.modules model.modules-menu "None selected"
                 }
             }
-        })
+        }
     }
 }
 
 ui.widget entry-controls model Gallery -> Widget {
     ui.column {
-        gallery-section "Text entry" (lambda {
+        gallery-section "Text entry" #{
             ui.column {
                 ui.labeled "Artist" { ui.text-field "artist" model.artist (gallery-field-width 28) (state = model.artist-edit) }
                 ui.labeled "Notes" { ui.multiline-field "notes" model.notes model.notes-edit (gallery-field-width 45) 3 }
                 ui.caption "Shift+arrows select. Ctrl+Z undoes. Ctrl+Y redoes."
             }
-        })
-        gallery-section "Numbers" (lambda {
+        }
+        gallery-section "Numbers" #{
             ui.column {
                 ui.row {
                     gap = 2
@@ -238,17 +238,17 @@ ui.widget entry-controls model Gallery -> Widget {
                 ui.row {
                     gap = 1
                     if (@ model.large) (ui.badge (tostring (@ model.count))) else (ui.label (tostring (@ model.count)))
-                    ui.button "minus" "Decrement" (lambda delivery { change-count model -1 })
-                    ui.button "plus" "Increment" (lambda delivery { change-count model 1 })
+                    ui.button "minus" "Decrement" #delivery { change-count model -1 }
+                    ui.button "plus" "Increment" #delivery { change-count model 1 }
                 }
             }
-        })
+        }
     }
 }
 
 ui.widget gallery-cards model Gallery -> Widget {
-    gallery-section "Tabs & cards" (lambda {
-        ui.tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats (lambda index {
+    gallery-section "Tabs & cards" #{
+        ui.tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats #index {
             cond {
                 (== index 0) = (ui.card-row {
                     ui.stat-card "Count" (@ model.count) "Menu or buttons"
@@ -256,11 +256,11 @@ ui.widget gallery-cards model Gallery -> Widget {
                     ui.stat-card "Modules" (length (@ model.modules)) "of 5"
                 })
                 (== index 1) = (ui.card "Session" { ui.switch "wifi" "Wifi" model.wifi })
-                true = (ui.card-panel "Actions" (lambda { ui.caption "Restore the gallery defaults." })
-                    (lambda { ui.button "reset" "Reset gallery" (lambda delivery { (reset-gallery) }) }))
+                true = (ui.card-panel "Actions" #{ ui.caption "Restore the gallery defaults." }
+                    #{ ui.button "reset" "Reset gallery" #delivery { (reset-gallery) } })
             }
-        })
-    })
+        }
+    }
 }
 
 fun scroll-horizontal model Gallery delta Number {
@@ -268,12 +268,12 @@ fun scroll-horizontal model Gallery delta Number {
 }
 
 ui.widget scrolling model Gallery -> Widget {
-    gallery-section "Scrolling containers" (lambda {
+    gallery-section "Scrolling containers" #{
         ui.column {
             ui.caption "Wheel or drag the scrollbar to browse the module list."
-            ui.scroll-panel "modules" 24 model.vertical (lambda index {
+            ui.scroll-panel "modules" 24 model.vertical #index {
                 ui.list-row (tostring index) { ui.label (interpolate "Module entry " (+ index 1)) }
-            }) 5
+            } 5
             ui.label "Horizontal strip"
             ui.item "strip" {
                 focusable = true
@@ -287,7 +287,7 @@ ui.widget scrolling model Gallery -> Widget {
                     }
                 }
                 event ui.wheel-event delivery { scroll-horizontal model (ui.input-payload delivery).delta }
-                ui.button "previous" "‹" (lambda delivery { scroll-horizontal model -1 })
+                ui.button "previous" "‹" #delivery { scroll-horizontal model -1 }
                 do {
                     cards := []
                     first := @ model.horizontal
@@ -297,16 +297,16 @@ ui.widget scrolling model Gallery -> Widget {
                     }
                     move cards
                 }
-                ui.button "next" "›" (lambda delivery { scroll-horizontal model 1 })
+                ui.button "next" "›" #delivery { scroll-horizontal model 1 }
             }
         }
-    })
+    }
 }
 
 fun compare-text left String right String -> Number {
     cursor := 0
     while (and (< cursor (length left)) (< cursor (length right))) {
-        order := - (codepoint left.[cursor]) (codepoint right.[cursor])
+        order := - (codepoint left.(cursor)) (codepoint right.(cursor))
         when (not (== order 0)) { ^ order }
         cursor += 1
     }
@@ -314,8 +314,8 @@ fun compare-text left String right String -> Number {
 }
 
 fun item-text index Number column Number -> String {
-    if (== column 0) (interpolate inventory-items.[(% index (length inventory-items))] " " (+ index 1)) \
-        else categories.[(% index (length categories))]
+    if (== column 0) (interpolate inventory-items.(% index (length inventory-items)) " " (+ index 1)) \
+        else categories.(% index (length categories))
 }
 
 fun item-count index Number -> Number { % (+ (* index 17) 9) 101 }
@@ -331,27 +331,27 @@ ui.widget inventory model Gallery -> Widget {
     columns := [(ui.TableColumn "Item" item) (ui.TableColumn "Category" category) (ui.TableColumn "Units" 8 end)]
     available := - (gallery-height) 14
     rows := if (< available 2) 2 else (if (> available 14) 14 else available)
-    gallery-section "Tables · Inventory" (lambda {
+    gallery-section "Tables · Inventory" #{
         ui.column {
             ui.caption "Select a header to sort or activate a row to select it."
-            ui.data-table "inventory" columns 120 (lambda index col {
-                ui.table-text (item-value index col) columns.[col].width
-            }) model.inventory-sort model.inventory-offset (selected = model.selected) (rows = rows) (compare = (lambda left right col {
+            ui.data-table "inventory" columns 120 #index col {
+                ui.table-text (item-value index col) columns.(col).width
+            } model.inventory-sort model.inventory-offset (selected = model.selected) (rows = rows) (compare = #left right col {
                 if (== col 2) (- (item-count left) (item-count right)) else (compare-text (item-text left col) (item-text right col))
-            }))
+            })
             when (>= (@ model.selected) 0) {
                 ui.caption (interpolate "Selected item: " (item-value (@ model.selected) 0))
             }
         }
-    })
+    }
 }
 
 fun member-value member Member column Number {
     cond {
         (== column 0) = member.name
         (== column 1) = member.email
-        (== column 2) = roles.[member.role]
-        (== column 3) = teams.[member.team]
+        (== column 2) = roles.(member.role)
+        (== column 3) = teams.(member.team)
         (== column 4) = member.hours
         true = (interpolate (if member.admin "Admin " else "") (if member.remote "Remote" else ""))
     }
@@ -362,47 +362,47 @@ ui.widget members-table model Gallery -> Widget {
     narrow := < (gallery-width) 80
     widths := if narrow [7 9 6 5 3 5] else [12 20 12 9 6 12]
     hours := if narrow "Hrs" else "Hours"
-    columns := [(ui.TableColumn "Name" widths.[0]) (ui.TableColumn "Email" widths.[1] (sortable = false))
-        (ui.TableColumn "Role" widths.[2]) (ui.TableColumn "Team" widths.[3]) (ui.TableColumn hours widths.[4] end)
-        (ui.TableColumn "Flags" widths.[5] (sortable = false))]
-    ui.data-table "members" columns (length members) (lambda index col {
-        ui.table-text (member-value members.[index] col) widths.[col]
-    }) model.member-sort model.member-offset (rows = 5) (compare = (lambda left right col {
-        if (== col 4) (- members.[left].hours members.[right].hours) else \
-            (compare-text (tostring (member-value members.[left] col)) (tostring (member-value members.[right] col)))
-    }))
+    columns := [(ui.TableColumn "Name" widths.0) (ui.TableColumn "Email" widths.1 (sortable = false))
+        (ui.TableColumn "Role" widths.2) (ui.TableColumn "Team" widths.3) (ui.TableColumn hours widths.4 end)
+        (ui.TableColumn "Flags" widths.5 (sortable = false))]
+    ui.data-table "members" columns (length members) #index col {
+        ui.table-text (member-value members.(index) col) widths.(col)
+    } model.member-sort model.member-offset (rows = 5) (compare = #left right col {
+        if (== col 4) (- members.(left).hours members.(right).hours) else \
+            (compare-text (tostring (member-value members.(left) col)) (tostring (member-value members.(right) col)))
+    })
 }
 
 ui.widget dialogs model Gallery -> Widget {
-    gallery-section "Dialogs" (lambda {
+    gallery-section "Dialogs" #{
         ui.column {
             ui.row {
                 gap = 1
-                ui.button "member" "Add team member…" (lambda delivery { (open-member) })
+                ui.button "member" "Add team member…" #delivery { (open-member) }
                 ui.badge (interpolate (length (@ model.members)) " added")
             }
             ui.label "Quick popups"
             ui.row {
                 gap = 1
-                ui.button "alert" "Alert" (lambda delivery { dialog @= "alert" })
-                ui.button "confirm" "Confirm" (lambda delivery { dialog @= "confirm" })
-                ui.button "ask" "Ask" (lambda delivery { dialog @= "ask" })
-                ui.button "prompt" "Prompt" (lambda delivery {
+                ui.button "alert" "Alert" #delivery { dialog @= "alert" }
+                ui.button "confirm" "Confirm" #delivery { dialog @= "confirm" }
+                ui.button "ask" "Ask" #delivery { dialog @= "ask" }
+                ui.button "prompt" "Prompt" #delivery {
                     prompt @= "Untitled"
                     prompt-edit @= (EditorState)
                     dialog @= "prompt"
-                })
-                ui.button "toast" "Toast" (lambda delivery { model.answer @= "Copied to clipboard (toast example)" })
+                }
+                ui.button "toast" "Toast" #delivery { model.answer @= "Copied to clipboard (toast example)" }
             }
             when (not (== (@ model.answer) "")) { ui.caption (interpolate "Last answer: " (@ model.answer)) }
             members-table model
         }
-    })
+    }
 }
 
 fun blank-text text String -> Boolean {
     for ch (items text) {
-        when (not (one-of ch [#" " #"\t" #"\r" #"\n"])) { ^ false }
+        when (not (one-of ch [(char " ") (char "\t") (char "\r") (char "\n")])) { ^ false }
     }
     true
 }
@@ -411,13 +411,13 @@ fun valid-email text String -> Boolean {
     at := -1
     dot := -1
     for index (range 0 (length text)) {
-        ch := text.[index]
-        when (one-of ch [#" " #"\t" #"\r" #"\n"]) { ^ false }
-        when (== ch #"@") {
+        ch := text.(index)
+        when (one-of ch [(char " ") (char "\t") (char "\r") (char "\n")]) { ^ false }
+        when (== ch (char "@")) {
             when (>= at 0) { ^ false }
             at @= index
         }
-        when (and (>= at 0) (== ch #".")) { dot @= index }
+        when (and (>= at 0) (== ch (char "."))) { dot @= index }
     }
     (and (> at 0) (> dot (+ at 1)) (< dot (- (length text) 1)))
 }
@@ -492,30 +492,30 @@ ui.widget about-fields form MemberDraft columns Number -> Widget {
 }
 
 ui.widget member-form model Gallery form MemberDraft columns Number -> Widget {
-    gallery-section "Add team member" (lambda {
+    gallery-section "Add team member" #{
         ui.column {
             event ui.committed delivery { add-member model form }
             ui.caption "Changes remain in the draft until you add the member."
-            ui.tabbed-view "member-draft" ["Identity" "Access & schedule" "About"] form.page (lambda tab {
+            ui.tabbed-view "member-draft" ["Identity" "Access & schedule" "About"] form.page #tab {
                 cond {
                     (== tab 0) = (identity-fields form columns)
                     (== tab 1) = (access-fields form columns)
                     true = (about-fields form columns)
                 }
-            })
+            }
             when (@ form.tried) { ui.caption (member-error form) }
             ui.row {
                 gap = 1
-                ui.text-link "reset" "Reset form" (lambda delivery { (open-member) })
-                ui.button "cancel" "Cancel" (lambda delivery { dialog @= "" })
-                ui.button "add" "Add member" (lambda delivery { add-member model form })
+                ui.text-link "reset" "Reset form" #delivery { (open-member) }
+                ui.button "cancel" "Cancel" #delivery { dialog @= "" }
+                ui.button "add" "Add member" #delivery { add-member model form }
             }
         }
-    })
+    }
 }
 
 ui.widget answer-button model Gallery id String label String answer String -> Widget {
-    ui.button id label (lambda delivery { finish model answer })
+    ui.button id label #delivery { finish model answer }
 }
 
 ui.widget popup model Gallery kind String columns Number -> Widget {
@@ -525,7 +525,7 @@ ui.widget popup model Gallery kind String columns Number -> Widget {
         (== kind "ask") = "Unsaved changes"
         true = "New folder"
     }
-    gallery-section title (lambda {
+    gallery-section title #{
         ui.column {
             event ui.committed delivery { finish model (interpolate "prompt: " (@ prompt)) }
             cond {
@@ -555,13 +555,13 @@ ui.widget popup model Gallery kind String columns Number -> Widget {
                     ui.labeled "Name the new folder" { ui.text-field "prompt" prompt (larger 1 (smaller 28 (- columns 2))) (state = (@ prompt-edit)) }
                     ui.row {
                         gap = 1
-                        ui.button "ok" "OK" (lambda delivery { finish model (interpolate "prompt: " (@ prompt)) })
-                        ui.button "cancel" "Cancel" (lambda delivery { dialog @= "" })
+                        ui.button "ok" "OK" #delivery { finish model (interpolate "prompt: " (@ prompt)) }
+                        ui.button "cancel" "Cancel" #delivery { dialog @= "" }
                     }
                 })
             }
         }
-    })
+    }
 }
 
 ui.widget main-page model Gallery -> Widget {
@@ -579,24 +579,24 @@ ui.widget main-page model Gallery -> Widget {
         }
         ui.tool-bar {
             ui.menu "file" "File" model.file {
-                ui.menu-item "increment" "Increment" model.file (lambda delivery { change-count model 1 })
-                ui.menu-item "decrement" "Decrement" model.file (lambda delivery { change-count model -1 })
+                ui.menu-item "increment" "Increment" model.file #delivery { change-count model 1 }
+                ui.menu-item "decrement" "Decrement" model.file #delivery { change-count model -1 }
                 (menu-separator)
-                ui.menu-item "first" "First section" model.file (lambda delivery {
+                ui.menu-item "first" "First section" model.file #delivery {
                     model.page @= 0
                     model.page-scroll @= 0
-                })
-                ui.menu-item "member" "Add team member…" model.file (lambda delivery { (open-member) })
-                ui.menu-item "reset" "Reset gallery" model.file (lambda delivery { (reset-gallery) })
+                }
+                ui.menu-item "member" "Add team member…" model.file #delivery { (open-member) }
+                ui.menu-item "reset" "Reset gallery" model.file #delivery { (reset-gallery) }
             }
             ui.menu "view" "View" model.view-menu {
-                ui.menu-item "intro" "Intro text" model.view-menu (lambda delivery { model.intro @= (not (@ model.intro)) })
-                ui.menu-item "large" "Large count" model.view-menu (lambda delivery { model.large @= (not (@ model.large)) })
+                ui.menu-item "intro" "Intro text" model.view-menu #delivery { model.intro @= (not (@ model.intro)) }
+                ui.menu-item "large" "Large count" model.view-menu #delivery { model.large @= (not (@ model.large)) }
             }
         }
         when (@ model.intro) { ui.caption "Explore controls, cards, scrolling, tables, and dialogs." }
         ui.tab-strip "gallery" tabs model.page
-        ui.scroll-area "gallery-page" body-height model.page-scroll (lambda {
+        ui.scroll-area "gallery-page" body-height model.page-scroll #{
             page := @ model.page
             cond {
                 (== page 0) = (controls model)
@@ -606,12 +606,12 @@ ui.widget main-page model Gallery -> Widget {
                 (== page 4) = (inventory model)
                 true = (dialogs model)
             }
-        })
+        }
         ui.item "status" {
             width = (grow)
             role = ui.bar-role
             gap = 1
-            ui.text-link "intro" "Toggle intro" (lambda delivery { model.intro @= (not (@ model.intro)) })
+            ui.text-link "intro" "Toggle intro" #delivery { model.intro @= (not (@ model.intro)) }
             ui.badge (if (@ model.vsync) "vsync on" else "vsync off")
             ui.caption (interpolate "Count: " (@ model.count))
         }
@@ -655,11 +655,11 @@ method build-view view GalleryView app Ui -> Widget {
     when (== active "") { ^ page }
     width := if (== active "member") 68 else 48
     height := if (== active "member") 21 else (if (== active "prompt") 12 else 10)
-    ui.dialog page active width height (lambda { dialog @= "" }) (lambda columns rows {
-        ui.scroll-area active rows model.dialog-scroll (lambda {
+    ui.dialog page active width height #{ dialog @= "" } #columns rows {
+        ui.scroll-area active rows model.dialog-scroll #{
             if (== active "member") (member-form model (@ draft) columns) else (popup model active columns)
-        })
-    })
+        }
+    }
 }
 
 tui.run-terminal (GalleryView gallery) "ctrl-q" gallery-style (reuse-hover = true)

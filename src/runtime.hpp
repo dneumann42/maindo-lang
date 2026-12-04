@@ -264,7 +264,7 @@ inline std::string syntax_text(const Node &node, bool source = false)
         return syntax_text(plain, source) + " " + type_text(*node.annotation);
     }
     if (node.type == Node::Type::Char)
-        return "#" + string_literal(node.lexeme);
+        return "(char " + string_literal(node.lexeme) + ')';
     if (node.type == Node::Type::String)
         return string_literal(node.lexeme);
     if (node.type != Node::Type::List)
@@ -286,7 +286,19 @@ inline std::string syntax_text(const Node &node, bool source = false)
     {
         const auto &op = parts[0].lexeme;
         if (op == "[]")
-            return syntax_text(parts[1], true) + ".[" + syntax_text(parts[2], true) + ']';
+        {
+            // xs.0 for a literal position, xs.(i) for any other index.
+            const auto &key = parts[2];
+            const auto receiver = syntax_text(parts[1], true);
+            if (key.type == Node::Type::Number && !key.lexeme.empty() &&
+                std::ranges::all_of(key.lexeme, [](char c) { return c >= '0' && c <= '9'; }))
+                return receiver + "." + key.lexeme;
+            auto index = syntax_text(key, true);
+            // A call needs no second pair of parentheses: xs.(- n 1).
+            if (key.type == Node::Type::List && !is_list_form(key) && index.starts_with('(') && index.ends_with(')'))
+                index = index.substr(1, index.size() - 2);
+            return receiver + ".(" + index + ')';
+        }
         if (op == ".")
             return syntax_text(parts[1], true) + "." + syntax_text(parts[2], true);
         if (op == ":=" || (op == "=" && node.lexeme == "="))
@@ -362,7 +374,7 @@ inline std::string display(const Object &value)
         return text + ')';
     }
     if (auto *type = value.get_if<Type>()) return type_text(*type);
-    if (auto *c = value.get_if<Char>()) return "#" + string_literal(utf8::encode(c->value));
+    if (auto *c = value.get_if<Char>()) return "(char " + string_literal(utf8::encode(c->value)) + ')';
     if (auto *s = value.get_if<String>()) return string_literal(s->text);
     if (auto *s = value.get_if<Symbol>()) return "(symbol " + string_literal(s->name) + ')';
     if (auto *b = value.get_if<Boolean>()) return b->truthy ? "true" : "false";

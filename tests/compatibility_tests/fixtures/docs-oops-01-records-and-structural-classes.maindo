@@ -1,5 +1,5 @@
 struct Vec3 x Number y Number z Number
-class Point Self.x Number Self.y Number
+class Point [x Number, y Number]
 
 method + self Vec3 other Vec3 -> Vec3 {
     Vec3 (+ self.x other.x) (+ self.y other.y) (+ self.z other.z)

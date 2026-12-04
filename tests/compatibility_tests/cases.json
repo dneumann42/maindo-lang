@@ -1818,7 +1818,7 @@
           "--run",
           "-"
         ],
-        "stdin": "[].[1]\n"
+        "stdin": "[].1\n"
       }
     ]
   },
@@ -1830,7 +1830,7 @@
           "--run",
           "-"
         ],
-        "stdin": "[1].[-1]\n"
+        "stdin": "[1].(-1)\n"
       }
     ]
   },
@@ -1854,7 +1854,7 @@
           "--run",
           "-"
         ],
-        "stdin": "(pair 1 2).[2]\n"
+        "stdin": "(pair 1 2).2\n"
       }
     ]
   },
@@ -3029,7 +3029,7 @@
           "--ast",
           "-"
         ],
-        "stdin": "fun f n (List Number) -> Number {\n n.[0]\n}\n{ Number }\n"
+        "stdin": "fun f n (List Number) -> Number {\n n.0\n}\n{ Number }\n"
       }
     ]
   },
@@ -3137,7 +3137,7 @@
           "--run",
           "-"
         ],
-        "stdin": "(read \"\").[3]\n"
+        "stdin": "(read \"\").3\n"
       }
     ]
   },
@@ -3379,7 +3379,7 @@
           "--run",
           "-"
         ],
-        "stdin": "echo #\"ab\"\n"
+        "stdin": "echo #\"a\"\n"
       }
     ]
   },

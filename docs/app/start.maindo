@@ -127,7 +127,7 @@ echo \"Hello, \" name \"!\"
                     }
                     tr {
                         td { "Read a list element" }
-                        td { code { "values.[0]" } }
+                        td { code { "values.0" } }
                     }
                     tr {
                         td { "Read a record field" }
@@ -139,7 +139,7 @@ echo \"Hello, \" name \"!\"
                     }
                     tr {
                         td { "Declare a closure" }
-                        td { code { "lambda n { * n 2 }" } }
+                        td { code { "#n { * n 2 }" } }
                     }
                     tr {
                         td { "Give a parameter a default" }

@@ -345,7 +345,7 @@
   "serialization-record": [
     {
       "exit": 0,
-      "stdout": "(record [(\"text key\" = (record [(0 = 42)])) (7 = (symbol \"two words\")) (scale = 0.3333333333333333) (special = [(/ 0 0) (/ 1 0) (/ -1 0)]) (z = [\"a\\\"b\" \"\\\\(\" \"\\n\" true '(+ 1 2) 'xs.[0]])])\ntrue\n",
+      "stdout": "(record [(\"text key\" = (record [(0 = 42)])) (7 = (symbol \"two words\")) (scale = 0.3333333333333333) (special = [(/ 0 0) (/ 1 0) (/ -1 0)]) (z = [\"a\\\"b\" \"\\\\(\" \"\\n\" true '(+ 1 2) 'xs.0])])\ntrue\n",
       "stderr": ""
     }
   ],
@@ -401,7 +401,7 @@
   "cli-help": [
     {
       "exit": 0,
-      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the interactive REPL over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
+      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the REPL, or with --run the program's REPL, over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
       "stderr": "",
       "cache": {
         "exists": false,
@@ -413,7 +413,7 @@
   "cli-help-short": [
     {
       "exit": 0,
-      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the interactive REPL over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
+      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the REPL, or with --run the program's REPL, over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
       "stderr": "",
       "cache": {
         "exists": false,
@@ -425,7 +425,7 @@
   "cli-help-precedence": [
     {
       "exit": 0,
-      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the interactive REPL over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
+      "stdout": "Usage: maindo [OPTIONS] [PATH] [-- ARGS...]\n\n  --help, -h\tShow this help\n  --repl, -i\tStart an interactive REPL\n  --repl-port PORT\tServe the REPL, or with --run the program's REPL, over HTTP on loopback\n  --connect, -c PORT\tStart a REPL that evaluates in the program serving PORT\n  --run, -r\tCompile and run the source\n  --build, -b\tBuild an executable (default output: a.out)\n  --format\tFormat source and write it to stdout\n  --ast\tPrint parsed source\n  --no-eval\tBuild without dynamic evaluation\n  --keep-ir\tKeep intermediate LLVM IR in the cache\n  --link-ir\tUse textual LLVM IR as the input to --build or --run\n  -o FILE\tSave an executable to FILE\n  --emit-ir FILE\tWrite LLVM IR to FILE (use - for stdout)\n  PATH\tMaindo source (use - to read stdin)\n",
       "stderr": "",
       "cache": {
         "exists": false,
@@ -438,7 +438,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:86:17\n 85 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 86 |                 fail (interpolate \"unknown option \" argument)\n    |                 ^\n 87 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:86:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
+      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:86:17\n 85 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 86 |                 fail (interpolate \"unknown option \" argument)\n    |                 ^\n 87 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:86:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -450,7 +450,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
+      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -462,7 +462,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
+      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -474,7 +474,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:89:17\n 88 |             when (not (< position (length operands))) {\n 89 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n    |                 ^\n 90 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:89:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:110:14)\n",
+      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:89:17\n 88 |             when (not (< position (length operands))) {\n 89 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n    |                 ^\n 90 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:89:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -486,7 +486,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: choose one of --repl, --run, --build, --ast, or --format\nsrc/maindo/cli.maindo:40:9\n 39 |     when (> actions 1) {\n 40 |         fail \"choose one of --repl, --run, --build, --ast, or --format\"\n    |         ^\n 41 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:40:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: choose one of --repl, --run, --build, --ast, or --format\nsrc/maindo/cli.maindo:40:9\n 39 |     when (> actions 1) {\n 40 |         fail \"choose one of --repl, --run, --build, --ast, or --format\"\n    |         ^\n 41 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:40:9)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -498,7 +498,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --run expects PATH\nsrc/maindo/cli.maindo:81:51\n 80 | \n 81 |     when (and options.run (not options.source)) { fail \"--run expects PATH\" }\n    |                                                   ^\n 82 |     output := options.output\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:81:51)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: --run expects PATH\nsrc/maindo/cli.maindo:81:51\n 80 | \n 81 |     when (and options.run (not options.source)) { fail \"--run expects PATH\" }\n    |                                                   ^\n 82 |     ; With --run, the program serves an HTTP REPL on this port from its start.\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:81:51)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -510,7 +510,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: program arguments require --run\nsrc/maindo/cli.maindo:43:9\n 42 |     when (and (not options.run) (> (length parsed.rest) 0)) {\n 43 |         fail \"program arguments require --run\"\n    |         ^\n 44 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:43:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: program arguments require --run\nsrc/maindo/cli.maindo:43:9\n 42 |     when (and (not options.run) (> (length parsed.rest) 0)) {\n 43 |         fail \"program arguments require --run\"\n    |         ^\n 44 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:43:9)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -522,7 +522,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --format does not accept build options\nsrc/maindo/cli.maindo:47:13\n 46 |         when (or options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 47 |             fail \"--format does not accept build options\"\n    |             ^\n 48 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:47:13)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: --format does not accept build options\nsrc/maindo/cli.maindo:47:13\n 46 |         when (or options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 47 |             fail \"--format does not accept build options\"\n    |             ^\n 48 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:47:13)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -534,7 +534,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:60:13\n 59 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 60 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 61 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:60:13)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:60:13\n 59 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 60 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 61 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:60:13)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -546,7 +546,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:60:13\n 59 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 60 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 61 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:60:13)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: --repl does not accept a source path or build options\nsrc/maindo/cli.maindo:60:13\n 59 |         when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {\n 60 |             fail \"--repl does not accept a source path or build options\"\n    |             ^\n 61 |         }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:60:13)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -558,7 +558,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: linking requires an IR file\nsrc/maindo/cli.maindo:85:9\n 84 |     when (and (== options.ir \"-\") (or options.run output)) {\n 85 |         fail \"linking requires an IR file\"\n    |         ^\n 86 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:85:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: linking requires an IR file\nsrc/maindo/cli.maindo:92:9\n 91 |     when (and (== options.ir \"-\") (or options.run output)) {\n 92 |         fail \"linking requires an IR file\"\n    |         ^\n 93 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:92:9)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -606,7 +606,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: cannot open source: missing\nsrc/maindo/cli.maindo:52:30\n 51 |         name := if (== path \"-\") \"<stdin>\" else path\n 52 |         write (format-source (read-source-file path) name)\n    |                              ^\n 53 |         ^ nothing\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:52:30)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: cannot open source: missing\nsrc/maindo/cli.maindo:52:30\n 51 |         name := if (== path \"-\") \"<stdin>\" else path\n 52 |         write (format-source (read-source-file path) name)\n    |                              ^\n 53 |         ^ nothing\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:52:30)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -908,7 +908,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 1:7: expected ']'\n<stdin>:1:7\n 1 | value.[\n   |       ^\nSource trace\n  at parse (<stdin>:1:7)\n"
+      "stderr": "maindo: 1:6: index with xs.0 or xs.(i)\n<stdin>:1:6\n 1 | value.[\n   |      ^\nSource trace\n  at parse (<stdin>:1:6)\n"
     }
   ],
   "reader-incomplete-arrow-shape": [
@@ -935,27 +935,27 @@
   "format-layout": [
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = + 2 3\n]\n\nfun render (value = 42) {\n    echo (value), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = (+ 2 3)\n]\n\nfun render (value = 42) {\n    echo ((value)), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = + 2 3\n]\n\nfun render (value = 42) {\n    echo (value), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = (+ 2 3)\n]\n\nfun render (value = 42) {\n    echo ((value)), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = + 2 3\n]\n\nfun render (value = 42) {\n    echo (value), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = (+ 2 3)\n]\n\nfun render (value = 42) {\n    echo ((value)), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. maindo Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo (value)) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. maindo Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo ((value))) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. maindo Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo (value)) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. maindo Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo ((value))) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
       "stderr": ""
     }
   ],
@@ -1103,14 +1103,14 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: list index 1 out of range (size 0)\n<stdin>:1:1\n 1 | [].[1]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: list index 1 out of range (size 0)\n<stdin>:1:1\n 1 | [].1\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-negative-index": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: invalid index: expected a non-negative integer\n<stdin>:1:1\n 1 | [1].[-1]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: invalid index: expected a non-negative integer\n<stdin>:1:1\n 1 | [1].(-1)\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-record-key": [
@@ -1124,7 +1124,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: tuple index 2 out of range (size 2)\n<stdin>:1:1\n 1 | (pair 1 2).[2]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: tuple index 2 out of range (size 2)\n<stdin>:1:1\n 1 | (pair 1 2).2\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-undeclared-field": [
@@ -1194,14 +1194,14 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:61:57)\n  at stream-write (<builtin>/maindo/io.maindo:54:5)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:61:42)\n  at stream-write (<builtin>/maindo/io.maindo:54:5)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdout-read": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:62:28)\n  at stream-read (<builtin>/maindo/io.maindo:50:5)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/maindo/io.maindo:62:21)\n  at stream-read (<builtin>/maindo/io.maindo:50:5)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-eval-disabled": [
@@ -1738,7 +1738,7 @@
   "eval-detail-rethrow": [
     {
       "exit": 0,
-      "stdout": "raised 42\n<stdin>:1:15\n 1 | fun blow-up { raise 42 }\n   |               ^\n 2 | error := try { (blow-up) } catch caught { caught }\nStack trace (most recent call first)\n  at raise (<builtin>/maindo/errors.maindo:2:5)\n  at blow-up (<stdin>:1:15)\n  at Main (<stdin>:2:16)\n\ntrue\nlist index 1 out of range (size 0)\n<read>:2:1\n 1 | first := 0\n 2 | [].[(+ first 1)]\n   | ^\nStack trace (most recent call first)\n  at Main (<read>:2:1)\n  at Main (<stdin>:6:5)\n",
+      "stdout": "raised 42\n<stdin>:1:15\n 1 | fun blow-up { raise 42 }\n   |               ^\n 2 | error := try { (blow-up) } catch caught { caught }\nStack trace (most recent call first)\n  at raise (<builtin>/maindo/errors.maindo:2:5)\n  at blow-up (<stdin>:1:15)\n  at Main (<stdin>:2:16)\n\ntrue\nlist index 1 out of range (size 0)\n<read>:2:1\n 1 | first := 0\n 2 | [].(+ first 1)\n   | ^\nStack trace (most recent call first)\n  at Main (<read>:2:1)\n  at Main (<stdin>:6:5)\n",
       "stderr": ""
     }
   ],
@@ -1858,7 +1858,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: syntax index 3 out of range (size 1)\n<stdin>:1:1\n 1 | (read \"\").[3]\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: syntax index 3 out of range (size 1)\n<stdin>:1:1\n 1 | (read \"\").3\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-bad-class-name": [
@@ -1906,7 +1906,7 @@
   "text-api": [
     {
       "exit": 0,
-      "stdout": "characters: [#\"a\" #\"\u00e9\" #\"\u754c\" #\"\ud83d\ude42\"]\ncharacters empty: []\nconcat: \"a\u00e9\u754c\"\nconcat empty: \"\"\njoin-text char: \"a\u00e9\"\njoin-with: \"1\u2192two\u21923\u2192false\"\njoin-with empty: \"\"\nrepeat: \"\u00e9\u00e9\u00e9\"\nrepeat zero: \"\"\nslice: \"\u00e9l\"\nslice to end: \"llo\"\nslice clamped: \"h\u00e9llo\"\nslice reversed: \"\"\nslice empty: \"\"\nsplit: [\"a\" \"b\" \"\" \"c\"]\nsplit ends: [\"\" \"a\" \"\"]\nsplit empty: [\"\"]\nsplit multibyte: [\"a\" \"b\" \"\" \"c\"]\nsplit longer separator: [\"abc\"]\nsplit whole: [\"\" \"\"]\nfind: 6\nfind empty needle: 0\nfind missing: nothing\nfind in empty: nothing\nfind last: 2\ncontains: [true false true]\nstarts-with: [true false true false]\nends-with: [true false true true]\ntrim: \"a b\"\ntrim sides: [\"a  \" \"  a\"]\ntrim blank: [\"\" \"\"]\ntrim keeps non-ascii space: \"\u00a0a\u00a0\"\ncase: [\"hello \u00c4\u00d6 123\" \"HELLO \u00e4\u00f6 Z\" \"\"]\nreplace: \"a+b+c\"\nreplace growing: \"bbbbbb\"\nreplace multibyte: \"ueber ueber\"\nreplace at ends: \"a\"\nreplace missing: \"abc\"\nlines: [\"a\" \"b\" \"\" \"c\"]\nlines final newline: [\"a\"]\nlines empty: [[] [\"\"] [\"\"]]\nsort: [\"\" \"B\" \"a\" \"a\" \"ab\" \"b\" \"\u00e9\"]\nless-than: [true false true false]\ndrop-last: [\"ab\" \"\"]\ntrim-line-ending: [\"ab\" \"\"]\nitems: 4\nitems empty: []\nrecord order: (record [(a = 2) (b = 1) (\u00e9 = 3)])\ninterpolate: \"x1c\u00e9\"\nsplit: split-text expects a nonempty separator\nreplace: replace-text expects a nonempty text to replace\n",
+      "stdout": "characters: [(char \"a\") (char \"\u00e9\") (char \"\u754c\") (char \"\ud83d\ude42\")]\ncharacters empty: []\nconcat: \"a\u00e9\u754c\"\nconcat empty: \"\"\njoin-text char: \"a\u00e9\"\njoin-with: \"1\u2192two\u21923\u2192false\"\njoin-with empty: \"\"\nrepeat: \"\u00e9\u00e9\u00e9\"\nrepeat zero: \"\"\nslice: \"\u00e9l\"\nslice to end: \"llo\"\nslice clamped: \"h\u00e9llo\"\nslice reversed: \"\"\nslice empty: \"\"\nsplit: [\"a\" \"b\" \"\" \"c\"]\nsplit ends: [\"\" \"a\" \"\"]\nsplit empty: [\"\"]\nsplit multibyte: [\"a\" \"b\" \"\" \"c\"]\nsplit longer separator: [\"abc\"]\nsplit whole: [\"\" \"\"]\nfind: 6\nfind empty needle: 0\nfind missing: nothing\nfind in empty: nothing\nfind last: 2\ncontains: [true false true]\nstarts-with: [true false true false]\nends-with: [true false true true]\ntrim: \"a b\"\ntrim sides: [\"a  \" \"  a\"]\ntrim blank: [\"\" \"\"]\ntrim keeps non-ascii space: \"\u00a0a\u00a0\"\ncase: [\"hello \u00c4\u00d6 123\" \"HELLO \u00e4\u00f6 Z\" \"\"]\nreplace: \"a+b+c\"\nreplace growing: \"bbbbbb\"\nreplace multibyte: \"ueber ueber\"\nreplace at ends: \"a\"\nreplace missing: \"abc\"\nlines: [\"a\" \"b\" \"\" \"c\"]\nlines final newline: [\"a\"]\nlines empty: [[] [\"\"] [\"\"]]\nsort: [\"\" \"B\" \"a\" \"a\" \"ab\" \"b\" \"\u00e9\"]\nless-than: [true false true false]\ndrop-last: [\"ab\" \"\"]\ntrim-line-ending: [\"ab\" \"\"]\nitems: 4\nitems empty: []\nrecord order: (record [(a = 2) (b = 1) (\u00e9 = 3)])\ninterpolate: \"x1c\u00e9\"\nsplit: split-text expects a nonempty separator\nreplace: replace-text expects a nonempty text to replace\n",
       "stderr": ""
     }
   ],
@@ -1991,7 +1991,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: 1:6: Char literal expects one Unicode scalar value\n<stdin>:1:6\n 1 | echo #\"ab\"\n   |      ^\nSource trace\n  at parse (<stdin>:1:6)\n"
+      "stderr": "maindo: 1:6: a Char is written (char \"a\")\n<stdin>:1:6\n 1 | echo #\"a\"\n   |      ^\nSource trace\n  at parse (<stdin>:1:6)\n"
     }
   ],
   "reader-type-argument-location": [
@@ -2070,7 +2070,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --ast does not accept build options\nsrc/maindo/cli.maindo:88:9\n 87 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir options.link-ir)) {\n 88 |         fail \"--ast does not accept build options\"\n    |         ^\n 89 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:88:9)\n  at Cli (src/maindo/cli.maindo:110:5)\n",
+      "stderr": "maindo: --ast does not accept build options\nsrc/maindo/cli.maindo:95:9\n 94 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir options.link-ir)) {\n 95 |         fail \"--ast does not accept build options\"\n    |         ^\n 96 |     }\nStack trace (most recent call first)\n  at dispatch (src/maindo/cli.maindo:95:9)\n  at Cli (src/maindo/cli.maindo:118:5)\n",
       "artifacts": {
         "out": null
       }
@@ -2161,8 +2161,8 @@
   "errors-catch-runtime": [
     {
       "exit": 1,
-      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:11:13\n 10 | echo (try { check-type \"text\" Number } catch error { error })\n 11 | fun inner { [].[0] }\n    |             ^\n 12 | echo (try { try { (inner) } catch error { raise error } } catch error { error-details error })\nStack trace (most recent call first)\n  at inner (<stdin>:11:13)\n  at Main (<stdin>:12:19)\n\n('runtime-error = \"list index 0 out of range (size 0)\")\n",
-      "stderr": "maindo: integer division by zero\n<stdin>:14:13\n 13 | echo (try { eval \"[].[0]\" } catch error { error })\n 14 | echo (try { number-floor-divide 1 0 } catch error { \"caught a fault\" })\n    |             ^\nStack trace (most recent call first)\n  at Main (<stdin>:14:13)\n"
+      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:11:13\n 10 | echo (try { check-type \"text\" Number } catch error { error })\n 11 | fun inner { [].0 }\n    |             ^\n 12 | echo (try { try { (inner) } catch error { raise error } } catch error { error-details error })\nStack trace (most recent call first)\n  at inner (<stdin>:11:13)\n  at Main (<stdin>:12:19)\n\n('runtime-error = \"list index 0 out of range (size 0)\")\n",
+      "stderr": "maindo: integer division by zero\n<stdin>:14:13\n 13 | echo (try { eval \"[].0\" } catch error { error })\n 14 | echo (try { number-floor-divide 1 0 } catch error { \"caught a fault\" })\n    |             ^\nStack trace (most recent call first)\n  at Main (<stdin>:14:13)\n"
     }
   ],
   "errors-overflow-fault": [
@@ -2296,7 +2296,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: expected Int, got (| Int String)\n<stdin>:11:14\n 10 | echo (length numbers)\n 11 | first Int := mixed.[0]\n    |              ^\nSource trace\n  at type check (<stdin>:11:14)\n"
+      "stderr": "maindo: expected Int, got (| Int String)\n<stdin>:11:14\n 10 | echo (length numbers)\n 11 | first Int := mixed.0\n    |              ^\nSource trace\n  at type check (<stdin>:11:14)\n"
     }
   ],
   "types-variable-union": [

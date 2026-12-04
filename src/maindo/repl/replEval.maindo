@@ -128,7 +128,7 @@ fun select-module line String -> (| Boolean Nothing) {
 ; reload, use and include act on the session, not on the selected module.
 fun session-command input String -> Boolean {
     words := split-text (trim-text input) " "
-    one-of words.[0] ["reload" "use" "include"]
+    one-of words.0 ["reload" "use" "include"]
 }
 
 ; Evaluate in the connected program, or locally when there is none. Input
@@ -154,7 +154,7 @@ fun evaluate input String -> Boolean {
 ; Serve scope to HTTP clients. Requests run when the program reaches a
 ; checkpoint, such as waiting for terminal input or calling repl-poll.
 fun start-http-repl port Int scope Environment -> Int {
-    $serve-http-repl port (lambda source String -> Boolean { evaluate-in scope source })
+    $serve-http-repl port #source String -> Boolean { evaluate-in scope source }
 }
 
 ; HTTP clients evaluate through this handler. The terminal REPL replaces it
@@ -164,7 +164,7 @@ http-handler (&+ (String -> Boolean)) := &+ evaluate
 fun handle-http-input handler (String -> Boolean) -> Nothing { http-handler @= handler }
 
 fun serve-local-repl-over-http port Int -> Int {
-    $serve-http-repl port (lambda source String -> Boolean { (@ http-handler) source })
+    $serve-http-repl port #source String -> Boolean { (@ http-handler) source }
 }
 
 fun quit-command line String -> Boolean { one-of line ["q" "quit"] }

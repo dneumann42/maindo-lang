@@ -10,7 +10,7 @@ fun editor-face text String state EditorState width Number rows Number active Bo
     lines := split-text text "\n"
     result := []
     for index (range start (LayoutResolve.smaller (length lines) (+ start rows))) {
-        value := lines.[index]
+        value := lines.(index)
         current := and active (== (+ index 1) line)
         column := if current (- caret (line-start text caret)) else 0
         offset := if current (editor-offset value column width) else 0
@@ -48,12 +48,12 @@ fun editor-widget name String id String value &+String state EditorState width N
         emits changed
         emits committed
         emits editor-command
-        face = (lambda app node {
+        face = #app node {
             editor-face (@ value) state width rows (focused app node.key) placeholder
-        })
-        caret = (lambda app node {
+        }
+        caret = #app node {
             if (focused app node.key) (editor-caret-cell (@ value) state width rows read-only) else nothing
-        })
+        }
         event key-event delivery {
             editor-key (EditorContext delivery id value state rows read-only (input-payload delivery)) keymap
         }
@@ -124,7 +124,7 @@ fun editor-hit delivery EventDelivery text String state EditorState width Number
     start := editor-scroll text state rows
     lines := split-text text "\n"
     row := choice-index (+ start (// (- input.y bounds.y) 1)) (length lines)
-    line := lines.[row]
+    line := lines.(row)
     caret-line := - (length (split-text (slice-text text 0 caret) "\n")) 1
     column := if (== row caret-line) (- caret (line-start text caret)) else -1
     offset := if (>= column 0) (editor-offset line column width) else 0
@@ -135,7 +135,7 @@ fun editor-hit delivery EventDelivery text String state EditorState width Number
         index += 1
     }
     position := index
-    for prior (range 0 row) { position += + 1 (length lines.[prior]) }
+    for prior (range 0 row) { position += + 1 (length lines.(prior)) }
     position
 }
 
@@ -192,8 +192,8 @@ fun rope-sync source Rope before String after String {
     lo := 0
     old-end := length old
     new-end := length new
-    while (and (< lo old-end) (< lo new-end) (== old.[lo] new.[lo])) { lo += 1 }
-    while (and (> old-end lo) (> new-end lo) (== old.[(- old-end 1)] new.[(- new-end 1)])) {
+    while (and (< lo old-end) (< lo new-end) (== old.(lo) new.(lo))) { lo += 1 }
+    while (and (> old-end lo) (> new-end lo) (== old.(- old-end 1) new.(- new-end 1))) {
         old-end -= 1
         new-end -= 1
     }

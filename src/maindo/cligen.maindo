@@ -18,7 +18,7 @@ method matches-option self CliOption argument String -> Boolean {
 fun make-option key String names (List String) label (| String Nothing) description String -> CliOption {
     struct switch-class (
         record [
-            key         = symbol key
+            key         = (symbol key)
             names       = names
             label       = label
             description = description
@@ -38,7 +38,7 @@ fun option key String names (List String) label String description String -> Cli
 fun operand key String label String description String {
     struct operand-class (
         record [
-            key         = symbol key
+            key         = (symbol key)
             label       = label
             description = description
         ]
@@ -65,8 +65,8 @@ fun parse switches (List CliOption) operands (List CliOperand) \
         argument := (next)
         when (or (== argument nothing) (== argument "--")) {
             ^ record [
-                values = record values
-                rest   = into-list next
+                values = (record values)
+                rest   = (into-list next)
             ]
         }
         spec := find-option switches argument
@@ -88,7 +88,7 @@ fun parse switches (List CliOption) operands (List CliOperand) \
             when (not (< position (length operands))) {
                 fail (interpolate "unexpected argument " (to-source argument))
             }
-            slot     := operands.[position]
+            slot     := operands.(position)
             values   @= append (move values) (slot.key = (move argument))
             position @= + position 1
         }
@@ -151,6 +151,6 @@ fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
 }
 
 command command-line block {
-    when (or (== (length block) 0) (not (== block.[0] 'do))) { ^ fail "command-line expects a block" }
+    when (or (== (length block) 0) (not (== block.0 'do))) { ^ fail "command-line expects a block" }
     `(std.Cligen.make-parser [~@(block-forms block)])
 }

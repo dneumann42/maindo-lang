@@ -1,5 +1,5 @@
 fun first values (List Number) -> Number {
-    values.[0]
+    values.0
 }
 numbers (List Number) := [42 43]
 result Number := (first numbers)

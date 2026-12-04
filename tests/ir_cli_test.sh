@@ -190,8 +190,8 @@ grep -Fx '; keep this comment' "$fixture/formatted" >/dev/null
 grep -Fx 'x         := + 2 3' "$fixture/formatted" >/dev/null
 grep -Fx 'long-name := record [' "$fixture/formatted" >/dev/null
 grep -Fx '    a     = 1' "$fixture/formatted" >/dev/null
-grep -Fx '    width = + 2 3' "$fixture/formatted" >/dev/null
-grep -Fx '    echo (value), echo (value = 20)' "$fixture/formatted" >/dev/null
+grep -Fx '    width = (+ 2 3)' "$fixture/formatted" >/dev/null
+grep -Fx '    echo ((value)), echo (value = 20)' "$fixture/formatted" >/dev/null
 grep -F ' \' "$fixture/formatted" >/dev/null
 awk 'length > 79 { exit 1 }' "$fixture/formatted"
 
@@ -235,7 +235,7 @@ cat > "$fixture/types.maindo" <<'MAINDO'
 generic choose Object Object -> Object
 method choose left Number right Number { + left right }
 method choose left Number right String { right }
-method choose left (List Number) right Number { + left.[0] right }
+method choose left (List Number) right Number { + left.0 right }
 method choose left right Boolean { right }
 method choose left Object right { nothing }
 
@@ -254,7 +254,7 @@ assert (== (choose [40] 2) 42)
 assert (== (choose "text" true) true)
 assert (== (apply-one identity "text") "text")
 assert (== (decrement (apply-one identity 43)) 42)
-assert (== (greetings).[0] "Hello")
+assert (== (greetings).0 "Hello")
 assert (== (to-text (List (List Number))) "(List (List Number))")
 assert (supports 40 choose)
 MAINDO
@@ -300,7 +300,7 @@ value Number := 42
 ; Evaluated code may assign a binding it receives only a value of its type.
 caught := try { eval "value @= \"text\"" } catch error { error }
 unless (is caught Tuple) { fail "expected an eval error" }
-assert (== caught.[0] 'runtime-error)
+assert (== caught.0 'runtime-error)
 assert (== value 42)
 MAINDO
 

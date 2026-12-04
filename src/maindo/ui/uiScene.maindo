@@ -21,7 +21,7 @@ fun widget-node widget Widget metrics (String Number -> Extent) -> Node {
     node.children @= move children
     when (and (== node.content nothing) (== (length node.children) 0) (not (== widget.text ""))) {
         text := widget.text
-        node.content @= lambda width { metrics text width }
+        node.content @= #width { metrics text width }
     }
     node
 }
@@ -50,7 +50,7 @@ fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounte
         next-key := child-key key child index
         when (one-of next-key keys) { fail (interpolate "Duplicate widget key " next-key) }
         keys @= append (move keys) next-key
-        children @= append (move children) (mount child placed.children.[index] next-key child-shift)
+        children @= append (move children) (mount child placed.children.(index) next-key child-shift)
         index += 1
     }
     Mounted key widget bounds (move children)
@@ -61,7 +61,7 @@ fun run-layout-hooks app Ui node Mounted parents (List Mounted) {
     for parent (items parents) { route @= append (move route) parent }
     callback := node.widget.after-layout
     when (not (== callback nothing)) {
-        with-route app route false (lambda { callback app node })
+        with-route app route false #{ callback app node }
     }
     for child (items node.children) { run-layout-hooks app child route }
     nothing
@@ -192,14 +192,14 @@ fun order-overlays app Ui {
 }
 
 fun overlay-key entries (List OverlayEntry) -> String {
-    if (== (length entries) 0) "" else entries.[(- (length entries) 1)].key
+    if (== (length entries) 0) "" else entries.(- (length entries) 1).key
 }
 
 fun update-overlay-focus app Ui previous (List OverlayEntry) {
     index := length previous
     while (> index 0) {
         index -= 1
-        old := previous.[index]
+        old := previous.(index)
         when (and old.spec.modal (not (is-overlay app old.key))) {
             set-focus app (if (== (find-widget app old.return-focus) nothing) "" else old.return-focus)
         }
@@ -209,7 +209,7 @@ fun update-overlay-focus app Ui previous (List OverlayEntry) {
         root := find-widget app modal.key
         when (and (not (== root nothing)) (== (length (widget-path root (@ app.focus))) 0)) {
             ordered := tab-order (focusables app root)
-            set-focus app (if (== (length ordered) 0) root.key else ordered.[0].key)
+            set-focus app (if (== (length ordered) 0) root.key else ordered.0.key)
         }
     }
     nothing
@@ -246,7 +246,7 @@ fun frame app Ui root Widget viewport Viewport metrics (String Number -> Extent)
 }
 
 fun render-checked driver UiDriver app Ui view WidgetLike -> Mounted {
-    metrics := lambda text width { measure-text driver text width }
+    metrics := #text width { measure-text driver text width }
     tree := frame app (to-widget view) (driver-viewport driver) metrics
     present driver app tree
     tree

@@ -96,7 +96,7 @@ TEST_SUITE("Reader")
         const auto ast = Read(R"maindo(
             ;; Leading comment
             command pick xs {
-                x := or xs.[0] \
+                x := or xs.0 \
                         nothing
                 echo 'else, ^ eval x ; trailing comment
             }
@@ -135,7 +135,7 @@ TEST_SUITE("Reader")
         CHECK(type_text(*leading_body.annotation) == "String");
         CHECK(leading_body.children.at(1).children.at(0).lexeme == "return");
 
-        const auto applied = Read("fun first values (List Number) -> (| Number Nothing) { values.[0] }");
+        const auto applied = Read("fun first values (List Number) -> (| Number Nothing) { values.0 }");
         const auto &definition = applied.children.at(1).children;
         const auto &applied_body = definition.at(4);
         REQUIRE(applied_body.annotation);
@@ -172,7 +172,7 @@ TEST_SUITE("Reader")
         REQUIRE(member_call.children.size() == 1);
         CHECK(member_call.children.front() == member);
 
-        for (auto source : {"xs.[0]", "xs.[record.index]"})
+        for (auto source : {"xs.0", "xs.(record.index)"})
         {
             const auto path = Read(source).children.at(1);
             CHECK(path.children.at(0).lexeme == "[]");
@@ -180,6 +180,61 @@ TEST_SUITE("Reader")
             REQUIRE(call.children.size() == 1);
             CHECK(call.children.front() == path);
         }
+    }
+
+    TEST_CASE("indexes with a literal position or a parenthesized expression")
+    {
+        const auto chained = Read("xs.0.1").children.at(1);
+        CHECK(chained.children.at(0).lexeme == "[]");
+        CHECK(chained.children.at(2).type == Node::Type::Number);
+        CHECK(chained.children.at(2).lexeme == "1");
+        CHECK(chained.children.at(1).children.at(0).lexeme == "[]");
+        CHECK(chained.children.at(1).children.at(2).lexeme == "0");
+
+        const auto computed = Read("xs.(- n 1)").children.at(1);
+        CHECK(computed.children.at(0).lexeme == "[]");
+        CHECK(computed.children.at(2).children.at(0).lexeme == "-");
+        CHECK(Read("xs.(i)").children.at(1).children.at(2).lexeme == "i");
+
+        CHECK_THROWS_WITH(Read("xs.[0]"), "1:3: index with xs.0 or xs.(i)");
+        CHECK_THROWS_WITH(Read("xs.0a"), "1:5: expected a delimiter after index");
+    }
+
+    TEST_CASE("reads a list literal term by term")
+    {
+        const auto mixed = Read("[a = 1 b]").children.at(1);
+        REQUIRE(mixed.children.size() == 3);
+        CHECK(mixed.children.at(1).lexeme == "=");
+        CHECK(mixed.children.at(1).children.at(2).lexeme == "1");
+        CHECK(mixed.children.at(2).lexeme == "b");
+
+        CHECK(Read("[a b, c d]").children.at(1).children.size() == 5);
+        CHECK(Read("[a\n b\n c]").children.at(1).children.size() == 4);
+
+        const auto typed = Read("[x Int = 0, y Int]").children.at(1);
+        REQUIRE(typed.children.size() == 4);
+        REQUIRE(typed.children.at(1).children.at(1).annotation);
+        CHECK(type_text(*typed.children.at(1).children.at(1).annotation) == "Int");
+
+        CHECK_THROWS(Read("[= 1]"));
+        CHECK_THROWS(Read("[a =]"));
+        CHECK_THROWS_WITH(Read("[^ a]"), "1:2: '^' belongs in a block, not a list");
+    }
+
+    TEST_CASE("parentheses always call")
+    {
+        const auto twice = Read("((f))").children.at(1);
+        REQUIRE(twice.children.size() == 1);
+        REQUIRE(twice.children.at(0).children.size() == 1);
+        CHECK(twice.children.at(0).children.at(0).lexeme == "f");
+
+        const auto applied = Read("((make-adder 1) 41)").children.at(1);
+        REQUIRE(applied.children.size() == 2);
+        CHECK(applied.children.at(0).children.at(0).lexeme == "make-adder");
+
+        CHECK(Read("([1])").children.at(1).children.size() == 1);
+        CHECK(Read("((List Int))").children.at(1).type == Node::Type::TypeLiteral);
+        CHECK_THROWS_WITH(Read("#\"a\""), "1:1: a Char is written (char \"a\")");
     }
 
     TEST_CASE("does not consume infix type chains as block annotations")
@@ -259,7 +314,7 @@ TEST_SUITE("Reader")
         CHECK_THROWS(Read("[)"));
         CHECK_THROWS(Read("{"));
         CHECK_THROWS(Read("x :="));
-        CHECK_THROWS(Read("x.[]"));
+        CHECK_THROWS(Read("x.()"));
         CHECK_THROWS(Read("^"));
         CHECK_THROWS(Read("'"));
         CHECK_THROWS(Read("\"unterminated"));
@@ -314,11 +369,11 @@ TEST_CASE("Reader regressions")
     CHECK(Read("\xEF\xBB\xBF" "echo 1").children.at(1).children.at(0).lexeme == "echo");
 
     // Parse errors point at the construct; columns count characters.
-    CHECK_THROWS_WITH(Read("echo #\"ab\""), "1:6: Char literal expects one Unicode scalar value");
+    CHECK_THROWS_WITH(Read("echo #\"a\""), "1:6: a Char is written (char \"a\")");
     CHECK_THROWS_WITH(Read("x := (List y z w)"), "1:12: expected a type argument in List");
     CHECK_THROWS_WITH(Read("echo \"abc\n\n"), "1:6: unterminated string");
     CHECK_THROWS_WITH(Read("echo (1 2\n\n"), "1:6: expected ')'");
     CHECK_THROWS_WITH(Read("echo [1 2\n"), "1:6: expected ']'");
     CHECK_THROWS_WITH(Read("echo \"\\(1\n"), "1:7: expected ')'");
-    CHECK_THROWS_WITH(Read("echo \"\xC3\xA9\" #\"ab\""), "1:10: Char literal expects one Unicode scalar value");
+    CHECK_THROWS_WITH(Read("echo \"\xC3\xA9\" #\"a\""), "1:10: a Char is written (char \"a\")");
 }

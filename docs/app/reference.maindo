@@ -167,9 +167,9 @@ rules := record [
     width = 26
     indent = 2
     compact-width = 0
-    compact = (lambda part { false })
+    compact = #part { false }
     align-width = 0
-    align = (lambda part { nothing })
+    align = #part { nothing }
     remove-parens = false
 ]
 custom := format-source-with raw \"<example>\" rules
@@ -219,7 +219,7 @@ print custom
         Handbook.example "source := read-source-file \"-\"
 tree := source-parts source \"<example>\"
 assert (== tree.kind \"root\")
-assert (== tree.children.[0].kind \"comment\")
+assert (== tree.children.0.kind \"comment\")
 assert (same-source-syntax source \"echo 42\\n\")
 assert (not (same-source-syntax source \"echo 43\\n\"))
 assert (== (text-column \"abc\" 4) 7)
@@ -248,7 +248,7 @@ assert (== (text-column \"abc\" 4) 7)
 
         Handbook.example "form := '(+ amount 2)
 assert (== (length form) 3)
-assert (== (syntax-symbol-name form.[1]) \"amount\")
+assert (== (syntax-symbol-name form.1) \"amount\")
 field := field-specification '(amount Number)
 assert (== field [(symbol \"amount\") Number])
 entry := pair (symbol \"amount\") 42
@@ -526,7 +526,7 @@ assert (== (try { raise-value 42 } catch value { value }) 42)
         }
 
         p {
-            code { "text.[i]" }
+            code { "text.(i)" }
             " and "
             code { "length text" }
             " each scan the string. To visit every character, iterate with "
@@ -540,7 +540,7 @@ assert (== (try { raise-value 42 } catch value { value }) 42)
 
         Handbook.example "text := \"  Grüße, Welt\\r\\nzweite Zeile\\n\"
 assert (== (lines text) [\"  Grüße, Welt\" \"zweite Zeile\"])
-first := trim-text (lines text).[0]
+first := trim-text (lines text).0
 assert (== first \"Grüße, Welt\")
 assert (== (split-text first \", \") [\"Grüße\" \"Welt\"])
 assert (== (split-text \",a,\" \",\") [\"\" \"a\" \"\"])
@@ -553,8 +553,8 @@ assert (== (uppercase \"grüße\") \"GRüßE\")
 assert (== (replace-text first \"Welt\" \"world\") \"Grüße, world\")
 assert (== (repeat-text \"ab\" 3) \"ababab\")
 assert (== (sort-text [\"b\" \"a\" \"B\"]) [\"B\" \"a\" \"b\"])
-assert (== (characters \"aé\") [#\"a\" #\"é\"])
-assert (== (concat-text [\"a\" #\"é\" \"!\"]) \"aé!\")
+assert (== (characters \"aé\") [(char \"a\") (char \"é\")])
+assert (== (concat-text [\"a\" (char \"é\") \"!\"]) \"aé!\")
 "
     }))
 
@@ -571,7 +571,7 @@ assert (== (concat-text [\"a\" #\"é\" \"!\"]) \"aé!\")
             "In "
             code { "evaluate-first (+ base 2)" }
             ", "
-            code { "arguments.[0]" }
+            code { "arguments.0" }
             " is the syntax for "
             code { "+ base 2" }
             ". The command returns it unchanged, so the expression is compiled at the "
@@ -580,7 +580,7 @@ assert (== (concat-text [\"a\" #\"é\" \"!\"]) \"aé!\")
             " resolves there."
         }
 
-        Handbook.example "command evaluate-first arguments... { arguments.[0] }
+        Handbook.example "command evaluate-first arguments... { arguments.0 }
 base := 40
 assert (== (evaluate-first (+ base 2)) 42)
 " "{\"no_eval\": true}"
@@ -731,7 +731,7 @@ assert (== (environment-names environment) [(symbol \"value\")])
 
         Handbook.example "cell := &+ 40
 alias := check-type (eval \"cell\") &+Number
-callback := check-type (eval \"lambda value { + value 2 }\") (Number -> Object)
+callback := check-type (eval \"#value { + value 2 }\") (Number -> Object)
 alias @= (check-type (callback (@ cell)) Number)
 assert (== (@ cell) 42)
 "
@@ -756,8 +756,8 @@ assert (== (@ cell) 42)
 
         Handbook.example "result := try { eval \"missing-name\" } catch error { error }
 unless (is result Tuple) { fail \"expected an eval error\" }
-assert (== result.[0] 'runtime-error)
-assert (== result.[1] \"unknown name: missing-name\")
+assert (== result.0 'runtime-error)
+assert (== result.1 \"unknown name: missing-name\")
 "
 
         Handbook.subheading "evaluation-compiler-and-troubleshooting" "Compiler and troubleshooting"
@@ -816,7 +816,7 @@ assert (== caught 42)
 assert (== report later)
 assert (and (is report String) (starts-with report \"raised 42\"))
 
-bad-index := try { [].[1] } catch value { value }
+bad-index := try { [].1 } catch value { value }
 assert (== bad-index \"list index 1 out of range (size 0)\")
 details := error-details bad-index
 assert (and (is details String) (is bad-index String) (starts-with details bad-index))
@@ -972,7 +972,7 @@ assert (is (&+ 1) OwningReference)
 
         p {
             "Use "
-            code { "class Point Self.x Number Self.y Number" }
+            code { "class Point [x Number, y Number]" }
             " when you only want to describe the fields. Any record or struct with numeric "
             "values in both fields satisfies "
             code { "Point" }
@@ -980,7 +980,7 @@ assert (is (&+ 1) OwningReference)
         }
 
         Handbook.example "struct Vec3 x Number y Number z Number
-class Point Self.x Number Self.y Number
+class Point [x Number, y Number]
 
 method + self Vec3 other Vec3 -> Vec3 {
     Vec3 (+ self.x other.x) (+ self.y other.y) (+ self.z other.z)
@@ -1022,9 +1022,10 @@ labels (Record String String) := record [(\"name\" = \"Vec3\")]
             code { "characters" }
             " to return Unicode characters in order and "
             code { "size" }
-            " to return their count. Write a field requirement as "
-            code { "Self.field ClassName" }
-            "."
+            " to return their count. List field requirements in brackets after the "
+            "name and operation requirements after them, as in "
+            code { "class Shape [x Number, y Number] area" }
+            ". A class has no constructor, so its fields take no defaults."
         }
 
         p {
@@ -1283,14 +1284,14 @@ echo (measure sample)
 
         Handbook.example "generic measure Object -> Object
 meter := make-class \"Meter\" [] [
-    (method-entry measure (lambda self { (check-type self Record).value }))
+    (method-entry measure #self { (check-type self Record).value })
 ]
 ; The compiler knows values of classes built at runtime only as Object, so
 ; calls reach its methods through the generic as a value.
 fun send operation Generic value { operation value }
 sample := struct meter (record [value = 40])
 assert (== (send measure sample) 40)
-register-method meter measure (lambda self { + (check-type (check-type self Record).value Number) 2 })
+register-method meter measure #self { + (check-type (check-type self Record).value Number) 2 }
 assert (== (send measure sample) 42)
 "
 
@@ -1306,7 +1307,7 @@ assert (== (send measure sample) 42)
         Handbook.example "generic summarize Object Object -> String
 method summarize left Number right Number { tostring (+ left right) }
 method summarize left (List Number) right Number {
-    tostring (+ left.[0] right)
+    tostring (+ left.0 right)
 }
 method summarize left right String { right }
 assert (== (summarize 40 2) \"42\")
@@ -1487,7 +1488,11 @@ line_form           = [ \"^\", line_spacing ], term, line_spacing,
 
 block               = [ \"->\", line_spacing, type_term, line_spacing ],
                       \"{\", sequence, \"}\" ;
-list_literal        = \"[\", sequence, \"]\" ;
+list_literal        = \"[\", list_spacing, { list_item, list_spacing }, \"]\" ;
+list_item           = term, [ list_spacing, [ type_term, list_spacing ],
+                      postfix_symbol, list_spacing, term ] ;
+list_spacing        = { line_spacing_item | newline | \",\" } ;
+postfix_symbol      = ? a symbol registered as a postfix command ? ;
 parenthesized       = \"(\", spacing, [ delimited_form ], \")\" ;
 delimited_form      = [ \"^\", spacing ], term, spacing, { term, spacing } ;
 
@@ -1504,13 +1509,12 @@ type_term           = type_capital | type_application | reference_type
                     | \"(\", spacing, ( \"&\" | \"|\" ), spacing, type_parameters, spacing, \")\" ;
 type_capital        = ? capitalized member name ? ;
 primary             = parenthesized | block | list_literal | quote
-                    | string | char_literal | number | symbol | type_literal ;
+                    | string | number | symbol | type_literal ;
 quote               = \"'\", line_spacing, term ;
-suffix              = \".\", ( member_name | \"[\", spacing, delimited_form, \"]\" ) ;
+suffix              = \".\", ( member_name | digits
+                           | \"(\", spacing, delimited_form, \")\" ) ;
 
 string              = '\"', { string_character | escape | interpolation }, '\"' ;
-char_literal        = '#\"', ( string_character | escape ), '\"' ;
-                      (* The decoded value must be one Unicode scalar. *)
 interpolation       = \"\\(\", spacing, delimited_form, \")\" ;
 escape              = \"\\\", ( \"0\" | \"n\" | \"r\" | \"t\" | '\"' | \"\\\" ) ;
 string_character    = ? any source character except double quote and backslash ? ;
@@ -1557,10 +1561,14 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
 
    Reader interpretation
    Programs and blocks produce (do ...). A line with one term produces that
-   term. A line with multiple terms produces a call. Parentheses produce an
-   explicit list, with a single list-valued term serving as grouping.
-   A bracket literal produces (list ...). Its plain terms are separate items.
-   A return or postfix call within a bracket literal contributes one item.
+   term. A line with multiple terms produces a call. Parentheses always
+   produce a call, so (f) calls f and ((f)) calls the result of (f). Only a
+   parenthesized compound type, as in ((List Number)), stays that type.
+   A bracket literal produces (list ...) with one item per term. Commas and
+   newlines in it only separate terms. A postfix command between two terms
+   joins them into one item, as in [a = 1 b], which holds (= a 1) and b.
+   A Char is built
+   with (char \"a\"), which the compiler turns into a constant.
 
    If the second term is a symbol registered as a postfix command, the reader
    requires at least one term on the right and rewrites the form to
@@ -1579,11 +1587,16 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    Supplied expressions run in call order. Missing defaults run in parameter
    order in the procedure scope, with earlier parameters already bound.
    = only builds pairs; compare values with (== left right).
+   A term starting with # reads as (lambda parameters... body): #x { body },
+   #{ body }, or #x Number (y = 1) -> Number { body }. The parameters stay on
+   the line of the #, and the block ends the term, so terms after it belong
+   to the enclosing form. # inside a symbol, as in a#b, is part of the name.
    At definition sites, a parameter is a name optionally followed by a
    class expression, as in (fun first values (List Number) body).
 
-   Quotation produces (quote term). Indexing produces ([] receiver index),
-   and member access produces (. receiver name). An interpolated string
+   Quotation produces (quote term). Indexing produces ([] receiver index):
+   xs.0 for a literal position and xs.(expression) for any other index.
+   Member access produces (. receiver name). An interpolated string
    produces (interpolate ...) with literal segments and embedded expressions
    in source order. Command names such as command, fun, lambda, and if are
    ordinary symbols at the reader level. *)

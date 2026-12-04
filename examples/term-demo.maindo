@@ -170,72 +170,68 @@ echo "Cursor and clearing demo finished."
 ; 4. Raw mode, single-byte reads, and parsed keys
 ; ---------------------------------------------------------------------------
 section "4. Raw mode and key reading"
-(
-    with-raw-mode (
-        lambda {
-            if (raw-mode-active) {
-                (clear-screen)
-                echo-styled (join-style bright-yellow bold) "RAW MODE"
-                echo \
-                    "Press two plain keys for read-byte/read-char, then arrows move @ (q quits)."
-                arrow-name := key-sequence-name "[A"
-                echo (interpolate "  key-sequence-name [A] -> " arrow-name)
+with-raw-mode #{
+    if (raw-mode-active) {
+        (clear-screen)
+        echo-styled (join-style bright-yellow bold) "RAW MODE"
+        echo \
+            "Press two plain keys for read-byte/read-char, then arrows move @ (q quits)."
+        arrow-name := key-sequence-name "[A"
+        echo (interpolate "  key-sequence-name [A] -> " arrow-name)
 
-                first := (read-byte)
-                echo (
-                    interpolate "  read-byte -> " (to-source first) " name="
-                        (key-name first)
-                )
-                second := (read-char)
-                echo (
-                    interpolate "  read-char -> " (to-source second) " name="
-                        (key-name second)
-                )
-                pause 0.5, (clear-screen)
-                echo \
-                    "Arrows move the marker; letters are echoed as key names. q quits."
+        first := (read-byte)
+        echo (
+            interpolate "  read-byte -> " (to-source first) " name="
+                (key-name first)
+        )
+        second := (read-char)
+        echo (
+            interpolate "  read-char -> " (to-source second) " name="
+                (key-name second)
+        )
+        pause 0.5, (clear-screen)
+        echo \
+            "Arrows move the marker; letters are echoed as key names. q quits."
 
-                row  @= 12
-                col  := 20
-                done := false
-                while (not done) {
-                    key     := (read-key)
-                    old-row := row
-                    old-col := col
-                    cond {
-                        (== key.name "up")     = { row @= - row 1 }
-                        (== key.name "down")   = { row @= + row 1 }
-                        (== key.name "left")   = { col @= - col 1 }
-                        (== key.name "right")  = { col @= + col 1 }
-                        (== key.name "q")      = { done @= true }
-                        (== key.name "eof")    = { done @= true }
-                        (== key.name "ctrl-c") = { done @= true }
-                        (== key.name "ctrl-d") = { done @= true }
-                        true                  = nothing
-                    }
-                    when (< row 3) { row @= 3 }
-                    when (> row 22) { row @= 22 }
-                    when (< col 2) { col @= 2 }
-                    when (> col 60) { col @= 60 }
+        row  @= 12
+        col  := 20
+        done := false
+        while (not done) {
+            key     := (read-key)
+            old-row := row
+            old-col := col
+            cond {
+                (== key.name "up")     = { row @= - row 1 }
+                (== key.name "down")   = { row @= + row 1 }
+                (== key.name "left")   = { col @= - col 1 }
+                (== key.name "right")  = { col @= + col 1 }
+                (== key.name "q")      = { done @= true }
+                (== key.name "eof")    = { done @= true }
+                (== key.name "ctrl-c") = { done @= true }
+                (== key.name "ctrl-d") = { done @= true }
+                true                  = nothing
+            }
+            when (< row 3) { row @= 3 }
+            when (> row 22) { row @= 22 }
+            when (< col 2) { col @= 2 }
+            when (> col 60) { col @= 60 }
 
-                    (save-cursor)
-                    move-cursor old-row old-col
-                    print " ", move-cursor row col
-                    print-styled (join-style bright-green bold) "@"
-                    move-cursor 1 1, (clear-line)
-                    print (
-                        interpolate "key=\(key.name) text=\(
-                            to-source key.text
-                        ) pos=\(row),\(col)  q=quit"
-                    )
-                    (restore-cursor)
-                }
-                (reset-style), (clear-screen), (cursor-home)
-                echo "Raw mode restored."
-            } else { echo "No TTY: interactive key demo skipped." }
+            (save-cursor)
+            move-cursor old-row old-col
+            print " ", move-cursor row col
+            print-styled (join-style bright-green bold) "@"
+            move-cursor 1 1, (clear-line)
+            print (
+                interpolate "key=\(key.name) text=\(
+                    to-source key.text
+                ) pos=\(row),\(col)  q=quit"
+            )
+            (restore-cursor)
         }
-    )
-)
+        (reset-style), (clear-screen), (cursor-home)
+        echo "Raw mode restored."
+    } else { echo "No TTY: interactive key demo skipped." }
+}
 
 session := (enter-raw-mode)
 if session {

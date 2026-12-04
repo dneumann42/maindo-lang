@@ -1,5 +1,5 @@
 command maybe forms... {
     when (== (length forms) 0) { ^ 41 }
-    forms.[0]
+    forms.0
 }
 echo (+ (maybe) (maybe 1))

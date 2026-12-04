@@ -5,6 +5,6 @@ fun raise value {
 command try body keyword name handler {
     when (not (== keyword 'catch)) { ^ fail "try expects the catch keyword" }
     when (== (length handler) 0) { ^ fail "catch expects a block" }
-    when (not (== handler.[0] 'do)) { ^ fail "catch expects a block" }
+    when (not (== handler.0 'do)) { ^ fail "catch expects a block" }
     `(catch-raised ~body ~name ~handler)
 }

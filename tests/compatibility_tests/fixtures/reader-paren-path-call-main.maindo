@@ -5,5 +5,5 @@ r := record [title = "plain", shout = (lambda { "called" })]
 echo (join-text r.title "!")
 echo (join-text (r.shout) "!")
 ; Inside a template, ~( ) holds an expression the way \( ) does in a string.
-command first forms... { `(echo ~(forms.[0])) }
+command first forms... { `(echo ~(forms.0)) }
 first "inserted" "ignored"

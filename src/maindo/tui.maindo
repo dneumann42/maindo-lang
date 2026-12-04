@@ -55,7 +55,7 @@ method measure-text driver TerminalDriver text String width Number -> Extent {
 fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
 
 struct Clip left Number right Number top Number bottom Number
-class Line Self.text String
+class Line [text String]
 struct Surface clip Clip start Number top Number style Style solid Boolean lines (List Line) children (List Surface)
 
 fun visible-clip bounds parent -> Clip {
@@ -179,7 +179,7 @@ fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
     key := @ app.focus
     path := view-ui.widget-path tree key
     when (== (length path) 0) { ^ nothing }
-    entry := path.[0]
+    entry := path.0
     cell := view-ui.widget-caret app entry
     when (== cell nothing) { ^ nothing }
     viewport := Viewport tree.bounds.width tree.bounds.height 1
@@ -224,7 +224,7 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     styles := [style]
     when (and (== (length (view-ui.overlays app)) 0) (> viewport.height 0) (not (== tooltip ""))) {
         tooltip-style := if (== theme nothing) (term.join-style style term.reverse) else theme.selection
-        text := (unwrapped-lines tooltip).[0].text
+        text := (unwrapped-lines tooltip).0.text
         styles @= [style tooltip-style text]
     }
     grid := $terminal-raster (move display) viewport (move styles)
@@ -269,7 +269,7 @@ fun present-row driver TerminalDriver app Ui tree Mounted row Number -> Nothing 
         clip := Clip 0 viewport.width 0 1
         surface := build-surface app tree clip viewport look.style look.theme 0 row
         grid := $terminal-raster (move surface) (Viewport viewport.width 1 1) [look.style]
-        when (term.term-put-row buffer row grid.[0]) {
+        when (term.term-put-row buffer row grid.0) {
             place-cursor driver app tree
             ^ nothing
         }
@@ -282,17 +282,17 @@ fun mouse-input text String {
     all := characters text
     count := length all
     when (< count 9) { ^ nothing }
-    suffix := all.[(- count 1)]
-    when (not (one-of suffix [#"M" #"m"])) { ^ nothing }
+    suffix := all.(- count 1)
+    when (not (one-of suffix [(char "M") (char "m")])) { ^ nothing }
     fields := []
     for digits (items (split-text (slice-text text 3 (- count 1)) ";")) {
         for character (items digits) { when (not (is-digit character)) { ^ nothing } }
         fields @= append (move fields) (number digits)
     }
     when (not (== (length fields) 3)) { ^ nothing }
-    flags := fields.[0]
-    column := fields.[1]
-    row := fields.[2]
+    flags := fields.0
+    column := fields.1
+    row := fields.2
     when (not (and (is flags Number) (is column Number) (is row Number)
         (>= flags 0) (< flags 128) (> column 0) (> row 0))) { ^ nothing }
     button := % flags 4
@@ -303,7 +303,7 @@ fun mouse-input text String {
         ^ view-ui.pointer-input view-ui.wheel-event x y button delta
     }
     when (>= flags 32) { ^ view-ui.pointer-input view-ui.pointer-move x y button }
-    kind := if (== suffix #"m") view-ui.pointer-up else view-ui.pointer-down
+    kind := if (== suffix (char "m")) view-ui.pointer-up else view-ui.pointer-down
     view-ui.pointer-input kind x y button
 }
 
@@ -329,7 +329,7 @@ fun with-terminal-driver action (TerminalDriver -> Nothing) \
     (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) {
     buffer := native-term-buffer true
     driver := terminal-driver buffer base-style
-    term.with-raw-mode (lambda {
+    term.with-raw-mode #{
         failure := nothing
         try {
             (enter-alternate-screen)
@@ -348,14 +348,14 @@ fun with-terminal-driver action (TerminalDriver -> Nothing) \
         (show-cursor)
         (exit-alternate-screen)
         when (not (== failure nothing)) { raise failure }
-    })
+    }
 }
 
 fun run-terminal view View (quit-key String = "ctrl-c") (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
     (reuse-hover Boolean = false) {
-    with-terminal-driver (lambda driver {
+    with-terminal-driver #driver {
         view-ui.run driver (ui) view quit-key reuse-hover
-    }) base-style
+    } base-style
 }
 
 ; Compatibility with callers that used the terminal module's driver loop.

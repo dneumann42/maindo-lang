@@ -7,7 +7,7 @@ assert (== (send operation value) 42)
 assert (== (eval "operation") operation)
 
 callbacks := check-type (eval "[(lambda { lambda { 42 } })]") List
-make-callback := check-type callbacks.[0] Callable
+make-callback := check-type callbacks.0 Callable
 callback := check-type (make-callback) Callable
 assert (== (callback) 42)
 

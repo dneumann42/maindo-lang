@@ -18,7 +18,7 @@ TEST_CASE("Source offsets are compact and independent of syntax identity")
 
 TEST_CASE("Member and index chains respect the reader nesting limit")
 {
-    for (const std::string_view suffix : {".field", ".[0]"})
+    for (const std::string_view suffix : {".field", ".0"})
     {
         std::string source = "root";
         for (int i = 0; i < 32; ++i) source += suffix;
@@ -39,10 +39,10 @@ assert (== original 42)
 assert (== (error-details 42) nothing)
 assert (== (try { raise original } catch again { error-details again }) (error-details original))
 dynamic := try {
-    eval (read "first := 0\n[].[(+ first 1)]")
+    eval (read "first := 0\n[].(+ first 1)")
 } catch error {
     unless (is error Tuple) { fail "expected a pair" }
-    assert (== error.[0] 'runtime-error)
+    assert (== error.0 'runtime-error)
     error-details error
 }
 list (error-details original) dynamic
@@ -58,7 +58,7 @@ list (error-details original) dynamic
     CHECK(original->text.find("raise 42") != std::string::npos);
     CHECK(original->text.find("at blow-up (<input>:3:5)") != std::string::npos);
     CHECK(dynamic->text.find("<read>:2:1") != std::string::npos);
-    CHECK(dynamic->text.find("[].[(+ first 1)]") != std::string::npos);
+    CHECK(dynamic->text.find("[].(+ first 1)") != std::string::npos);
     CHECK(dynamic->text.find("Stack trace") != std::string::npos);
     CHECK(dynamic->text.find("blow-up") == std::string::npos);
 }

@@ -54,21 +54,21 @@ controls := ui.slot (with {
                 ui.multi-select "alerts" ["Email" "Desktop" "SMS"] notifications notification-picker
             }
         }
-        ui.button "apply" "Apply" (lambda delivery {
+        ui.button "apply" "Apply" #delivery {
             clicks @= (+ (@ clicks) 1)
             status @= (interpolate "Applied " (@ clicks) " time(s)")
-        })
+        }
     }
 })
 
 records := ui.slot (with {
     ui.widget-list {
-        ui.data-table "stock" [(ui.TableColumn "Name" 14) (ui.TableColumn "Units" 8)]             (length stock) (lambda row column { ui.table-text (if (== column 0) stock.[row].name else stock.[row].units) 8 })             stock-sort stock-offset (selected = stock-row) (rows = 3)             (compare = (lambda left right column { - stock.[left].units stock.[right].units }))
+        ui.data-table "stock" [(ui.TableColumn "Name" 14) (ui.TableColumn "Units" 8)]             (length stock) #row column { ui.table-text (if (== column 0) stock.(row).name else stock.(row).units) 8 }             stock-sort stock-offset (selected = stock-row) (rows = 3)             (compare = #left right column { - stock.(left).units stock.(right).units })
         ui.line-chart "stock-chart" [sales returns] 30 5
     }
 })
 
-view := lambda {
+view := #{
     ui.column {
         padding = 1
         gap = 1
@@ -86,10 +86,10 @@ view := lambda {
         }
         ui.tool-bar {
             ui.menu "file" "File" file-menu {
-                ui.menu-item "clear" "Clear status" file-menu (lambda delivery { status @= "Ready" })
+                ui.menu-item "clear" "Clear status" file-menu #delivery { status @= "Ready" }
             }
         }
-        ui.tabbed-view "pages" ["Controls" "Records" "Editor" "Calendar"] page (lambda index {
+        ui.tabbed-view "pages" ["Controls" "Records" "Editor" "Calendar"] page #index {
             cond {
                 (== index 0) = (settings-card "Settings" controls)
                 (== index 1) = (settings-card "Stock and sales" records)
@@ -99,7 +99,7 @@ view := lambda {
                     ui.labeled "Duration" { ui.duration-picker "duration" duration }
                 })
             }
-        })
+        }
         ui.label (@ status)
     }
 }

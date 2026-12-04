@@ -41,7 +41,7 @@ ui.widget settings-panel title String body Callable {
     ui.card-panel title body
 }
 
-view := lambda {
+view := #{
     settings-panel "Settings" (ui.slot (with {
         ui.column {
             ui.label "Notifications"
@@ -162,9 +162,9 @@ its parents. A command that no editor defines is emitted as
 use maindo.Ui as ui
 use maindo.Ui import [EditorContext EditorCommandRequest]
 
-ui.define-editor-command "insert-todo" (lambda ctx EditorContext n Number {
+ui.define-editor-command "insert-todo" #ctx EditorContext n Number {
     ui.insert-text ctx "; TODO: "
-}) (writes = true)
+} (writes = true)
 
 keys := ui.make-keymap [ui.editor-keymap]
 ui.bind-keys keys ["C-c t" "insert-todo" "C-c C-c" "compile-buffer"]
@@ -354,7 +354,7 @@ terminal and the REPL in another, then change the program's code while it runs.
    `Templates> `. The new project's source starts with `; created live`:
 
    ```maindo
-   fun template-source index Number project String -> String { interpolate "; created live\n" (replace-text templates.[index].source "NAME" project) }
+   fun template-source index Number project String -> String { interpolate "; created live\n" (replace-text templates.(index).source "NAME" project) }
    in-module Main, name @= "live", (create-project)
    ```
 

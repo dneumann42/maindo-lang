@@ -15,7 +15,7 @@ height      := 18
 frame-count := 300
 
 ; A trail position of the ball.
-class Spot Self.row Number Self.column Number
+class Spot [row Number, column Number]
 
 fun placed row Number column Number text String spec Style -> PlacedCell {
     record [row = row, column = column, text = text, style = spec]
@@ -55,12 +55,12 @@ fun draw tick Number trail (List Spot) w Number h Number -> (List PlacedCell) {
     ; Comet: oldest cell first, newest on top.
     age := 0
     while (< age (length trail)) {
-        spot := trail.[age]
+        spot := trail.(age)
         color := (term.color (+ 208 (* 3 age)))
         cells @= append cells (placed spot.row spot.column "*" color)
         age @= + age 1
     }
-    ball := trail.[(- (length trail) 1)]
+    ball := trail.(- (length trail) 1)
     cells @= append cells (placed ball.row ball.column "@"
         (term.join-style term.bold term.yellow))
     cells @= append cells (placed h (- w 14) (interpolate "frame \(tick)") term.dim)
@@ -78,7 +78,7 @@ fun present next (List PlacedCell) h Number -> (List PlacedCell) {
     }
     index := 0
     while (< index (length next)) {
-        cell := next.[index]
+        cell := next.(index)
         output @= append output (placed cell.row cell.column cell.text cell.style)
         index @= + index 1
     }
@@ -90,7 +90,7 @@ fun timestamp -> Number {
     digits := ""
     index := 0
     while (< index (length text)) {
-        character := text.[index]
+        character := text.(index)
         if (is-digit character) {
             digits @= join-text digits (tostring character)
         }

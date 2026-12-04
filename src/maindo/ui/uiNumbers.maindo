@@ -19,7 +19,7 @@ fun update-number delivery EventDelivery id String value &+Number proposed Numbe
 
 fun numeric-input input Input -> Boolean {
     (and (== input.name input.text) (> (length input.text) 0)
-        (or (is-digit input.text.[0]) (one-of input.name ["-" "."])))
+        (or (is-digit input.text.0) (one-of input.name ["-" "."])))
 }
 
 fun number-edit delivery EventDelivery id String value &+Number state NumberState step Number minimum Number maximum Number whole Boolean {

@@ -17,18 +17,18 @@ fun table-merge left (List Number) right (List Number) sort TableSort compare (N
     a := 0
     b := 0
     while (and (< a (length left)) (< b (length right))) {
-        relation := compare left.[a] right.[b] sort.column
+        relation := compare left.(a) right.(b) sort.column
         earlier := if sort.descending (>= relation 0) else (<= relation 0)
         if earlier {
-            ordered @= append (move ordered) left.[a]
+            ordered @= append (move ordered) left.(a)
             a += 1
         } else {
-            ordered @= append (move ordered) right.[b]
+            ordered @= append (move ordered) right.(b)
             b += 1
         }
     }
-    for index (range a (length left)) { ordered @= append (move ordered) left.[index] }
-    for index (range b (length right)) { ordered @= append (move ordered) right.[index] }
+    for index (range a (length left)) { ordered @= append (move ordered) left.(index) }
+    for index (range b (length right)) { ordered @= append (move ordered) right.(index) }
     move ordered
 }
 
@@ -119,13 +119,13 @@ fun data-table id String columns (List TableColumn) count Number cell (Number Nu
     criteria := @ sort
     comparator := if (and (>= criteria.column 0) (< criteria.column (length columns))) compare else nothing
     order := table-order count criteria comparator
-    header := table-head (lambda {
+    header := table-head #{
         headers := []
         for index (range 0 (length columns)) {
-            spec := columns.[index]
+            spec := columns.(index)
             active := == index criteria.column
             action := when (and spec.sortable (not (== compare nothing))) {
-                lambda delivery {
+                #delivery {
                     sort @= (TableSort index (and active (not criteria.descending)))
                     offset @= 0
                 }
@@ -134,26 +134,26 @@ fun data-table id String columns (List TableColumn) count Number cell (Number Nu
             headers @= append (move headers) (table-header-cell (tostring index) spec action indicator)
         }
         move headers
-    })
-    body := table-body "rows" count offset (lambda position {
-        index := order.[position]
+    }
+    body := table-body "rows" count offset #position {
+        index := order.(position)
         key := if (== row-key nothing) (tostring index) else (row-key index)
         select := when (not (== selected nothing)) {
-            lambda delivery {
+            #delivery {
                 when (not (== (@ selected) index)) {
                     selected @= index
                     notify-change delivery id index
                 }
             }
         }
-        content := lambda {
+        content := #{
             cells := []
             for col (range 0 (length columns)) {
-                cells @= append (move cells) (table-cell columns.[col] (cell index col))
+                cells @= append (move cells) (table-cell columns.(col) (cell index col))
             }
             move cells
         }
         table-row key content select (and (not (== selected nothing)) (== (@ selected) index))
-    }) rows
+    } rows
     table-container id header body
 }

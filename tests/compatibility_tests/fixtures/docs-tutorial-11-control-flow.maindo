@@ -1,9 +1,9 @@
 result := try {
     raise ('value-error = "Expected a name")
 } catch error {
-    if (is error Tuple) error.[1] else error
+    if (is error Tuple) error.1 else error
 }
 assert (== result "Expected a name")
-missing := try { [1 2].[5] } catch error { error }
+missing := try { [1 2].5 } catch error { error }
 assert (== missing "list index 5 out of range (size 2)")
 assert (error-details missing)

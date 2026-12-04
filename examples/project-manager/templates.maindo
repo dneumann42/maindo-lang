@@ -24,11 +24,11 @@ templates := [
             name    = "tui"
             summary = "A terminal UI"
             source  = \
-                "use maindo.Ui as ui\nuse maindo.Tui as tui\n\ntui.run-terminal (lambda { ui.heading \"NAME\" }) \"ctrl-q\"\n"
+                "use maindo.Ui as ui\nuse maindo.Tui as tui\n\ntui.run-terminal #{ ui.heading \"NAME\" } \"ctrl-q\"\n"
         ]
     )
 ]
 
 fun template-source index Number project String -> String {
-    replace-text templates.[index].source "NAME" project
+    replace-text templates.(index).source "NAME" project
 }

@@ -148,9 +148,9 @@ fun save-changes staged (List StagedChange) -> SaveResult {
                 }
                 index := - (length existing) 1
                 while (>= index 0) {
-                    key := targets.[index]
+                    key := targets.(index)
                     unless (== key "") {
-                        definition := existing.[index]
+                        definition := existing.(index)
                         source := check-type (staged-source changes module key) String
                         text @= concat-text [(slice-text text 0 definition.start) source (slice-text text definition.end (length text))]
                     }

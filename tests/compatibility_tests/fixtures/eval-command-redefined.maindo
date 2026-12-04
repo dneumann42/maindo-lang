@@ -1,4 +1,4 @@
-code := (program-arguments).[0]
+code := (program-arguments).0
 echo (eval code)
 echo (eval "command bar { `1 }\nbar")
 echo (eval "command bar { `2 }\nbar")

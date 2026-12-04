@@ -49,13 +49,13 @@ toolbar := row {
 }
 placed := Layout.layout toolbar viewport
 bounds placed.bounds 0 0 100 80
-bounds placed.children.[0].bounds 10 32.5 10 10
-bounds placed.children.[1].bounds 40 32.5 20 10
-bounds placed.children.[2].bounds 80 60 10 10
-assert (== placed.children.[1].id "title")
+bounds placed.children.0.bounds 10 32.5 10 10
+bounds placed.children.1.bounds 40 32.5 20 10
+bounds placed.children.2.bounds 80 60 10 10
+assert (== placed.children.1.id "title")
 resized := Layout.layout toolbar (Layout.Viewport 200 100 20)
-bounds resized.children.[0].bounds 20 43.75 10 10
-bounds placed.children.[0].bounds 10 32.5 10 10
+bounds resized.children.0.bounds 20 43.75 10 10
+bounds placed.children.0.bounds 10 32.5 10 10
 
 growth := row {
     gap = 10
@@ -68,10 +68,10 @@ growth := row {
     box { width = (grow 0) }
 }
 placed @= Layout.layout growth viewport
-bounds placed.children.[0].bounds 0 0 20 80
-bounds placed.children.[1].bounds 30 0 (/ 50 3) 0
-bounds placed.children.[2].bounds (+ 40 (/ 50 3)) 0 (/ 100 3) 0
-bounds placed.children.[3].bounds 100 0 0 0
+bounds placed.children.0.bounds 0 0 20 80
+bounds placed.children.1.bounds 30 0 (/ 50 3) 0
+bounds placed.children.2.bounds (+ 40 (/ 50 3)) 0 (/ 100 3) 0
+bounds placed.children.3.bounds 100 0 0 0
 
 wrapped := column {
     gap = 5
@@ -85,8 +85,8 @@ wrapped := column {
     }
 }
 placed @= Layout.layout wrapped viewport
-bounds placed.children.[0].bounds 0 0 100 30
-bounds placed.children.[1].bounds 0 35 100 45
+bounds placed.children.0.bounds 0 0 100 30
+bounds placed.children.1.bounds 0 35 100 45
 
 measure-leaf := lambda available {
     if (== available 0) (Extent 10 10) else (Extent 80 10)
@@ -97,9 +97,9 @@ shrink := row {
     box { width = 15 }
 }
 placed @= Layout.layout shrink viewport
-bounds placed.children.[0].bounds 0 0 60 20
-bounds placed.children.[1].bounds 60 0 25 10
-bounds placed.children.[2].bounds 85 0 15 0
+bounds placed.children.0.bounds 0 0 60 20
+bounds placed.children.1.bounds 60 0 25 10
+bounds placed.children.2.bounds 85 0 15 0
 
 fun spacing mode lead Number second Number {
     leaf := box { width = 20 }
@@ -110,8 +110,8 @@ fun spacing mode lead Number second Number {
         [leaf]
     }
     result := Layout.layout tree (Layout.Viewport 100 80)
-    bounds result.children.[0].bounds lead 0 20 0
-    bounds result.children.[1].bounds second 0 20 0
+    bounds result.children.0.bounds lead 0 20 0
+    bounds result.children.1.bounds second 0 20 0
 }
 spacing start 0 20
 spacing center 30 50
@@ -126,11 +126,11 @@ override := row {
     box { width = 40, justify-self = start }
 }
 placed @= Layout.layout override viewport
-bounds placed.children.[0].bounds 10 0 40 0
-bounds placed.children.[1].bounds 60 0 40 0
+bounds placed.children.0.bounds 10 0 40 0
+bounds placed.children.1.bounds 60 0 40 0
 placed @= Layout.layout override (Layout.Viewport 50 80)
-bounds placed.children.[0].bounds 0 0 40 0
-bounds placed.children.[1].bounds 50 0 40 0
+bounds placed.children.0.bounds 0 0 40 0
+bounds placed.children.1.bounds 50 0 40 0
 
 empty := Layout.layout (row { justify = around }) viewport
 assert (== (length empty.children) 0)
