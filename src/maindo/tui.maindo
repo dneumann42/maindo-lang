@@ -1,6 +1,5 @@
-require std as s
-use s.Term as term
-use s.Term import [
+use maindo.Term as term
+use maindo.Term import [
     TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
     hide-cursor show-cursor reset-style Style Key NativeTermBuffer
 ]
@@ -14,7 +13,8 @@ use maindo.Layout import [Rect Extent Viewport]
 use maindo.LayoutResolve import [smaller larger]
 
 export [
-    TerminalTheme TerminalDriver terminal-driver draw step run run-terminal \
+    TerminalTheme default-terminal-theme TerminalDriver terminal-driver \
+        draw step run run-terminal \
         with-terminal-driver decode-input present-row
 ]
 
@@ -24,6 +24,18 @@ struct TerminalTheme [
     field Style, selection Style, hover Style, press Style, accent Style
     muted Style
 ]
+
+; Use the terminal's default background so its opacity applies to every surface.
+fun default-terminal-theme -> TerminalTheme {
+    plain := term.style []
+    title := term.join-style term.bold term.cyan
+    control := term.cyan
+    selection := term.join-style title term.underline
+    hover := term.join-style term.cyan term.underline
+    press := term.join-style term.bold term.underline
+    TerminalTheme plain plain plain title control plain selection hover press \
+        term.cyan term.dim
+}
 
 ; A driver's base style is a function of no arguments returning a style or a theme.
 struct TerminalDriver [
@@ -180,11 +192,24 @@ fun build-surface app entry parent viewport inherited theme origin-x Number \
             widget.wrap  = wrap-lines text width
             true         = unwrapped-lines text
         }
+        x := edge bounds.x
+        y := edge bounds.y
+        columns := - (edge (+ bounds.x bounds.width)) x
+        rows := - (edge (+ bounds.y bounds.height)) y
+        when (
+            and (== widget.role view-ui.panel-role) (== text "")
+                (>= columns 3) (>= rows 3) (>= left 1) (>= right 1) (>= top 1)
+                (>= (Layout.to-px padding.bottom viewport) 1)
+        ) {
+            border := term.join-style style term.dim
+            frame := Surface clip x y border false (frame-lines columns rows) []
+            ^ Surface clip x y style solid [] (insert-at children 0 frame)
+        }
         Surface clip (edge (+ bounds.x left)) (edge (+ bounds.y top)) style \
             solid (move lines) (move children)
     }
 
-fun dialog-lines width Number height Number -> (List Line) {
+fun frame-lines width Number height Number -> (List Line) {
     horizontal := repeat-text "─" (- width 2)
     top        := interpolate "╭" horizontal "╮"
     middle     := interpolate "│" (repeat-text " " (- width 2)) "│"
@@ -200,7 +225,7 @@ struct TerminalLook [style Style, theme (| TerminalTheme Nothing)]
 
 fun terminal-look driver TerminalDriver -> TerminalLook {
     base := driver.base-style
-    look := if (== base nothing) (term.style []) else (base)
+    look := if (== base nothing) (default-terminal-theme) else (base)
     if (is look TerminalTheme) (TerminalLook look.background look) else \
         (TerminalLook look nothing)
 }
@@ -295,7 +320,7 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
                     (> popup.widget.layout.padding.top.value 0)
             ) {
                 surface.start @= 0, surface.top @= 0
-                surface.lines @= dialog-lines width height
+                surface.lines @= frame-lines width height
             }
             buffer := term.virtual-term-buffer width height
             term.term-put-grid buffer \

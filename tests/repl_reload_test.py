@@ -136,6 +136,21 @@ with tempfile.TemporaryDirectory(prefix="maindo-reload-") as directory:
                    "true")
             assert enter(process, "(")
             expect(process, '== ($repl-ir) ""', "true")
+            session_file = folder / "session setup.maindo"
+            session_file.write_text(
+                'use maindo.Text as tx\nloaded := tx.uppercase "ready"\n'
+                "fun session-helper -> Int { 17 }\n"
+            )
+            expect(process, 'load-session "session setup.maindo"', "nothing")
+            expect(process, "loaded", "READY")
+            expect(process, '(session-helper)', "17")
+            expect(process, 'tx.uppercase "retained"', "RETAINED")
+            assert "cannot open session source" in enter(process, 'load-session "missing.maindo"')
+            expect(process, "loaded", "READY")
+            expect(process, "reset-session", "nothing")
+            assert "unknown name: loaded" in enter(process, "loaded")
+            assert "unknown name: tx" in enter(process, 'tx.uppercase "cleared"')
+            assert "Enter Maindo code" in enter(process, "(help)")
             process.stdin.write(b"q\n")
             process.stdin.flush()
             assert process.wait(timeout=10) == 0
@@ -222,6 +237,8 @@ def check_program_http(process, port, token):
     expect(process, "wait", "")
     assert http_eval(port, "counter @= 3", token)[0] == 200
     assert response(process) == "6"
+    assert http_eval(port, "reset-session", token) == (200, "nothing")
+    assert http_eval(port, "@ counter", token) == (200, "3")
 
 
 def check_connected_http(executable, folder, program, program_port):
@@ -411,3 +428,48 @@ with tempfile.TemporaryDirectory(prefix="maindo-http-repl-") as directory:
     assert first_token != second_token
     exercise_http(executable, folder, ["--run", str(program)],
                   lambda process, port, token: check_connected_http(executable, folder, process, port))
+
+
+with tempfile.TemporaryDirectory(prefix="maindo-module-browser-") as directory:
+    folder = Path(directory)
+    executable = str(Path(sys.argv[1]).resolve())
+    (folder / "main.maindo").write_text(
+        'fun duck-view -> Int { 42 }\n'
+        'while (not (== (read-line ">> ") nothing)) { nothing }\n'
+    )
+    (folder / 'extra"name.maindo').write_text("fun extra-view -> Int { 7 }\n")
+    (folder / "empty.maindo").write_text("export []\n")
+    client = folder / "client"
+    client.mkdir()
+    (client / "inspect.maindo").write_text(
+        "use maindo.ReplEval import [connect-remote repl-modules repl-module-exports]\n"
+        "connect-remote (check-type (number (argv).0) Int)\n"
+        "for name (items (repl-modules)) {\n"
+        "    exports := check-type (repl-module-exports name) (List (List String))\n"
+        '    if (== name "Empty") { assert (== exports []), echo name } else {\n'
+        "        assert (== (length exports.0) 2)\n"
+        '        assert (contains-text exports.0.1 "Int")\n'
+        '        echo name ":" exports.0.0\n'
+        "    }\n"
+        "}\n"
+    )
+
+    def check_module_browser(process, port, token):
+        assert http_eval(port, "import Main", token) == (200, "nothing")
+        result = subprocess.run(
+            [executable, "--run", "inspect.maindo", "--", str(port)], cwd=client,
+            capture_output=True, text=True, timeout=60,
+        )
+        assert result.returncode == 0, result.stderr
+        assert set(result.stdout.splitlines()) == {
+            "Empty", 'Extra"name:extra-view', "Main:duck-view",
+        }, result.stdout
+        (folder / "session.maindo").write_text("remote-loaded := 23\n")
+        assert http_eval(port, 'load-session "session.maindo"', token) == (200, "nothing")
+        assert http_eval(port, "remote-loaded", token) == (200, "23")
+        assert http_eval(port, "reset-session", token) == (200, "nothing")
+        assert http_eval(port, "remote-loaded", token)[0] == 422
+        assert http_eval(port, "in-module Main, (duck-view)", token) == (200, "42")
+
+    exercise_http(executable, folder, ["--run", "--repl-port", "0", "main.maindo"],
+                  check_module_browser)

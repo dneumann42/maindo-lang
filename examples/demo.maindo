@@ -4,11 +4,10 @@
 ;   printf 'first\nsecond\n' | bin/maindo -r examples/demo.maindo -- --stdin
 ; The assertions are executable examples. Each section prints its name.
 
-require std
 use maindo.Text as text
 use maindo.Text import [trim-text]
-import std.Cligen as cli
-import std.Cligen
+import maindo.Cligen as cli
+import maindo.Cligen
 include a
 export [factorial typed-factorial version]
 
@@ -232,7 +231,7 @@ fun one-shot value {
     }
 }
 assert (== (into-list (one-shot 42)) [42])
-assert (== (into-list (args)) (program-arguments))
+assert (== (into-list (args)) (argv))
 
 echo "8. Borrowed, shared, weak, and unique references"
 
@@ -341,7 +340,7 @@ read-string := operations.0
 assert (== (read-string) "raw")
 
 ; The optional stdin example reads two lines and checks end-of-input.
-arguments := (program-arguments)
+arguments := (argv)
 when (and (> (length arguments) 0) (== arguments.0 "--stdin")) {
     first-line := (read-line)
     second-line := stream-read stdin

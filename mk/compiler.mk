@@ -66,12 +66,11 @@ $(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell 
 $(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
 $(BUILD_DIR)/lowering/commands.o: $(SOURCE_FILES)
 
-STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
-BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
-MODULE_DIRS := $(addprefix src/maindo/,layout ui repl)
+BASE_MODULES := $(filter-out src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
+MODULE_DIRS := $(addprefix src/maindo/,layout ui repl repl/ui)
 NESTED_MODULES := $(wildcard $(addsuffix /*.maindo,$(MODULE_DIRS)))
 
-$(GENERATED_DIR)/builtin_modules.cpp: $(BASE_MODULES) $(STD_MODULES) $(NESTED_MODULES) src/maindo $(MODULE_DIRS) $(BUILD_FILES)
+$(GENERATED_DIR)/builtin_modules.cpp: $(BASE_MODULES) $(NESTED_MODULES) src/maindo $(MODULE_DIRS) $(BUILD_FILES)
 $(GENERATED_DIR)/builtin_base.cpp: src/maindo/base.maindo $(BUILD_FILES)
 
 # Translate the on-disk bytes into C++ string literals, retaining embedded NULs.
@@ -84,8 +83,7 @@ $(GENERATED_DIR)/builtin_modules.cpp $(GENERATED_DIR)/builtin_base.cpp:
 	    *) printf '%s\n' 'std::span<const BuiltinSource> builtin_module_sources() {' 'static constexpr BuiltinSource sources[] = {';; \
 	  esac; \
 	  for file in $(filter %.maindo,$^); do \
-	    case ' $(STD_MODULES) ' in *" $$file "*) library=std;; *) library=maindo;; esac; \
-	    printf '{"%s", "%s",\n""\n' "$$library" "$$file"; \
+	    printf '{"maindo", "%s",\n""\n' "$$file"; \
 	    od -An -v -to1 "$$file" | awk '{ printf "\""; for (i = 1; i <= NF; i++) printf "\\%s", $$i; print "\"" }'; \
 	    printf '""sv},\n'; \
 	  done; \

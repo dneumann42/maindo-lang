@@ -1,5 +1,4 @@
-require std
-import std.Cligen
+import maindo.Cligen
 use maindo.Format import [format-source]
 
 parser := command-line {
@@ -127,7 +126,7 @@ fun dispatch parsed {
     ]
 }
 
-arguments := (program-arguments)
+arguments := (argv)
 if (== (length arguments) 0) { (launch-repl) } else {
     dispatch (parse-args parser arguments)
 }

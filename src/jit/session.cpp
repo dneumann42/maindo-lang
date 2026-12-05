@@ -5,12 +5,14 @@
 #include "../runtime/state.hpp"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 
 namespace maindo::jit_detail
 {
 Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bindings &bindings,
                       const Bindings *environment, Environment &scope,
-                      std::shared_ptr<const std::string> &inspection)
+                      std::shared_ptr<const std::string> &inspection, std::string_view filename)
 {
     const auto saved = scope.declaration_snapshot();
     EvalCache::ReplSession::Input cache_key{input.text, {}, saved, session.revision};
@@ -19,7 +21,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
         cache_key.bindings.emplace_back(name, binding_type(slot, true));
     const auto known = std::ranges::find(session.inputs, cache_key,
         &std::pair<EvalCache::ReplSession::Input, EvalCache::Image>::first);
-    if (known != session.inputs.end())
+    if (filename == "<repl>" && known != session.inputs.end())
     {
         session.inputs.splice(session.inputs.begin(), session.inputs, known);
         inspection = known->second.ir;
@@ -33,7 +35,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
     for (const auto &[name, declaration] : *saved)
         if (!declaration.form.children.empty() && declaration.form.children.front().lexeme == "postfix-command")
             postfix.push_back(name);
-    const SourceText command{"<repl>", input.text};
+    const SourceText command{std::string(filename), input.text};
     auto parsed = read_module(command, postfix);
     const auto &parts = parsed.children;
     const bool single = parts.size() == 2 && parts[1].type == Node::Type::List &&
@@ -45,6 +47,34 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
             return node.annotation->name;
         return {};
     };
+    const bool bare_reset = parts.size() == 2 && parts[1].type == Node::Type::Symbol &&
+        parts[1].lexeme == "reset-session";
+    if ((head == "reset-session" || bare_reset) && filename == "<repl>")
+    {
+        if (!bare_reset && parts[1].children.size() != 1)
+            throw std::runtime_error("usage: reset-session");
+        scope.reset_repl();
+        session.directives.clear();
+        session.inputs.clear();
+        ++session.revision;
+        return Nothing{};
+    }
+    if (head == "load-session" && filename == "<repl>")
+    {
+        const auto &call = parts[1].children;
+        if (call.size() != 2 || call[1].type != Node::Type::String || call[1].lexeme.empty() ||
+            call[1].lexeme.find('\0') != std::string::npos)
+            throw std::runtime_error("usage: load-session \"path\"");
+        const auto path = (session.root / call[1].lexeme).lexically_normal();
+        if (!std::filesystem::is_regular_file(path))
+            throw std::runtime_error("cannot open session source: " + path.string());
+        std::ifstream file(path, std::ios::binary);
+        if (!file) throw std::runtime_error("cannot open session source: " + path.string());
+        std::string text{std::istreambuf_iterator<char>(file), {}};
+        if (file.bad()) throw std::runtime_error("cannot read session source: " + path.string());
+        return run_repl_input(session, String{std::move(text)}, bindings, environment, scope, inspection,
+                              path.string());
+    }
     const bool reload = head == "reload";
     std::optional<NativeEmission::ModuleKey> target;
     // Modules that use a reloaded module are read again and rerun too.
@@ -128,7 +158,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
     const auto prefix = in_module.empty() ? candidate_directives
                                           : candidate_directives + "use " + repl_module_argument(in_module) + "\n";
     candidate_emission.saved_directive_bytes = reload ? 0 : prefix.size();
-    const SourceText document{"<repl>", reload ? source : prefix + source,
+    const SourceText document{std::string(filename), reload ? source : prefix + source,
                               candidate_emission.saved_directive_bytes};
     auto library = load_repl_library(session.root, document, library_home(), &candidate_sources, postfix);
     if (target)
@@ -237,12 +267,24 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
     std::vector<std::string> owners;
     for (const auto &[key, spec] : candidate_emission.modules)
         if (!spec.already_linked) owners.push_back(key.first + ":" + key.second);
-    // Input made only of directives, such as several use lines, stays in effect.
-    const bool directive = parts.size() > 1 && std::all_of(parts.begin() + 1, parts.end(), [](const Node &form) {
+    const auto is_directive = [](const Node &form) {
         if (form.type != Node::Type::List || form.children.empty()) return false;
         const auto &name = form.children.front().lexeme;
         return name == "require" || name == "use" || name == "import" || name == "include";
-    });
+    };
+    std::string new_directives;
+    if (filename != "<repl>" && in_module.empty())
+    {
+        for (std::size_t i = 1; i < parts.size(); ++i)
+            if (is_directive(parts[i]))
+            {
+                const auto end = i + 1 < parts.size() ? parts[i + 1].offset : input.text.size();
+                new_directives += input.text.substr(parts[i].offset, end - parts[i].offset) + "\n";
+            }
+    }
+    else if (parts.size() > 1 && std::all_of(parts.begin() + 1, parts.end(), is_directive))
+        new_directives = input.text + "\n";
+    const bool directive = !new_directives.empty();
     SourceDeclarations additions;
     std::map<NativeEmission::ModuleKey, Node> expanded;
     std::map<NativeEmission::ModuleKey, std::string> emitted_builtins;
@@ -308,9 +350,9 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
     candidate_emission.expanded_modules = nullptr;
     candidate_emission.emitted_builtins = nullptr;
     candidate_emission.linked_builtins.merge(emitted_builtins);
-    if (directive) candidate_directives += input.text + "\n";
+    if (directive) candidate_directives += new_directives;
 
-    const bool cacheable = owners.empty() && !reload && !directive && additions.empty() && !module_key;
+    const bool cacheable = filename == "<repl>" && owners.empty() && !reload && !directive && additions.empty() && !module_key;
     const std::string owner = module_key ? module_key->first + ":" + module_key->second : std::string{};
     const auto execute_image = [&] {
         // Methods defined in a module belong to it, so its reload replaces them.

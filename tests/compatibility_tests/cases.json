@@ -2316,14 +2316,14 @@
     ]
   },
   {
-    "name": "arity-program-arguments",
+    "name": "arity-argv",
     "steps": [
       {
         "args": [
           "--run",
           "-"
         ],
-        "stdin": "(program-arguments 1)\n"
+        "stdin": "(argv 1)\n"
       }
     ]
   },

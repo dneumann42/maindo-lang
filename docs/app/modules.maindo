@@ -119,8 +119,7 @@ assert (== (Css.rule \"p\" { margin = 0 }) \"p {\\n    margin: 0;\\n}\\n\")
         Handbook.chapter "terminal" "Terminal styles and buffers" (
             Html.fragment {
                 p {
-                    "Load the standard library with "
-                    code { "require std" }, ", then use ", code { "std.Term" }
+                    "Use ", code { "maindo.Term" }
                     " for terminal output and input. "
                     code { "Term.ansi" }
                     " adds the ANSI control sequence introducer to a string. "
@@ -150,8 +149,7 @@ assert (== (Css.rule \"p\" { margin = 0 }) \"p {\\n    margin: 0;\\n}\\n\")
                 }
 
                 Handbook.example \
-                    "require std
-use std.Term
+                    "use maindo.Term
 
 theme := Term.join-style Term.cyan Term.bold
 assert (starts-with (Term.styled theme \"Ready\") (byte 27))
@@ -209,8 +207,7 @@ assert (starts-with (Term.styled theme \"Ready\") (byte 27))
                 }
 
                 Handbook.example \
-                    "require std
-use std.Term as term
+                    "use maindo.Term as term
 
 buffer := term.virtual-term-buffer 5 2
 term.term-write buffer \"Hello\"
@@ -373,9 +370,7 @@ remove-directory \"handbook-ffi2\"
                     " automatically. It provides core functions and commands and re-exports the"
                     " main control, error, conversion, text, I/O, and iteration modules. Use the "
                     code { "maindo" }
-                    " prefix for bundled implementation modules and "
-                    code { "require std" }
-                    " for the standard library."
+                    " prefix for every bundled module, from any directory."
                 }
 
                 div {
@@ -476,13 +471,13 @@ remove-directory \"handbook-ffi2\"
                                 }
                             }
                             tr {
-                                td { code { "std.Cligen" } }
+                                td { code { "maindo.Cligen" } }
                                 td {
                                     "Declarative CLI grammar, argument parsing, and usage text"
                                 }
                             }
                             tr {
-                                td { code { "std.Term" } }
+                                td { code { "maindo.Term" } }
                                 td {
                                     "Terminal styles, input, cursor operations, and buffers"
                                 }

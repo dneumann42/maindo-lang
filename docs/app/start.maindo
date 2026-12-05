@@ -92,7 +92,7 @@ echo \"Hello, \" name \"!\"
                             href = "#declare-a-command-line"
                             "command-line declarations"
                         }
-                        " for the ", code { "std.Cligen" }, " parser it uses."
+                        " for the ", code { "maindo.Cligen" }, " parser it uses."
                     }
                 }
             )

@@ -164,5 +164,5 @@ command command-line block {
     when (or (== (length block) 0) (not (== block.0 'do))) {
         ^ fail "command-line expects a block"
     }
-    `(std.Cligen.make-parser [~@(block-forms block)])
+    `(maindo.Cligen.make-parser [~@(block-forms block)])
 }

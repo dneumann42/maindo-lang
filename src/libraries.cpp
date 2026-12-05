@@ -82,25 +82,15 @@ public:
     std::set<std::string> visible(const SourceModule &module)
     {
         auto names = declared_postfix(module);
-        std::map<std::string, std::string, std::less<>> foreign{{"maindo", "maindo"}};
-        for (const auto &form : module.program.children)
-            if (const auto required = require_form(form); required && !required->library.empty() &&
-                !required->alias.empty())
-                foreign.emplace(required->alias, required->library);
+        const auto foreign = aliases(module);
         for (const auto &form : module.program.children)
         {
             const auto kind = head_of(form);
             const auto &p = form.children;
             if (kind == "include" && p.size() == 2)
-                merge(names, exported(find(module.library, name_of(p[1]))));
+                merge(names, exported(resolve(module, p[1], foreign)));
             if ((kind != "import" && kind != "use") || (p.size() != 2 && p.size() != 4)) continue;
-            const SourceModule *target = nullptr;
-            if (head_of(p[1]) == "." && p[1].children.size() == 3)
-            {
-                const auto alias = foreign.find(symbol_of(p[1].children[1]));
-                if (alias != foreign.end()) target = find(alias->second, name_of(p[1].children[2]));
-            }
-            else target = find(module.library, name_of(p[1]));
+            const auto *target = resolve(module, p[1], foreign);
             if (!target) continue;
             const auto option = p.size() == 4 ? symbol_of(p[2]) : std::string_view{};
             if (kind == "import" && option.empty()) merge(names, exported(target));
@@ -116,6 +106,27 @@ public:
     }
 
 private:
+    using LibraryAliases = std::map<std::string_view, std::string_view, std::less<>>;
+
+    static LibraryAliases aliases(const SourceModule &module)
+    {
+        LibraryAliases foreign{{"maindo", "maindo"}};
+        for (const auto &form : module.program.children)
+            if (const auto required = require_form(form); required && !required->library.empty() &&
+                !required->alias.empty())
+                foreign.emplace(required->alias, required->library);
+        return foreign;
+    }
+
+    const SourceModule *resolve(const SourceModule &module, const Node &name,
+                                const LibraryAliases &foreign) const
+    {
+        if (head_of(name) != "." || name.children.size() != 3)
+            return find(module.library, name_of(name));
+        const auto alias = foreign.find(symbol_of(name.children[1]));
+        return alias == foreign.end() ? nullptr : find(alias->second, name_of(name.children[2]));
+    }
+
     static void merge(std::set<std::string> &names, const std::set<std::string> &more)
     {
         names.insert(more.begin(), more.end());
@@ -138,12 +149,13 @@ private:
         if (const auto known = cache.find(module); known != cache.end()) return known->second;
         if (!active.insert(module).second) return {};
         auto names = declared_postfix(*module);
+        const auto foreign = aliases(*module);
         std::optional<std::set<std::string>> listed;
         for (const auto &form : module->program.children)
         {
             const auto &p = form.children;
             if (head_of(form) == "include" && p.size() == 2)
-                merge(names, exported(find(module->library, name_of(p[1]))));
+                merge(names, exported(resolve(*module, p[1], foreign)));
             if (head_of(form) == "export" && p.size() == 2 && is_list_form(p[1]))
             {
                 if (!listed) listed.emplace();
@@ -329,7 +341,7 @@ private:
         if (name.empty() || name.front() == '@' || name.find('\0') != name.npos ||
             name == "." || name == ".." || component.filename() != component)
             throw std::runtime_error("invalid library name " + name);
-        if (name == "maindo" || name == "std" || !libraries.insert(name).second) return;
+        if (name == "maindo" || !libraries.insert(name).second) return;
         if (!installed.empty())
         {
             if (const auto root = installed / name; fs::is_directory(root))

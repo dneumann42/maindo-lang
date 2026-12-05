@@ -1,7 +1,9 @@
-require std
 use maindo.Html
-use std.Term import [key-name]
-import std.Cligen
+use maindo.Term import [key-name]
+import maindo.Cligen
+include maindo.Css
+
+assert (== (rule "p" { margin = 0 }) "p {\n    margin: 0;\n}\n")
 
 ; HTML children after a nothing child are kept.
 echo (

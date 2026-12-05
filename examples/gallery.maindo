@@ -1,7 +1,6 @@
 ; Run with bin/maindo -r examples/gallery.maindo.
-require std as s
-use s.Term as term
-use s.Term import [Style]
+use maindo.Term as term
+use maindo.Term import [Style]
 use maindo.Ui as ui
 use maindo.Ui import [
     Ui Widget build-view Disclosure EditorState NumberState TableSort \
@@ -14,7 +13,7 @@ use maindo.Layout
 use maindo.Layout import [grow end]
 use maindo.LayoutResolve import [larger smaller]
 
-theme-names     := ["Classic" "Light" "High contrast" "Warm sepia" "Dark"]
+theme-names     := ["Terminal default" "Light" "High contrast" "Warm sepia" "Dark"]
 module-names    := ["Render" "Audio" "Input" "Networking" "Logging"]
 roles           := [
     "Engineer" "Designer" "Product manager" "Support" "Contractor"
@@ -173,6 +172,7 @@ fun surface foreground (List Number) background (List Number) -> Style {
 
 fun gallery-style -> TerminalTheme {
     model := @ gallery
+    when (== (@ model.theme) 0) { ^ (tui.default-terminal-theme) }
     ; Background, panel, button, field, selected, hover, pressed, title,
     ; text, muted text, accent, title text.
     palette := cond {
@@ -191,15 +191,10 @@ fun gallery-style -> TerminalTheme {
             [92 74 52] [98 82 62] [46 38 29] [72 60 46]
             [240 230 214] [200 184 158] [255 199 120] [240 230 214]
         ]
-        (== (@ model.theme) 4) = [
+        true                   = [
             [12 12 16] [28 30 38] [52 56 72] [20 22 28]
             [64 70 92] [84 90 116] [38 41 53] [40 50 79]
             [230 232 238] [180 184 196] [155 193 249] [242 243 247]
-        ]
-        true                   = [
-            [32 35 42] [47 51 61] [58 63 75] [27 30 38]
-            [47 70 104] [71 79 95] [39 44 56] [24 42 83]
-            [242 243 247] [176 184 199] [155 193 249] [255 255 255]
         ]
     }
     text    := palette.8

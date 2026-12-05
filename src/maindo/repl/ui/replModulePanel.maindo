@@ -1,0 +1,149 @@
+import maindo.Ui
+use maindo.Layout import [grow]
+use maindo.LayoutResolve import [smaller larger]
+use maindo.ReplViewModel import [panel-edge]
+use maindo.ReplModuleTree import [ModuleRow]
+use maindo.ReplPrompt import [repl-heading]
+
+; The tree rows below the panel's heading, search and module buttons.
+fun module-list-rows rows Number width Number -> Number {
+    larger 0 (- (- rows (* 2 (panel-edge width rows))) 3)
+}
+
+; The module browser. It reports what the user chooses as events: a module
+; to expand, a command for the selected module, a new search, or a
+; definition to edit.
+widget module-panel tree (List ModuleRow) selected String offset &+Number \
+    rows Number width Number query &+String search-editor EditorState wheel \
+    EventAction keys EventAction -> Widget {
+        emits DefinitionChosen [module String name String]
+        emits ModuleToggled [module String]
+        emits ModuleCommand [line String]
+        emits ModuleSearched [query String]
+        event wheel-event delivery { handle-event wheel delivery }
+        event key-event delivery {
+            if (
+                and (== (input-payload delivery).name "escape")
+                    (not (== (@ query) ""))
+            ) {
+                query @= ""
+                select-text search-editor 0 0
+                emit-from delivery.app delivery.current \
+                    event-ModuleSearched (ModuleSearched "")
+            } else { handle-event keys delivery }
+        }
+        event changed delivery {
+            if (== (change-payload delivery).id "module-search") {
+                emit-from delivery.app delivery.current \
+                    event-ModuleSearched (ModuleSearched (@ query))
+            } else { reemit delivery }
+        }
+        ; Enter in the search edits the first matching definition.
+        event committed delivery {
+            for entry (items tree) {
+                unless (== entry.item "") {
+                    ^ emit-from delivery.app delivery.current \
+                        event-DefinitionChosen \
+                        (DefinitionChosen entry.module entry.item)
+                }
+            }
+        }
+        edge           := panel-edge width rows
+        inside         := - rows (* 2 edge)
+        list-rows      := module-list-rows rows width
+        inside-width   := - width (* 2 edge)
+        body           := column {
+            width  = inside-width
+            height = inside
+            (module-panel-heading)
+            when (> inside 1) {
+                text-field "module-search" query inside-width \
+                    (placeholder = "⌕ Search definitions") (state = search-editor)
+            }
+            when (and (> inside 2) (not (== selected ""))) {
+                module-actions selected
+            }
+            when (and (> inside 3) (== (length tree) 0)) {
+                label (
+                    if (== (@ query) "") "No project modules found" else
+                        (interpolate "No matches for “" (@ query) "”")
+                )
+            }
+            module-list tree offset inside-width list-rows
+        }
+        item \
+            (outline-frame width inside edge (== edge 1) (== edge 1) false body) {
+                height = rows
+            }
+    }
+
+widget command-button id String title String line String -> Widget {
+    item (
+        button id title #delivery EventDelivery {
+            emit-from delivery.app delivery.current \
+                event-ModuleCommand (ModuleCommand line)
+        }
+    ) { emits event-ModuleCommand }
+}
+
+widget module-panel-heading -> Widget {
+    row {
+        height = 1
+        repl-heading "Modules"
+        command-button "refresh-modules" "Refresh" ""
+    }
+}
+
+widget module-actions selected String -> Widget {
+    argument := $repl-module-argument selected
+    row {
+        height = 1
+        command-button "use-module" "Use" (join-text "use " argument)
+        command-button "reload-module" "Reload" (join-text "reload " argument)
+        command-button "include-module" "Include" (join-text "include " argument)
+    }
+}
+
+widget module-list tree (List ModuleRow) offset &+Number width Number rows Number -> Widget {
+    row {
+        width  = width
+        height = rows
+        column {
+            width = (grow)
+            do {
+                start := @ offset
+                children := []
+                for index (range start (smaller (length tree) (+ start rows))) {
+                    children @= append (move children) (module-entry tree.(index) index)
+                }
+                move children
+            }
+        }
+        when (> width 1) { scrollbar "module-scrollbar" offset (length tree) rows }
+    }
+}
+
+widget module-entry entry ModuleRow index Number -> Widget {
+    content := cond {
+        (not (== entry.item "")) = item (
+            text-link (interpolate "definition-" entry.module "-" index) entry.text \
+                #delivery EventDelivery {
+                    emit-from delivery.app delivery.current event-DefinitionChosen \
+                        (DefinitionChosen entry.module entry.item)
+                }
+        ) { emits event-DefinitionChosen }
+        (not (== entry.module "")) = item (
+            text-link (join-text "module-" entry.module) entry.text #delivery EventDelivery {
+                emit-from delivery.app delivery.current event-ModuleToggled \
+                    (ModuleToggled entry.module)
+            }
+        ) { emits event-ModuleToggled }
+        true = box { text = entry.text }
+    }
+    item content {
+        width  = (grow)
+        height = 1
+        wrap   = false
+        role   = entry.role
+    }
+}

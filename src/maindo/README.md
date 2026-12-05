@@ -1,6 +1,6 @@
 # Bundled Maindo source
 
-This directory contains the language-level libraries that ship with Maindo. The build embeds most of them as source modules, so the reader, command expander, and compiler process them like project code. `base.maindo` supplies the implicit prelude. The build compiles `cli.maindo` into the compiler executable's entry point. `cligen.maindo` and `term.maindo` are bundled in the `std` library.
+This directory contains the language-level libraries that ship with Maindo. The build embeds most of them as source modules, so the reader, command expander, and compiler process them like project code. `base.maindo` supplies the implicit prelude. The build compiles `cli.maindo` into the compiler executable's entry point. `cligen.maindo` and `term.maindo` are available as `maindo.Cligen` and `maindo.Term`.
 
 | File | Responsibility |
 | --- | --- |

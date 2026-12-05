@@ -1,5 +1,4 @@
-require std
-use std.Term
+use maindo.Term
 
 esc := byte 27
 

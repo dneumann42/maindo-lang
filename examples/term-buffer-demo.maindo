@@ -2,9 +2,8 @@
 ; Lowercase module alias keeps qualified generic calls unambiguous; the
 ; TermBuffer type itself comes from a selective import.
 
-require std as s
-use s.Term as term
-use s.Term import [TermBuffer]
+use maindo.Term as term
+use maindo.Term import [TermBuffer]
 
 fun render buffer TermBuffer {
     dimensions := term.term-size buffer

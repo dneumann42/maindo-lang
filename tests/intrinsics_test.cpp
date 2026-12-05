@@ -144,7 +144,7 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
     }
     CHECK(maindo::builtin("number", {String{"invalid"}}) == Object{Nothing{}});
     CHECK(maindo::builtin("error-details", {Number{2}}) == Object{Nothing{}});
-    CHECK_THROWS_WITH(maindo::builtin("program-arguments", {}),
+    CHECK_THROWS_WITH(maindo::builtin("argv", {}),
                       "program arguments require an active program");
 }
 

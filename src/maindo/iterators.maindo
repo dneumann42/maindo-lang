@@ -40,7 +40,8 @@ command for binding iterator body {
     }
 }
 
-fun args { items (program-arguments) }
+fun argc -> Int { length (argv) }
+fun args { items (argv) }
 
 command into-list iterator {
     next   := fresh-name 'next

@@ -438,7 +438,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unknown option --unknown\n<builtin>/std/cligen.maindo:86:17\n 85 |             when (and (not (== argument \"-\")) (starts-with argument \"-\")) {\n 86 |                 fail (interpolate \"unknown option \" argument)\n    |                 ^\n 87 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:86:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
+      "stderr": "maindo: unknown option --unknown\nsrc/maindo/cli.maindo:131:14\n 130 | if (== (length arguments) 0) { (launch-repl) } else {\n 131 |     dispatch (parse-args parser arguments)\n     |              ^\n 132 | }\nStack trace (most recent call first)\n  at parse (<builtin>/maindo/cligen.maindo:88:21)\n  at <lambda> (<builtin>/maindo/cligen.maindo:127:5)\n  at Cli (src/maindo/cli.maindo:131:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -450,7 +450,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: -o expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
+      "stderr": "maindo: -o expects FILE\nsrc/maindo/cli.maindo:131:14\n 130 | if (== (length arguments) 0) { (launch-repl) } else {\n 131 |     dispatch (parse-args parser arguments)\n     |              ^\n 132 | }\nStack trace (most recent call first)\n  at parse (<builtin>/maindo/cligen.maindo:82:25)\n  at <lambda> (<builtin>/maindo/cligen.maindo:127:5)\n  at Cli (src/maindo/cli.maindo:131:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -462,7 +462,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: --emit-ir expects FILE\n<builtin>/std/cligen.maindo:80:21\n 79 |                         (find-option switches value)\n 80 |                 ) { fail (interpolate argument \" expects \" spec.label) }\n    |                     ^\n 81 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:80:21)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
+      "stderr": "maindo: --emit-ir expects FILE\nsrc/maindo/cli.maindo:131:14\n 130 | if (== (length arguments) 0) { (launch-repl) } else {\n 131 |     dispatch (parse-args parser arguments)\n     |              ^\n 132 | }\nStack trace (most recent call first)\n  at parse (<builtin>/maindo/cligen.maindo:82:25)\n  at <lambda> (<builtin>/maindo/cligen.maindo:127:5)\n  at Cli (src/maindo/cli.maindo:131:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -474,7 +474,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: unexpected argument \"b\"\n<builtin>/std/cligen.maindo:89:17\n 88 |             when (not (< position (length operands))) {\n 89 |                 fail (interpolate \"unexpected argument \" (to-source argument))\n    |                 ^\n 90 |             }\nStack trace (most recent call first)\n  at parse (<builtin>/std/cligen.maindo:89:17)\n  at <lambda> (<builtin>/std/cligen.maindo:117:5)\n  at Cli (src/maindo/cli.maindo:118:14)\n",
+      "stderr": "maindo: unexpected argument \"b\"\nsrc/maindo/cli.maindo:131:14\n 130 | if (== (length arguments) 0) { (launch-repl) } else {\n 131 |     dispatch (parse-args parser arguments)\n     |              ^\n 132 | }\nStack trace (most recent call first)\n  at parse (<builtin>/maindo/cligen.maindo:91:21)\n  at <lambda> (<builtin>/maindo/cligen.maindo:127:5)\n  at Cli (src/maindo/cli.maindo:131:14)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -1393,11 +1393,11 @@
       "stderr": "maindo: wrong argument count for string-stream-operations\n<stdin>:1:1\n 1 | (string-stream-operations)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
     }
   ],
-  "arity-program-arguments": [
+  "arity-argv": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for program-arguments\n<stdin>:1:1\n 1 | (program-arguments 1)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for argv\n<stdin>:1:1\n 1 | (argv 1)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
     }
   ],
   "arity-lock": [

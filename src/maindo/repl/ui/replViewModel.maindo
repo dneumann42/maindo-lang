@@ -1,0 +1,51 @@
+import maindo.Ui
+use maindo.LayoutResolve import [larger]
+use maindo.ReplPrompt import [TranscriptLine]
+
+struct ReplResult [prompt String source String output String ir String (editable Boolean = false)]
+struct ReplCard [
+    start Number edge Number result ReplResult source (List TranscriptLine) output \
+        (List TranscriptLine)
+]
+
+fun card-inset width Number -> Number { if (>= width 4) 1 else 0 }
+fun card-width width Number -> Number { - width (* 2 (card-inset width)) }
+fun card-lines card ReplCard -> Number {
+    + (+ 1 (* 2 card.edge)) (+ (length card.source) (length card.output))
+}
+fun panel-edge width Number rows Number -> Number {
+    if (>= rows 5) (card-inset width) else 0
+}
+
+struct ReplScreen [
+    cards (List ReplCard), offset &+Number, count Number, scroll-rows Number
+    rows Number, width Number, input-width Number, framed-input Boolean
+    inset Number, header Boolean, footer Boolean, input &+String
+    input-rows Number, editor EditorState, keymap Keymap, status String
+    staged Number, selected Number
+    select (Number -> Nothing)
+    copy (Number -> Nothing), delete (Number -> Nothing)
+    inspect (Number -> Nothing), toggle-ir EventAction, close-ir EventAction
+    full-ir Boolean
+    inspection (| String Nothing)
+    inspection-source String
+    modules (| Widget Nothing)
+    modules-only Boolean
+    toggle-modules EventAction
+    session-menu Disclosure, session-action (String -> Nothing)
+    submit EventAction, keys EventAction, commands EventAction
+    wheel EventAction
+]
+
+fun repl-read-transcript results (List ReplResult) replacing Number shown String \
+    line String output String -> String {
+        parts := []
+        for index (range 0 (length results)) {
+            unless (== index replacing) {
+                entry := results.(index)
+                parts @= append (move parts) (interpolate entry.prompt entry.source "\n" entry.output)
+                unless (ends-with entry.output "\n") { parts @= append (move parts) "\n" }
+            }
+        }
+        concat-text (append (move parts) (interpolate shown line "\n" output))
+    }

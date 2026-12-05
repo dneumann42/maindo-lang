@@ -1,5 +1,4 @@
-require std as s
-use s.Term as term
+use maindo.Term as term
 use maindo.Layout import [Viewport Extent]
 use maindo.Ui as view-ui
 use maindo.Ui import [

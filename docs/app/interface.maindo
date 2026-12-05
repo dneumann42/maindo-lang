@@ -252,8 +252,7 @@ assert (not (== (view).overlay nothing))
                     ". Escape travels to the enclosing column, which clears the query."
                 }
                 Handbook.example \
-                    "require std as s
-use s.Term as term
+                    "use maindo.Term as term
 use maindo.Tui as tui
 use maindo.Ui as ui
 use maindo.Ui import [Widget]
@@ -314,8 +313,7 @@ assert (== (@ query) \"\")
                     " first, the next handler sees the replacement. A new event emitted inside a handler starts at that handler’s parent. In the example, Enter activates the button, the middle component adds one to the event payload, and the page records the result."
                 }
                 Handbook.example \
-                    "require std as s
-use s.Term as term
+                    "use maindo.Term as term
 use maindo.Tui as tui
 use maindo.Ui as ui
 use maindo.Ui import [Widget]
@@ -419,8 +417,7 @@ tui.run-terminal view (quit-key = \"ctrl-q\")
                     " for cell data."
                 }
                 Handbook.example \
-                    "require std as s
-use s.Term as term
+                    "use maindo.Term as term
 use maindo.Ui as ui
 use maindo.Tui as tui
 

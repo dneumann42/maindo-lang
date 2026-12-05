@@ -1,5 +1,4 @@
-require std
-import std.Cligen
+import maindo.Cligen
 
 parser := command-line {
     flag "verbose" ["--verbose" "-v"] "Print progress"

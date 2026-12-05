@@ -1292,16 +1292,16 @@ assert (== (try { [1 nothing] } catch error { error }) \"a list cannot hold noth
                     p {
                         code { "(args)" }
                         " creates a fresh iterator over the program arguments as strings, excluding"
-                        " the executable name. Save this block as "
-                        code { "arguments.maindo" }
-                        ". The underlying "
-                        code { "(program-arguments)" }
-                        " primitive returns the same arguments as a list."
+                        " the executable name. "
+                        code { "(argv)" }, " returns the arguments as a list, and "
+                        code { "(argc)" }, " returns their count. Save this block as "
+                        code { "arguments.maindo" }, "."
                     }
 
                     Handbook.example \
                         "arguments := into-list (args)
-assert (== arguments (program-arguments))
+assert (== arguments (argv))
+assert (== (argc) (length arguments))
 echo arguments
 " \
                         "{\"args\": [\"--flag\", \"two words\", \"\"], \"stdout\": \"[\\\"--flag\\\" \\\"two words\\\" \\\"\\\"]\"}"
@@ -1465,16 +1465,15 @@ echo \" done\"                  ; start value=42 done
 "
 
                 p {
-                    "The standard library's "
-                    code { "Term" }
+                    "The bundled "
+                    code { "maindo.Term" }
                     " module writes ANSI escape sequences. "
                     code { "(clear-screen)" }
                     " clears the screen and moves the cursor home."
                 }
 
                 Handbook.example \
-                    "require std
-use std.Term import [clear-screen]
+                    "use maindo.Term import [clear-screen]
 (clear-screen)
 echo \"Ready\"
 "
@@ -1588,8 +1587,7 @@ write-file \"raw operations\\n\"
                 }
 
                 Handbook.example \
-                    "require std
-use std.Term import [clear-line hide-cursor show-cursor reset-style]
+                    "use maindo.Term import [clear-line hide-cursor show-cursor reset-style]
 assert (== (Term.ansi \"0m\") (join-text (byte 27) \"[0m\"))
 (hide-cursor)
 Term.move-cursor 3 1
@@ -1620,9 +1618,10 @@ print \"Ready\"
                     " to choose which names other modules can see. By default, all top-level "
                     "definitions and bindings are public. "
                     code { "include module" }
-                    " brings a sibling module's public names into the current module and "
+                    " brings a module's public names into the current module and "
                     "re-exports them. An explicit export list can include both local and "
-                    "included names."
+                    "included names. To include a bundled module, use its qualified name, such as "
+                    code { "include maindo.Cligen" }, "."
                 }
 
                 p {
@@ -1633,8 +1632,10 @@ print \"Ready\"
                     code { "range" }
                     ", are available by name or through "
                     code { "maindo.Base" }
-                    ". The bundled standard library is available with "
-                    code { "require std" }, "."
+                    ". All bundled modules are available from any directory through "
+                    code { "maindo" }
+                    ". For example, ", code { "import maindo.Cligen" }
+                    " brings the command-line parser into scope."
                 }
 
                 p {
@@ -1734,7 +1735,7 @@ assert (== (Public.twice-plus-two 20) 42)
         Handbook.chapter "declare-a-command-line" "Declare a command line" (
             Html.fragment {
                 p {
-                    "The bundled ", code { "std.Cligen" }
+                    "The bundled ", code { "maindo.Cligen" }
                     " module builds a parser from "
                     code { "flag" }, ", ", code { "option" }, ", and "
                     code { "operand" }
@@ -1750,8 +1751,7 @@ assert (== (Public.twice-plus-two 20) 42)
                 }
 
                 Handbook.example \
-                    "require std
-import std.Cligen
+                    "import maindo.Cligen
 
 parser := command-line {
     flag \"verbose\" [\"--verbose\" \"-v\"] \"Print progress\"
@@ -1792,8 +1792,7 @@ assert (parse-args parser [\"-h\"]).values.help
                 }
 
                 Handbook.example \
-                    "require std
-import std.Cligen
+                    "import maindo.Cligen
 
 parser := command-line {
     option \"name\" [\"--name\" \"-n\"] \"NAME\" \"Name of the speaker\"

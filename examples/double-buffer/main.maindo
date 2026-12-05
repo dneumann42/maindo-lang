@@ -5,9 +5,8 @@
 ; bulk-written to the native TermBuffer in one call. The screen is never
 ; cleared between frames, so there is no blank-frame flicker.
 
-require std as s
-use s.Term as term
-use s.Term import [
+use maindo.Term as term
+use maindo.Term import [
     TermBuffer PlacedCell Style native-term-buffer enter-alternate-screen \
         hide-cursor
     reset-style show-cursor exit-alternate-screen

@@ -1,3 +1,4 @@
 arguments := into-list (args)
-assert (== arguments (program-arguments))
+assert (== arguments (argv))
+assert (== (argc) (length arguments))
 echo arguments

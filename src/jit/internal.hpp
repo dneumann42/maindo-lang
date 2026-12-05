@@ -114,7 +114,7 @@ Object eval_value(Object value, Bindings bindings, const char *library = nullptr
 // directives and in-module definitions.
 Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bindings &bindings,
                       const Bindings *environment, Environment &scope,
-                      std::shared_ptr<const std::string> &inspection);
+                      std::shared_ptr<const std::string> &inspection, std::string_view filename = "<repl>");
 
 // Keeps one eval environment active for the duration of a nested run.
 class EvalEnvironment

@@ -1,0 +1,130 @@
+import maindo.Ui
+use maindo.LayoutResolve import [larger smaller]
+use maindo.ReplViewModel import [ReplCard ReplScreen card-width card-lines panel-edge]
+use maindo.ReplPrompt import [repl-transcript transcript-text]
+
+widget history-actions model ReplScreen index Number card ReplCard -> Widget {
+    row {
+        height = 1
+        when card.result.editable { button "copy" "Copy" #delivery { model.copy index } }
+        when card.result.editable { button "delete" "Delete" #delivery { model.delete index } }
+        when (and (>= model.width 26) (not (== card.result.ir ""))) {
+            button "inspect-ir" "LLVM IR" #delivery { model.inspect index }
+        }
+    }
+}
+
+widget inspection-actions model ReplScreen -> Widget {
+    row {
+        height = 1
+        button "close-ir" "History" model.close-ir
+        button "ir-mode" (if model.full-ir "Mapped IR" else "Full IR") model.toggle-ir
+    }
+}
+
+widget result-card model ReplScreen index Number card ReplCard first \
+    Number last Number -> Widget {
+        event activated delivery {
+            if card.result.editable { model.select index } else { reemit delivery }
+        }
+        selected     := == model.selected index
+        total        := card-lines card
+        top          := and (== card.edge 1) (== first 0)
+        bottom       := and (== card.edge 1) (== last total)
+        body-rows    := - (- last first) \
+            (+ (if top 1 else 0) (if bottom 1 else 0))
+        source-top   := + card.edge 1
+        source-first := larger 0 (- first source-top)
+        source-last  := smaller (length card.source) (- last source-top)
+        output-top   := + source-top (length card.source)
+        output-first := larger 0 (- first output-top)
+        output-last  := smaller (length card.output) (- last output-top)
+        body         := column {
+            width  = card-width model.width
+            height = body-rows
+            when (and (<= first card.edge) (> last card.edge)) {
+                history-actions model index card
+            }
+            when (> source-last source-first) {
+                item (
+                    repl-transcript (
+                        transcript-text card.source source-first
+                            (- source-last source-first)
+                    ) (- source-last source-first)
+                ) { role = heading-role }
+            }
+            when (> output-last output-first) {
+                repl-transcript (
+                    transcript-text card.output output-first
+                        (- output-last output-first)
+                ) (- output-last output-first)
+            }
+        }
+        item (
+            outline-frame model.width body-rows card.edge top bottom selected body
+        ) {
+            id        = interpolate "evaluation-" index
+            height    = - last first
+            focusable = card.result.editable
+        }
+    }
+
+fun result-start model ReplScreen index Number -> Number {
+    model.cards.(index).start
+}
+
+fun result-end model ReplScreen index Number -> Number {
+    + (result-start model index) (card-lines model.cards.(index))
+}
+
+widget result-cards model ReplScreen -> Widget {
+    top := @ model.offset
+    column {
+        width  = model.width
+        height = model.rows
+        do {
+            bottom   := + top model.rows
+            children := []
+            count    := length model.cards
+            index    := 0
+            limit    := count
+            while (< index limit) {
+                middle := // (+ index limit) 2
+                if (<= (result-end model middle) top) { index @= + middle 1 } \
+                    else { limit @= middle }
+            }
+            while (and (< index count) (< (result-start model index) bottom)) {
+                start := result-start model index
+                card  := model.cards.(index)
+                end   := result-end model index
+                first := larger 0 (- top start)
+                last  := - (smaller end bottom) start
+                children @= append (move children) \
+                    (result-card model index card first last)
+                index += 1
+            }
+            move children
+        }
+    }
+}
+
+widget inspected-card model ReplScreen -> Widget {
+    edge        := panel-edge model.width model.rows
+    inside      := - model.rows (* 2 edge)
+    source-rows := if (>= inside 3) 1 else 0
+    body        := column {
+        width  = - model.width (* 2 edge)
+        height = inside
+        inspection-actions model
+        when (> source-rows 0) {
+            item (repl-transcript model.inspection-source 1) {
+                role = heading-role
+            }
+        }
+        when (> inside (+ 1 source-rows)) {
+            repl-transcript (check-type model.inspection String) \
+                (- inside (+ 1 source-rows))
+        }
+    }
+    outline-frame model.width inside edge (== edge 1) (== edge 1) true body
+}

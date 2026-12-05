@@ -1373,11 +1373,11 @@
       "stderr": "maindo: wrong argument count for string-stream-operations\n<stdin>:1:1\n 1 | (string-stream-operations)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
     }
   ],
-  "arity-program-arguments": [
+  "arity-argv": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: wrong argument count for program-arguments\n<stdin>:1:1\n 1 | (program-arguments 1)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
+      "stderr": "maindo: wrong argument count for argv\n<stdin>:1:1\n 1 | (argv 1)\n   | ^\nSource trace\n  at <program> (<stdin>:1:1)\n"
     }
   ],
   "arity-lock": [

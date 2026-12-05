@@ -64,6 +64,7 @@ extern "C" void *md_repl_input(void *entry, void *environment)
             try
             {
                 if (!scope) throw std::runtime_error("REPL requires an environment");
+                scope->begin_repl();
                 auto &cache = maindo::execution_eval_cache();
                 if (!cache) cache = std::make_shared<maindo::EvalCache>();
                 if (!cache->repl)
@@ -95,7 +96,8 @@ extern "C" unsigned md_serve_launch_repl(unsigned port)
     auto scope = std::make_shared<Environment>();
     return maindo::runtime_detail::start_http_repl(Int{port}, [scope](std::string source) {
         auto result = md_take(md_repl_input(md_box(String{std::move(source)}), md_box(Object{scope})));
-        maindo::write_output(maindo::display(result) + "\n");
+        const auto *text = result.get_if<String>();
+        maindo::write_output((text ? text->text : maindo::display(result)) + "\n");
         return true;
     });
 }

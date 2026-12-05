@@ -37,6 +37,19 @@ struct Environment
         declarations = std::move(next);
     }
 
+    void begin_repl()
+    {
+        std::unique_lock lock(mutex);
+        if (!initial_repl_bindings) initial_repl_bindings = env;
+    }
+
+    void reset_repl()
+    {
+        std::unique_lock lock(mutex);
+        env = initial_repl_bindings.value();
+        declarations = std::make_shared<const Declarations>();
+    }
+
     std::optional<Object> find(const Object &key) const
     {
         std::shared_lock lock(mutex);
@@ -81,5 +94,6 @@ private:
     const std::shared_ptr<Environment> parent;
     mutable std::shared_mutex mutex;
     std::unordered_map<Object, Object> env;
+    std::optional<decltype(env)> initial_repl_bindings;
     std::shared_ptr<const Declarations> declarations = std::make_shared<const Declarations>();
 };

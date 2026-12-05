@@ -319,6 +319,8 @@ private:
     static std::vector<std::string> declared_names(const std::map<std::string, const Entry *, std::less<>> &names,
                                                    std::string_view name);
 
+    Space *directive_module(const Space &space, const Node &name);
+    void link_requirements(Space &space, const Node &program);
     void link_exports(Space &space, bool preliminary);
 
     void link_directives(Space &space, const Node &program, bool preliminary);
@@ -433,7 +435,7 @@ private:
 
     // The loader renames user libraries called maindo or std, so only the
     // compiled-in modules carry these names.
-    static bool builtin_library(std::string_view name) { return name == "maindo" || name == "std"; }
+    static bool builtin_library(std::string_view name) { return name == "maindo"; }
 
     bool hidden(const Entry &entry) const { return base && &entry == own(*base, "="); }
 

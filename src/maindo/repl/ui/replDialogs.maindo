@@ -1,0 +1,44 @@
+import maindo.Ui
+use maindo.LayoutResolve import [larger]
+
+widget session-screen screen Widget mode String path &+String editor EditorState \
+    dismiss (-> Object) load-file (-> Object) reset (-> Object) -> Widget {
+    cond {
+        (== mode "load") = dialog screen "load-session" 48 7 dismiss \
+            #columns rows { load-session-dialog columns path editor dismiss load-file }
+        (== mode "reset") = dialog screen "reset-session" 50 7 dismiss \
+            #columns rows { reset-session-dialog dismiss reset }
+        true = screen
+    }
+}
+
+widget load-session-dialog columns Number path &+String editor EditorState \
+    dismiss (-> Object) load-file (-> Object) -> Widget {
+    event committed delivery {
+        entry := find-widget delivery.app (focused-key delivery.app)
+        when (and (not (== entry nothing)) (== entry.widget.id "session-path")) {
+            (load-file)
+        }
+    }
+    column {
+        label "Load file into the REPL"
+        caption "Path relative to the evaluator’s project"
+        text-field "session-path" path (larger 1 (- columns 2)) (state = editor)
+        row {
+            button "load-file" "Load" #delivery { (load-file) }
+            button "cancel" "Cancel" #delivery { (dismiss) }
+        }
+    }
+}
+
+widget reset-session-dialog dismiss (-> Object) reset (-> Object) -> Widget {
+    column {
+        label "Reset the REPL session?"
+        caption "Clears prompt bindings, imports, and history."
+        caption "Staged edits stay available to save."
+        row {
+            button "cancel" "Cancel" #delivery { (dismiss) }
+            button "confirm-reset" "Reset" #delivery { (reset) }
+        }
+    }
+}

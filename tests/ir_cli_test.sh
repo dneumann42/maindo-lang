@@ -130,8 +130,7 @@ include helpers
 export [answer]
 MAINDO
 cat > "$fixture/terminal/main.maindo" <<'MAINDO'
-require std
-use std.Term import [clear-screen]
+use maindo.Term import [clear-screen]
 import facade
 assert (== (answer 42) 42)
 assert (== (Facade.answer 42) 42)

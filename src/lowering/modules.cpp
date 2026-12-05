@@ -229,6 +229,24 @@ std::vector<std::string> Lowering::declared_names(const std::map<std::string, co
     return found;
 }
 
+Space *Lowering::directive_module(const Space &space, const Node &name)
+{
+    if (head(name) == "." && name.children.size() == 3)
+    {
+        const auto alias = space.foreign.find(symbol(name.children[1]));
+        if (alias != space.foreign.end())
+        {
+            const auto module = term_name(name.children[2]);
+            if (auto *target = find_module(alias->second, module, &space)) return target;
+            check(false, unknown_module(alias->second, syntax_text(name)));
+        }
+    }
+    else if (auto *target = find_module(space.source->library, name_of(name), &space))
+        return target;
+    check(false, unknown_module(space.source->library, syntax_text(name)));
+    return nullptr;
+}
+
 void Lowering::link_exports(Space &space, bool preliminary)
 {
     if (linked.contains(&space)) return;
@@ -241,8 +259,7 @@ void Lowering::link_exports(Space &space, bool preliminary)
         at_form(document, form, "module linkage", [&] {
             const auto &parts = form.children;
             check(parts.size() == 2, "include expects a module name");
-            auto *target = find_module(space.source->library, name_of(parts[1]), &space);
-            if (!target) check(false, unknown_module(space.source->library, syntax_text(parts[1])));
+            auto *target = directive_module(space, parts[1]);
             link_exports(*target, preliminary);
             space.dependencies.push_back(target);
             for (const auto &[name, entry] : target->exports)
@@ -278,7 +295,7 @@ void Lowering::link_exports(Space &space, bool preliminary)
     linked.insert(&space);
 }
 
-void Lowering::link_directives(Space &space, const Node &program, bool preliminary)
+void Lowering::link_requirements(Space &space, const Node &program)
 {
     const auto *document = &program == eval_overlay ? eval_document : &space.source->source;
     for (const auto &form : program.children)
@@ -302,6 +319,11 @@ void Lowering::link_directives(Space &space, const Node &program, bool prelimina
             check(inserted || it->second == library, "conflicting library alias " + std::string(alias));
         });
     }
+}
+
+void Lowering::link_directives(Space &space, const Node &program, bool preliminary)
+{
+    const auto *document = &program == eval_overlay ? eval_document : &space.source->source;
     for (const auto &form : program.children)
     {
         const auto kind = head(form);
@@ -309,23 +331,7 @@ void Lowering::link_directives(Space &space, const Node &program, bool prelimina
         at_form(document, form, "module linkage", [&] {
             const auto &p = form.children;
             check(p.size() == 2 || p.size() == 4, "invalid " + std::string(kind));
-            const Space *target = nullptr;
-            if (head(p[1]) == "." && p[1].children.size() == 3)
-            {
-                const auto &qualified = p[1].children;
-                auto alias = space.foreign.find(symbol(qualified[1]));
-                if (alias != space.foreign.end())
-                    target = find_module(alias->second, term_name(qualified[2]), &space);
-            }
-            else target = find_module(space.source->library, name_of(p[1]), &space);
-            if (!target)
-            {
-                const auto qualified = head(p[1]) == "." && p[1].children.size() == 3
-                    ? space.foreign.find(symbol(p[1].children[1])) : space.foreign.end();
-                check(false, unknown_module(qualified != space.foreign.end() ? qualified->second
-                                                                             : space.source->library,
-                                            syntax_text(p[1])));
-            }
+            const auto *target = directive_module(space, p[1]);
             if (std::find(space.dependencies.begin(), space.dependencies.end(), target) == space.dependencies.end())
                 space.dependencies.push_back(target);
             const auto option = p.size() == 4 ? symbol(p[2]) : std::string_view{};
@@ -432,13 +438,14 @@ void Lowering::link_modules(Space &active, LinkPhase phase)
     const bool preliminary = phase == LinkPhase::BeforeExpansion;
     for (auto &space : spaces) register_definitions(space, space.program, false);
     if (eval_overlay) register_definitions(active, *eval_overlay, true);
+    for (auto &space : spaces)
+    {
+        space.foreign.emplace("maindo", "maindo");
+        link_requirements(space, space.program);
+    }
+    if (eval_overlay) link_requirements(active, *eval_overlay);
     for (auto &space : spaces) link_exports(space, preliminary);
-    for (auto &space : spaces) space.foreign.emplace("maindo", "maindo");
     for (auto &space : spaces) link_directives(space, space.program, preliminary);
     if (eval_overlay) link_directives(active, *eval_overlay, preliminary);
-    // Like maindo, the built-in std library is always reachable by its own
-    // name, so command templates can name its modules whatever alias the
-    // caller chose. A module's own alias called std takes precedence.
-    for (auto &space : spaces) space.foreign.emplace("std", "std");
 }
 }

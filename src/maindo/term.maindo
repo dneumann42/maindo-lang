@@ -23,7 +23,7 @@ export [
     enter-alternate-screen exit-alternate-screen
     enter-raw-mode exit-raw-mode with-raw-mode raw-mode-active
     read-byte read-char read-key key-name key-sequence-name modified-key-name \
-        reset-style
+        reset-style copy-to-clipboard
 
     term-write term-put-cells term-put-grid term-put-row term-cursor \
         term-read-key
@@ -43,6 +43,11 @@ export [
 ; ---------------------------------------------------------------------------
 ; Escape sequence building blocks
 ; ---------------------------------------------------------------------------
+
+; OSC 52 sends an encoded clipboard write to the host terminal.
+fun copy-to-clipboard text String -> Nothing {
+    print ($terminal-clipboard-sequence text), nothing
+}
 
 escape-prefix := byte 27
 
@@ -113,7 +118,7 @@ command paint forms... {
         index @= number-add index 1
     }
     `(
-        std.Term.styled (std.Term.style (std.Term.paint-parameters [~@specs]))
+        maindo.Term.styled (maindo.Term.style (maindo.Term.paint-parameters [~@specs]))
             (maindo.Tostring.tostring ~(forms.(last)))
     )
 }
@@ -614,9 +619,8 @@ fun read-key -> Key {
 ;
 ; Use a lowercase module alias for qualified generic calls and a selective
 ; import to get the class type into scope:
-;   require std as s
-;   use s.Term as term
-;   use s.Term import [TermBuffer]
+;   use maindo.Term as term
+;   use maindo.Term import [TermBuffer]
 
 generic term-write Self String -> Nothing
 generic term-put-cells Self (List PlacedCell) -> Nothing

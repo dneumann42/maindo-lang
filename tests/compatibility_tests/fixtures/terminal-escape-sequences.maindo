@@ -1,5 +1,4 @@
-require std
-use std.Term import [
+use maindo.Term import [
     clear-screen clear-line hide-cursor show-cursor reset-style
 ]
 (clear-screen), (clear-line), Term.move-cursor 3 5, (hide-cursor)

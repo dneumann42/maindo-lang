@@ -24,7 +24,7 @@ export [
         pointer-up pointer-move wheel-event
     heading-role muted-role badge-role panel-role bar-role title-role \
         tab-role selected-role
-    card card-panel stat-card card-row section prose labeled list-row \
+    outline-frame card card-panel stat-card card-row section prose labeled list-row \
         list-card widget-list
     menu sub-menu tool-bar menu-item menu-separator scrollbar scroll-panel \
         scroll-area set-scroll-position

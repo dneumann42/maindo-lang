@@ -228,3 +228,46 @@ fun menu-item id String title String state Disclosure action \
     }
 
 fun menu-separator -> Widget { caption "──────" }
+
+widget outline-rule text String width Number role WidgetRole -> Widget {
+    box {
+        width  = width
+        height = 1
+        text   = text
+        role   = role
+        wrap   = false
+    }
+}
+
+widget outline-rail glyph String rows Number role WidgetRole -> Widget {
+    box {
+        width  = 1
+        height = rows
+        text   = repeat-text (join-text glyph "\n") rows
+        role   = role
+        wrap   = false
+    }
+}
+
+widget outline-frame width Number rows Number edge Number top Boolean bottom \
+    Boolean selected Boolean body Widget -> Widget {
+        role       := if selected title-role else muted-role
+        horizontal := repeat-text (if selected "═" else "─") (larger 0 (- width 2))
+        vertical   := if selected "║" else "│"
+        column {
+            width = width
+            when top {
+                outline-rule (interpolate (if selected "╔" else "┌") horizontal (if selected "╗" else "┐")) width role
+            }
+            when (> rows 0) {
+                row {
+                    when (== edge 1) { outline-rail vertical rows role }
+                    body
+                    when (== edge 1) { outline-rail vertical rows role }
+                }
+            }
+            when bottom {
+                outline-rule (interpolate (if selected "╚" else "└") horizontal (if selected "╝" else "┘")) width role
+            }
+        }
+    }

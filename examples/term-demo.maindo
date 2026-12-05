@@ -1,10 +1,9 @@
-; Demonstrates every part of std.
+; Demonstrates the bundled terminal library.
 ; Run in a terminal for the animated and interactive sections:
 ;   bin/maindo --run examples/term-demo.maindo
 ; A pipe still works; the escape sequences are simply printed as data.
 
-require std
-import std.Term
+import maindo.Term
 
 fun pause seconds Number { exec { sleep (tostring seconds) } }
 

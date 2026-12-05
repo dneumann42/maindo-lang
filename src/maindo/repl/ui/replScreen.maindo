@@ -1,0 +1,92 @@
+import maindo.Ui
+use maindo.Layout import [grow Edges px]
+use maindo.ReplEval import [repl-prompt]
+use maindo.ReplViewModel import [ReplScreen panel-edge]
+use maindo.ReplPrompt import [repl-input repl-shortcuts]
+use maindo.ReplMenu import [repl-menu-bar]
+use maindo.ReplHistory import [result-cards inspected-card]
+
+widget repl-screen model ReplScreen -> Widget {
+    ; Multiline editors also commit on focus loss. Submit only commits
+    ; from the focused prompt.
+    event committed delivery {
+        focused := find-widget delivery.app (focused-key delivery.app)
+        when (and (not (== focused nothing)) (== focused.widget.id "input")) {
+            handle-event model.submit delivery
+        }
+    }
+    event key-event delivery { handle-event model.keys delivery }
+    ; Keys in the prompt that name REPL commands, such as C-x C-s.
+    event editor-command delivery {
+        handle-event model.commands delivery
+    }
+    column {
+        width   = (grow)
+        padding = Edges (px 0) (px model.inset) (px 0) (px model.inset)
+        when model.header {
+            repl-menu-bar model.input-width model.staged \
+                (if model.modules-only "History" else "Modules") \
+                model.toggle-modules model.session-menu model.session-action
+        }
+        workspace-panes model
+        workspace-prompt model
+        when model.footer { repl-shortcuts model.input-width model.status }
+    }
+}
+
+widget workspace-panes model ReplScreen -> Widget {
+    row {
+        gap = 1
+        when (and (not model.modules-only) (> model.rows 0)) {
+            history-pane model
+        }
+        when (not (== model.modules nothing)) { model.modules }
+    }
+}
+
+widget history-pane model ReplScreen -> Widget {
+    row {
+        id = "result-view"
+        on wheel-event model.wheel
+        cond {
+            (not (== model.inspection nothing)) = inspected-card model
+            (> (length model.cards) 0) = result-cards model
+            true = empty-history model.width model.rows
+        }
+        when (> model.input-width 1) { history-scrollbar model }
+    }
+}
+
+widget empty-history width Number rows Number -> Widget {
+    column {
+        width  = width
+        height = rows
+        caption "Run an expression to start your history"
+    }
+}
+
+widget history-scrollbar model ReplScreen -> Widget {
+    column {
+        width = 1
+        when (not (== model.inspection nothing)) {
+            edge := panel-edge model.width model.rows
+            box { height = - model.rows (+ model.scroll-rows edge) }
+        }
+        scrollbar "result-scrollbar" model.offset model.count model.scroll-rows
+    }
+}
+
+widget workspace-prompt model ReplScreen -> Widget {
+    prompt := (repl-prompt)
+    if model.framed-input {
+        outline-frame model.input-width model.input-rows 1 true true false (
+            repl-input "input" model.input model.editor
+                (- model.input-width 2) (join-text " " prompt)
+                model.input-rows model.keymap
+        )
+    } else {
+        repl-input "input" model.input model.editor model.input-width (
+            if (>= model.input-width (+ 3 (length prompt))) prompt else ""
+        ) model.input-rows model.keymap
+    }
+}

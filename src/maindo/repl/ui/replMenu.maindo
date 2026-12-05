@@ -1,0 +1,60 @@
+import maindo.Ui
+use maindo.Layout import [grow]
+use maindo.ReplEval import [repl-title]
+use maindo.ReplPrompt import [repl-heading]
+
+; The bar above the workspace. Save writes the staged definitions to their
+; files, and the badge on the right counts them.
+widget repl-menu-bar width Number staged Number modules-label String \
+    toggle-modules EventAction session-menu Disclosure session-action \
+    (String -> Nothing) -> Widget {
+        emits SaveRequested [count Number]
+        tool-bar {
+            height = 1
+            when (>= width 64) { repl-heading (repl-title) }
+            item (
+                button "save"
+                    (if (> staged 0) (interpolate "Save " staged) else "Save")
+                    #delivery EventDelivery {
+                        emit-from delivery.app delivery.current \
+                            event-SaveRequested (SaveRequested staged)
+                    }
+            ) {
+                enabled = > staged 0
+                tooltip = "Write staged definitions to their files (^S)"
+                emits event-SaveRequested
+            }
+            button "toggle-modules" modules-label toggle-modules
+            menu "session" "Session" session-menu {
+                menu-item "load-session" "Load file…" session-menu \
+                    #delivery { session-action "load" }
+                menu-item "reset-session" "Reset session…" session-menu \
+                    #delivery { session-action "reset" }
+                menu-item "clear-transcript" "Clear transcript" session-menu \
+                    #delivery { session-action "clear" }
+                menu-item "refresh-modules" "Refresh modules" session-menu \
+                    #delivery { session-action "refresh" }
+                menu-item "exit-repl" "Exit REPL" session-menu \
+                    #delivery { session-action "exit" }
+            }
+            box { width = (grow) }
+            status-badge staged
+        }
+    }
+
+widget status-badge staged Number -> Widget {
+    item (
+        badge (
+            cond {
+                (== staged 0) = "✓ saved"
+                (== staged 1) = "● 1 staged"
+                true          = interpolate "● " staged " staged"
+            }
+        )
+    ) {
+        role    = if (> staged 0) badge-role else muted-role
+        tooltip = if (> staged 0) \
+            "Definitions that run but are not in their files" else \
+            "The running program matches its files"
+    }
+}

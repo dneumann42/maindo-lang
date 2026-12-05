@@ -1,6 +1,6 @@
 use maindo.Tui as tui
 use maindo.ReplEval import [line-repl]
-use maindo.ReplTerminal import [terminal-repl repl-theme]
+use maindo.ReplTerminal import [terminal-repl]
 
 export [start-repl]
 
@@ -8,6 +8,6 @@ bind c-isatty "isatty" (descriptor int) -> int
 
 fun start-repl {
     if (and (== (c-isatty 0) 1) (== (c-isatty 1) 1)) {
-        tui.with-terminal-driver terminal-repl repl-theme
+        tui.with-terminal-driver terminal-repl
     } else { (line-repl) }
 }

@@ -303,7 +303,7 @@ namespace
     X(WeakReference, "&!", 1, "(SharedRef a) -> (WeakRef a); Nothing -> (WeakRef Never)") \
     X(FileStreamOperations, "file-stream-operations", 2, "String String -> (List Callable)") \
     X(StringStreamOperations, "string-stream-operations", 1, "String -> (List Callable)") \
-    X(ProgramArguments, "program-arguments", 0, "-> (List String)") \
+    X(ProgramArguments, "argv", 0, "-> (List String)") \
     X(Lock, "lock", 1, "(WeakRef a) -> (| (SharedRef a) Nothing); Nothing -> Nothing") \
     X(Length, "length", 1, "(| List String Syntax) -> Int") \
     X(Append, "append", 2, "(List a) b -> (List (| a b))") \
@@ -377,7 +377,8 @@ namespace
     X(FfiText, "ffi-text", 1, "Number -> (| String Nothing)") \
     X(FfiBytes, "ffi-bytes", 2, "Number Number -> (| String Nothing)") \
     X(FfiErrno, "ffi-errno", 0, "-> Int") \
-    X(FfiLoadPointer, "ffi-load-pointer", 1, "Int -> Int")
+    X(FfiLoadPointer, "ffi-load-pointer", 1, "Int -> Int") \
+    X(TerminalClipboardSequence, "$terminal-clipboard-sequence", 1, "String -> String")
 
 enum class Opcode : std::uint32_t
 {
@@ -549,6 +550,28 @@ double text_column(std::string_view text, double column)
     }
     if (previous) uselocale(previous);
     return column;
+}
+
+// OSC 52 encodes the original UTF-8 bytes so source text cannot terminate the escape sequence.
+std::string terminal_clipboard_sequence(std::string_view text)
+{
+    constexpr std::string_view alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string sequence = "\x1b]52;c;";
+    while (!text.empty())
+    {
+        const auto count = std::min<std::size_t>(text.size(), 3);
+        const auto first = static_cast<unsigned char>(text[0]);
+        const auto second = count > 1 ? static_cast<unsigned char>(text[1]) : 0;
+        const auto third = count > 2 ? static_cast<unsigned char>(text[2]) : 0;
+        sequence += alphabet[first >> 2];
+        sequence += alphabet[((first & 3) << 4) | (second >> 4)];
+        sequence += count > 1 ? alphabet[((second & 15) << 2) | (third >> 6)] : '=';
+        sequence += count > 2 ? alphabet[third & 63] : '=';
+        text.remove_prefix(count);
+    }
+    sequence += "\x1b\\";
+    return sequence;
 }
 
 std::string terminal_text(std::string_view text)
@@ -1552,6 +1575,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return read_terminal_paste();
     case Opcode::TerminalRaster:
         return terminal_raster(args[0], args[1], as<List>(args[2]));
+    case Opcode::TerminalClipboardSequence:
+        return String{terminal_clipboard_sequence(string_bytes(args[0]))};
     case Opcode::TerminalText:
         return String{terminal_text(string_bytes(args[0]))};
     case Opcode::PollHttpRepl:
