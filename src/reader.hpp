@@ -17,6 +17,17 @@ struct SourcePart
     std::vector<SourcePart> children;
 };
 
+enum class ReaderCommandMode { Expression, Block, Terms };
+
+struct ReaderCommand
+{
+    char marker;
+    ReaderCommandMode mode;
+    std::string target;
+};
+
+std::span<const ReaderCommand> BuiltinReaderCommands();
+
 struct Reader
 {
     std::string_view source;
@@ -28,6 +39,7 @@ struct Reader
     std::vector<SourcePart> *parts = nullptr;
     bool allowBlockTypes = true;
     unsigned templates = 0;
+    std::span<const ReaderCommand> readerCommands = BuiltinReaderCommands();
 
     bool atEof() noexcept;
     void next(std::size_t count = 1) noexcept;
@@ -35,7 +47,7 @@ struct Reader
     void skipWhitespace() noexcept;
 };
 
-constexpr std::string_view SpecialChars{"()[]{}',.;\"^\\`~"};
+constexpr std::string_view SpecialChars{"()[]{}',.;\"\\`~"};
 
 bool IsWhitespace(char chr) noexcept;
 

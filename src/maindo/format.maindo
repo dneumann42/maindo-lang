@@ -223,10 +223,10 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
     when (== kind "list") {
         ^ prepared part children (delimited "[" (flat-sequence rules kind children) "]")
     }
-    when (== kind "lambda") {
-        ; #params { body }: the sigil leads the parameters and the block.
+    when (or (== kind "lambda") (== kind "reader-command")) {
+        ; The marker leads the parameters and the block.
         flat := joined children " "
-        ^ prepared part children (if flat (join-text "#" flat) else nothing)
+        ^ prepared part children (if flat (join-text (slice-text part.text 0 1) flat) else nothing)
     }
     prepared part children nothing
 }
@@ -305,7 +305,7 @@ fun opening-width part Prepared {
             (== kind "interpolation")
     ) { ^ 1 }
     when (== kind "index") { ^ 2 }
-    when (== kind "lambda") {
+    when (or (== kind "lambda") (== kind "reader-command")) {
         prefix := 1
         for child (items part.children) {
             when (== child.kind "block") { ^ + prefix 1 }
@@ -421,10 +421,10 @@ fun render-part rules Rules part Prepared indent Number column Number \
     when (== kind "form") {
         ^ render-terms rules part.children indent column reserve true 0
     }
-    when (== kind "lambda") {
+    when (or (== kind "lambda") (== kind "reader-command")) {
         body := render-terms rules part.children indent (+ column 1) reserve \
             true 0
-        ^ rope ["#" body] body.column
+        ^ rope [(slice-text part.text 0 1) body] body.column
     }
     body-indent := + indent rules.indent
     when (or (== kind "parens") (== kind "index") (== kind "interpolation")) {

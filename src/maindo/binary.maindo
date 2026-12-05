@@ -1,0 +1,164 @@
+export [binary-expression register-binary-operator evaluate-binary-expression]
+
+struct BinaryOperator [
+    spelling String
+    precedence Int
+    operation Generic
+    right-associative Boolean
+]
+
+struct BinaryValue [
+    value Object
+    cursor Number
+]
+
+; Dispatch through a binary generic so registered functions keep their own
+; parameter types and the caller can supply operands of any type.
+fun binary-dispatch spelling String operation Callable -> Generic {
+    when (is operation Generic) { ^ operation }
+    dispatch := make-generic spelling 2
+    register-typed-method dispatch [Object Object] operation
+    dispatch
+}
+
+fun binary-entry spelling String precedence Int operation Callable right-associative Boolean -> BinaryOperator {
+    BinaryOperator spelling precedence (binary-dispatch spelling operation) right-associative
+}
+
+; A larger precedence binds more tightly. Equal precedence associates to the
+; left unless the operator on the left is right-associative.
+binary-operators (List BinaryOperator) := [
+    (binary-entry "==" 10 #left right { == left right } false) (binary-entry "!=" 10 != false)
+    (binary-entry "<" 20 #left Number right Number { < left right } false) (binary-entry "<=" 20 <= false)
+    (binary-entry ">" 20 > false) (binary-entry ">=" 20 >= false)
+    (binary-entry "+" 30 + false) (binary-entry "-" 30 - false)
+    (binary-entry "*" 40 * false) (binary-entry "/" 40 / false)
+    (binary-entry "//" 40 // false) (binary-entry "%" 40 % false)
+    (binary-entry "**" 50 ** true)
+]
+
+fun binary-operator-index table (List BinaryOperator) spelling String -> Int {
+    index := 0
+    while (< index (length table)) {
+        when (== table.(index).spelling spelling) { ^ index }
+        index += 1
+    }
+    -1
+}
+
+fun register-binary-operator spelling String precedence Int operation Callable (right-associative = false) {
+    when (or (== spelling "") (< precedence 0)) {
+        fail "a binary operator needs a spelling and a nonnegative precedence"
+    }
+    entry := binary-entry spelling precedence operation right-associative
+    index := binary-operator-index binary-operators spelling
+    if (< index 0) {
+        binary-operators @= append binary-operators entry
+    } else {
+        binary-operators @= check-type (replace-at binary-operators index entry) (List BinaryOperator)
+    }
+    nothing
+}
+
+fun binary-operator table (List BinaryOperator) spelling String -> BinaryOperator {
+    index := binary-operator-index table spelling
+    when (< index 0) { fail (concat-text ["unknown binary operator: " spelling]) }
+    table.(index)
+}
+
+fun binary-value operands (List Callable) operators (List BinaryOperator) start Number \
+    minimum Number allow-equal Boolean -> BinaryValue {
+    operand := operands.(start)
+    value := (operand)
+    cursor := start
+    while (< cursor (length operators)) {
+        entry := operators.(cursor)
+        when (or (< entry.precedence minimum) (and (== entry.precedence minimum) (not allow-equal))) {
+            ^ BinaryValue value cursor
+        }
+        right := binary-value operands operators (+ cursor 1) entry.precedence entry.right-associative
+        operation := entry.operation
+        value @= (operation value right.value)
+        cursor @= right.cursor
+    }
+    BinaryValue value cursor
+}
+
+fun evaluate-binary-expression operands (List Callable) spellings (List String) {
+    table := binary-operators
+    operators (List BinaryOperator) := []
+    index := 0
+    while (< index (length spellings)) {
+        operators @= append (move operators) (binary-operator table spellings.(index))
+        index += 1
+    }
+    result := binary-value operands operators 0 0 true
+    result.value
+}
+
+; A parenthesized operand keeps ordinary prefix calls. A punctuation operator
+; in the second position marks an infix group, such as (a + b).
+fun punctuation-operator node Syntax -> Boolean {
+    unless (== (syntax-kind node) "symbol") { ^ false }
+    first := slice-text (syntax-atom-text node) 0 1
+    and (!= first "") (contains-text "+-*/%<>=!|&@?:^" first)
+}
+
+fun binary-group node Syntax -> Boolean {
+    and (< 2 (length node)) (punctuation-operator node.1)
+}
+
+fun binary-operand node Syntax -> Syntax {
+    when (binary-group node) {
+        ^ binary-form (check-type (block-forms node) (List Syntax)) node.0
+    }
+    node
+}
+
+fun binary-form tail (List Syntax) first Syntax -> Syntax {
+    unless (== (% (length tail) 2) 0) { fail "expected an operand after the binary operator" }
+    when (== (length tail) 0) { ^ binary-operand first }
+    operands := [`(lambda { ~(binary-operand first) })]
+    operators := []
+    index := 0
+    while (< index (length tail)) {
+        operator := tail.(index)
+        unless (== (syntax-kind operator) "symbol") { fail "expected a binary operator between operands" }
+        operators @= append (move operators) (syntax-atom-text operator)
+        index += 1
+        operand := binary-operand tail.(index)
+        operands @= append (move operands) `(lambda { ~operand })
+        index += 1
+    }
+    `(maindo.Binary.evaluate-binary-expression [~@operands] [~@operators])
+}
+
+fun binary-result-type operators (List Syntax) -> Syntax {
+    index := 0
+    while (< index (length operators)) {
+        spelling := syntax-atom-text operators.(index)
+        when (or (== spelling "==") (== spelling "!=") (== spelling "<")
+                 (== spelling "<=") (== spelling ">") (== spelling ">=")) {
+            ^ `Boolean
+        }
+        index += 2
+    }
+    `Number
+}
+
+command binary-expression forms... {
+    when (== (length forms) 0) { fail "expected a binary expression" }
+    first := check-type forms.0 Syntax
+    rest := check-type (tail forms) (List Syntax)
+    when (== (syntax-kind first) "type") {
+        when (== (length rest) 0) { fail "expected an operand after the binary result type" }
+        expression := binary-form (check-type (tail rest) (List Syntax)) rest.0
+        ^ `(maindo.Core.check-type ~expression ~first)
+    }
+    expression := binary-form rest first
+    when (== (length rest) 0) {
+        unless (binary-group first) { ^ expression }
+        rest @= check-type (block-forms first) (List Syntax)
+    }
+    `(maindo.Core.check-type ~expression ~(binary-result-type rest))
+}

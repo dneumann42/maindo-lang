@@ -4,4 +4,4 @@ fun factorial n Int -> Int {
 
 add := #a { #b { + a b } }
 
-echo ((add 10) 20)
+echo $ 1 + 3

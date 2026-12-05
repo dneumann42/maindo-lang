@@ -27,6 +27,55 @@ TEST_CASE("Reader errors point at the offending term")
     CHECK_THROWS_WITH(Read("x := 1 = 2 = "), "1:12: expected an expression after '='");
 }
 
+TEST_CASE("File-scope reader commands invoke ordinary commands")
+{
+    const auto source = R"maindo(
+reader-command "!" expression twice
+reader-command "%" block lambda
+command twice value { `(+ ~value ~value) }
+postfix-command plus-by left right { `(+ ~left ~right) }
+double := %x Number -> Number { ! x plus-by 1 }
+== (double 20) 42
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Boolean{true}});
+
+    CHECK_THROWS_WITH(Read("reader-command \"%\" block lambda\n%arg"),
+                      "2:1: expected '{' to finish the % lambda");
+    CHECK_THROWS_WITH(Read("reader-command \"!\" expression echo\n[! 2]"),
+                      "2:2: '!' belongs in a block, not a list");
+    CHECK_THROWS_WITH(Read("reader-command \"^\" block lambda"),
+                      "1:16: conflicting reader command for '^'");
+    CHECK(Read("!flag").children.at(1).lexeme == "!flag");
+}
+
+TEST_CASE("Binary reader commands honor the Maindo operator table")
+{
+    const auto source = R"maindo(
+fun foo value { + value 9 }
+x := $ 1 + (foo 32)
+y := $ 4 * 3 + 2
+z := + 100 $ 4 * (3 / 2) - 5
+assert (== x 42)
+assert (== y 14)
+assert (== z 101)
+assert (== ($ 20 - 4 - 2) 14)
+assert (== ($ 2 ** 3 ** 2) 512)
+fun combine left Number right Number { + (* left 10) right }
+register-binary-operator "++" 35 combine
+assert (== ($ 1 + 2 ++ 3 * 4) 33)
+assert (== ($ (2 ++ 3) * 4) 92)
+register-binary-operator "++" 25 combine
+assert (== ($ 1 + 2 ++ 3 * 4) 42)
+assert ($ 1 + 2 <= 4)
+register-binary-operator "join" 30 join-text
+assert (== ($ String "a" join "b") "ab")
+true
+)maindo";
+    CHECK(maindo::eval(std::string_view(source)) == Object{Boolean{true}});
+    CHECK_THROWS_WITH(maindo::eval(std::string_view("$ 1 +")), doctest::Contains("expected an operand"));
+    CHECK_THROWS_WITH(maindo::eval(std::string_view("$ 1 unknown 2")), doctest::Contains("unknown binary operator"));
+}
+
 TEST_CASE("A byte order mark does not count as a column")
 {
     const std::string source = "\xEF\xBB\xBFx := \"abc";

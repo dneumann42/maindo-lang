@@ -1,3 +1,7 @@
+reader-command "^" expression return
+reader-command "#" block lambda
+reader-command "$" terms binary-expression
+
 include core
 include types
 include control
@@ -6,6 +10,7 @@ include tostring
 include text
 include io
 include iterators
+include binary
 
 ; Definitions and assignments expand to compiler forms.
 postfix-command := target value { `($bind ~target ~value) }

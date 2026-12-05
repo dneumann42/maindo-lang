@@ -1236,6 +1236,68 @@ assert (== total 42)
             " compares."
         }
 
+        Handbook.subheading "commands-and-syntax-reader-commands" "Reader commands"
+
+        p {
+            "A file-scope reader command gives a punctuation marker to a Maindo form. "
+            code { "reader-command \"!\" expression twice" }
+            " makes "
+            code { "! + 1 2" }
+            " read as "
+            code { "(twice (+ 1 2))" }
+            ". The expression marker starts a form and passes the remaining expression as one operand. "
+            "A block marker passes each following term as an operand and ends at the block, "
+            "which becomes its last operand. A terms marker passes all remaining terms "
+            "of the enclosing form as separate operands. Declarations apply to the rest of the file."
+        }
+
+        p {
+            "Maindo Base makes both of these reader commands available throughout a program."
+        }
+
+        Handbook.example "reader-command \"^\" expression return
+reader-command \"#\" block lambda
+" "{\"no_eval\": true}"
+
+        Handbook.subheading "commands-and-syntax-binary-expressions" "Binary expressions"
+
+        p {
+            code { "$" }
+            " introduces a binary expression that runs to the end of the enclosing form. "
+            "Operators with higher precedence bind more tightly. Parentheses group punctuation "
+            "operators, or enclose an ordinary Maindo call."
+        }
+
+        Handbook.example "fun foo value { + value 9 }
+x := $ 1 + (foo 32)
+y := $ 4 * 3 + 2
+z := + 100 $ 4 * (3 / 2) - 5
+assert (== x 42)
+assert (== y 14)
+assert (== z 101)
+"
+
+        p {
+            code { "register-binary-operator spelling precedence operation" }
+            " adds or replaces an operator for subsequent evaluations. The operation takes two "
+            "arguments. Precedence is a nonnegative integer. Comparisons use 10 or 20, "
+            "addition uses 30, multiplication uses 40, and exponentiation uses 50. Operators "
+            "associate to the left by default. Pass a fourth argument of "
+            code { "true" }
+            " for right association, as with exponentiation. Use "
+            code { "($ ...)" }
+            " to group a word operator or to end a binary expression before the enclosing form ends. "
+            "Arithmetic expressions return a Number and comparisons return a Boolean. "
+            "For a custom result, put its type immediately after the marker, as in "
+            code { "$ String left join right" }
+            "."
+        }
+
+        Handbook.example "fun combine left Number right Number { + (* left 10) right }
+register-binary-operator \"++\" 35 combine
+assert (== ($ 1 + 2 ++ 3 * 4) 33)
+"
+
         Handbook.subheading "commands-and-syntax-binding-in-the-caller" "Binding names where a command is called"
 
         p {

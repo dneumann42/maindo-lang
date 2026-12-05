@@ -134,9 +134,22 @@ bool IsDigit(char chr)
     return chr >= '0' && chr <= '9';
 }
 
-bool IsSymbolChar(char chr)
+const ReaderCommand *FindReaderCommand(const Reader &reader, char marker)
 {
-    return chr != '\0' && !IsWhitespace(chr) && !SpecialChars.contains(chr);
+    const auto command = std::ranges::find(reader.readerCommands, marker, &ReaderCommand::marker);
+    return command == reader.readerCommands.end() ? nullptr : &*command;
+}
+
+const ReaderCommand *ExpressionCommand(const Reader &reader, char marker)
+{
+    const auto *command = FindReaderCommand(reader, marker);
+    return command && command->mode == ReaderCommandMode::Expression ? command : nullptr;
+}
+
+bool IsSymbolChar(const Reader &reader, char chr)
+{
+    return chr != '\0' && !IsWhitespace(chr) && !SpecialChars.contains(chr) &&
+           !ExpressionCommand(reader, chr);
 }
 
 char Peek(const Reader &reader, std::size_t offset)
@@ -182,7 +195,7 @@ bool StartsType(const Reader &reader)
 Node ReadSymbol(Reader &reader)
 {
     const auto start = reader.index;
-    while (IsSymbolChar(reader.chr()))
+    while (IsSymbolChar(reader, reader.chr()))
         reader.next();
     if (reader.index == start)
         Fail(reader, "expected a symbol");
@@ -215,14 +228,17 @@ bool IsPostfix(const Reader &reader, const Node &node)
            std::ranges::find(reader.postfixCommands, node.lexeme) != reader.postfixCommands.end();
 }
 
-enum class Grouping { Plain, Return, Postfix, TypedPostfix };
+enum class Grouping { Plain, ReaderPrefix, Postfix, TypedPostfix };
 
 Grouping GroupTerms(const Reader &reader, const std::vector<Node> &terms)
 {
     if (terms.empty()) return Grouping::Plain;
     if (terms.size() >= 3 && is_type_node(terms[1]) && IsPostfix(reader, terms[2]))
         return Grouping::TypedPostfix;
-    if (IsNamed(terms.front(), "^")) return Grouping::Return;
+    const auto &head = terms.front();
+    if (head.type == Type::Symbol && head.lexeme.size() == 1 &&
+        ExpressionCommand(reader, head.lexeme.front()))
+        return Grouping::ReaderPrefix;
     if (terms.size() >= 2 && IsPostfix(reader, terms[1]) &&
         !(terms.front().type == Type::Symbol && is_command_declaration(terms.front().lexeme)))
         return Grouping::Postfix;
@@ -288,13 +304,15 @@ Node Combine(Reader &reader, std::vector<Node> terms,
         terms.erase(terms.begin() + 1);
         grouping = GroupTerms(reader, terms);
     }
-    if (grouping == Grouping::Return)
+    if (grouping == Grouping::ReaderPrefix)
     {
+        const auto &marker = terms.front().lexeme;
+        const auto &command = *ExpressionCommand(reader, marker.front());
         if (terms.size() == 1)
-            Fail(reader, terms.front(), "expected an expression after '^'");
+            Fail(reader, terms.front(), "expected an expression after '" + marker + "'");
         terms.erase(terms.begin());
         const auto rest = GroupTerms(reader, terms);
-        auto form = Form("return", {Combine(reader, std::move(terms), rest)});
+        auto form = Form(command.target, {Combine(reader, std::move(terms), rest)});
         form.offset = offset;
         return form;
     }
@@ -388,7 +406,17 @@ std::optional<::Type> ReadBlockType(Reader &reader)
     return type;
 }
 
-std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
+const ReaderCommand *TermsCommand(Reader &reader)
+{
+    const auto *command = FindReaderCommand(reader, reader.chr());
+    return command && command->mode == ReaderCommandMode::Terms &&
+           !IsSymbolChar(reader, Peek(reader, 1)) ? command : nullptr;
+}
+
+Node ReadTermsCommand(Reader &reader, const ReaderCommand &command, char closing, bool multiline);
+
+std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline,
+                            bool *wholeCommand = nullptr)
 {
     std::vector<Node> terms;
     while (true)
@@ -398,10 +426,16 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
         if (reader.atEof() || (closing && chr == closing) ||
             (!multiline && (IsNewline(chr) || chr == ',')))
             return terms;
-        if (chr == '^' && terms.empty())
+        if (const auto *command = TermsCommand(reader))
+        {
+            if (wholeCommand && terms.empty()) *wholeCommand = true;
+            terms.push_back(ReadTermsCommand(reader, *command, closing, multiline));
+            return terms;
+        }
+        if (terms.empty() && ExpressionCommand(reader, chr))
         {
             Capture marker(reader, "term");
-            terms.emplace_back(Type::Symbol, "^", std::vector<Node>{}, static_cast<std::uint32_t>(reader.index));
+            terms.emplace_back(Type::Symbol, std::string(1, chr), std::vector<Node>{}, static_cast<std::uint32_t>(reader.index));
             reader.next();
             marker.finish();
         }
@@ -410,17 +444,32 @@ std::vector<Node> ReadTerms(Reader &reader, char closing, bool multiline)
     }
 }
 
+Node ReadTermsCommand(Reader &reader, const ReaderCommand &command, char closing, bool multiline)
+{
+    const Nesting nesting(reader);
+    const auto start = static_cast<std::uint32_t>(reader.index);
+    {
+        Capture marker(reader, "term");
+        reader.next();
+        marker.finish();
+    }
+    auto form = Form(command.target, ReadTerms(reader, closing, multiline));
+    form.offset = start;
+    return form;
+}
+
 // Reads the terms after the opener at `opener` through `closing`. Parentheses
 // may be empty and read type forms; \( and .( hold one expression.
 Node ReadGroup(Reader &reader, std::size_t opener, char closing, bool parenthesized)
 {
-    auto terms = ReadTerms(reader, closing, true);
+    bool wholeCommand = false;
+    auto terms = ReadTerms(reader, closing, true, &wholeCommand);
     if (reader.atEof())
         Fail(reader, opener, std::string("expected '") + closing + "'");
     if (!parenthesized && terms.empty())
         Fail(reader, "expected an expression");
     const auto grouping = GroupTerms(reader, terms);
-    auto expression = Combine(reader, std::move(terms), grouping, parenthesized);
+    auto expression = Combine(reader, std::move(terms), grouping, parenthesized && !wholeCommand);
     reader.next();
     return expression;
 }
@@ -487,17 +536,50 @@ Node ReadListItems(Reader &reader, char closing, std::size_t opener)
             reader.next();
             break;
         }
-        if (chr == '^')
-            Fail(reader, "'^' belongs in a block, not a list");
+        if (ExpressionCommand(reader, chr))
+            Fail(reader, "'" + std::string(1, chr) + "' belongs in a block, not a list");
         if (!form) form.emplace(reader, "form");
-        pending.emplace_back(ReadTerm(reader));
+        if (const auto *command = TermsCommand(reader))
+            pending.push_back(ReadTermsCommand(reader, *command, closing, false));
+        else
+            pending.emplace_back(ReadTerm(reader));
         settle(false);
     }
     settle(true);
     return list_form(std::move(items), static_cast<std::uint32_t>(opener));
 }
 
-Node ReadSequence(Reader &reader, char closing, bool literalList, std::size_t opener = 0)
+void DeclareReaderCommand(Reader &reader, const std::vector<Node> &terms,
+                          std::vector<ReaderCommand> &commands)
+{
+    if (terms.size() != 4 || terms[1].type != Type::String || terms[1].lexeme.size() != 1 ||
+        terms[3].type != Type::Symbol || terms[3].annotation)
+        Fail(reader, terms.front(), "expected reader-command \"marker\" expression|block|terms target");
+    const char marker = terms[1].lexeme.front();
+    if (marker <= 0 || marker > '~' || !std::ispunct(static_cast<unsigned char>(marker)) ||
+        SpecialChars.contains(marker) || std::string_view("&+-").contains(marker))
+        Fail(reader, terms[1], "expected a single reader command punctuation character");
+    ReaderCommandMode mode;
+    if (IsNamed(terms[2], "expression"))
+        mode = ReaderCommandMode::Expression;
+    else if (IsNamed(terms[2], "block"))
+        mode = ReaderCommandMode::Block;
+    else if (IsNamed(terms[2], "terms"))
+        mode = ReaderCommandMode::Terms;
+    else
+        Fail(reader, terms[2], "expected reader command mode 'expression', 'block', or 'terms'");
+    if (const auto *existing = FindReaderCommand(reader, marker))
+    {
+        if (existing->mode != mode || existing->target != terms[3].lexeme)
+            Fail(reader, terms[1], "conflicting reader command for '" + std::string(1, marker) + "'");
+        return;
+    }
+    commands.push_back({marker, mode, terms[3].lexeme});
+    reader.readerCommands = commands;
+}
+
+Node ReadSequence(Reader &reader, char closing, bool literalList, std::size_t opener = 0,
+                  std::vector<ReaderCommand> *commands = nullptr)
 {
     if (literalList) return ReadListItems(reader, closing, opener);
     std::vector<Node> items;
@@ -520,8 +602,16 @@ Node ReadSequence(Reader &reader, char closing, bool literalList, std::size_t op
         form.finish();
         if (terms.empty())
             Fail(reader, "expected an expression before ','");
-        const auto grouping = GroupTerms(reader, terms);
-        items.push_back(Combine(reader, std::move(terms), grouping));
+        if (IsNamed(terms.front(), "reader-command"))
+        {
+            if (!commands) Fail(reader, terms.front(), "reader-command belongs at file scope");
+            DeclareReaderCommand(reader, terms, *commands);
+        }
+        else
+        {
+            const auto grouping = GroupTerms(reader, terms);
+            items.push_back(Combine(reader, std::move(terms), grouping));
+        }
         if (reader.chr() == ',')
             reader.next();
     }
@@ -595,13 +685,14 @@ bool IsForm(const Node &node, std::string_view head)
            IsNamed(node.children.front(), head);
 }
 
-// #params { body } is short for (lambda params { body }). The parameters stay
-// on the lambda's line, and the block ends it, so later terms belong to the
-// enclosing form.
-Node ReadLambda(Reader &reader)
+// The leading terms stay on the marker's line. The block ends the command,
+// so later terms belong to the enclosing form.
+Node ReadBlockCommand(Reader &reader, const ReaderCommand &command)
 {
     const auto start = reader.index;
-    Capture lambda(reader, "lambda");
+    Capture capture(reader, command.target == "lambda" ? "lambda" : "reader-command");
+    const auto missingBlock = "expected '{' to finish the " + std::string(1, command.marker) +
+                              " " + command.target;
     reader.next();
     std::vector<Node> parts;
     while (true)
@@ -609,8 +700,8 @@ Node ReadLambda(Reader &reader)
         SkipTrivia(reader, false);
         const char chr = reader.chr();
         if (reader.atEof() || IsNewline(chr) || std::string_view(",)]}").contains(chr))
-            Fail(reader, start, "expected '{' to finish the # lambda");
-        const bool arrow = chr == '-' && Peek(reader, 1) == '>' && !IsSymbolChar(Peek(reader, 2));
+            Fail(reader, start, missingBlock);
+        const bool arrow = chr == '-' && Peek(reader, 1) == '>' && !IsSymbolChar(reader, Peek(reader, 2));
         const bool body = chr == '{' || arrow;
         auto term = ReadTerm(reader);
         if (!body)
@@ -620,12 +711,12 @@ Node ReadLambda(Reader &reader)
         }
         if (!IsForm(term, "do"))
             Fail(reader, term, arrow ? "expected a class and '{' after '->'"
-                                     : "expected '{' to finish the # lambda");
+                                     : missingBlock);
         parts.push_back(std::move(term));
         break;
     }
-    lambda.finish();
-    auto form = Form("lambda", std::move(parts));
+    capture.finish();
+    auto form = Form(command.target, std::move(parts));
     form.offset = static_cast<std::uint32_t>(start);
     return form;
 }
@@ -656,7 +747,7 @@ Node ReadPrimary(Reader &reader)
         }
     }
     if (reader.allowBlockTypes && reader.chr() == '-' && Peek(reader, 1) == '>' &&
-        !IsSymbolChar(Peek(reader, 2)))
+        !IsSymbolChar(reader, Peek(reader, 2)))
     {
         // In a function type, the same arrow remains an ordinary symbol.
         auto probe = reader;
@@ -687,10 +778,13 @@ Node ReadPrimary(Reader &reader)
         name.offset = static_cast<std::uint32_t>(start);
         return name;
     }
-    if (reader.chr() == '#' && Peek(reader, 1) == '"')
-        Fail(reader, "a Char is written (char \"a\")");
-    if (reader.chr() == '#')
-        return ReadLambda(reader);
+    if (const auto *command = FindReaderCommand(reader, reader.chr());
+        command && command->mode == ReaderCommandMode::Block)
+    {
+        if (command->marker == '#' && command->target == "lambda" && Peek(reader, 1) == '"')
+            Fail(reader, "a Char is written (char \"a\")");
+        return ReadBlockCommand(reader, *command);
+    }
     if (StartsType(reader))
         return ReadTypeLiteral(reader);
     switch (reader.chr())
@@ -752,8 +846,8 @@ Node ReadTerm(Reader &reader)
 {
     Nesting nesting(reader);
     const auto next = Peek(reader, 1);
-    const bool leadingDot = reader.chr() == '.' && IsSymbolChar(next) && !IsDigit(next);
-    if (!IsSymbolChar(reader.chr()) &&
+    const bool leadingDot = reader.chr() == '.' && IsSymbolChar(reader, next) && !IsDigit(next);
+    if (!IsSymbolChar(reader, reader.chr()) &&
         !std::string_view("([{\"'`~").contains(reader.chr()) && !leadingDot)
         Fail(reader, "expected an expression");
     const auto start = static_cast<std::uint32_t>(reader.index);
@@ -762,7 +856,7 @@ Node ReadTerm(Reader &reader)
     expression.offset = start;
     // A trailing ... marks a command parameter that collects the remaining forms.
     if (expression.type == Type::Symbol && reader.chr() == '.' && Peek(reader, 1) == '.' &&
-        Peek(reader, 2) == '.' && !IsSymbolChar(Peek(reader, 3)))
+        Peek(reader, 2) == '.' && !IsSymbolChar(reader, Peek(reader, 3)))
     {
         reader.next(3);
         expression.lexeme += "...";
@@ -791,7 +885,7 @@ Node ReadTerm(Reader &reader)
                 const auto digits = reader.index;
                 while (IsDigit(reader.chr()))
                     reader.next();
-                if (IsSymbolChar(reader.chr()))
+                if (IsSymbolChar(reader, reader.chr()))
                     Fail(reader, "expected a delimiter after index");
                 operands.push_back({Type::Number, std::string(reader.source.substr(digits, reader.index - digits)),
                                     {}, static_cast<std::uint32_t>(digits)});
@@ -823,27 +917,42 @@ void CollectPostfixCommands(const Node &program, std::vector<std::string_view> &
     }
 }
 
-std::span<const std::string_view> BuiltinPostfixCommands()
+namespace
 {
-    static const auto base = [] {
-        Node program;
+struct BuiltinSyntax
+{
+    Node base;
+    std::vector<std::string_view> postfix;
+    std::vector<ReaderCommand> commands;
+};
+
+const BuiltinSyntax &GetBuiltinSyntax()
+{
+    static const auto syntax = [] {
+        BuiltinSyntax result;
         const auto add_builtin = [&](const char *, const char *filename,
                                      std::initializer_list<unsigned char> bytes) {
             const std::string source(bytes.begin(), bytes.end());
-            // Base declares every postfix name, including := and =. Reading only
-            // has to find the top-level declarations, so no names are needed yet.
-            Reader reader{.source = source, .postfixCommands = {}, .filename = filename};
-            program = ReadSequence(reader, '\0', false);
+            Reader reader{.source = source, .postfixCommands = {}, .filename = filename,
+                          .readerCommands = {}};
+            result.base = ReadSequence(reader, '\0', false, 0, &result.commands);
         };
 #include "builtin_base.inc"
-        return program;
+        CollectPostfixCommands(result.base, result.postfix);
+        return result;
     }();
-    static const auto commands = [] {
-        std::vector<std::string_view> names;
-        CollectPostfixCommands(base, names);
-        return names;
-    }();
-    return commands;
+    return syntax;
+}
+} // namespace
+
+std::span<const std::string_view> BuiltinPostfixCommands()
+{
+    return GetBuiltinSyntax().postfix;
+}
+
+std::span<const ReaderCommand> BuiltinReaderCommands()
+{
+    return GetBuiltinSyntax().commands;
 }
 
 Node ReadList(Reader &reader)
@@ -873,7 +982,7 @@ Node ReadNumber(Reader &reader)
         while (IsDigit(reader.chr()))
             reader.next();
     }
-    if (IsSymbolChar(reader.chr()))
+    if (IsSymbolChar(reader, reader.chr()))
         Fail(reader, "expected a delimiter after number");
     return {Node::Type::Number, std::string(reader.source.substr(start, reader.index - start)), {},
             static_cast<std::uint32_t>(start)};
@@ -884,6 +993,8 @@ std::optional<Node> ReadExpr(Reader &reader)
     SkipTrivia(reader, true);
     if (reader.atEof())
         return std::nullopt;
+    if (const auto *command = TermsCommand(reader))
+        return ReadTermsCommand(reader, *command, '\0', false);
     return ReadTerm(reader);
 }
 
@@ -909,12 +1020,14 @@ Node Read(Reader &reader)
     {
         auto discovery = parser;
         discovery.parts = nullptr;
-        declarations = ReadSequence(discovery, '\0', false);
+        std::vector<ReaderCommand> syntax(discovery.readerCommands.begin(), discovery.readerCommands.end());
+        declarations = ReadSequence(discovery, '\0', false, 0, &syntax);
         commands.assign(parser.postfixCommands.begin(), parser.postfixCommands.end());
         CollectPostfixCommands(declarations, commands);
         parser.postfixCommands = commands;
     }
-    auto program = ReadSequence(parser, '\0', false);
+    std::vector<ReaderCommand> syntax(parser.readerCommands.begin(), parser.readerCommands.end());
+    auto program = ReadSequence(parser, '\0', false, 0, &syntax);
     reader.index = parser.index;
     program.offset = 0;
     return program;
