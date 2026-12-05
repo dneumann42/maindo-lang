@@ -4,50 +4,58 @@ use maindo.Layout
 use maindo.Layout import [Place]
 
 struct TableColumn [
-    title String
-    width Number
+    title String, width Number
     align Place = Layout.start
     sortable Boolean = true
 ]
 
 struct TableSort [column Number = 0, descending Boolean = false]
 
-fun table-merge left (List Number) right (List Number) sort TableSort compare (Number Number Number -> Number) -> (List Number) {
-    ordered := []
-    a := 0
-    b := 0
-    while (and (< a (length left)) (< b (length right))) {
-        relation := compare left.(a) right.(b) sort.column
-        earlier := if sort.descending (>= relation 0) else (<= relation 0)
-        if earlier {
-            ordered @= append (move ordered) left.(a)
-            a += 1
-        } else {
-            ordered @= append (move ordered) right.(b)
-            b += 1
+fun table-merge left (List Number) right (List Number) sort TableSort compare \
+    (Number Number Number -> Number) -> (List Number) {
+        ordered := []
+        a       := 0
+        b       := 0
+        while (and (< a (length left)) (< b (length right))) {
+            relation := compare left.(a) right.(b) sort.column
+            earlier  := if sort.descending (>= relation 0) else (<= relation 0)
+            if earlier {
+                ordered @= append (move ordered) left.(a)
+                a += 1
+            } else {
+                ordered @= append (move ordered) right.(b)
+                b += 1
+            }
         }
+        for index (range a (length left)) {
+            ordered @= append (move ordered) left.(index)
+        }
+        for index (range b (length right)) {
+            ordered @= append (move ordered) right.(index)
+        }
+        move ordered
     }
-    for index (range a (length left)) { ordered @= append (move ordered) left.(index) }
-    for index (range b (length right)) { ordered @= append (move ordered) right.(index) }
-    move ordered
-}
 
-fun table-sort-range first Number stop Number sort TableSort compare (Number Number Number -> Number) -> (List Number) {
-    when (>= first stop) { ^ [] }
-    when (== (+ first 1) stop) { ^ [first] }
-    mid := // (+ first stop) 2
-    table-merge (table-sort-range first mid sort compare) (table-sort-range mid stop sort compare) sort compare
-}
+fun table-sort-range first Number stop Number sort TableSort compare \
+    (Number Number Number -> Number) -> (List Number) {
+        when (>= first stop) { ^ [] }
+        when (== (+ first 1) stop) { ^ [first] }
+        mid := // (+ first stop) 2
+        table-merge (table-sort-range first mid sort compare) \
+            (table-sort-range mid stop sort compare) sort compare
+    }
 
-fun table-order count Number sort TableSort compare (| (Number Number Number -> Number) Nothing) -> (List Number) {
-    if (== compare nothing) (into-list (range 0 count)) else (table-sort-range 0 count sort compare)
-}
+fun table-order count Number sort TableSort compare \
+    (| (Number Number Number -> Number) Nothing) -> (List Number) {
+        if (== compare nothing) (into-list (range 0 count)) else \
+            (table-sort-range 0 count sort compare)
+    }
 
 fun fit-table-text text String width Number -> String {
     when (<= width 0) { ^ "" }
     when (<= (text-column text 0) width) { ^ text }
-    parts := []
-    column := 0
+    parts     := []
+    column    := 0
     remaining := - width 1
     for character (items text) {
         column @= text-column (tostring character) column
@@ -58,11 +66,11 @@ fun fit-table-text text String width Number -> String {
 }
 
 fun table-text text Object width Number -> Widget {
-    full := tostring text
+    full  := tostring text
     shown := fit-table-text full width
     item (label shown) {
-        wrap = false
-        tooltip = (if (== shown full) "" else full)
+        wrap    = false
+        tooltip = if (== shown full) "" else full
     }
 }
 
@@ -72,23 +80,25 @@ fun table-tooltip id String text Object width Number -> Widget {
 
 fun table-cell spec TableColumn child Object -> Widget {
     box {
-        width = spec.width
-        height = 1
+        width   = spec.width
+        height  = 1
         justify = spec.align
         child
     }
 }
 
-fun table-header-cell id String spec TableColumn (action (| EventAction Nothing) = nothing) (indicator String = "") -> Widget {
-    title := join-text spec.title indicator
-    control := if (== action nothing) (label title) else (text-link id title action)
-    table-cell spec control
-}
+fun table-header-cell id String spec TableColumn \
+    (action (| EventAction Nothing) = nothing) (indicator String = "") -> Widget {
+        title   := join-text spec.title indicator
+        control := if (== action nothing) (label title) else \
+            (text-link id title action)
+        table-cell spec control
+    }
 
 fun table-head content Callable -> Widget {
     row {
         role = bar-role
-        gap = 1
+        gap  = 1
         (content)
     }
 }
@@ -97,63 +107,77 @@ fun table-container id String header Widget body Widget -> Widget {
     column { id = id, header, body }
 }
 
-fun table-body id String count Number offset &+Number row-view (Number -> Object) rows Number -> Widget {
-    if (== count 0) (caption "No rows") else (scroll-panel id count offset row-view rows)
-}
-
-fun table-row id String content Callable (select (| EventAction Nothing) = nothing) (selected Boolean = false) -> Widget {
-    item "table-row" {
-        id = id
-        gap = 1
-        focusable = (not (== select nothing))
-        role = (if selected selected-role else plain-role)
-        emits changed
-        when (not (== select nothing)) { on activated select }
-        (content)
+fun table-body id String count Number offset &+Number row-view \
+    (Number -> Object) rows Number -> Widget {
+        if (== count 0) (caption "No rows") else \
+            (scroll-panel id count offset row-view rows)
     }
-}
 
-fun data-table id String columns (List TableColumn) count Number cell (Number Number -> Object) sort &+TableSort offset &+Number \
-    (compare (| (Number Number Number -> Number) Nothing) = nothing) (selected (| &+Number Nothing) = nothing) (rows Number = 6) \
+fun table-row id String content Callable \
+    (select (| EventAction Nothing) = nothing) (selected Boolean = false) -> Widget {
+        item "table-row" {
+            id        = id
+            gap       = 1
+            focusable = not (== select nothing)
+            role      = if selected selected-role else plain-role
+            emits changed
+            when (not (== select nothing)) { on activated select }
+            (content)
+        }
+    }
+
+fun data-table id String columns (List TableColumn) count Number cell \
+    (Number Number -> Object) sort &+TableSort offset &+Number \
+    (compare (| (Number Number Number -> Number) Nothing) = nothing) \
+    (selected (| &+Number Nothing) = nothing) (rows Number = 6) \
     (row-key (| (Number -> String) Nothing) = nothing) -> Widget {
-    criteria := @ sort
-    comparator := if (and (>= criteria.column 0) (< criteria.column (length columns))) compare else nothing
-    order := table-order count criteria comparator
-    header := table-head #{
-        headers := []
-        for index (range 0 (length columns)) {
-            spec := columns.(index)
-            active := == index criteria.column
-            action := when (and spec.sortable (not (== compare nothing))) {
+        criteria   := @ sort
+        comparator := if \
+            (and (>= criteria.column 0) (< criteria.column (length columns))) \
+            compare else nothing
+        order      := table-order count criteria comparator
+        header     := table-head #{
+            headers := []
+            for index (range 0 (length columns)) {
+                spec      := columns.(index)
+                active    := == index criteria.column
+                action    := when \
+                    (and spec.sortable (not (== compare nothing))) {
+                        #delivery {
+                            sort @= TableSort index \
+                                (and active (not criteria.descending))
+                            offset @= 0
+                        }
+                    }
+                indicator := if active \
+                    (if criteria.descending " ↓" else " ↑") else ""
+                headers @= append (move headers) \
+                    (table-header-cell (tostring index) spec action indicator)
+            }
+            move headers
+        }
+        body       := table-body "rows" count offset #position {
+            index   := order.(position)
+            key     := if (== row-key nothing) (tostring index) else \
+                (row-key index)
+            select  := when (not (== selected nothing)) {
                 #delivery {
-                    sort @= (TableSort index (and active (not criteria.descending)))
-                    offset @= 0
+                    when (not (== (@ selected) index)) {
+                        selected @= index
+                        notify-change delivery id index
+                    }
                 }
             }
-            indicator := if active (if criteria.descending " ↓" else " ↑") else ""
-            headers @= append (move headers) (table-header-cell (tostring index) spec action indicator)
-        }
-        move headers
+            content := #{
+                cells := []
+                for col (range 0 (length columns)) {
+                    cells @= append (move cells) \
+                        (table-cell columns.(col) (cell index col))
+                }
+                move cells
+            }
+            table-row key content select \
+                (and (not (== selected nothing)) (== (@ selected) index))
+        } rows
+        table-container id header body
     }
-    body := table-body "rows" count offset #position {
-        index := order.(position)
-        key := if (== row-key nothing) (tostring index) else (row-key index)
-        select := when (not (== selected nothing)) {
-            #delivery {
-                when (not (== (@ selected) index)) {
-                    selected @= index
-                    notify-change delivery id index
-                }
-            }
-        }
-        content := #{
-            cells := []
-            for col (range 0 (length columns)) {
-                cells @= append (move cells) (table-cell columns.(col) (cell index col))
-            }
-            move cells
-        }
-        table-row key content select (and (not (== selected nothing)) (== (@ selected) index))
-    } rows
-    table-container id header body
-}

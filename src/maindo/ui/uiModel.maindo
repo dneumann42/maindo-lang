@@ -1,6 +1,9 @@
 use maindo.Layout import [Node Rect Viewport Extent]
 
-enum WidgetRole [PlainRole TextRole ButtonRole CheckboxRole FieldRole HeadingRole MutedRole BadgeRole PanelRole BarRole TitleRole TabRole SelectedRole]
+enum WidgetRole [
+    PlainRole TextRole ButtonRole CheckboxRole FieldRole HeadingRole \
+        MutedRole BadgeRole PanelRole BarRole TitleRole TabRole SelectedRole
+]
 plain-role WidgetRole := low WidgetRole
 text-role WidgetRole := next plain-role
 button-role WidgetRole := next text-role
@@ -24,77 +27,57 @@ struct EventState payload Object bubble Boolean
 class Change [id String, value Object]
 
 struct EventDelivery [
-    kind EventKind
-    source String
-    current String
-    state &+EventState
-    app Ui
+    kind EventKind, source String, current String, state &+EventState, app Ui
 ]
 generic handle-event Self EventDelivery -> Nothing
 class EventAction handle-event
 method handle-event action (EventDelivery -> Object) delivery EventDelivery -> Nothing {
-    action delivery
-    nothing
+    action delivery, nothing
 }
 struct EventHandler kind EventKind action EventAction
-struct EventRecord kind EventKind source String path (List String) handled-by (List String) consumed Boolean
+struct EventRecord kind EventKind source String path (List String) handled-by \
+    (List String) consumed Boolean
 
 struct Overlay [
-    id String
-    width Number
-    height Number
+    id String, width Number, height Number
     body (Number Number -> WidgetLike)
-    dismiss (-> Object)
-    modal Boolean = false
+    dismiss (-> Object), modal Boolean = false
 ]
 
 ; Where a focused widget's text cursor sits, in cells from the top left of its
 ; content. A bar cursor marks an insertion point between characters, and a
 ; block cursor covers one, as in Vim's insert and normal modes.
-struct Caret [column Number row Number (bar Boolean = true)]
+struct Caret [column Number row Number bar Boolean = true]
 
 struct Widget [
-    name String
-    id String = ""
-    layout Node = (Node)
-    text String = ""
+    name String, id String = "", layout Node = (Node), text String = ""
     role WidgetRole = plain-role
     focusable Boolean = false
     ; A widget that captures Tab receives it as a key before Tab moves focus.
     captures-tab Boolean = false
-    tab-index Number = 0
-    enabled Boolean = true
+    tab-index Number = 0, enabled Boolean = true
     emits (List EventKind) = []
     after-layout (| (Ui Mounted -> Object) Nothing) = nothing
     handlers (List EventHandler) = []
     children (List Widget) = []
     face (| (Ui Mounted -> String) Nothing) = nothing
     caret (| (Ui Mounted -> (| Caret Nothing)) Nothing) = nothing
-    wrap Boolean = true
-    tooltip String = ""
+    wrap Boolean = true, tooltip String = ""
     scroll-offset (| &+Number Nothing) = nothing
     overlay (| Overlay Nothing) = nothing
 ]
 
 struct Mounted [
-    key String
-    widget Widget
-    bounds Rect
-    children (List Mounted)
+    key String, widget Widget, bounds Rect, children (List Mounted)
 ]
 
 struct OverlayEntry [
-    key String
-    owner String
-    spec Overlay
-    return-focus String
+    key String, owner String, spec Overlay, return-focus String
 ]
 
 struct Ui [
     mounted (&+ (| Mounted Nothing))
-    focus &+String
-    hover &+String
-    pressed &+String
+    focus &+String, hover &+String, pressed &+String
     events (&+ (List EventRecord))
     route (&+ (List Mounted))
     dispatching &+Boolean
@@ -103,13 +86,8 @@ struct Ui [
 ]
 
 struct Input [
-    kind EventKind
-    name String = ""
-    text String = ""
-    x Number = 0
-    y Number = 0
-    button Number = 0
-    delta Number = 0
+    kind EventKind, name String = "", text String = "", x Number = 0
+    y Number = 0, button Number = 0, delta Number = 0
 ]
 
 generic to-widget Self -> Widget

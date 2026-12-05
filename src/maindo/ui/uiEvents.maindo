@@ -1,28 +1,37 @@
 include uiModel
 
-fun define-event name String (validate (| (Object -> Object) Nothing) = nothing) -> EventKind {
-    EventKind name validate
-}
+fun define-event name String \
+    (validate (| (Object -> Object) Nothing) = nothing) -> EventKind {
+        EventKind name validate
+    }
 
-key-event := define-event "Key"
-activated := define-event "Activated"
-changed := define-event "Changed"
+key-event    := define-event "Key"
+activated    := define-event "Activated"
+changed      := define-event "Changed"
 gained-focus := define-event "GainedFocus"
-lost-focus := define-event "LostFocus"
+lost-focus   := define-event "LostFocus"
 pointer-down := define-event "PointerDown"
-pointer-up := define-event "PointerUp"
+pointer-up   := define-event "PointerUp"
 pointer-move := define-event "PointerMove"
-wheel-event := define-event "Wheel"
+wheel-event  := define-event "Wheel"
 
-fun on kind EventKind action EventAction -> EventHandler { EventHandler kind action }
+fun on kind EventKind action EventAction -> EventHandler {
+    EventHandler kind action
+}
 fun payload delivery EventDelivery { (@ delivery.state).payload }
 
 ; The payloads of the built-in events: an Input for key and pointer events,
 ; the other widget's key for focus events, and a record of the widget id and
 ; its new value for changed events.
-fun input-payload delivery EventDelivery -> Input { check-type (payload delivery) Input }
-fun key-payload delivery EventDelivery -> String { check-type (payload delivery) String }
-fun change-payload delivery EventDelivery -> Change { check-type (payload delivery) Change }
+fun input-payload delivery EventDelivery -> Input {
+    check-type (payload delivery) Input
+}
+fun key-payload delivery EventDelivery -> String {
+    check-type (payload delivery) String
+}
+fun change-payload delivery EventDelivery -> Change {
+    check-type (payload delivery) Change
+}
 
 ; The mounted widget the delivery is currently at.
 fun current-entry delivery EventDelivery -> Mounted {
@@ -31,21 +40,17 @@ fun current-entry delivery EventDelivery -> Mounted {
     entry
 }
 fun set-payload delivery EventDelivery value {
-    state := @ delivery.state
+    state     := @ delivery.state
     validator := delivery.kind.validate
     when (and (not (== validator nothing)) (not (validator value))) {
         fail (interpolate "Invalid payload for " delivery.kind.name)
     }
-    state.payload @= value
-    delivery.state @= state
-    nothing
+    state.payload @= value, delivery.state @= state, nothing
 }
 
 fun reemit delivery EventDelivery {
     state := @ delivery.state
-    state.bubble @= true
-    delivery.state @= state
-    nothing
+    state.bubble @= true, delivery.state @= state, nothing
 }
 
 fun ui -> Ui {
@@ -55,9 +60,15 @@ fun ui -> Ui {
 fun scene app Ui { @ app.mounted }
 fun event-log app Ui -> (List EventRecord) { @ app.events }
 fun focused-key app Ui -> String { @ app.focus }
-fun focused app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.focus)) }
-fun hovered app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.hover)) }
-fun pressed app Ui key String -> Boolean { and (not (== key "")) (== key (@ app.pressed)) }
+fun focused app Ui key String -> Boolean {
+    and (not (== key "")) (== key (@ app.focus))
+}
+fun hovered app Ui key String -> Boolean {
+    and (not (== key "")) (== key (@ app.hover))
+}
+fun pressed app Ui key String -> Boolean {
+    and (not (== key "")) (== key (@ app.pressed))
+}
 
 fun widget-path root key String -> (List Mounted) {
     when (== root nothing) { ^ [] }
@@ -78,15 +89,13 @@ fun find-widget app Ui key String {
 fun overlays app Ui -> (List OverlayEntry) { @ app.overlays }
 
 fun is-overlay app Ui key String -> Boolean {
-    for entry (items (overlays app)) {
-        when (== entry.key key) { ^ true }
-    }
+    for entry (items (overlays app)) { when (== entry.key key) { ^ true } }
     false
 }
 
 fun active-modal app Ui {
     entries := overlays app
-    index := length entries
+    index   := length entries
     while (> index 0) {
         index -= 1
         when entries.(index).spec.modal { ^ entries.(index) }
@@ -107,32 +116,32 @@ fun current-widget-key app Ui -> String {
 
 fun event-depth app Ui -> Number { length (@ app.route) }
 
-fun with-route app Ui entries (List Mounted) dispatching Boolean action Callable {
-    saved := @ app.route
-    was-dispatching := @ app.dispatching
-    app.route @= (move entries)
-    app.dispatching @= dispatching
-    failure := nothing
-    failed := false
-    try { (action) } catch error {
-        failure @= error
-        failed @= true
+fun with-route app Ui entries (List Mounted) dispatching Boolean action \
+    Callable {
+        saved           := @ app.route
+        was-dispatching := @ app.dispatching
+        app.route @= move entries
+        app.dispatching @= dispatching
+        failure := nothing
+        failed  := false
+        try { (action) } catch error { failure @= error, failed @= true }
+        app.route @= move saved
+        app.dispatching @= was-dispatching
+        when failed { raise failure }
+        nothing
     }
-    app.route @= (move saved)
-    app.dispatching @= was-dispatching
-    when failed { raise failure }
-    nothing
-}
 
 ; Keep the current frame in scope for introspection. Nested emits start one
 ; frame above it, carrying their own payload and propagation flag.
-fun invoke-handler app Ui route (List Mounted) at Number handler EventHandler delivery EventDelivery {
-    outer := []
-    for index (range at (length route)) {
-        outer @= append (move outer) route.(index)
+fun invoke-handler app Ui route (List Mounted) at Number handler EventHandler \
+    delivery EventDelivery {
+        outer := []
+        for index (range at (length route)) {
+            outer @= append (move outer) route.(index)
+        }
+        with-route app (move outer) true \
+            #{ handle-event handler.action delivery }
     }
-    with-route app (move outer) true #{ handle-event handler.action delivery }
-}
 
 fun matching-handler handlers (List EventHandler) kind EventKind {
     index := 0
@@ -144,31 +153,32 @@ fun matching-handler handlers (List EventHandler) kind EventKind {
     nothing
 }
 
-fun dispatch-route app Ui route (List Mounted) source String kind EventKind value (boundary String = "") -> Boolean {
-    state := &+ (EventState nothing false)
-    delivery := EventDelivery kind source source state app
-    set-payload delivery value
-    path := []
-    handled := []
-    consumed := false
-    index := 0
-    while (and (not consumed) (< index (length route))) {
-        entry := route.(index)
-        path @= append (move path) entry.key
-        handler := matching-handler entry.widget.handlers kind
-        when (not (== handler nothing)) {
-            handled @= append (move handled) entry.key
-            current := @ state
-            current.bubble @= false
-            state @= current
-            invoke-handler app route index handler (EventDelivery kind source entry.key state app)
-            consumed @= not (@ state).bubble
+fun dispatch-route app Ui route (List Mounted) source String kind EventKind \
+    value (boundary String = "") -> Boolean {
+        state    := &+ (EventState nothing false)
+        delivery := EventDelivery kind source source state app
+        set-payload delivery value
+        path     := []
+        handled  := []
+        consumed := false
+        index    := 0
+        while (and (not consumed) (< index (length route))) {
+            entry := route.(index)
+            path @= append (move path) entry.key
+            handler := matching-handler entry.widget.handlers kind
+            when (not (== handler nothing)) {
+                handled @= append (move handled) entry.key
+                current := @ state, current.bubble @= false, state @= current
+                invoke-handler app route index handler \
+                    (EventDelivery kind source entry.key state app)
+                consumed @= not (@ state).bubble
+            }
+            index @= if (== entry.key boundary) (length route) else (+ index 1)
         }
-        index @= if (== entry.key boundary) (length route) else (+ index 1)
+        $append-list-ref app.events \
+            (EventRecord kind source (move path) (move handled) consumed)
+        consumed
     }
-    $append-list-ref app.events (EventRecord kind source (move path) (move handled) consumed)
-    consumed
-}
 
 fun send-to app Ui key String kind EventKind value -> Boolean {
     dispatch-route app (widget-path (scene app) key) key kind value
@@ -176,7 +186,7 @@ fun send-to app Ui key String kind EventKind value -> Boolean {
 
 fun emit app Ui key String kind EventKind value -> Boolean {
     when (not (@ app.dispatching)) { ^ send-to app key kind value }
-    route := tail (@ app.route)
+    route  := tail (@ app.route)
     source := if (> (length route) 0) route.0.key else key
     dispatch-route app route source kind value
 }

@@ -8,8 +8,6 @@ assert (== (price 39 (total = 42) (fee = 3)) 42)
 assert (== (price (base = 40)) 42)
 assert (== (price -1) nothing)
 
-fun make-adder amount {
-    lambda value { + amount value }
-}
+fun make-adder amount { lambda value { + amount value } }
 add-two := make-adder 2
 assert (== (add-two 40) 42)

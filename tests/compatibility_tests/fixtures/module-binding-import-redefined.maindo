@@ -1,3 +1,2 @@
 use items import [items count-items]
-items := [9]
-echo items (count-items)
+items := [9], echo items (count-items)

@@ -1,14 +1,11 @@
-owner := shared 1
+owner    := shared 1
 observer := weak owner
-alias := owner
-alias @= 7
-assert (== (@ owner) 7)
-owner @@= nothing
+alias    := owner
+alias @= 7, assert (== (@ owner) 7), owner @@= nothing
 assert (not (== (lock observer) nothing))
 alias @@= nothing
 assert (== (lock observer) nothing)
-first := unique 40
+first  := unique 40
 second := move first
 assert (== first nothing)
-second @= (+ (@ second) 2)
-echo (@ second)
+second @= + (@ second) 2, echo (@ second)

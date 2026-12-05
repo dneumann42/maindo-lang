@@ -1,10 +1,5 @@
 x := 0
 when true { x @= 1 }
-echo x
-x @= 2
-echo x
-counter := 0
+echo x, x @= 2, echo x, counter := 0
 fun init { counter @= 10 }
-(init)
-counter @= + counter 1
-echo counter
+(init), counter @= + counter 1, echo counter

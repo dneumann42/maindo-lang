@@ -10,14 +10,9 @@
 ; A key and the command name, or prefix keymap, it is bound to.
 struct KeyBinding [key String target Object]
 
-struct Keymap [
-    bindings (&+ (List KeyBinding)) = (&+ [])
-    parents List = []
-]
+struct Keymap [bindings (&+ (List KeyBinding)) = (&+ []), parents List = []]
 
-fun make-keymap (parents List = []) -> Keymap {
-    Keymap (&+ []) parents
-}
+fun make-keymap (parents List = []) -> Keymap { Keymap (&+ []) parents }
 
 fun key-sequence text String -> (List String) {
     keys (List String) := []
@@ -73,16 +68,15 @@ fun bind-keys map Keymap pairs (List String) -> Nothing {
 
 ; The command name or prefix keymap that keys are bound to, or nothing.
 fun keymap-lookup map Keymap keys (List String) -> Object {
-    current Keymap := map
-    found Object := nothing
-    index := 0
+    current Keymap := map, found Object := nothing
+    index   := 0
     walking := true
     while (and walking (< index (length keys))) {
         target := binding-target current keys.(index)
         cond {
             (== index (- (length keys) 1)) = { found @= target }
             (is target Keymap) = { current @= check-type target Keymap }
-            true = { walking @= false }
+            true               = { walking @= false }
         }
         index += 1
     }
@@ -97,65 +91,75 @@ fun keymap-lookup map Keymap keys (List String) -> Object {
 ; The names that the terminal driver gives keys, such as "ctrl-alt-f" or
 ; "page-up", in Emacs notation.
 fun emacs-key name String -> String {
-    rest := name
-    ctrl := false
-    alt := false
-    shift := false
+    rest    := name
+    ctrl    := false
+    alt     := false
+    shift   := false
     reading := true
     while reading {
         cond {
-            (and (starts-with rest "ctrl-") (> (length rest) 5)) = { ctrl @= true, rest @= slice-text rest 5 }
-            (and (starts-with rest "alt-") (> (length rest) 4)) = { alt @= true, rest @= slice-text rest 4 }
-            (and (starts-with rest "meta-") (> (length rest) 5)) = { alt @= true, rest @= slice-text rest 5 }
-            (and (starts-with rest "shift-") (> (length rest) 6)) = { shift @= true, rest @= slice-text rest 6 }
+            (and (starts-with rest "ctrl-") (> (length rest) 5)) = {
+                ctrl @= true
+                rest @= slice-text rest 5
+            }
+            (and (starts-with rest "alt-") (> (length rest) 4)) = {
+                alt @= true
+                rest @= slice-text rest 4
+            }
+            (and (starts-with rest "meta-") (> (length rest) 5)) = {
+                alt @= true
+                rest @= slice-text rest 5
+            }
+            (and (starts-with rest "shift-") (> (length rest) 6)) = {
+                shift @= true
+                rest @= slice-text rest 6
+            }
             true = { reading @= false }
         }
     }
     base := cond {
-        (== rest "enter") = "RET"
-        (== rest "tab") = (if (and shift (not ctrl) (not alt)) "<backtab>" else "TAB")
+        (== rest "enter")     = "RET"
+        (== rest "tab")       = if (and shift (not ctrl) (not alt)) \
+            "<backtab>" else "TAB"
         (== rest "backspace") = "DEL"
-        (== rest "escape") = "ESC"
-        (== rest "space") = "SPC"
-        (== rest "page-up") = "<prior>"
+        (== rest "escape")    = "ESC"
+        (== rest "space")     = "SPC"
+        (== rest "page-up")   = "<prior>"
         (== rest "page-down") = "<next>"
-        (== (length rest) 1) = rest
-        true = (interpolate "<" rest ">")
+        (== (length rest) 1)  = rest
+        true                  = interpolate "<" rest ">"
     }
     when (== base "<backtab>") { shift @= false }
     ; Ctrl+I and Ctrl+M are Tab and Return, as on a terminal.
     when (and ctrl (not shift) (one-of base ["i" "m"])) {
         ctrl @= false
-        base @= (if (== base "i") "TAB" else "RET")
+        base @= if (== base "i") "TAB" else "RET"
     }
     ; A shifted letter is its capital, unless Ctrl also holds it.
     when (and shift (not ctrl) (== (length base) 1)) {
-        shift @= false
-        base @= uppercase base
+        shift @= false, base @= uppercase base
     }
-    concat-text [(if ctrl "C-" else "") (if alt "M-" else "") (if shift "S-" else "") base]
+    concat-text [
+        (if ctrl "C-" else "") (if alt "M-" else "") (if shift "S-" else "") \
+            base
+    ]
 }
 
 ; The key without its Shift modifier, as Emacs tries a shifted key that is
 ; not bound: S-<left> runs the command for <left>, extending the selection.
-fun unshifted-key key String -> String {
-    replace-text key "S-" ""
-}
+fun unshifted-key key String -> String { replace-text key "S-" "" }
 
 ; Look up key after the keys in pending. A prefix waits in pending and
 ; returns true. An undefined sequence after a prefix also returns true,
 ; because the prefix consumed it. Otherwise the result is the command name,
 ; or nothing for a key that is not bound.
 fun keymap-dispatch map Keymap pending (&+ (List String)) key String -> Object {
-    keys := append (@ pending) key
+    keys  := append (@ pending) key
     found := keymap-lookup map keys
     when (and (== found nothing) (contains-text key "S-")) {
         found @= keymap-lookup map (append (@ pending) (unshifted-key key))
     }
-    when (is found Keymap) {
-        pending @= keys
-        ^ true
-    }
+    when (is found Keymap) { pending @= keys, ^ true }
     pending @= []
     when (is found String) { ^ found }
     if (> (length keys) 1) true else nothing

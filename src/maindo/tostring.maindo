@@ -10,14 +10,16 @@ class ToString tostring
 class Stringable tostring
 
 method tostring self (List ToString) { collection-text tostring (move self) }
-method tostring self (Record ToString ToString) { collection-text tostring self }
+method tostring self (Record ToString ToString) {
+    collection-text tostring self
+}
 method tostring self (& String (Record ToString ToString)) { to-text self }
 method tostring self Tuple { collection-text tostring (move self) }
 ; Every other value shows its parts, so tostring accepts any value.
 method tostring self Object { collection-text tostring (move self) }
 
 fun number-or text String fallback Number -> Number {
-    value := (number text)
+    value := number text
     if (== value nothing) { ^ fallback }
     value
 }
@@ -25,21 +27,22 @@ fun number-or text String fallback Number -> Number {
 fun render-collection-parts part -> String {
     when (is part String) { ^ part }
     unless (is part List) { fail "expected collection parts" }
-    kind := part.0
+    kind  := part.0
     label := part.1
     parts := part.2
     unless (is parts List) { fail "expected collection parts" }
     when (== kind "pair") {
-        key := render-collection-parts parts.0
+        key   := render-collection-parts parts.0
         value := render-collection-parts parts.1
         ^ interpolate "(" key " = " value ")"
     }
     rendered := []
-    items := & parts
-    count := length parts
-    index := 0
+    items    := & parts
+    count    := length parts
+    index    := 0
     while (< index count) {
-        rendered @= append (move rendered) (render-collection-parts items.(index))
+        rendered @= append (move rendered) \
+            (render-collection-parts items.(index))
         index += 1
     }
     when (or (== kind "record") (== kind "struct")) {

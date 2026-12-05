@@ -1,10 +1,7 @@
-fun update cell {
-    cell @= (+ (@ cell) 2)
-    move cell
-}
+fun update cell { cell @= + (@ cell) 2, move cell }
 
 original := unique 40
-result := update (move original)
+result   := update (move original)
 assert (== original nothing)
 assert (== (@ result) 42)
 result @@= nothing

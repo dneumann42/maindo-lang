@@ -1,7 +1,10 @@
 use helpers
 ; A parenthesized path calls the value at the path, as (name) calls name.
 echo (helpers.greeting)
-r := record [title = "plain", shout = (lambda { "called" })]
+r := record [
+    title = "plain"
+    shout = (lambda { "called" })
+]
 echo (join-text r.title "!")
 echo (join-text (r.shout) "!")
 ; Inside a template, ~( ) holds an expression the way \( ) does in a string.

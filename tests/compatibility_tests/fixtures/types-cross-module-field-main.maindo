@@ -1,4 +1,2 @@
 use shapes import [Circle]
-c := Circle 2
-echo c.radius
-echo c.radus
+c := Circle 2, echo c.radius, echo c.radus

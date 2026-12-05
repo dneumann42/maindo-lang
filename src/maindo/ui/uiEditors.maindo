@@ -2,148 +2,175 @@ include uiEditing
 
 use maindo.LayoutResolve
 
-fun editor-face text String state EditorState width Number rows Number active Boolean placeholder String -> String {
-    when (and (== text "") (not active)) { ^ placeholder }
-    caret := editor-caret state text
-    line := length (split-text (slice-text text 0 caret) "\n")
-    start := editor-scroll text state rows
-    lines := split-text text "\n"
-    result := []
-    for index (range start (LayoutResolve.smaller (length lines) (+ start rows))) {
-        value := lines.(index)
-        current := and active (== (+ index 1) line)
-        column := if current (- caret (line-start text caret)) else 0
-        offset := if current (editor-offset value column width) else 0
-        when (> index start) { result @= append (move result) "\n" }
-        result @= append (move result) (slice-text value offset)
+fun editor-face text String state EditorState width Number rows Number active \
+    Boolean placeholder String -> String {
+        when (and (== text "") (not active)) { ^ placeholder }
+        caret  := editor-caret state text
+        line   := length (split-text (slice-text text 0 caret) "\n")
+        start  := editor-scroll text state rows
+        lines  := split-text text "\n"
+        result := []
+        for index (
+            range start (LayoutResolve.smaller (length lines) (+ start rows))
+        ) {
+            value   := lines.(index)
+            current := and active (== (+ index 1) line)
+            column  := if current (- caret (line-start text caret)) else 0
+            offset  := if current (editor-offset value column width) else 0
+            when (> index start) { result @= append (move result) "\n" }
+            result @= append (move result) (slice-text value offset)
+        }
+        concat-text result
     }
-    concat-text result
-}
 
 ; The caret's cell in the editor face. The face scrolls each line so that the
 ; caret's cell stays inside the editor.
-fun editor-caret-cell text String state EditorState width Number rows Number read-only Boolean -> Caret {
-    caret := editor-caret state text
-    start := line-start text caret
-    row := - (length (split-text (slice-text text 0 caret) "\n")) 1
-    line := slice-text text start (line-end text caret)
-    column := - caret start
-    offset := editor-offset line column width
-    Caret (text-column (slice-text line offset column) 0) (- row (editor-scroll text state rows)) (not read-only)
-}
+fun editor-caret-cell text String state EditorState width Number rows Number \
+    read-only Boolean -> Caret {
+        caret  := editor-caret state text
+        start  := line-start text caret
+        row    := - (length (split-text (slice-text text 0 caret) "\n")) 1
+        line   := slice-text text start (line-end text caret)
+        column := - caret start
+        offset := editor-offset line column width
+        Caret (text-column (slice-text line offset column) 0) \
+            (- row (editor-scroll text state rows)) (not read-only)
+    }
 
 ; An editor of rows lines. Keys run the commands that keymap binds them to,
 ; and a key that it does not bind goes to the enclosing widgets.
-fun editor-widget name String id String value &+String state EditorState width Number rows Number tab-index Number placeholder String read-only Boolean keymap Keymap (captures-tab Boolean = false) -> Widget {
-    item name {
-        id = id
-        width = width
-        height = rows
-        role = field-role
-        text = (@ value)
-        wrap = false
-        focusable = true
-        tab-index = tab-index
-        captures-tab = captures-tab
-        emits changed
-        emits committed
-        emits editor-command
-        face = #app node {
-            editor-face (@ value) state width rows (focused app node.key) placeholder
-        }
-        caret = #app node {
-            if (focused app node.key) (editor-caret-cell (@ value) state width rows read-only) else nothing
-        }
-        event key-event delivery {
-            editor-key (EditorContext delivery id value state rows read-only (input-payload delivery)) keymap
-        }
-        event pointer-down delivery {
-            when (== (input-payload delivery).button 0) {
-                caret := editor-hit delivery (@ value) state width rows
-                select-text state caret caret
-                state.searching @= 0
-                state.awaiting @= ""
-                state.pending @= []
-                state.last-command @= "mouse"
+fun editor-widget name String id String value &+String state EditorState \
+    width Number rows Number tab-index Number placeholder String read-only \
+    Boolean keymap Keymap (captures-tab Boolean = false) -> Widget {
+        item name {
+            id           = id
+            width        = width
+            height       = rows
+            role         = field-role
+            text         = @ value
+            wrap         = false
+            focusable    = true
+            tab-index    = tab-index
+            captures-tab = captures-tab
+            emits changed, emits committed, emits editor-command
+            face  = #app node {
+                editor-face (@ value) state width rows (focused app node.key) \
+                    placeholder
             }
-        }
-        event pointer-move delivery {
-            when (pressed delivery.app delivery.current) {
-                caret := editor-hit delivery (@ value) state width rows
-                anchor := @ state.anchor
-                select-text state caret anchor
+            caret = #app node {
+                if (focused app node.key) \
+                    (editor-caret-cell (@ value) state width rows read-only) \
+                    else nothing
             }
-        }
-        event lost-focus delivery {
-            when (> rows 1) {
-                emit-from delivery.app delivery.current committed (record [id = id, value = (@ value)])
+            event key-event delivery {
+                editor-key (
+                    EditorContext delivery id value state rows read-only
+                        (input-payload delivery)
+                ) keymap
             }
-            reemit delivery
+            event pointer-down delivery {
+                when (== (input-payload delivery).button 0) {
+                    caret := editor-hit delivery (@ value) state width rows
+                    select-text state caret caret
+                    state.searching @= 0, state.awaiting @= ""
+                    state.pending @= []
+                    state.last-command @= "mouse"
+                }
+            }
+            event pointer-move delivery {
+                when (pressed delivery.app delivery.current) {
+                    caret  := editor-hit delivery (@ value) state width rows
+                    anchor := @ state.anchor
+                    select-text state caret anchor
+                }
+            }
+            event lost-focus delivery {
+                when (> rows 1) {
+                    emit-from delivery.app delivery.current committed (
+                        record [
+                            id    = id
+                            value = (@ value)
+                        ]
+                    )
+                }
+                reemit delivery
+            }
         }
     }
-}
 
 fun keymap-or keymap (| Keymap Nothing) fallback Keymap -> Keymap {
     if (== keymap nothing) fallback else keymap
 }
 
 ; A one-line field. Return commits its text. Tab moves focus.
-fun text-field id String value &+String (width Number = 20) (tab-index Number = 0) (placeholder String = "") (state (| EditorState Nothing) = nothing) \
+fun text-field id String value &+String (width Number = 20) \
+    (tab-index Number = 0) (placeholder String = "") \
+    (state (| EditorState Nothing) = nothing) \
     (keymap (| Keymap Nothing) = nothing) -> Widget {
-    model := if (== state nothing) (EditorState) else state
-    editor-widget "text-field" id value model width 1 tab-index placeholder false (keymap-or keymap field-keymap)
-}
+        model := if (== state nothing) (EditorState) else state
+        editor-widget "text-field" id value model width 1 tab-index \
+            placeholder false (keymap-or keymap field-keymap)
+    }
 
 ; Editors of several lines. Return starts a new line, Tab indents, and
 ; Alt+Return commits the text.
-fun multiline-field id String value &+String state EditorState (width Number = 30) (rows Number = 4) (tab-index Number = 0) (placeholder String = "") \
-    (keymap (| Keymap Nothing) = nothing) -> Widget {
-    editor-widget "multiline-field" id value state width rows tab-index placeholder false (keymap-or keymap editor-keymap) true
-}
+fun multiline-field id String value &+String state EditorState \
+    (width Number = 30) (rows Number = 4) (tab-index Number = 0) \
+    (placeholder String = "") (keymap (| Keymap Nothing) = nothing) -> Widget {
+        editor-widget "multiline-field" id value state width rows tab-index \
+            placeholder false (keymap-or keymap editor-keymap) true
+    }
 
-fun code-editor id String value &+String state EditorState (width Number = 40) (rows Number = 8) (read-only Boolean = false) \
+fun code-editor id String value &+String state EditorState \
+    (width Number = 40) (rows Number = 8) (read-only Boolean = false) \
     (tab-index Number = 0) (keymap (| Keymap Nothing) = nothing) -> Widget {
-    editor-widget "code-editor" id value state width rows tab-index "" read-only (keymap-or keymap editor-keymap) true
-}
+        editor-widget "code-editor" id value state width rows tab-index "" \
+            read-only (keymap-or keymap editor-keymap) true
+    }
 
 ; Shared line geometry keeps pointer placement consistent with the editor face.
 
 fun editor-offset line String column Number width Number -> Number {
     offset := 0
-    while (and (< offset column) (>= (text-column (slice-text line offset column) 0) width)) {
-        offset += 1
-    }
+    while (
+        and (< offset column)
+            (>= (text-column (slice-text line offset column) 0) width)
+    ) { offset += 1 }
     offset
 }
 
-fun editor-hit delivery EventDelivery text String state EditorState width Number rows Number -> Number {
-    input := input-payload delivery
-    mounted := current-entry delivery
-    bounds := mounted.bounds
-    caret := editor-caret state text
-    start := editor-scroll text state rows
-    lines := split-text text "\n"
-    row := choice-index (+ start (// (- input.y bounds.y) 1)) (length lines)
-    line := lines.(row)
-    caret-line := - (length (split-text (slice-text text 0 caret) "\n")) 1
-    column := if (== row caret-line) (- caret (line-start text caret)) else -1
-    offset := if (>= column 0) (editor-offset line column width) else 0
-    x := - input.x bounds.x
-    index := offset
-    ; A click on a character puts the caret before it.
-    while (and (< index (length line)) (>= x (text-column (slice-text line offset (+ index 1)) 0))) {
-        index += 1
+fun editor-hit delivery EventDelivery text String state EditorState width \
+    Number rows Number -> Number {
+        input      := input-payload delivery
+        mounted    := current-entry delivery
+        bounds     := mounted.bounds
+        caret      := editor-caret state text
+        start      := editor-scroll text state rows
+        lines      := split-text text "\n"
+        row        := choice-index (+ start (// (- input.y bounds.y) 1)) \
+            (length lines)
+        line       := lines.(row)
+        caret-line := - (length (split-text (slice-text text 0 caret) "\n")) 1
+        column     := if (== row caret-line) \
+            (- caret (line-start text caret)) else -1
+        offset     := if (>= column 0) (editor-offset line column width) else 0
+        x          := - input.x bounds.x
+        index      := offset
+        ; A click on a character puts the caret before it.
+        while (
+            and (< index (length line))
+                (>= x (text-column (slice-text line offset (+ index 1)) 0))
+        ) { index += 1 }
+        position := index
+        for prior (range 0 row) { position += + 1 (length lines.(prior)) }
+        position
     }
-    position := index
-    for prior (range 0 row) { position += + 1 (length lines.(prior)) }
-    position
-}
 
 struct Rope chunks (&+ (List String))
 
 fun rope text String -> Rope {
     chunks := []
-    chunk := []
+    chunk  := []
     for character (items text) {
         chunk @= append (move chunk) character
         when (== (length chunk) 512) {
@@ -151,65 +178,74 @@ fun rope text String -> Rope {
             chunk @= []
         }
     }
-    when (< 0 (length chunk)) { chunks @= append (move chunks) (concat-text chunk) }
+    when (< 0 (length chunk)) {
+        chunks @= append (move chunks) (concat-text chunk)
+    }
     Rope (&+ (move chunks))
 }
 
-fun rope-text source Rope -> String {
-    concat-text (@ source.chunks)
-}
+fun rope-text source Rope -> String { concat-text (@ source.chunks) }
 
 fun rope-replace source Rope start Number end Number insert String {
-    when (or (< start 0) (< end start) (not (== start (// start 1))) (not (== end (// end 1)))) {
-        fail "Expected an ordered range of character offsets"
-    }
+    when (
+        or (< start 0) (< end start) (not (== start (// start 1)))
+            (not (== end (// end 1)))
+    ) { fail "Expected an ordered range of character offsets" }
     position := 0
-    before := []
-    after := []
+    before   := []
+    after    := []
     for chunk (items (@ source.chunks)) {
-        size := length chunk
+        size   := length chunk
         finish := + position size
         when (< position start) {
             keep := LayoutResolve.smaller size (- start position)
-            before @= append (move before) (if (== keep size) chunk else (slice-text chunk 0 keep))
+            before @= append (move before) \
+                (if (== keep size) chunk else (slice-text chunk 0 keep))
         }
         when (> finish end) {
             skip := LayoutResolve.larger 0 (- end position)
-            after @= append (move after) (if (== skip 0) chunk else (slice-text chunk skip size))
+            after @= append (move after) \
+                (if (== skip 0) chunk else (slice-text chunk skip size))
         }
         position @= finish
     }
     added := rope insert
     for chunk (items (@ added.chunks)) { before @= append (move before) chunk }
     for chunk (items after) { before @= append (move before) chunk }
-    source.chunks @= (move before)
+    source.chunks @= move before
     nothing
 }
 
 fun rope-sync source Rope before String after String {
-    old := characters before
-    new := characters after
-    lo := 0
+    old     := characters before
+    new     := characters after
+    lo      := 0
     old-end := length old
     new-end := length new
-    while (and (< lo old-end) (< lo new-end) (== old.(lo) new.(lo))) { lo += 1 }
-    while (and (> old-end lo) (> new-end lo) (== old.(- old-end 1) new.(- new-end 1))) {
-        old-end -= 1
-        new-end -= 1
+    while (and (< lo old-end) (< lo new-end) (== old.(lo) new.(lo))) {
+        lo += 1
     }
+    while (
+        and (> old-end lo) (> new-end lo)
+            (== old.(- old-end 1) new.(- new-end 1))
+    ) { old-end -= 1, new-end -= 1 }
     rope-replace source lo old-end (slice-text after lo new-end)
 }
 
-fun rope-editor id String source Rope state EditorState (width Number = 40) (rows Number = 8) (read-only Boolean = false) -> Widget {
-    snapshot := rope-text source
-    value := &+ snapshot
-    item "rope-editor" {
-        id = id
-        event changed delivery {
-            text := (change-payload delivery).value
-            when (is text String) { rope-sync source (rope-text source) text }
-            reemit delivery
+fun rope-editor id String source Rope state EditorState (width Number = 40) \
+    (rows Number = 8) (read-only Boolean = false) -> Widget {
+        snapshot := rope-text source
+        value    := &+ snapshot
+        item "rope-editor" {
+            id = id
+            event changed delivery {
+                text := (change-payload delivery).value
+                when (is text String) {
+                    rope-sync source (rope-text source) text
+                }
+                reemit delivery
+            }
+            editor-widget "rope-text" id value state width rows 0 "" \
+                read-only editor-keymap true
         }
-        editor-widget "rope-text" id value state width rows 0 "" read-only editor-keymap true
     }
-}

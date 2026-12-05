@@ -1,6 +1,9 @@
 missing := try { [1 2].5 } catch error { error }
 echo missing
-assert (starts-with (check-type (error-details missing) String) (check-type missing String))
+assert (
+    starts-with (check-type (error-details missing) String)
+        (check-type missing String)
+)
 ; Values whose types the program does not know fail while it runs.
 plain := check-type (record [a = 1]) Record
 echo (try { plain.b } catch error { error })
@@ -9,6 +12,10 @@ fun send operation Generic value { operation value }
 echo (try { send speak 42 } catch error { error })
 echo (try { check-type "text" Number } catch error { error })
 fun inner { [].0 }
-echo (try { try { (inner) } catch error { raise error } } catch error { error-details error })
+echo (
+    try { try { (inner) } catch error { raise error } } catch error {
+        error-details error
+    }
+)
 echo (try { eval "[].0" } catch error { error })
 echo (try { number-floor-divide 1 0 } catch error { "caught a fault" })

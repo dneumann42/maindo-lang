@@ -1,3 +1,1 @@
-fun explode ignored {
-    byte 256
-}
+fun explode ignored { byte 256 }

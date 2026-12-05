@@ -1,5 +1,8 @@
 echo [(/ 0 0) (/ 1 0) (/ -1 0) (/ 1 3)]
-echo [(number "42") (== (number "invalid") nothing) (== (number "12x") nothing) (number "1e3")]
+echo [
+    (number "42") (== (number "invalid") nothing) (== (number "12x") nothing) \
+        (number "1e3")
+]
 echo (to-source (symbol "two words"))
 echo (to-source "escaped\nline\twith quote: \"")
 echo [(starts-with "café" "caf") (starts-with "café" "tea")]

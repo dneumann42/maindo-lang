@@ -27,14 +27,25 @@ show "find empty needle" (find-text "abc" "")
 show "find missing" (find-text "abc" "x")
 show "find in empty" (find-text "" "a")
 show "find last" (find-text "aaab" "ab")
-show "contains" [(contains-text "héllo" "él") (contains-text "abc" "abd") (contains-text "" "")]
-show "starts-with" [(starts-with "héllo" "hé") (starts-with "hé" "héllo") (starts-with "x" "") (starts-with "" "a")]
-show "ends-with" [(ends-with "héllo" "lo") (ends-with "lo" "hello") (ends-with "x" "") (ends-with "é" "é")]
+show "contains" [
+    (contains-text "héllo" "él") (contains-text "abc" "abd") \
+        (contains-text "" "")
+]
+show "starts-with" [
+    (starts-with "héllo" "hé") (starts-with "hé" "héllo") \
+        (starts-with "x" "") (starts-with "" "a")
+]
+show "ends-with" [
+    (ends-with "héllo" "lo") (ends-with "lo" "hello") (ends-with "x" "") \
+        (ends-with "é" "é")
+]
 show "trim" (trim-text " \t\r\n a b \n")
 show "trim sides" [(trim-left "  a  ") (trim-right "  a  ")]
 show "trim blank" [(trim-text "   ") (trim-text "")]
 show "trim keeps non-ascii space" (trim-text " a ")
-show "case" [(lowercase "HeLLo ÄÖ 123") (uppercase "hello äö z") (lowercase "")]
+show "case" [
+    (lowercase "HeLLo ÄÖ 123") (uppercase "hello äö z") (lowercase "")
+]
 show "replace" (replace-text "a-b-c" "-" "+")
 show "replace growing" (replace-text "aaa" "a" "bb")
 show "replace multibyte" (replace-text "über über" "ü" "ue")
@@ -44,14 +55,23 @@ show "lines" (lines "a\nb\r\n\nc")
 show "lines final newline" (lines "a\n")
 show "lines empty" [(lines "") (lines "\n") (lines "\r\n")]
 show "sort" (sort-text ["b" "a" "é" "ab" "" "B" "a"])
-show "less-than" [(less-than "a" "b") (less-than "b" "a") (less-than "a" "ab") (less-than "" "")]
+show "less-than" [
+    (less-than "a" "b") (less-than "b" "a") (less-than "a" "ab") \
+        (less-than "" "")
+]
 show "drop-last" [(drop-last-character "abé") (drop-last-character "")]
 show "trim-line-ending" [(trim-line-ending "ab\n\n") (trim-line-ending "\n")]
 count := 0
 for character (items "aé界🙂") { count += 1 }
 show "items" count
 show "items empty" (into-list (items ""))
-show "record order" (record [b = 1, a = 2, é = 3])
+show "record order" (
+    record [
+        b = 1
+        a = 2
+        é = 3
+    ]
+)
 show "interpolate" (interpolate "x" 1 (char "c") "é")
 try { split-text "a" "" } catch error { echo "split: " error }
 try { replace-text "a" "" "b" } catch error { echo "replace: " error }

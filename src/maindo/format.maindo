@@ -1,10 +1,10 @@
 ; The parts source-parts reads, and the parts the formatter prepares from them.
-class SourcePart [kind String, text String, multiline Boolean, children (List SourcePart)]
+class SourcePart [
+    kind String, text String, multiline Boolean
+    children (List SourcePart)
+]
 class Prepared [
-    kind String
-    text String
-    tag (| String Nothing)
-    children (List Prepared)
+    kind String, text String, tag (| String Nothing), children (List Prepared)
     flat (| String Nothing)
 ]
 ; Rendered text as a tree of pieces, so nesting never recopies inner output,
@@ -13,9 +13,7 @@ class Rope [pieces (List (| String Rope)), column Number]
 
 ; Layout rules are ordinary Maindo values and functions.
 class Rules [
-    width Int
-    indent Int
-    compact-width Int
+    width Int, indent Int, compact-width Int
     compact (Prepared -> Boolean)
     align-width Int
     align (Prepared -> (| Real Nothing))
@@ -26,7 +24,8 @@ fun compact-form part Prepared -> Boolean {
     when (not (== part.kind "form")) { ^ false }
     head     := part.children.0.text
     separate := [
-        "command" "fun" "class" "generic" "method" "struct" "require" "include" "export"
+        "command" "fun" "class" "generic" "method" "struct" "require" \
+            "include" "export"
         "import" "use" "if" "when" "while" "cond" "try"
     ]
     not (one-of head separate)
@@ -57,12 +56,13 @@ fun fits rules Rules text column Number reserve Number {
     and text (not (< rules.width (+ (text-column text column) reserve)))
 }
 
-fun spaces count Number -> String {
-    repeat-text " " count
-}
+fun spaces count Number -> String { repeat-text " " count }
 
 fun rope pieces (List (| String Rope)) column Number -> Rope {
-    record [pieces = pieces, column = column]
+    record [
+        pieces = pieces
+        column = column
+    ]
 }
 
 fun end-column fragment (| String Rope) column Number {
@@ -75,9 +75,7 @@ fun rope-pieces tree Rope output (List String) -> (List String) {
     count  := length pieces
     while (< index count) {
         piece := pieces.(index)
-        if (is piece String) {
-            output @= append (move output) piece
-        } else {
+        if (is piece String) { output @= append (move output) piece } else {
             output @= rope-pieces piece (move output)
         }
         index @= + index 1
@@ -96,14 +94,14 @@ fun joined children (List Prepared) separator String {
 
 fun prepared part SourcePart children (List Prepared) flat (| String Nothing) \
     (tag (| String Nothing) = nothing) -> Prepared {
-    record [
-        kind     = part.kind
-        text     = part.text
-        tag      = tag
-        children = children
-        flat     = flat
-    ]
-}
+        record [
+            kind     = part.kind
+            text     = part.text
+            tag      = tag
+            children = children
+            flat     = flat
+        ]
+    }
 
 fun delimited left String body right String {
     when (== body nothing) { ^ nothing }
@@ -120,7 +118,7 @@ fun trailing-group children (List Prepared) {
 }
 
 fun splice-last children (List Prepared) replacement (List Prepared) -> (List Prepared) {
-    result := (drop-last children)
+    result := drop-last children
     for child (items replacement) { result @= append (move result) child }
     move result
 }
@@ -136,7 +134,7 @@ fun ungroup-form part SourcePart children (List Prepared) context String -> (Lis
         after  := flat
         when (== context "list") {
             before @= delimited "[" before "]"
-            after  @= delimited "[" after "]"
+            after @= delimited "[" after "]"
         }
         when (not (same-source-syntax before after)) { ^ move children }
         children @= move candidate
@@ -174,9 +172,9 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
     children := []
     index    := 0
     while (< index (length part.children)) {
-        child    := prepare-part rules part.children.(index) kind
+        child := prepare-part rules part.children.(index) kind
         children @= append (move children) child
-        index    @= + index 1
+        index @= + index 1
     }
     when (or (== kind "term") (== kind "literal") (== kind "block-type")) {
         when (< 0 (length children)) { ^ children.0 }
@@ -213,20 +211,25 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
     when (== kind "block") {
         left := "{"
         when (and (< 0 (length children)) (== children.0.kind "block-type")) {
-            left     @= join-text children.0.text " {"
+            left @= join-text children.0.text " {"
             children @= tail children
         }
         body := flat-sequence rules kind children
-        when (== body "") { ^ prepared part children (join-text left "}") left }
-        ^ prepared part children (delimited (join-text left " ") body " }") left
+        when (== body "") {
+            ^ prepared part children (join-text left "}") left
+        }
+        ^ prepared part children (delimited (join-text left " ") body " }") \
+            left
     }
     when (== kind "list") {
-        ^ prepared part children (delimited "[" (flat-sequence rules kind children) "]")
+        ^ prepared part children \
+            (delimited "[" (flat-sequence rules kind children) "]")
     }
     when (or (== kind "lambda") (== kind "reader-command")) {
         ; The marker leads the parameters and the block.
         flat := joined children " "
-        ^ prepared part children (if flat (join-text (slice-text part.text 0 1) flat) else nothing)
+        ^ prepared part children \
+            (if flat (join-text (slice-text part.text 0 1) flat) else nothing)
     }
     prepared part children nothing
 }
@@ -240,19 +243,20 @@ fun compact-pair rules Rules previous current Prepared column Number {
         (eligible current) (fits rules current.flat (+ column 2) 0)
 }
 
-fun alignment-run rules Rules children (List Prepared) start Number indent Number -> (List Number) {
-    limit  := - rules.width (+ indent 6)
-    target := 0
-    index  := start
-    count  := length children
-    while (< index count) {
-        width := aligned-width rules children.(index)
-        when (or (== width nothing) (< limit width)) { ^ [index target] }
-        when (< target width) { target @= width }
-        index @= + index 1
+fun alignment-run rules Rules children (List Prepared) start Number indent \
+    Number -> (List Number) {
+        limit  := - rules.width (+ indent 6)
+        target := 0
+        index  := start
+        count  := length children
+        while (< index count) {
+            width := aligned-width rules children.(index)
+            when (or (== width nothing) (< limit width)) { ^ [index target] }
+            when (< target width) { target @= width }
+            index @= + index 1
+        }
+        [index target]
     }
-    [index target]
-}
 
 fun render-sequence rules Rules children (List Prepared) indent Number -> Rope {
     output      := []
@@ -265,27 +269,26 @@ fun render-sequence rules Rules children (List Prepared) indent Number -> Rope {
     while (< index (length children)) {
         child := children.(index)
         if (== child.kind "blank") {
-            output   @= append (move output) "\n"
+            output @= append (move output) "\n"
             previous @= nothing
         } else {
             when (not (< index aligned-end)) {
-                run         := alignment-run rules children index indent
+                run := alignment-run rules children index indent
                 aligned-end @= run.0
-                target      @= if (< (+ index 1) aligned-end) run.1 else 0
+                target @= if (< (+ index 1) aligned-end) run.1 else 0
             }
             prefix := padding
             start  := indent
             when (< 0 index) { prefix @= join-text "\n" padding }
             fragment := ""
             if (< 0 target) {
-                extra    := - target (check-type (aligned-width rules child) Real)
+                extra := - target (check-type (aligned-width rules child) Real)
                 fragment @= render-terms rules child.children indent start 0 \
                     true extra
                 previous @= nothing
             } else {
                 when (compact-pair rules previous child column) {
-                    prefix @= ", "
-                    start  @= + column 2
+                    prefix @= ", ", start @= + column 2
                 }
                 fragment @= render-part rules child indent start 0
                 previous @= child
@@ -335,7 +338,7 @@ fun attached-tail children (List Prepared) index Number reserve Number -> Number
         child := children.(index)
         open  := opening-width child
         when open { ^ + width open }
-        flat  := child.flat
+        flat := child.flat
         when (== flat nothing) { ^ width }
         width @= text-column flat width
         index @= + index 1
@@ -343,106 +346,115 @@ fun attached-tail children (List Prepared) index Number reserve Number -> Number
     + width reserve
 }
 
-fun render-attached rules Rules children (List Prepared) indent Number \
-    column Number reserve Number -> Rope {
-    output := []
-    index  := 0
-    while (< index (length children)) {
-        child    := children.(index)
-        index    @= + index 1
-        tail     := attached-tail children index reserve
-        fragment := render-part rules child indent column tail
-        output   @= append (move output) fragment
-        column   @= end-column fragment column
-    }
-    rope output column
-}
-
-fun render-terms rules Rules children (List Prepared) indent Number column Number \
-    tail Number continuation Boolean align Number -> Rope {
-    output        := []
-    deep          := + indent rules.indent
-    padding       := spaces deep
-    break-text    := if continuation " \\\n" else "\n"
-    line-break    := join-text break-text padding
-    active-indent := indent
-    index         := 0
-    count         := length children
-    after-comment := false
-    while (< index count) {
-        child   := children.(index)
-        more    := < (+ index 1) count
-        reserve := if more (if continuation 2 else 0) else tail
-        prefix  := if (== index 0) "" else " "
-        when (and (== index 1) (< 0 align)) { prefix @= spaces (+ 1 align) }
-        start      := text-column prefix column
-        text       := if (== child.kind "comment") child.text else child.flat
-        fits-here  := fits rules text start reserve
-        open       := opening-width child
-        block      := or (== child.kind "block") (== child.kind "list")
-        wrap-group := and open (not (< rules.width (+ start open))) \
-            (or block (not (fits rules text deep reserve)))
-        when (
-            and (< 0 index) (or after-comment (not (or fits-here wrap-group)))
-        ) {
-            terminal-comment := and continuation (== child.kind "comment")
-            active-indent    @= if terminal-comment indent else deep
-            prefix           @= if (== active-indent deep) line-break else \
-                (join-text break-text (spaces indent))
-            start            @= active-indent
+fun render-attached rules Rules children (List Prepared) indent Number column \
+    Number reserve Number -> Rope {
+        output := []
+        index  := 0
+        while (< index (length children)) {
+            child := children.(index)
+            index @= + index 1
+            tail     := attached-tail children index reserve
+            fragment := render-part rules child indent column tail
+            output @= append (move output) fragment
+            column @= end-column fragment column
         }
-        fragment      := render-part rules child active-indent start reserve
-        output        @= append (append (move output) prefix) fragment
-        column        @= end-column fragment start
-        after-comment @= == child.kind "comment"
-        index         @= + index 1
+        rope output column
     }
-    rope output column
-}
 
-fun render-group left String padding String body Rope indent Number \
-    right String -> Rope {
-    pieces := [left "\n" padding body "\n" (spaces indent) right]
-    rope pieces (text-column right indent)
-}
+fun render-terms rules Rules children (List Prepared) indent Number column \
+    Number tail Number continuation Boolean align Number -> Rope {
+        output        := []
+        deep          := + indent rules.indent
+        padding       := spaces deep
+        break-text    := if continuation " \\\n" else "\n"
+        line-break    := join-text break-text padding
+        active-indent := indent
+        index         := 0
+        count         := length children
+        after-comment := false
+        while (< index count) {
+            child   := children.(index)
+            more    := < (+ index 1) count
+            reserve := if more (if continuation 2 else 0) else tail
+            prefix  := if (== index 0) "" else " "
+            when (and (== index 1) (< 0 align)) {
+                prefix @= spaces (+ 1 align)
+            }
+            start      := text-column prefix column
+            text       := if (== child.kind "comment") child.text else \
+                child.flat
+            fits-here  := fits rules text start reserve
+            open       := opening-width child
+            block      := or (== child.kind "block") (== child.kind "list")
+            wrap-group := and open (not (< rules.width (+ start open))) \
+                (or block (not (fits rules text deep reserve)))
+            when (
+                and (< 0 index)
+                    (or after-comment (not (or fits-here wrap-group)))
+            ) {
+                terminal-comment := and continuation (== child.kind "comment")
+                active-indent @= if terminal-comment indent else deep
+                prefix @= if (== active-indent deep) line-break else \
+                    (join-text break-text (spaces indent))
+                start @= active-indent
+            }
+            fragment := render-part rules child active-indent start reserve
+            output @= append (append (move output) prefix) fragment
+            column @= end-column fragment start
+            after-comment @= == child.kind "comment"
+            index @= + index 1
+        }
+        rope output column
+    }
 
-fun render-part rules Rules part Prepared indent Number column Number \
-    reserve Number -> (| String Rope) {
-    flat := part.flat
-    when (and (is flat String) (fits rules flat column reserve)) { ^ flat }
-    kind := part.kind
-    when (or (== kind "term") (== kind "comment") (== kind "literal")) {
-        ^ part.text
+fun render-group left String padding String body Rope indent Number right \
+    String -> Rope {
+        pieces := [left "\n" padding body "\n" (spaces indent) right]
+        rope pieces (text-column right indent)
     }
-    when (and (== kind "index") (== (length part.children) 0)) { ^ part.text }
-    when (== kind "attached") {
-        ^ render-attached rules part.children indent column reserve
+
+fun render-part rules Rules part Prepared indent Number column Number reserve \
+    Number -> (| String Rope) {
+        flat := part.flat
+        when (and (is flat String) (fits rules flat column reserve)) { ^ flat }
+        kind := part.kind
+        when (or (== kind "term") (== kind "comment") (== kind "literal")) {
+            ^ part.text
+        }
+        when (and (== kind "index") (== (length part.children) 0)) {
+            ^ part.text
+        }
+        when (== kind "attached") {
+            ^ render-attached rules part.children indent column reserve
+        }
+        when (== kind "form") {
+            ^ render-terms rules part.children indent column reserve true 0
+        }
+        when (or (== kind "lambda") (== kind "reader-command")) {
+            body := render-terms rules part.children indent (+ column 1) \
+                reserve true 0
+            ^ rope [(slice-text part.text 0 1) body] body.column
+        }
+        body-indent := + indent rules.indent
+        when (
+            or (== kind "parens") (== kind "index") (== kind "interpolation")
+        ) {
+            padding := spaces body-indent
+            body    := render-terms rules part.children body-indent \
+                body-indent 0 false 0
+            left    := if (== kind "index") ".(" else "("
+            right   := ")"
+            ^ render-group left padding body indent right
+        }
+        body  := render-sequence rules part.children body-indent
+        left  := if (== kind "list") "[" else (or part.tag "{")
+        right := if (== kind "list") "]" else "}"
+        render-group left "" body indent right
     }
-    when (== kind "form") {
-        ^ render-terms rules part.children indent column reserve true 0
-    }
-    when (or (== kind "lambda") (== kind "reader-command")) {
-        body := render-terms rules part.children indent (+ column 1) reserve \
-            true 0
-        ^ rope [(slice-text part.text 0 1) body] body.column
-    }
-    body-indent := + indent rules.indent
-    when (or (== kind "parens") (== kind "index") (== kind "interpolation")) {
-        padding := spaces body-indent
-        body    := render-terms rules part.children body-indent body-indent 0 \
-            false 0
-        left    := if (== kind "index") ".(" else "("
-        right   := ")"
-        ^ render-group left padding body indent right
-    }
-    body  := render-sequence rules part.children body-indent
-    left  := if (== kind "list") "[" else (or part.tag "{")
-    right := if (== kind "list") "]" else "}"
-    render-group left "" body indent right
-}
 
 fun format-source-with source String name String rules Rules -> String {
-    tree   := prepare-part rules (check-type (source-parts source name) SourcePart) "root"
+    tree   := prepare-part rules \
+        (check-type (source-parts source name) SourcePart) "root"
     body   := render-sequence rules tree.children 0
     output := concat-text (rope-pieces body [])
     when (not (same-source-syntax source output)) {

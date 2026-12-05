@@ -1,13 +1,12 @@
 fun mark log value {
-    log @= (append (@ log) value)
+    log @= append (@ log) value
     value
 }
 fun make log offset {
-    lambda first (second = mark log (+ first offset)) (third = fail "third was supplied") {
-        list first second third
-    }
+    lambda first (second = mark log (+ first offset)) \
+        (third = fail "third was supplied") { list first second third }
 }
-log := shared []
+log  := shared []
 call := make log 10
 assert (== (call (mark log 1) (third = mark log 3)) [1 11 3])
 assert (== (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])

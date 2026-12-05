@@ -2,7 +2,5 @@ command choose form {
     temporary := true
     when temporary { ^ form }
 }
-fun choose-value temporary {
-    choose (+ temporary 2)
-}
+fun choose-value temporary { choose (+ temporary 2) }
 echo (choose-value 40)

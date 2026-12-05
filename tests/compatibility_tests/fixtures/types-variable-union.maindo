@@ -3,5 +3,4 @@ fun pick flag Boolean {
     when flag { value @= "one" }
     value
 }
-echo (pick true)
-count Int := pick false
+echo (pick true), count Int := pick false

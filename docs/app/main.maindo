@@ -7,31 +7,32 @@ use reference
 use theme
 
 fun anchor id String title String {
-    Html.tag "a" { href = (join-text "#" id), title }
+    Html.tag "a" { href = join-text "#" id, title }
 }
 
-fun section-link entry {
-    Html.tag "li" { anchor entry.id entry.title }
-}
+fun section-link entry { Html.tag "li" { anchor entry.id entry.title } }
 
 fun navigation group {
     Html.tag "div" {
         class = "nav-group"
-        Html.p { class = "nav-label", group.title }
+        Html.p {
+            class = "nav-label"
+            group.title
+        }
         Html.tag "ul" { render-all group.entries section-link }
     }
 }
 
 fun article group-title String entry {
     Html.tag "article" {
-        id = entry.id
+        id           = entry.id
         data-chapter = group-title
         Html.tag "h2" {
             entry.title
             Html.tag "a" {
-                class = "permalink"
-                href = (join-text "#" entry.id)
-                aria-label = (interpolate "Link to " entry.title)
+                class      = "permalink"
+                href       = join-text "#" entry.id
+                aria-label = interpolate "Link to " entry.title
                 "#"
             }
         }
@@ -41,7 +42,7 @@ fun article group-title String entry {
 
 fun render-all groups List render {
     result := []
-    index := 0
+    index  := 0
     while (< index (length groups)) {
         result @= append (move result) (render groups.(index))
         index @= + index 1
@@ -50,77 +51,143 @@ fun render-all groups List render {
 }
 
 groups := [
-    (record [title = "Start here", entries = Start.chapters])
-    (record [title = "Language guide", entries = Language.chapters])
-    (record [title = "Libraries", entries = Modules.chapters])
-    (record [title = "User interfaces", entries = Interface.chapters])
-    (record [title = "Reference", entries = Reference.chapters])
+    (
+        record [
+            title   = "Start here"
+            entries = Start.chapters
+        ]
+    )
+    (
+        record [
+            title   = "Language guide"
+            entries = Language.chapters
+        ]
+    )
+    (
+        record [
+            title   = "Libraries"
+            entries = Modules.chapters
+        ]
+    )
+    (
+        record [
+            title   = "User interfaces"
+            entries = Interface.chapters
+        ]
+    )
+    (
+        record [
+            title   = "Reference"
+            entries = Reference.chapters
+        ]
+    )
 ]
 
-echo (doctype) "\n" (Html.html {
-    lang = "en"
-    head {
-        meta { charset = "utf-8" }
-        meta { name = "viewport", content = "width=device-width, initial-scale=1" }
-        meta { name = "description", content = "Learn Maindo and look up its syntax, compiler, and bundled libraries." }
-        title { "Maindo Documentation" }
-        style { Theme.styles }
-        script { read-source-file "docs/app/theme.js" }
-    }
-    body {
-        a { class = "skip", href = "#main", "Skip to content" }
-        header {
-            class = "site-header"
-            div {
-                class = "header-inner"
-                a { href = "#main", class = "brand", "Maindo docs" }
-                div {
-                    class = "search"
-                    hidden = true
-                    label { for = "search", class = "sr-only", "Search documentation" }
-                    input { id = "search", type = "search", placeholder = "Search documentation…", autocomplete = "off", aria-controls = "results" }
-                    kbd { "/" }
-                }
-                label {
-                    class = "theme-switch"
-                    hidden = true
-                    input { id = "dark-mode", type = "checkbox", role = "switch" }
-                    "Dark mode"
-                }
+echo (doctype) "\n" (
+    Html.html {
+        lang = "en"
+        head {
+            meta { charset = "utf-8" }
+            meta {
+                name    = "viewport"
+                content = "width=device-width, initial-scale=1"
             }
+            meta {
+                name    = "description"
+                content = \
+                    "Learn Maindo and look up its syntax, compiler, and bundled libraries."
+            }
+            title { "Maindo Documentation" }
+            style { Theme.styles }
+            script { read-source-file "docs/app/theme.js" }
         }
-        div {
-            class = "layout"
-            nav {
-                aria-label = "Documentation chapters"
-                render-all groups navigation
+        body {
+            a {
+                class = "skip"
+                href  = "#main"
+                "Skip to content"
             }
-            main {
-                id = "main"
-                tabindex = -1
-                section {
-                    id = "results"
-                    hidden = true
-                    h1 { "Search results" }
-                    p { id = "search-status", role = "status" }
-                    ol { id = "matches" }
-                }
+            header {
+                class = "site-header"
                 div {
-                    id = "handbook"
+                    class = "header-inner"
+                    a {
+                        href  = "#main"
+                        class = "brand"
+                        "Maindo docs"
+                    }
                     div {
-                        h1 { "Maindo documentation" }
+                        class  = "search"
+                        hidden = true
+                        label {
+                            for   = "search"
+                            class = "sr-only"
+                            "Search documentation"
+                        }
+                        input {
+                            id            = "search"
+                            type          = "search"
+                            placeholder   = "Search documentation…"
+                            autocomplete  = "off"
+                            aria-controls = "results"
+                        }
+                        kbd { "/" }
+                    }
+                    label {
+                        class  = "theme-switch"
+                        hidden = true
+                        input {
+                            id   = "dark-mode"
+                            type = "checkbox"
+                            role = "switch"
+                        }
+                        "Dark mode"
+                    }
+                }
+            }
+            div {
+                class = "layout"
+                nav {
+                    aria-label = "Documentation chapters"
+                    render-all groups navigation
+                }
+                main {
+                    id       = "main"
+                    tabindex = -1
+                    section {
+                        id     = "results"
+                        hidden = true
+                        h1 { "Search results" }
+                        p {
+                            id   = "search-status"
+                            role = "status"
+                        }
+                        ol { id = "matches" }
+                    }
+                    div {
+                        id = "handbook"
                         div {
-                            class = "actions"
-                            a { href = "#build-and-run-your-first-program", "Write your first program" }
-                            a { href = "#quick-reference", "Quick reference" }
+                            h1 { "Maindo documentation" }
+                            div {
+                                class = "actions"
+                                a {
+                                    href = "#build-and-run-your-first-program"
+                                    "Write your first program"
+                                }
+                                a {
+                                    href = "#quick-reference"
+                                    "Quick reference"
+                                }
+                            }
+                        }
+                        render-all groups #group {
+                            render-all group.entries \
+                                #entry { article group.title entry }
                         }
                     }
-                    render-all groups #group {
-                        render-all group.entries #entry { article group.title entry }
-                    }
                 }
             }
+            script { read-source-file "docs/app/search.js" }
         }
-        script { read-source-file "docs/app/search.js" }
     }
-})
+)

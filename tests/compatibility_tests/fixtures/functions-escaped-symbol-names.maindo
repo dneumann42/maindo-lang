@@ -2,7 +2,4 @@ fun a@b { 1 }
 fun a$at$b { 2 }
 fun a$dollar$b { 3 }
 fun a$b { 4 }
-echo (a@b)
-echo (a$at$b)
-echo (a$dollar$b)
-echo (a$b)
+echo (a@b), echo (a$at$b), echo (a$dollar$b), echo (a$b)

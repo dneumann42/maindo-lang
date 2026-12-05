@@ -193,7 +193,7 @@ with-raw-mode #{
         echo \
             "Arrows move the marker; letters are echoed as key names. q quits."
 
-        row  @= 12
+        row @= 12
         col  := 20
         done := false
         while (not done) {
@@ -209,7 +209,7 @@ with-raw-mode #{
                 (== key.name "eof")    = { done @= true }
                 (== key.name "ctrl-c") = { done @= true }
                 (== key.name "ctrl-d") = { done @= true }
-                true                  = nothing
+                true                   = nothing
             }
             when (< row 3) { row @= 3 }
             when (> row 22) { row @= 22 }
@@ -222,9 +222,9 @@ with-raw-mode #{
             print-styled (join-style bright-green bold) "@"
             move-cursor 1 1, (clear-line)
             print (
-                interpolate "key=\(key.name) text=\(
-                    to-source key.text
-                ) pos=\(row),\(col)  q=quit"
+                interpolate "key=\(key.name) text=\(to-source key.text) pos=\(
+                    row
+                ),\(col)  q=quit"
             )
             (restore-cursor)
         }

@@ -10,15 +10,27 @@ assert (== (Term.sgr []) (join-text esc "[0m"))
 assert (== (Term.style-sequence Term.red) (join-text esc "[31m"))
 assert (== (Term.style-sequence Term.on-blue) (join-text esc "[44m"))
 assert (== (Term.style-sequence Term.bright-white) (join-text esc "[97m"))
-assert (== (Term.style-sequence (Term.join-style Term.red Term.bold)) (join-text esc "[31;1m"))
+assert (
+    == (Term.style-sequence (Term.join-style Term.red Term.bold))
+        (join-text esc "[31;1m")
+)
 assert (== (Term.style-sequence (Term.color 9)) (join-text esc "[91m"))
 assert (== (Term.style-sequence (Term.color 200)) (join-text esc "[38;5;200m"))
 assert (== (Term.style-sequence (Term.on-color 9)) (join-text esc "[101m"))
-assert (== (Term.style-sequence (Term.rgb 1 2 3)) (join-text esc "[38;2;1;2;3m"))
-assert (== (Term.style-sequence (Term.on-rgb 1 2 3)) (join-text esc "[48;2;1;2;3m"))
+assert \
+    (== (Term.style-sequence (Term.rgb 1 2 3)) (join-text esc "[38;2;1;2;3m"))
+assert (
+    == (Term.style-sequence (Term.on-rgb 1 2 3)) (join-text esc "[48;2;1;2;3m")
+)
 
-assert (== (Term.styled Term.red "hi") (join-text (join-text esc "[31mhi") (join-text esc "[0m")))
-assert (== (Term.paint Term.red Term.underline "yo") (join-text (join-text esc "[31;4myo") (join-text esc "[0m")))
+assert (
+    == (Term.styled Term.red "hi")
+        (join-text (join-text esc "[31mhi") (join-text esc "[0m"))
+)
+assert (
+    == (Term.paint Term.red Term.underline "yo")
+        (join-text (join-text esc "[31;4myo") (join-text esc "[0m"))
+)
 
 assert (== (Term.key-name (byte 13)) "enter")
 assert (== (Term.key-name "") "eof")

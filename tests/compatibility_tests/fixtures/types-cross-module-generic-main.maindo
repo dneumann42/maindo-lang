@@ -1,4 +1,3 @@
 use shapes
 use shapes import [Circle area]
-echo (area (Circle 2))
-echo (area "square")
+echo (area (Circle 2)), echo (area "square")

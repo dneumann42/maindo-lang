@@ -6,15 +6,28 @@ use maindo.Ui as ui
 use maindo.Ui import [present EditorCommandRequest]
 use maindo.LayoutResolve import [larger smaller]
 use maindo.Layout import [grow]
-use maindo.ReplEval import [evaluate repl-prompt selected-module input-module InputModule quit-command remote-port handle-http-input repl-modules repl-module-exports]
-use maindo.ReplEdits import [StagedChange stage-input discard-module definition-text save-changes]
-use maindo.ReplWidgets import [show-footer frame-input transcript-text read-screen ReplResult ReplCard ReplScreen repl-screen ModuleExpansion module-tree module-panel module-list-rows card-lines card-width card-inset panel-edge
-    DefinitionChosen event-DefinitionChosen ModuleToggled event-ModuleToggled ModuleCommand event-ModuleCommand
-    ModuleSearched event-ModuleSearched event-SaveRequested]
+use maindo.ReplEval import [
+    evaluate repl-prompt selected-module input-module InputModule \
+        quit-command remote-port handle-http-input repl-modules \
+        repl-module-exports
+]
+use maindo.ReplEdits import [
+    StagedChange stage-input discard-module definition-text save-changes
+]
+use maindo.ReplWidgets import [
+    show-footer frame-input transcript-text read-screen ReplResult ReplCard \
+        ReplScreen repl-screen ModuleExpansion module-tree module-panel \
+        module-list-rows card-lines card-width card-inset panel-edge
+    DefinitionChosen event-DefinitionChosen ModuleToggled event-ModuleToggled \
+        ModuleCommand event-ModuleCommand
+    ModuleSearched event-ModuleSearched event-SaveRequested
+]
 
 export [terminal-repl repl-theme]
 
-fun exit-key name String -> Boolean { one-of name ["ctrl-c" "ctrl-d" "ctrl-q"] }
+fun exit-key name String -> Boolean {
+    one-of name ["ctrl-c" "ctrl-d" "ctrl-q"]
+}
 
 ; The REPL's own keys, which act on the whole session.
 repl-keymap := (ui.make-keymap)
@@ -22,8 +35,8 @@ ui.bind-keys repl-keymap [
     "C-x C-s" "repl-save"
     "C-x C-b" "repl-toggle-modules"
     "C-x C-c" "repl-quit"
-    "<prior>" "repl-page-up"            "<next>" "repl-page-down"
-    "C-M-v" "repl-page-down"            "C-M-S-v" "repl-page-up"
+    "<prior>" "repl-page-up" "<next>" "repl-page-down"
+    "C-M-v" "repl-page-down" "C-M-S-v" "repl-page-up"
     "ESC" "repl-escape"
 ]
 
@@ -32,88 +45,88 @@ ui.bind-keys repl-keymap [
 ; lines for the history, which M-p and M-n always browse.
 prompt-keymap := ui.make-keymap [repl-keymap ui.editor-keymap]
 ui.bind-keys prompt-keymap [
-    "M-p" "repl-history-previous"       "M-n" "repl-history-next"
-    "<up>" "repl-previous-line"         "<down>" "repl-next-line"
+    "M-p" "repl-history-previous" "M-n" "repl-history-next"
+    "<up>" "repl-previous-line" "<down>" "repl-next-line"
     "C-d" "repl-delete-or-quit"
 ]
 
 fun read-terminal-line driver TerminalDriver prompt String output String -> (| String Nothing) {
-    app := (ui.ui)
-    input := &+ ""
-    editor := (ui.EditorState)
+    app       := (ui.ui)
+    input     := &+ ""
+    editor    := (ui.EditorState)
     submitted := &+ false
-    view := #{
+    view      := #{
         viewport := ui.driver-viewport driver
-        width := larger 1 viewport.width
-        rows := larger 0 (- viewport.height 2)
-        lines := $terminal-lines (trim-line-ending output) width
-        start := larger 0 (- (length lines) rows)
-        read-screen prompt (transcript-text lines start rows) width viewport.height input editor \
-            #delivery { submitted @= true }
+        width    := larger 1 viewport.width
+        rows     := larger 0 (- viewport.height 2)
+        lines    := $terminal-lines (trim-line-ending output) width
+        start    := larger 0 (- (length lines) rows)
+        read-screen prompt (transcript-text lines start rows) width \
+            viewport.height input editor #delivery { submitted @= true }
     }
-    tree := tui.draw driver app (view)
-    ui.focus-next app
-    present driver app tree
+    tree      := tui.draw driver app (view)
+    ui.focus-next app, present driver app tree
     while (not (@ submitted)) {
         event := ui.next-input driver
         when (or (== event nothing) (exit-key event.name)) { ^ nothing }
-        if (== event.name "resize") {
-            tree @= tui.draw driver app (view)
-        } else {
-            ui.dispatch-input app event
-            when (== (ui.focused-key app) "") { ui.focus-next app }
-            when (not (@ submitted)) {
-                tui.present-row driver app tree (- tree.bounds.height 1)
+        if (== event.name "resize") { tree @= tui.draw driver app (view) } \
+            else {
+                ui.dispatch-input app event
+                when (== (ui.focused-key app) "") { ui.focus-next app }
+                when (not (@ submitted)) {
+                    tui.present-row driver app tree (- tree.bounds.height 1)
+                }
             }
-        }
     }
     @ input
 }
 
 fun wrap-results results (List ReplResult) width Number -> (List ReplCard) {
     cards (List ReplCard) := []
-    start := 0
-    edge := card-inset width
+    start  := 0
+    edge   := card-inset width
     inside := card-width width
     for entry (items results) {
         source := $terminal-lines (join-text entry.prompt entry.source) inside
         output := $terminal-lines (trim-line-ending entry.output) inside
-        card := ReplCard start edge source output
+        card   := ReplCard start edge source output
         cards @= append (move cards) card
-        start += (card-lines card)
+        start += card-lines card
     }
     move cards
 }
 
 fun terminal-repl driver TerminalDriver -> Nothing {
-    app := (ui.ui)
-    input := &+ ""
-    editor := (ui.EditorState)
-    history := &+ []
+    app           := (ui.ui)
+    input         := &+ ""
+    editor        := (ui.EditorState)
+    history       := &+ []
     history-index := &+ 0
-    draft := &+ ""
-    transcript := &+ ""
+    draft         := &+ ""
+    transcript    := &+ ""
     results (&+ (List ReplResult)) := &+ []
     cards (&+ (List ReplCard)) := &+ []
-    cards-width := &+ 0
-    cards-count := &+ 0
-    offset := &+ 0
-    reveal := &+ -1
-    selected := &+ -1
-    inspection := &+ ""
-    inspecting := &+ false
-    full-ir := &+ false
-    ir-offset := &+ 0
+    cards-width      := &+ 0
+    cards-count      := &+ 0
+    offset           := &+ 0
+    reveal           := &+ -1
+    selected         := &+ -1
+    inspection       := &+ ""
+    inspecting       := &+ false
+    full-ir          := &+ false
+    ir-offset        := &+ 0
     wrapped-ir-width := &+ 0
-    ir-lines := &+ ($terminal-lines "" 1)
-    modules := &+ (repl-modules)
-    module-name := &+ (if (> (length (@ modules)) 0) (check-type (@ modules).0 String) else "")
+    ir-lines         := &+ ($terminal-lines "" 1)
+    modules          := &+ (repl-modules)
+    module-name      := &+ (
+        if (> (length (@ modules)) 0) (check-type (@ modules).0 String) else ""
+    )
     expanded-modules (&+ (List ModuleExpansion)) := &+ []
-    module-offset := &+ 0
-    modules-open := &+ true
+    module-offset  := &+ 0
+    modules-open   := &+ true
     narrow-modules := &+ false
     ; The module search, and every module's exports while it is in use.
-    search := &+ ""
+    search        := &+ ""
     search-editor := (ui.EditorState)
     ; Keys of a sequence, such as C-x, typed outside the prompt.
     root-pending (&+ (List String)) := &+ []
@@ -121,9 +134,9 @@ fun terminal-repl driver TerminalDriver -> Nothing {
     ; Definitions evaluated in a module but not yet saved to its file.
     staged (&+ (List StagedChange)) := &+ []
     dirty := &+ false
-    done := &+ false
+    done  := &+ false
 
-    toggle-module := #name String -> Nothing {
+    toggle-module   := #name String -> Nothing {
         existing := false
         expanded (List ModuleExpansion) := []
         for entry (items (@ expanded-modules)) {
@@ -132,36 +145,36 @@ fun terminal-repl driver TerminalDriver -> Nothing {
             }
         }
         unless existing {
-            expanded @= append (move expanded) (ModuleExpansion name (repl-module-exports name))
+            expanded @= append (move expanded) \
+                (ModuleExpansion name (repl-module-exports name))
         }
-        expanded-modules @= (move expanded)
-        module-name @= name
-        dirty @= true
-        nothing
+        expanded-modules @= move expanded
+        module-name @= name, dirty @= true, nothing
     }
     refresh-modules := #-> Nothing {
         names := (repl-modules)
         expanded (List ModuleExpansion) := []
         for entry (items (@ expanded-modules)) {
             when (one-of entry.name names) {
-                expanded @= append (move expanded) (ModuleExpansion entry.name (repl-module-exports entry.name))
+                expanded @= append (move expanded) (
+                    ModuleExpansion entry.name (repl-module-exports entry.name)
+                )
             }
         }
-        expanded-modules @= (move expanded)
-        found-exports @= []
-        modules @= names
+        expanded-modules @= move expanded
+        found-exports @= [], modules @= names
         when (not (one-of (@ module-name) names)) {
-            module-name @= (if (> (length names) 0) names.0 else "")
+            module-name @= if (> (length names) 0) names.0 else ""
         }
-        dirty @= true
-        nothing
+        dirty @= true, nothing
     }
     ; Stage the definitions that input changed. Reloading a module runs its
     ; file again, which drops its staged definitions.
     record-change := #target InputModule line String -> Nothing {
         code := trim-text target.code
         if (starts-with code "reload ") {
-            staged @= discard-module (@ staged) (trim-text (slice-text code (length "reload ") (length code)))
+            staged @= discard-module (@ staged) \
+                (trim-text (slice-text code (length "reload ") (length code)))
             (refresh-modules)
         } else {
             try {
@@ -169,114 +182,107 @@ fun terminal-repl driver TerminalDriver -> Nothing {
                 staged @= stage-input (@ staged) target.module target.code
                 when defines { (refresh-modules) }
             } catch error {
-                results @= append (@ results) (ReplResult "" "Cannot stage the change" (tostring error) "")
+                results @= append (@ results) (
+                    ReplResult "" "Cannot stage the change" (tostring error) ""
+                )
             }
         }
         nothing
     }
     ; Evaluate input and add its card. Return its output and whether it succeeded.
     run-input := #line String {
-        ok := &+ true
-        shown := (repl-prompt)
-        target := input-module line
-        printed := $capture-output #{ ok @= (evaluate line), nothing } #prompt output {
-            read-terminal-line driver prompt (interpolate (@ transcript) shown line "\n" output)
-        }
+        ok      := &+ true
+        shown   := (repl-prompt)
+        target  := input-module line
+        printed := $capture-output #{ ok @= evaluate line, nothing } \
+            #prompt output {
+                read-terminal-line driver prompt \
+                    (interpolate (@ transcript) shown line "\n" output)
+            }
         ; A connected program compiles the input, so there is no local IR.
         ir := if (== (remote-port) nothing) ($repl-ir) else ""
-        reveal @= (length (@ results))
+        reveal @= length (@ results)
         results @= append (@ results) (ReplResult shown line printed ir)
-        transcript @= (interpolate (@ transcript) shown line "\n" printed)
-        when (not (ends-with printed "\n")) { transcript @= (join-text (@ transcript) "\n") }
+        transcript @= interpolate (@ transcript) shown line "\n" printed
+        when (not (ends-with printed "\n")) {
+            transcript @= join-text (@ transcript) "\n"
+        }
         when (@ ok) { record-change target line }
-        selected @= -1
-        inspecting @= false
-        narrow-modules @= false
-        ui.blur app
-        dirty @= true
-        record [ok = (@ ok), printed = printed]
+        selected @= -1, inspecting @= false, narrow-modules @= false
+        ui.blur app, dirty @= true
+        record [
+            ok      = (@ ok)
+            printed = printed
+        ]
     }
-    run-line := #line String {
+    run-line  := #line String {
         when (quit-command line) { done @= true, ^ nothing }
         when (== line "") { ^ nothing }
         history @= append (@ history) line
-        history-index @= (length (@ history))
-        draft @= ""
-        run-input line
-        nothing
+        history-index @= length (@ history)
+        draft @= "", run-input line, nothing
     }
     ; Input from HTTP clients, such as an editor, joins the transcript.
     ; The input wait then reports a resize so the loop redraws.
     handle-http-input #source String -> Boolean {
         outcome := run-input source
-        print outcome.printed
-        outcome.ok
+        print outcome.printed, outcome.ok
     }
     submit := #delivery {
         line := check-type (@ input) String
         when (== line "") { ^ nothing }
-        run-line line
-        input @= ""
+        run-line line, input @= ""
         ui.select-text editor 0 0
-        editor.undo @= []
-        editor.redo @= []
-        editor.top @= -1
+        editor.undo @= [], editor.redo @= [], editor.top @= -1
     }
     ; Replace the prompt with an entry from the history.
-    history-move := #delta Number -> Nothing {
-        size := length (@ history)
+    history-move  := #delta Number -> Nothing {
+        size  := length (@ history)
         index := @ history-index
-        next := larger 0 (smaller size (+ index delta))
+        next  := larger 0 (smaller size (+ index delta))
         when (== next index) { ^ nothing }
-        when (== index size) { draft @= (@ input) }
+        when (== index size) { draft @= @ input }
         history-index @= next
-        input @= (if (== next size) (@ draft) else (check-type (@ history).(next) String))
+        input @= if (== next size) (@ draft) else \
+            (check-type (@ history).(next) String)
         end := length (@ input)
         ui.select-text editor end end
-        editor.undo @= []
-        editor.redo @= []
-        editor.top @= -1
-        dirty @= true
+        editor.undo @= [], editor.redo @= [], editor.top @= -1, dirty @= true
         nothing
     }
     select-result := #index Number -> Nothing {
         when (not (== (@ selected) index)) {
-            selected @= index
-            reveal @= index
+            selected @= index, reveal @= index
         }
-        dirty @= true
-        nothing
+        dirty @= true, nothing
     }
-    close-result := #delivery {
-        selected @= -1
-        inspecting @= false
-        ui.blur app
-        dirty @= true
+    close-result  := #delivery {
+        selected @= -1, inspecting @= false, ui.blur app, dirty @= true
     }
-    load-ir := #{
+    load-ir       := #{
         entry := (@ results).(@ selected)
-        inspection @= (if (@ full-ir) entry.ir else ($repl-mapped-ir entry.ir))
-        when (== (@ inspection) "") { inspection @= "No source-mapped instructions for this evaluation." }
-        ir-offset @= 0
-        wrapped-ir-width @= 0
-        dirty @= true
+        inspection @= if (@ full-ir) entry.ir else ($repl-mapped-ir entry.ir)
+        when (== (@ inspection) "") {
+            inspection @= "No source-mapped instructions for this evaluation."
+        }
+        ir-offset @= 0, wrapped-ir-width @= 0, dirty @= true
     }
     ; Put a definition in the prompt to edit, in its module. Submitting it
     ; stages the change.
     choose-definition := #module String name String -> Nothing {
-        unless (== (selected-module) module) { run-line (join-text "in-module " module) }
+        unless (== (selected-module) module) {
+            run-line (join-text "in-module " module)
+        }
         text := ""
         try { text @= definition-text module name (@ staged) } catch error {
-            results @= append (@ results) (ReplResult "" (interpolate "Edit " name) (tostring error) "")
-            reveal @= (- (length (@ results)) 1)
+            results @= append (@ results) \
+                (ReplResult "" (interpolate "Edit " name) (tostring error) "")
+            reveal @= - (length (@ results)) 1
         }
-        input @= (if (== text "") name else text)
+        input @= if (== text "") name else text
         end := length (@ input)
         ui.select-text editor end end
-        editor.undo @= []
-        editor.redo @= []
-        ui.blur app
-        dirty @= true
+        editor.undo @= [], editor.redo @= [], ui.blur app, dirty @= true
         nothing
     }
     ; Write the staged definitions to their files and report it as a card.
@@ -284,206 +290,259 @@ fun terminal-repl driver TerminalDriver -> Nothing {
         when (== (length (@ staged)) 0) { ^ nothing }
         outcome := save-changes (@ staged)
         staged @= outcome.remaining
-        reveal @= (length (@ results))
+        reveal @= length (@ results)
         results @= append (@ results) (ReplResult "" "Save" outcome.report "")
-        transcript @= (interpolate (@ transcript) "Save\n" outcome.report "\n")
-        selected @= -1
-        dirty @= true
-        nothing
+        transcript @= interpolate (@ transcript) "Save\n" outcome.report "\n"
+        selected @= -1, dirty @= true, nothing
     }
     ; The exports of every module, which the search looks through.
     search-exports := #-> (List ModuleExpansion) {
-        when (and (== (length (@ found-exports)) 0) (> (length (@ modules)) 0)) {
+        when (
+            and (== (length (@ found-exports)) 0) (> (length (@ modules)) 0)
+        ) {
             loaded (List ModuleExpansion) := []
             for name (items (@ modules)) {
-                loaded @= append (move loaded) (ModuleExpansion name (repl-module-exports name))
+                loaded @= append (move loaded) \
+                    (ModuleExpansion name (repl-module-exports name))
             }
-            found-exports @= (move loaded)
+            found-exports @= move loaded
         }
         @ found-exports
     }
-    view := #{
-        viewport := ui.driver-viewport driver
-        width := larger 1 viewport.width
-        header := >= viewport.height 3
-        footer := show-footer width viewport.height
+    view           := #{
+        viewport     := ui.driver-viewport driver
+        width        := larger 1 viewport.width
+        header       := >= viewport.height 3
+        footer       := show-footer width viewport.height
         framed-input := frame-input width viewport.height
         ; Input that spans lines takes up to half the screen.
-        input-lines := length (split-text (@ input) "\n")
-        input-rows := if (> input-lines 1) (smaller input-lines (larger 2 (// (- viewport.height 4) 2))) else 1
-        fixed-rows := + (+ (+ (if header 1 else 0) input-rows) (if footer 1 else 0)) (if framed-input 2 else 0)
-        body-rows := larger 0 (- viewport.height fixed-rows)
-        inset := if (>= width 20) 1 else 0
-        content-width := larger 1 (- width (* inset 2))
-        wide := >= content-width 57
-        sidebar := and (> body-rows 0) (if wide (@ modules-open) else (@ narrow-modules))
-        modules-only := and sidebar (not wide)
-        module-width := if wide (if (>= content-width 72) 35 else 25) else content-width
-        main-pane-width := if (and wide sidebar) (- content-width (+ module-width 1)) else content-width
-        main-width := larger 1 (- main-pane-width 1)
+        input-lines     := length (split-text (@ input) "\n")
+        input-rows      := if (> input-lines 1) \
+            (smaller input-lines (larger 2 (// (- viewport.height 4) 2))) \
+            else 1
+        fixed-rows      := + \
+            (+ (+ (if header 1 else 0) input-rows) (if footer 1 else 0)) \
+            (if framed-input 2 else 0)
+        body-rows       := larger 0 (- viewport.height fixed-rows)
+        inset           := if (>= width 20) 1 else 0
+        content-width   := larger 1 (- width (* inset 2))
+        wide            := >= content-width 57
+        sidebar         := and (> body-rows 0) \
+            (if wide (@ modules-open) else (@ narrow-modules))
+        modules-only    := and sidebar (not wide)
+        module-width    := if wide (if (>= content-width 72) 35 else 25) else \
+            content-width
+        main-pane-width := if (and wide sidebar) \
+            (- content-width (+ module-width 1)) else content-width
+        main-width      := larger 1 (- main-pane-width 1)
         toolbar-visible := and (>= (@ selected) 0) (> body-rows 0)
-        result-count := length (@ results)
-        when (or (not (== (@ cards-width) main-width)) (not (== (@ cards-count) result-count))) {
-            cards @= (wrap-results (@ results) main-width)
+        result-count    := length (@ results)
+        when (
+            or (not (== (@ cards-width) main-width))
+                (not (== (@ cards-count) result-count))
+        ) {
+            cards @= wrap-results (@ results) main-width
             cards-width @= main-width
             cards-count @= result-count
         }
         visible-cards := @ cards
-        count := if (> result-count 0) {
+        count         := if (> result-count 0) {
             last := visible-cards.(- result-count 1)
             + last.start (+ (card-lines last) (if toolbar-visible 1 else 0))
         } else 0
-        position := @ offset
+        position      := @ offset
         when (>= (@ reveal) 0) {
-            card := visible-cards.(@ reveal)
+            card  := visible-cards.(@ reveal)
             start := card.start
-            when (or (not toolbar-visible) (< start position) (>= (+ start (+ card.edge 1)) (+ position body-rows))) {
-                position @= start
-            }
+            when (
+                or (not toolbar-visible) (< start position)
+                    (>= (+ start (+ card.edge 1)) (+ position body-rows))
+            ) { position @= start }
             selected-rows := + (card-lines card) 1
             when (and toolbar-visible (<= selected-rows body-rows)) {
-                position @= (larger position (- (+ start selected-rows) body-rows))
+                position @= larger position \
+                    (- (+ start selected-rows) body-rows)
             }
         }
         ui.set-scroll-position offset position count body-rows
         reveal @= -1
-        ir-edge := panel-edge main-width body-rows
+        ir-edge   := panel-edge main-width body-rows
         ir-height := - body-rows (* 2 ir-edge)
-        ir-width := - main-width (* 2 ir-edge)
-        ir-rows := larger 0 (- ir-height (if (>= ir-height 3) 2 else 1))
+        ir-width  := - main-width (* 2 ir-edge)
+        ir-rows   := larger 0 (- ir-height (if (>= ir-height 3) 2 else 1))
         when (and (@ inspecting) (not (== (@ wrapped-ir-width) ir-width))) {
-            ir-lines @= ($terminal-lines (trim-line-ending (@ inspection)) ir-width)
+            ir-lines @= $terminal-lines (trim-line-ending (@ inspection)) \
+                ir-width
             wrapped-ir-width @= ir-width
         }
         ir-count := length (@ ir-lines)
         ui.set-scroll-position ir-offset (@ ir-offset) ir-count ir-rows
         module-edge := panel-edge module-width body-rows
-        tree-width := larger 1 (- module-width (+ 1 (* 2 module-edge)))
+        tree-width  := larger 1 (- module-width (+ 1 (* 2 module-edge)))
         staged-items (List (List String)) := []
-        for change (items (@ staged)) { staged-items @= append (move staged-items) [change.module change.name] }
-        browser := if sidebar {
+        for change (items (@ staged)) {
+            staged-items @= append (move staged-items) [
+                change.module change.name
+            ]
+        }
+        browser      := if sidebar {
             found := if (== (@ search) "") [] else (search-exports)
-            module-tree (@ modules) (@ expanded-modules) (@ module-name) tree-width (@ search) found staged-items
+            module-tree (@ modules) (@ expanded-modules) (@ module-name) \
+                tree-width (@ search) found staged-items
         } else []
         module-count := length browser
-        module-rows := module-list-rows body-rows module-width
-        when sidebar { ui.set-scroll-position module-offset (@ module-offset) module-count module-rows }
+        module-rows  := module-list-rows body-rows module-width
+        when sidebar {
+            ui.set-scroll-position module-offset (@ module-offset) \
+                module-count module-rows
+        }
 
         toggle-modules := #delivery {
-            if wide { modules-open @= (not (@ modules-open)) } else {
-                narrow-modules @= (not (@ narrow-modules))
+            if wide { modules-open @= not (@ modules-open) } else {
+                narrow-modules @= not (@ narrow-modules)
             }
             dirty @= true
         }
-        scroll := #delta Number {
+        scroll         := #delta Number {
             cond {
-                modules-only = { scroll-repl module-offset delta module-count module-rows dirty }
-                (@ inspecting) = { scroll-repl ir-offset delta ir-count ir-rows dirty }
-                true = { scroll-repl offset delta count body-rows dirty }
+                modules-only   = {
+                    scroll-repl module-offset delta module-count module-rows \
+                        dirty
+                }
+                (@ inspecting) = {
+                    scroll-repl ir-offset delta ir-count ir-rows dirty
+                }
+                true           = {
+                    scroll-repl offset delta count body-rows dirty
+                }
             }
         }
-        page := cond {
-            modules-only = module-rows
+        page           := cond {
+            modules-only   = module-rows
             (@ inspecting) = ir-rows
-            true = body-rows
+            true           = body-rows
         }
         ; Run a REPL command. A command from the prompt comes with the
         ; prompt's editor, so Up can move a line or reach into the history.
-        repl-command := #name String request (| EditorCommandRequest Nothing) delivery -> Nothing {
-            lists := or modules-only (@ inspecting)
-            text := @ input
-            caret := ui.editor-caret editor text
-            cond {
-                (== name "repl-save") = { (save-staged) }
-                (== name "repl-toggle-modules") = { toggle-modules delivery }
-                (== name "repl-quit") = { done @= true }
-                (== name "repl-page-up") = { scroll (- 0 page) }
-                (== name "repl-page-down") = { scroll page }
-                (== name "repl-escape") = {
-                    when toolbar-visible {
-                        if (@ inspecting) { inspecting @= false, dirty @= true } else { close-result delivery }
+        repl-command := \
+            #name String request (| EditorCommandRequest Nothing) delivery -> Nothing {
+                lists := or modules-only (@ inspecting)
+                text  := @ input
+                caret := ui.editor-caret editor text
+                cond {
+                    (== name "repl-save") = { (save-staged) }
+                    (== name "repl-toggle-modules") = {
+                        toggle-modules delivery
                     }
-                }
-                (== name "repl-history-previous") = { history-move -1 }
-                (== name "repl-history-next") = { history-move 1 }
-                (and lists (one-of name ["repl-previous-line" "repl-next-line"])) = {
-                    scroll (if (== name "repl-previous-line") -1 else 1)
-                }
-                (== name "repl-previous-line") = {
-                    if (or (== request nothing) (== (ui.line-start text caret) 0)) { history-move -1 } else {
-                        ui.run-editor-command request.context "previous-line" request.argument
+                    (== name "repl-quit")      = { done @= true }
+                    (== name "repl-page-up")   = { scroll (- 0 page) }
+                    (== name "repl-page-down") = { scroll page }
+                    (== name "repl-escape")    = {
+                        when toolbar-visible {
+                            if (@ inspecting) {
+                                inspecting @= false, dirty @= true
+                            } else { close-result delivery }
+                        }
                     }
-                }
-                (== name "repl-next-line") = {
-                    if (or (== request nothing) (== (ui.line-end text caret) (length text))) { history-move 1 } else {
-                        ui.run-editor-command request.context "next-line" request.argument
+                    (== name "repl-history-previous") = { history-move -1 }
+                    (== name "repl-history-next") = { history-move 1 }
+                    (
+                        and lists (
+                            one-of name ["repl-previous-line" "repl-next-line"]
+                        )
+                    ) = {
+                        scroll (if (== name "repl-previous-line") -1 else 1)
                     }
-                }
-                (== name "repl-delete-or-quit") = {
-                    if (or (== request nothing) (== text "")) { done @= true } else {
-                        ui.run-editor-command request.context "delete-char" request.argument
+                    (== name "repl-previous-line") = {
+                        if (
+                            or (== request nothing)
+                                (== (ui.line-start text caret) 0)
+                        ) { history-move -1 } else {
+                            ui.run-editor-command request.context \
+                                "previous-line" request.argument
+                        }
                     }
+                    (== name "repl-next-line") = {
+                        if (
+                            or (== request nothing)
+                                (== (ui.line-end text caret) (length text))
+                        ) { history-move 1 } else {
+                            ui.run-editor-command request.context "next-line" \
+                                request.argument
+                        }
+                    }
+                    (== name "repl-delete-or-quit") = {
+                        if (or (== request nothing) (== text "")) {
+                            done @= true
+                        } else {
+                            ui.run-editor-command request.context \
+                                "delete-char" request.argument
+                        }
+                    }
+                    true = { nothing }
                 }
-                true = { nothing }
+                dirty @= true, nothing
             }
-            dirty @= true
-            nothing
-        }
-        commands := #delivery {
+        commands     := #delivery {
             request := check-type (ui.payload delivery) EditorCommandRequest
             repl-command request.name request delivery
         }
         ; Keys typed outside the prompt, such as on a result card.
-        keys := #delivery {
-            key := ui.emacs-key (ui.input-payload delivery).name
+        keys              := #delivery {
+            key   := ui.emacs-key (ui.input-payload delivery).name
             found := ui.keymap-dispatch repl-keymap root-pending key
             cond {
                 (is found String) = { repl-command found nothing delivery }
-                (== found true) = { nothing }
-                (and (or modules-only (@ inspecting)) (one-of key ["<up>" "<down>"])) = {
-                    scroll (if (== key "<up>") -1 else 1)
-                }
+                (== found true)   = { nothing }
+                (
+                    and (or modules-only (@ inspecting))
+                        (one-of key ["<up>" "<down>"])
+                ) = { scroll (if (== key "<up>") -1 else 1) }
                 true = { ui.reemit delivery }
             }
         }
-        wheel := #delivery { scroll (* 3 (ui.input-payload delivery).delta) }
-        modules-widget := if sidebar {
-            module-panel browser (@ module-name) module-offset body-rows module-width search search-editor \
-                #delivery {
-                    scroll-repl module-offset (* 3 (ui.input-payload delivery).delta) module-count module-rows dirty
-                } \
-                #delivery {
-                    key := (ui.input-payload delivery).name
+        wheel             := \
+            #delivery { scroll (* 3 (ui.input-payload delivery).delta) }
+        modules-widget    := if sidebar {
+            module-panel browser (@ module-name) module-offset body-rows \
+                module-width search search-editor #delivery {
+                    scroll-repl module-offset \
+                        (* 3 (ui.input-payload delivery).delta) module-count \
+                        module-rows dirty
+                } #delivery {
+                    key   := (ui.input-payload delivery).name
                     delta := cond {
-                        (== key "up") = -1
-                        (== key "down") = 1
-                        (== key "page-up") = (- 0 module-rows)
+                        (== key "up")        = -1
+                        (== key "down")      = 1
+                        (== key "page-up")   = - 0 module-rows
                         (== key "page-down") = module-rows
-                        true = 0
+                        true                 = 0
                     }
                     if (== delta 0) { ui.reemit delivery } else {
-                        scroll-repl module-offset delta module-count module-rows dirty
+                        scroll-repl module-offset delta module-count \
+                            module-rows dirty
                     }
                 }
         } else { nothing }
-        toolbar := if toolbar-visible {
+        toolbar           := if toolbar-visible {
             entry := (@ results).(@ selected)
             ui.row {
                 height = 1
-                if (== entry.ir "") {
-                    ui.label "No LLVM IR"
-                } else {
-                    ui.button "inspect-ir" (if (@ inspecting) "Transcript" else "LLVM IR") #delivery {
-                        inspecting @= (not (@ inspecting))
-                        when (@ inspecting) { full-ir @= false, (load-ir) }
-                        dirty @= true
-                    }
+                if (== entry.ir "") { ui.label "No LLVM IR" } else {
+                    ui.button "inspect-ir" \
+                        (if (@ inspecting) "Transcript" else "LLVM IR") \
+                        #delivery {
+                            inspecting @= not (@ inspecting)
+                            when (@ inspecting) { full-ir @= false, (load-ir) }
+                            dirty @= true
+                        }
                 }
                 when (@ inspecting) {
-                    ui.button "ir-mode" (if (@ full-ir) "Mapped IR" else "Full IR") #delivery {
-                        full-ir @= (not (@ full-ir))
-                        (load-ir)
-                    }
+                    ui.button "ir-mode" \
+                        (if (@ full-ir) "Mapped IR" else "Full IR") #delivery {
+                            full-ir @= not (@ full-ir)
+                            (load-ir)
+                        }
                 }
                 ui.button "close-result" "Done" close-result
             }
@@ -499,76 +558,105 @@ fun terminal-repl driver TerminalDriver -> Nothing {
                 choose-definition chosen.module chosen.name
             }
             event event-ModuleToggled delivery {
-                toggle-module (check-type (ui.payload delivery) ModuleToggled).module
+                toggle-module \
+                    (check-type (ui.payload delivery) ModuleToggled).module
             }
             event event-ModuleCommand delivery {
                 line := (check-type (ui.payload delivery) ModuleCommand).line
                 if (== line "") { (refresh-modules) } else { run-line line }
             }
             event event-ModuleSearched delivery {
-                module-offset @= 0
-                dirty @= true
+                module-offset @= 0, dirty @= true
             }
             event event-SaveRequested delivery { (save-staged) }
-            repl-screen (ReplScreen (cards = visible-cards) (rows = body-rows)
-            (offset = (if (@ inspecting) ir-offset else offset))
-            (count = (if (@ inspecting) ir-count else count))
-            (scroll-rows = (if (@ inspecting) ir-rows else body-rows))
-            (width = main-width) (input-width = content-width) (framed-input = framed-input) (inset = inset) (header = header) (footer = footer)
-            (input = input) (input-rows = input-rows) (editor = editor) (keymap = prompt-keymap)
-            (status = (ui.editor-status editor)) (staged = (length (@ staged)))
-            (selected = (if toolbar-visible (@ selected) else -1))
-            (select = select-result) (toolbar = toolbar)
-            (inspection = (if (@ inspecting) (transcript-text (@ ir-lines) (@ ir-offset) ir-rows) else nothing))
-            (inspection-source = inspection-source)
-            (modules = modules-widget) (modules-only = modules-only) (toggle-modules = toggle-modules)
-            (submit = submit) (keys = keys) (commands = commands) (wheel = wheel))
+            repl-screen (
+                ReplScreen (cards = visible-cards) (rows = body-rows)
+                    (offset = (if (@ inspecting) ir-offset else offset))
+                    (count = (if (@ inspecting) ir-count else count))
+                    (scroll-rows = (if (@ inspecting) ir-rows else body-rows))
+                    (width = main-width) (input-width = content-width)
+                    (framed-input = framed-input) (inset = inset)
+                    (header = header) (footer = footer) (input = input)
+                    (input-rows = input-rows) (editor = editor)
+                    (keymap = prompt-keymap)
+                    (status = (ui.editor-status editor))
+                    (staged = (length (@ staged)))
+                    (selected = (if toolbar-visible (@ selected) else -1))
+                    (select = select-result) (toolbar = toolbar) (
+                        inspection = (
+                            if (@ inspecting) (
+                                transcript-text (@ ir-lines) (@ ir-offset)
+                                    ir-rows
+                            ) else nothing
+                        )
+                    ) (inspection-source = inspection-source)
+                    (modules = modules-widget) (modules-only = modules-only)
+                    (toggle-modules = toggle-modules) (submit = submit)
+                    (keys = keys) (commands = commands) (wheel = wheel)
+            )
         }
     }
 
     tree := tui.draw driver app (view)
-    ui.focus-next app
-    present driver app tree
+    ui.focus-next app, present driver app tree
     while (not (@ done)) {
         event := ui.next-input driver
         when (== event nothing) { ^ nothing }
-        hover := @ app.hover
-        pressed := @ app.pressed
-        focused := ui.focused-key app
+        hover         := @ app.hover
+        pressed       := @ app.pressed
+        focused       := ui.focused-key app
         scroll-before := [(@ offset) (@ ir-offset) (@ module-offset)]
         status-before := ui.editor-status editor
         ; The prompt's height follows its lines, so a key that adds or joins
         ; lines changes the layout around it.
         lines-before := length (split-text (@ input) "\n")
-        handled := false
+        handled      := false
         when (not (== event.name "resize")) {
             app.events @= []
-            handled @= (ui.dispatch-input app event)
+            handled @= ui.dispatch-input app event
         }
         when (not (@ done)) {
             lines := length (split-text (@ input) "\n")
-            if (or (@ dirty) (== event.name "resize") (not (== status-before (ui.editor-status editor)))
-                (not (== lines-before lines))
-                (not (== scroll-before [(@ offset) (@ ir-offset) (@ module-offset)]))) {
+            if (
+                or (@ dirty) (== event.name "resize")
+                    (not (== status-before (ui.editor-status editor)))
+                    (not (== lines-before lines)) (
+                        not (
+                            == scroll-before [
+                                (@ offset) (@ ir-offset) (@ module-offset)
+                            ]
+                        )
+                    )
+            ) {
                 tree @= tui.draw driver app (view)
                 dirty @= false
-                when (== (ui.focused-key app) "") { ui.focus-next app, present driver app tree }
+                when (== (ui.focused-key app) "") {
+                    ui.focus-next app, present driver app tree
+                }
             } else {
-                if (or (not (== focused (ui.focused-key app))) (not (== hover (@ app.hover)))
-                    (not (== pressed (@ app.pressed)))) {
-                    present driver app tree
-                } else {
+                if (
+                    or (not (== focused (ui.focused-key app)))
+                        (not (== hover (@ app.hover)))
+                        (not (== pressed (@ app.pressed)))
+                ) { present driver app tree } else {
                     ; An edit repaints the prompt: its one row, or the whole
                     ; frame when it spans rows. Input that changed nothing,
                     ; such as the mouse moving, repaints nothing.
                     when (or handled (== event.kind.name ui.key-event.name)) {
-                        if (> lines 1) {
-                            tree @= tui.draw driver app (view)
-                        } else {
-                            footer := if (show-footer tree.bounds.width tree.bounds.height) 1 else 0
-                            frame := if (frame-input tree.bounds.width tree.bounds.height) 1 else 0
-                            tui.present-row driver app tree (- tree.bounds.height (+ (+ 1 footer) frame))
-                        }
+                        if (> lines 1) { tree @= tui.draw driver app (view) } \
+                            else {
+                                footer := if (
+                                    show-footer tree.bounds.width
+                                        tree.bounds.height
+                                ) 1 else 0
+                                frame  := if (
+                                    frame-input tree.bounds.width
+                                        tree.bounds.height
+                                ) 1 else 0
+                                tui.present-row driver app tree (
+                                    - tree.bounds.height (+ (+ 1 footer) frame)
+                                )
+                            }
                     }
                 }
             }
@@ -577,14 +665,16 @@ fun terminal-repl driver TerminalDriver -> Nothing {
     nothing
 }
 
-fun scroll-repl offset &+Number delta Number count Number rows Number dirty &+Boolean {
-    before := @ offset
-    ui.set-scroll-position offset (+ before delta) count rows
-    when (not (== before (@ offset))) { dirty @= true }
-}
+fun scroll-repl offset &+Number delta Number count Number rows Number dirty \
+    &+Boolean {
+        before := @ offset
+        ui.set-scroll-position offset (+ before delta) count rows
+        when (not (== before (@ offset))) { dirty @= true }
+    }
 
 fun repl-theme -> TerminalTheme {
     plain := term.style []
     title := term.join-style term.bold term.cyan
-    TerminalTheme plain plain plain title plain plain plain plain term.underline term.cyan term.dim
+    TerminalTheme plain plain plain title plain plain plain plain \
+        term.underline term.cyan term.dim
 }

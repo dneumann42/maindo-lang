@@ -1,12 +1,9 @@
-counter := shared 40
-alias := counter
+counter  := shared 40
+alias    := counter
 observer := weak counter
-alias @= (+ (@ counter) 2)
+alias @= + (@ counter) 2
 assert (== (@ counter) 42)
-counter @@= nothing
-held := lock observer
+counter @@= nothing, held := lock observer
 unless held { fail "the counter is gone" }
-assert (== (@ held) 42)
-held @@= nothing
-alias @@= nothing
+assert (== (@ held) 42), held @@= nothing, alias @@= nothing
 assert (== (lock observer) nothing)

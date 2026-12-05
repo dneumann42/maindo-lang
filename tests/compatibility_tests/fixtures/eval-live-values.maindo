@@ -1,20 +1,20 @@
 generic operation Object -> Object
-value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { (check-type self Record).amount }))]) (record [amount = 42])"
+value := eval \
+    "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { (check-type self Record).amount }))]) (record [amount = 42])"
 assert (supports value operation)
 ; Methods a program registers while it runs dispatch through the generic as a value.
 fun send g Generic receiver { g receiver }
 assert (== (send operation value) 42)
 assert (== (eval "operation") operation)
 
-callbacks := check-type (eval "[(lambda { lambda { 42 } })]") List
+callbacks     := check-type (eval "[(lambda { lambda { 42 } })]") List
 make-callback := check-type callbacks.0 Callable
-callback := check-type (make-callback) Callable
+callback      := check-type (make-callback) Callable
 assert (== (callback) 42)
 
 owner := shared 0
 alias := check-type (eval "owner") &+Number
-alias @= 42
-assert (== (@ owner) 42)
+alias @= 42, assert (== (@ owner) 42)
 unique-owner := check-type (eval "unique 42") &^Number
 assert (== (@ unique-owner) 42)
 unless (is value Record) { fail "expected a struct" }

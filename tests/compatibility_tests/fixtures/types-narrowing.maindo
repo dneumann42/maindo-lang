@@ -5,13 +5,12 @@ fun describe value (| Int String Nothing) -> String {
     "nothing"
 }
 fun length-or-zero value (| String Nothing) -> Int {
-    unless value { ^ 0 }
-    length value
+    unless value { ^ 0 }, length value
 }
 fun first-word value (| String Nothing) -> String {
     cond {
         (== value nothing) = "none"
-        true = value
+        true               = value
     }
 }
 fun both value (| Int String Nothing) -> Int {

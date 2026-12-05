@@ -1,2 +1,1 @@
-
 fun multiply a b { * a b }

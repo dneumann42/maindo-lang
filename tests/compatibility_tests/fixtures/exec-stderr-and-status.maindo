@@ -1,8 +1,5 @@
-first := try {
-    exec { /bin/sh "-c" "printf out; printf warning >&2" }
-} catch error { error }
+first := try { exec { /bin/sh "-c" "printf out; printf warning >&2" } } catch \
+    error { error }
 echo (to-source first)
-second := try {
-    exec { /bin/sh "-c" "exit 7" }
-} catch error { error }
+second := try { exec { /bin/sh "-c" "exit 7" } } catch error { error }
 echo (to-source second)

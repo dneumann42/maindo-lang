@@ -1,28 +1,19 @@
 include layoutModel
 
-export [Work ResolvedAxis axis-work resolve-tree clamp-size smaller larger
-    inner padding-sum gaps child-span free-space checked-number]
+export [
+    Work ResolvedAxis axis-work resolve-tree clamp-size smaller larger
+    inner padding-sum gaps child-span free-space checked-number
+]
 
 ; The numeric limits are resolved once and the mutable cells belong to this run.
 struct ResolvedAxis [
-    kind SizeKind
-    basis Number
-    weight Number
-    minimum Number
-    maximum Number
-    before Number
-    after Number
-    dimension &+Number
-    min-content &+Number
+    kind SizeKind, basis Number, weight Number, minimum Number, maximum Number
+    before Number, after Number, dimension &+Number, min-content &+Number
     position &+Number
 ]
 
 struct Work [
-    id String
-    direction Axis
-    x ResolvedAxis
-    y ResolvedAxis
-    gap Number
+    id String, direction Axis, x ResolvedAxis, y ResolvedAxis, gap Number
     align Place
     justify (| Place Distribution)
     align-self (| Place Nothing)
@@ -50,11 +41,12 @@ fun resolve-length length Length viewport Viewport -> Number {
 
 fun resolve-axis size Size before Length after Length viewport Viewport -> ResolvedAxis {
     minimum := resolve-length size.minimum viewport
-    maximum := if (== size.maximum nothing) infinity else (resolve-length size.maximum viewport)
-    (ResolvedAxis size.kind (resolve-length size.basis viewport)
-        (checked-number size.weight "Grow weight") minimum (larger minimum maximum)
-        (resolve-length before viewport) (resolve-length after viewport)
-        (&+ 0.0) (&+ 0.0) (&+ 0.0))
+    maximum := if (== size.maximum nothing) infinity else \
+        (resolve-length size.maximum viewport)
+    ResolvedAxis size.kind (resolve-length size.basis viewport) \
+        (checked-number size.weight "Grow weight") minimum \
+        (larger minimum maximum) (resolve-length before viewport) \
+        (resolve-length after viewport) (&+ 0.0) (&+ 0.0) (&+ 0.0)
 }
 
 fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
@@ -62,20 +54,21 @@ fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
         fail "Only a layout leaf can have measurable content"
     }
     children := []
-    count := length node.children
-    index := 0
+    count    := length node.children
+    index    := 0
     while (< index count) {
-        children @= append (move children) (resolve-tree node.children.(index) viewport)
+        children @= append (move children) \
+            (resolve-tree node.children.(index) viewport)
         index += 1
     }
-    width := if root (fixed (px viewport.width)) else node.width
+    width  := if root (fixed (px viewport.width)) else node.width
     height := if root (fixed (px viewport.height)) else node.height
-    pad := node.padding
-    (Work node.id node.direction
-        (resolve-axis width pad.left pad.right viewport)
-        (resolve-axis height pad.top pad.bottom viewport)
-        (resolve-length node.gap viewport)
-        node.align node.justify node.align-self node.justify-self node.content (move children))
+    pad    := node.padding
+    Work node.id node.direction \
+        (resolve-axis width pad.left pad.right viewport) \
+        (resolve-axis height pad.top pad.bottom viewport) \
+        (resolve-length node.gap viewport) node.align node.justify \
+        node.align-self node.justify-self node.content (move children)
 }
 
 fun axis-work node Work axis Axis -> ResolvedAxis {
@@ -83,17 +76,17 @@ fun axis-work node Work axis Axis -> ResolvedAxis {
 }
 
 fun padding-sum axis ResolvedAxis -> Number { + axis.before axis.after }
-fun inner axis ResolvedAxis -> Number { - (@ axis.dimension) (padding-sum axis) }
-
-fun gaps count Number gap Number -> Number {
-    * gap (larger 0 (- count 1))
+fun inner axis ResolvedAxis -> Number {
+    - (@ axis.dimension) (padding-sum axis)
 }
+
+fun gaps count Number gap Number -> Number { * gap (larger 0 (- count 1)) }
 
 fun child-span children (List Work) axis Axis gap Number -> Number {
     span := gaps (length children) gap
     for child (items children) {
         data := axis-work child axis
-        span += (@ data.dimension)
+        span += @ data.dimension
     }
     span
 }

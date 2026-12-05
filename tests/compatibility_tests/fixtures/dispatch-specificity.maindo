@@ -6,7 +6,7 @@ method choose left right Boolean { right }
 method choose left Object right { nothing }
 echo [(choose 40 2) (choose 40 "text") (choose [40] 2) (choose "text" true)]
 echo [(supports 40 choose) (is Number Ordered)]
-kind := class Value [] { amount Number }
+kind  := class Value [] { amount Number }
 value := struct kind (record [amount = 40])
 method + left Number right Value { + left right.amount }
 echo [(+ 2 value) (+ 20 22)]

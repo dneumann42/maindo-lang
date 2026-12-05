@@ -1,2 +1,1 @@
-name := "Ada"
-echo "Hello, " name "!"
+name := "Ada", echo "Hello, " name "!"

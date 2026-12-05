@@ -4,26 +4,28 @@ use maindo.Layout
 use maindo.Layout import [grow]
 use maindo.LayoutResolve import [larger]
 
-fun card-panel title String body Callable (actions (| Callable Nothing) = nothing) -> Widget {
-    column {
-        padding = 1
-        gap = 1
-        role = panel-role
-        row {
-            width = (grow)
-            role = bar-role
-            gap = 1
-            heading title
-            when (not (== actions nothing)) { (actions) }
+fun card-panel title String body Callable \
+    (actions (| Callable Nothing) = nothing) -> Widget {
+        column {
+            padding = 1
+            gap     = 1
+            role    = panel-role
+            row {
+                width = (grow)
+                role  = bar-role
+                gap   = 1
+                heading title
+                when (not (== actions nothing)) { (actions) }
+            }
+            (body)
         }
-        (body)
     }
-}
 
 command card title body {
     content := fresh-name 'content
     `{
-        $bind ~content ~(maindo.UiWidgetDsl.widget-code "card-body" 'maindo.LayoutModel.layout-y body)
+        $bind ~content \
+            ~(maindo.UiWidgetDsl.widget-code "card-body" 'maindo.LayoutModel.layout-y body)
         maindo.UiComposites.card-panel ~title #{ ~content }
     }
 }
@@ -37,29 +39,40 @@ fun stat-card title String value Object (hint String = "") -> Widget {
     }
 }
 
-command card-row block { with-property (widget-code "card-row" 'maindo.LayoutModel.layout-x block) "gap" '1 }
-
-command section title body {
-    `(maindo.UiWidgetDsl.column {
-        gap = 1
-        maindo.UiControls.heading ~title 2
-        ~(maindo.UiWidgetDsl.widget-code "section-body" 'maindo.LayoutModel.layout-y body)
-    })
+command card-row block {
+    with-property (widget-code "card-row" 'maindo.LayoutModel.layout-x block) \
+        "gap" '1
 }
 
-command prose block { with-property (widget-code "prose" 'maindo.LayoutModel.layout-y block) "gap" '1 }
+command section title body {
+    `(
+        maindo.UiWidgetDsl.column {
+            gap = 1
+            maindo.UiControls.heading ~title 2
+            ~(maindo.UiWidgetDsl.widget-code "section-body" 'maindo.LayoutModel.layout-y body)
+        }
+    )
+}
+
+command prose block {
+    with-property (widget-code "prose" 'maindo.LayoutModel.layout-y block) \
+        "gap" '1
+}
 
 command labeled title control {
-    `(maindo.UiWidgetDsl.column {
-        maindo.UiControls.label ~title
-        ~(maindo.UiWidgetDsl.widget-code "control" 'maindo.LayoutModel.layout-y control)
-    })
+    `(
+        maindo.UiWidgetDsl.column {
+            maindo.UiControls.label ~title
+            ~(maindo.UiWidgetDsl.widget-code "control" 'maindo.LayoutModel.layout-y control)
+        }
+    )
 }
 
 command list-row id body {
     result := fresh-name 'row
     `{
-        $bind ~result ~(maindo.UiWidgetDsl.widget-code "list-row" 'maindo.LayoutModel.layout-x body)
+        $bind ~result \
+            ~(maindo.UiWidgetDsl.widget-code "list-row" 'maindo.LayoutModel.layout-x body)
         $set-field ~result.id ~id
         ~(widget-property-code result "padding" '1)
         ~result
@@ -68,7 +81,8 @@ command list-row id body {
 command list-card id body {
     result := fresh-name 'card
     `{
-        $bind ~result ~(maindo.UiWidgetDsl.widget-code "list-card" 'maindo.LayoutModel.layout-y body)
+        $bind ~result \
+            ~(maindo.UiWidgetDsl.widget-code "list-card" 'maindo.LayoutModel.layout-y body)
         $set-field ~result.id ~id
         $set-field ~result.role maindo.UiModel.panel-role
         ~(widget-property-code result "padding" '1)
@@ -92,80 +106,91 @@ fun menu-targets app Ui menu Mounted -> (List Mounted) {
     candidates := []
     for child (items menu.children.1.children.0.children.0.children) {
         entries := focusables app child
-        when (> (length entries) 0) { candidates @= append (move candidates) entries.0 }
+        when (> (length entries) 0) {
+            candidates @= append (move candidates) entries.0
+        }
     }
     move candidates
 }
 
 fun menu-key delivery EventDelivery state Disclosure {
-    key := (input-payload delivery).name
+    key  := (input-payload delivery).name
     menu := current-entry delivery
     cond {
-        (== key "escape") = {
-            state.open @= false
-            state.cursor @= -1
+        (== key "escape")          = {
+            state.open @= false, state.cursor @= -1
             set-focus delivery.app menu.children.0.key
         }
         (one-of key ["down" "up"]) = {
-            state.open @= true
-            state.cursor @= 0
+            state.open @= true, state.cursor @= 0
             entries := menu-targets delivery.app menu
-            count := length entries
+            count   := length entries
             when (> count 0) {
                 current := focused-key delivery.app
-                index := -1
+                index   := -1
                 for i (range 0 count) {
                     when (== current entries.(i).key) { index @= i }
                 }
-                next := if (== key "down") (% (+ index 1) count) else (if (< index 0) (- count 1) else (% (+ (- index 1) count) count))
+                next := if (== key "down") (% (+ index 1) count) else (
+                    if (< index 0) (- count 1) else
+                        (% (+ (- index 1) count) count)
+                )
                 set-focus delivery.app entries.(next).key
                 state.cursor @= -1
             }
         }
-        true = { reemit delivery }
+        true                       = { reemit delivery }
     }
 }
 
-fun menu-control id String title String state Disclosure content (| Widget Nothing) -> Widget {
-    when (not (@ state.open)) { state.offset @= 0 }
-    anchor := item "menu" {
-        id = id
-        direction = Layout.layout-y
-        role = panel-role
-        event key-event delivery { menu-key delivery state }
-        event lost-focus delivery {
-            when (not (focus-within delivery)) { state.open @= false }
-            reemit delivery
-        }
-        after-layout app entry {
-            when (and (@ state.open) (>= (@ state.cursor) 0)) {
-                targets := menu-targets app entry
-                when (> (length targets) 0) { set-focus app targets.0.key }
-                state.cursor @= -1
+fun menu-control id String title String state Disclosure content \
+    (| Widget Nothing) -> Widget {
+        when (not (@ state.open)) { state.offset @= 0 }
+        anchor := item "menu" {
+            id        = id
+            direction = Layout.layout-y
+            role      = panel-role
+            event key-event delivery { menu-key delivery state }
+            event lost-focus delivery {
+                when (not (focus-within delivery)) { state.open @= false }
+                reemit delivery
             }
+            after-layout app entry {
+                when (and (@ state.open) (>= (@ state.cursor) 0)) {
+                    targets := menu-targets app entry
+                    when (> (length targets) 0) { set-focus app targets.0.key }
+                    state.cursor @= -1
+                }
+            }
+            button "toggle" \
+                (interpolate title (if (@ state.open) " ▴" else " ▾")) \
+                #delivery {
+                    state.open @= not (@ state.open)
+                    state.cursor @= -1
+                }
         }
-        button "toggle" (interpolate title (if (@ state.open) " ▴" else " ▾")) #delivery {
-            state.open @= (not (@ state.open))
-            state.cursor @= -1
+        when (or (== content nothing) (== (length content.children) 0)) {
+            ^ anchor
         }
+        width := + 4 (text-column title 0)
+        for item (items content.children) {
+            width @= larger width (+ 2 (text-column item.text 0))
+        }
+        popover anchor "items" width (length content.children) \
+            #{ state.open @= false, state.offset @= 0 } #columns rows {
+                scroll-area "items" rows state.offset #{ content }
+            }
     }
-    when (or (== content nothing) (== (length content.children) 0)) { ^ anchor }
-    width := + 4 (text-column title 0)
-    for item (items content.children) { width @= larger width (+ 2 (text-column item.text 0)) }
-    popover anchor "items" width (length content.children) #{
-        state.open @= false
-        state.offset @= 0
-    } #columns rows {
-        scroll-area "items" rows state.offset #{ content }
-    }
-}
 
 fun menu-code id title state body {
-    model := fresh-name 'model
+    model   := fresh-name 'model
     content := fresh-name 'content
     `{
         $bind ~model ~state
-        $bind ~content ($if (@ ~model.open) ~(maindo.UiWidgetDsl.widget-code "menu-items" 'maindo.LayoutModel.layout-y body))
+        $bind ~content (
+            $if (@ ~model.open)
+                ~(maindo.UiWidgetDsl.widget-code "menu-items" 'maindo.LayoutModel.layout-y body)
+        )
         maindo.UiComposites.menu-control ~id ~title ~model ~content
     }
 }
@@ -176,7 +201,8 @@ command sub-menu id title state body { menu-code id title state body }
 command tool-bar block {
     result := fresh-name 'bar
     `{
-        $bind ~result ~(maindo.UiWidgetDsl.widget-code "tool-bar" 'maindo.LayoutModel.layout-x block)
+        $bind ~result \
+            ~(maindo.UiWidgetDsl.widget-code "tool-bar" 'maindo.LayoutModel.layout-x block)
         $set-field ~result.role maindo.UiModel.bar-role
         ~(widget-property-code result "width" '(maindo.Layout.grow 1))
         ~(widget-property-code result "gap" '1)
@@ -184,18 +210,21 @@ command tool-bar block {
     }
 }
 
-fun menu-item id String title String state Disclosure action (EventDelivery -> Object) (shortcut String = "") -> Widget {
-    face := if (== shortcut "") title else (interpolate title "  " shortcut)
-    button id face #delivery {
-        state.open @= false
-        for ancestor (items (widget-path (scene delivery.app) delivery.current)) {
-            when (== ancestor.widget.name "menu") {
-                set-focus delivery.app ancestor.children.0.key
-                ^ action delivery
-            }
+fun menu-item id String title String state Disclosure action \
+    (EventDelivery -> Object) (shortcut String = "") -> Widget {
+        face := if (== shortcut "") title else \
+            (interpolate title "  " shortcut)
+        button id face #delivery {
+            state.open @= false
+            for ancestor \
+                (items (widget-path (scene delivery.app) delivery.current)) {
+                    when (== ancestor.widget.name "menu") {
+                        set-focus delivery.app ancestor.children.0.key
+                        ^ action delivery
+                    }
+                }
+            action delivery
         }
-        action delivery
     }
-}
 
 fun menu-separator -> Widget { caption "──────" }

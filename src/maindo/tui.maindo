@@ -1,36 +1,40 @@
 require std as s
 use s.Term as term
-use s.Term import [TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
-    hide-cursor show-cursor reset-style Style Key NativeTermBuffer]
+use s.Term import [
+    TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
+    hide-cursor show-cursor reset-style Style Key NativeTermBuffer
+]
 use maindo.Ui as view-ui
-use maindo.Ui import [ui Ui Mounted Input Caret driver-viewport measure-text present next-input UiDriver WidgetLike View]
+use maindo.Ui import [
+    ui Ui Mounted Input Caret driver-viewport measure-text present next-input \
+        UiDriver WidgetLike View
+]
 use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
 use maindo.LayoutResolve import [smaller larger]
 
-export [TerminalTheme TerminalDriver terminal-driver draw step run run-terminal with-terminal-driver decode-input present-row]
+export [
+    TerminalTheme TerminalDriver terminal-driver draw step run run-terminal \
+        with-terminal-driver decode-input present-row
+]
 
 ; Complete styles for surfaces, with foreground-only accents for inherited text.
 struct TerminalTheme [
-    background Style
-    panel Style
-    bar Style
-    title Style
-    control Style
-    field Style
-    selection Style
-    hover Style
-    press Style
-    accent Style
+    background Style, panel Style, bar Style, title Style, control Style
+    field Style, selection Style, hover Style, press Style, accent Style
     muted Style
 ]
 
 ; A driver's base style is a function of no arguments returning a style or a theme.
-struct TerminalDriver [buffer TermBuffer, base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing]
+struct TerminalDriver [
+    buffer TermBuffer
+    base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing
+]
 
-fun terminal-driver buffer TermBuffer (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> TerminalDriver {
-    TerminalDriver buffer base-style
-}
+fun terminal-driver buffer TermBuffer \
+    (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> TerminalDriver {
+        TerminalDriver buffer base-style
+    }
 
 method driver-viewport driver TerminalDriver -> Viewport {
     size := term.term-size driver.buffer
@@ -43,7 +47,7 @@ fun screen-text text String -> String { $terminal-text text }
 fun wrap-lines text String limit Number { $terminal-lines text limit }
 
 method measure-text driver TerminalDriver text String width Number -> Extent {
-    lines := wrap-lines text width
+    lines  := wrap-lines text width
     widest := 0
     for line (items lines) {
         when (> line.width widest) { widest @= line.width }
@@ -56,57 +60,81 @@ fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
 
 struct Clip left Number right Number top Number bottom Number
 class Line [text String]
-struct Surface clip Clip start Number top Number style Style solid Boolean lines (List Line) children (List Surface)
+struct Surface clip Clip start Number top Number style Style solid Boolean \
+    lines (List Line) children (List Surface)
 
 fun visible-clip bounds parent -> Clip {
-    (Clip (larger parent.left (edge bounds.x))
-        (smaller parent.right (edge (+ bounds.x bounds.width)))
-        (larger parent.top (edge bounds.y))
-        (smaller parent.bottom (edge (+ bounds.y bounds.height))))
+    Clip (larger parent.left (edge bounds.x)) \
+        (smaller parent.right (edge (+ bounds.x bounds.width))) \
+        (larger parent.top (edge bounds.y)) \
+        (smaller parent.bottom (edge (+ bounds.y bounds.height)))
 }
 
-fun surface-active key ref -> Boolean { and (not (== key "")) (== key (@ ref)) }
+fun surface-active key ref -> Boolean {
+    and (not (== key "")) (== key (@ ref))
+}
 
 fun face-style app entry inherited theme -> Style {
     widget := entry.widget
-    key := entry.key
-    role := widget.role
+    key    := entry.key
+    role   := widget.role
     when (== theme nothing) {
         when (not widget.enabled) { ^ term.join-style inherited term.dim }
-        when (surface-active key app.pressed) { ^ term.join-style inherited term.reverse }
-        when (surface-active key app.focus) { ^ term.join-style inherited (term.join-style term.bold term.reverse) }
+        when (surface-active key app.pressed) {
+            ^ term.join-style inherited term.reverse
+        }
+        when (surface-active key app.focus) {
+            ^ term.join-style inherited \
+                (term.join-style term.bold term.reverse)
+        }
         ; Only controls show hover. A container under the pointer would
         ; otherwise pass the underline to everything inside it.
-        when (and (surface-active key app.hover)
-            (or widget.focusable (one-of role [view-ui.button-role view-ui.tab-role]))) {
-            ^ term.join-style inherited term.underline
-        }
+        when (
+            and (surface-active key app.hover) (
+                or widget.focusable
+                    (one-of role [view-ui.button-role view-ui.tab-role])
+            )
+        ) { ^ term.join-style inherited term.underline }
         ^ cond {
-            (one-of role [view-ui.button-role view-ui.heading-role view-ui.title-role]) = (term.join-style inherited term.bold)
-            (one-of role [view-ui.field-role view-ui.panel-role view-ui.bar-role]) = (term.join-style inherited term.on-bright-black)
-            (== role view-ui.muted-role) = (term.join-style inherited term.dim)
-            (one-of role [view-ui.badge-role view-ui.selected-role]) = (term.join-style inherited term.reverse)
+            (
+                one-of role [
+                    view-ui.button-role view-ui.heading-role view-ui.title-role
+                ]
+            ) = term.join-style inherited term.bold
+            (
+                one-of role [
+                    view-ui.field-role view-ui.panel-role view-ui.bar-role
+                ]
+            ) = term.join-style inherited term.on-bright-black
+            (== role view-ui.muted-role) = term.join-style inherited term.dim
+            (one-of role [view-ui.badge-role view-ui.selected-role]) = \
+                term.join-style inherited term.reverse
             true = inherited
         }
     }
     style := cond {
         (== role view-ui.title-role) = theme.title
-        (== role view-ui.bar-role) = theme.bar
+        (== role view-ui.bar-role)   = theme.bar
         (== role view-ui.panel-role) = theme.panel
         (== role view-ui.field-role) = theme.field
         (one-of role [view-ui.button-role view-ui.tab-role]) = theme.control
-        (one-of role [view-ui.selected-role view-ui.badge-role]) = theme.selection
-        (== role view-ui.heading-role) = (term.join-style inherited term.bold)
-        (== role view-ui.muted-role) = (term.join-style inherited theme.muted)
-        true = inherited
+        (one-of role [view-ui.selected-role view-ui.badge-role]) = \
+            theme.selection
+        (== role view-ui.heading-role) = term.join-style inherited term.bold
+        (== role view-ui.muted-role) = term.join-style inherited theme.muted
+        true                         = inherited
     }
     when (not widget.enabled) { ^ term.join-style style term.dim }
     when (surface-active key app.pressed) { ^ theme.press }
     when (surface-active key app.focus) {
         ^ term.join-style style (term.join-style theme.accent term.underline)
     }
-    when (and (surface-active key app.hover)
-        (or widget.focusable (one-of role [view-ui.button-role view-ui.tab-role]))) { ^ theme.hover }
+    when (
+        and (surface-active key app.hover) (
+            or widget.focusable
+                (one-of role [view-ui.button-role view-ui.tab-role])
+        )
+    ) { ^ theme.hover }
     style
 }
 
@@ -114,46 +142,54 @@ fun unwrapped-lines text String { $terminal-lines text nothing }
 
 ; The driver checks the scene at entry. The recursive walk uses mounted
 ; children and the clips and styles constructed here.
-fun build-surface app entry parent viewport inherited theme origin-x Number origin-y Number -> Surface {
-    widget := entry.widget
-    bounds := entry.bounds
-    bounds.x -= origin-x
-    bounds.y -= origin-y
-    clip := visible-clip bounds parent
-    when (or (>= clip.left clip.right) (>= clip.top clip.bottom)) {
-        ^ Surface clip 0 0 inherited false [] []
-    }
-    style := face-style app entry inherited theme
-    solid := (or (one-of widget.role [view-ui.button-role view-ui.checkbox-role view-ui.field-role
-        view-ui.panel-role view-ui.bar-role view-ui.title-role view-ui.tab-role view-ui.selected-role view-ui.badge-role])
-        (and widget.focusable (surface-active entry.key app.focus)))
-    children := []
-    for child (items entry.children) {
-        when (not (view-ui.is-overlay app child.key)) {
-            children @= append (move children) (build-surface app child clip viewport style theme origin-x origin-y)
+fun build-surface app entry parent viewport inherited theme origin-x Number \
+    origin-y Number -> Surface {
+        widget := entry.widget
+        bounds := entry.bounds
+        bounds.x -= origin-x, bounds.y -= origin-y
+        clip := visible-clip bounds parent
+        when (or (>= clip.left clip.right) (>= clip.top clip.bottom)) {
+            ^ Surface clip 0 0 inherited false [] []
         }
+        style    := face-style app entry inherited theme
+        solid    := or (
+            one-of widget.role [
+                view-ui.button-role view-ui.checkbox-role view-ui.field-role
+                view-ui.panel-role view-ui.bar-role view-ui.title-role \
+                    view-ui.tab-role view-ui.selected-role view-ui.badge-role
+            ]
+        ) (and widget.focusable (surface-active entry.key app.focus))
+        children := []
+        for child (items entry.children) {
+            when (not (view-ui.is-overlay app child.key)) {
+                children @= append (move children) (
+                    build-surface app child clip viewport style theme origin-x
+                        origin-y
+                )
+            }
+        }
+        padding := widget.layout.padding
+        left    := Layout.to-px padding.left viewport
+        right   := Layout.to-px padding.right viewport
+        top     := Layout.to-px padding.top viewport
+        width   := larger 0 (- (- bounds.width left) right)
+        text    := if (== widget.face nothing) widget.text else \
+            (view-ui.widget-face app entry)
+        lines   := cond {
+            (== text "") = []
+            widget.wrap  = wrap-lines text width
+            true         = unwrapped-lines text
+        }
+        Surface clip (edge (+ bounds.x left)) (edge (+ bounds.y top)) style \
+            solid (move lines) (move children)
     }
-    padding := widget.layout.padding
-    left := Layout.to-px padding.left viewport
-    right := Layout.to-px padding.right viewport
-    top := Layout.to-px padding.top viewport
-    width := larger 0 (- (- bounds.width left) right)
-    text := if (== widget.face nothing) widget.text else (view-ui.widget-face app entry)
-    lines := cond {
-        (== text "") = []
-        widget.wrap = (wrap-lines text width)
-        true = (unwrapped-lines text)
-    }
-    (Surface clip (edge (+ bounds.x left)) (edge (+ bounds.y top))
-        style solid (move lines) (move children))
-}
 
 fun dialog-lines width Number height Number -> (List Line) {
     horizontal := repeat-text "─" (- width 2)
-    top := interpolate "╭" horizontal "╮"
-    middle := interpolate "│" (repeat-text " " (- width 2)) "│"
-    bottom := interpolate "╰" horizontal "╯"
-    lines := [(record [text = top])]
+    top        := interpolate "╭" horizontal "╮"
+    middle     := interpolate "│" (repeat-text " " (- width 2)) "│"
+    bottom     := interpolate "╰" horizontal "╯"
+    lines      := [(record [text = top])]
     for row (range 1 (- height 1)) {
         lines @= append (move lines) (record [text = middle])
     }
@@ -165,7 +201,8 @@ struct TerminalLook [style Style, theme (| TerminalTheme Nothing)]
 fun terminal-look driver TerminalDriver -> TerminalLook {
     base := driver.base-style
     look := if (== base nothing) (term.style []) else (base)
-    if (is look TerminalTheme) (TerminalLook look.background look) else (TerminalLook look nothing)
+    if (is look TerminalTheme) (TerminalLook look.background look) else \
+        (TerminalLook look nothing)
 }
 
 fun inside bounds Rect x Number y Number -> Boolean {
@@ -176,16 +213,19 @@ fun inside bounds Rect x Number y Number -> Boolean {
 ; The screen cell of the focused widget's caret, or nothing when it has none
 ; or something hides it: an enclosing widget clips it or a popup covers it.
 fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
-    key := @ app.focus
+    key  := @ app.focus
     path := view-ui.widget-path tree key
     when (== (length path) 0) { ^ nothing }
     entry := path.0
-    cell := view-ui.widget-caret app entry
+    cell  := view-ui.widget-caret app entry
     when (== cell nothing) { ^ nothing }
     viewport := Viewport tree.bounds.width tree.bounds.height 1
-    padding := entry.widget.layout.padding
-    x := + (edge (+ entry.bounds.x (Layout.to-px padding.left viewport))) cell.column
-    y := + (edge (+ entry.bounds.y (Layout.to-px padding.top viewport))) cell.row
+    padding  := entry.widget.layout.padding
+    x        := + \
+        (edge (+ entry.bounds.x (Layout.to-px padding.left viewport))) \
+        cell.column
+    y        := + \
+        (edge (+ entry.bounds.y (Layout.to-px padding.top viewport))) cell.row
     for ancestor (items path) {
         unless (inside ancestor.bounds x y) { ^ nothing }
     }
@@ -193,7 +233,10 @@ fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
     for ancestor (items path) { owners @= append (move owners) ancestor.key }
     for overlay (items (view-ui.overlays app)) {
         popup := view-ui.find-widget app overlay.key
-        when (and (not (== popup nothing)) (not (one-of overlay.key owners)) (inside popup.bounds x y)) { ^ nothing }
+        when (
+            and (not (== popup nothing)) (not (one-of overlay.key owners))
+                (inside popup.bounds x y)
+        ) { ^ nothing }
     }
     Caret x y cell.bar
 }
@@ -204,54 +247,71 @@ fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
 fun place-cursor driver TerminalDriver app Ui tree Mounted -> Nothing {
     unless (is driver.buffer NativeTermBuffer) { ^ nothing }
     cell := caret-cell app tree
-    if (== cell nothing) {
-        print (term.ansi "?25l")
-    } else {
-        print (interpolate (term.ansi (interpolate (+ cell.row 1) ";" (+ cell.column 1) "H"))
-            (term.ansi (if cell.bar "6 q" else "2 q")) (term.ansi "?25h"))
+    if (== cell nothing) { print (term.ansi "?25l") } else {
+        print (
+            interpolate (
+                term.ansi
+                    (interpolate (+ cell.row 1) ";" (+ cell.column 1) "H")
+            ) (term.ansi (if cell.bar "6 q" else "2 q")) (term.ansi "?25h")
+        )
     }
     nothing
 }
 
 method present driver TerminalDriver app Ui tree Mounted -> Nothing {
     viewport := Viewport tree.bounds.width tree.bounds.height 1
-    screen := Clip 0 viewport.width 0 viewport.height
-    look := terminal-look driver
-    style := look.style
-    theme := look.theme
-    display := build-surface app tree screen viewport style theme 0 0
-    tooltip := view-ui.hovered-tooltip app
-    styles := [style]
-    when (and (== (length (view-ui.overlays app)) 0) (> viewport.height 0) (not (== tooltip ""))) {
-        tooltip-style := if (== theme nothing) (term.join-style style term.reverse) else theme.selection
-        text := (unwrapped-lines tooltip).0.text
+    screen   := Clip 0 viewport.width 0 viewport.height
+    look     := terminal-look driver
+    style    := look.style
+    theme    := look.theme
+    display  := build-surface app tree screen viewport style theme 0 0
+    tooltip  := view-ui.hovered-tooltip app
+    styles   := [style]
+    when (
+        and (== (length (view-ui.overlays app)) 0) (> viewport.height 0)
+            (not (== tooltip ""))
+    ) {
+        tooltip-style := if (== theme nothing) \
+            (term.join-style style term.reverse) else theme.selection
+        text          := (unwrapped-lines tooltip).0.text
         styles @= [style tooltip-style text]
     }
-    grid := $terminal-raster (move display) viewport (move styles)
+    grid   := $terminal-raster (move display) viewport (move styles)
     layers := []
     for overlay (items (view-ui.overlays app)) {
         popup := view-ui.find-widget app overlay.key
         when (== popup nothing) { fail "an overlay is not mounted" }
         bounds := popup.bounds
-        x := edge bounds.x
-        y := edge bounds.y
-        width := - (edge (+ bounds.x bounds.width)) x
+        x      := edge bounds.x
+        y      := edge bounds.y
+        width  := - (edge (+ bounds.x bounds.width)) x
         height := - (edge (+ bounds.y bounds.height)) y
         when (and (> width 0) (> height 0)) {
-            local := Viewport width height 1
-            clip := Clip 0 width 0 height
+            local   := Viewport width height 1
+            clip    := Clip 0 width 0 height
             surface := build-surface app popup clip local style theme x y
-            when (and overlay.spec.modal (> width 2) (> height 2) (> popup.widget.layout.padding.top.value 0)) {
-                surface.start @= 0
-                surface.top @= 0
+            when (
+                and overlay.spec.modal (> width 2) (> height 2)
+                    (> popup.widget.layout.padding.top.value 0)
+            ) {
+                surface.start @= 0, surface.top @= 0
                 surface.lines @= dialog-lines width height
             }
             buffer := term.virtual-term-buffer width height
-            term.term-put-grid buffer ($terminal-raster (move surface) local [style])
-            layers @= append (move layers) (record [x = x, y = y, grid = (term.virtual-snapshot buffer)])
+            term.term-put-grid buffer \
+                ($terminal-raster (move surface) local [style])
+            layers @= append (move layers) (
+                record [
+                    x    = x
+                    y    = y
+                    grid = (term.virtual-snapshot buffer)
+                ]
+            )
         }
     }
-    when (> (length layers) 0) { grid @= $terminal-composite (move grid) (move layers) }
+    when (> (length layers) 0) {
+        grid @= $terminal-composite (move grid) (move layers)
+    }
     term.term-put-grid driver.buffer (move grid)
     place-cursor driver app tree
     term.term-flush driver.buffer
@@ -262,13 +322,17 @@ method present driver TerminalDriver app Ui tree Mounted -> Nothing {
 ; content outside the row is unchanged.
 fun present-row driver TerminalDriver app Ui tree Mounted row Number -> Nothing {
     buffer := driver.buffer
-    when (and (is buffer NativeTermBuffer) (== (length (view-ui.overlays app)) 0)
-        (== (view-ui.hovered-tooltip app) "")) {
+    when (
+        and (is buffer NativeTermBuffer) (== (length (view-ui.overlays app)) 0)
+            (== (view-ui.hovered-tooltip app) "")
+    ) {
         viewport := Viewport tree.bounds.width tree.bounds.height 1
-        look := terminal-look driver
-        clip := Clip 0 viewport.width 0 1
-        surface := build-surface app tree clip viewport look.style look.theme 0 row
-        grid := $terminal-raster (move surface) (Viewport viewport.width 1 1) [look.style]
+        look     := terminal-look driver
+        clip     := Clip 0 viewport.width 0 1
+        surface  := build-surface app tree clip viewport look.style \
+            look.theme 0 row
+        grid     := $terminal-raster (move surface) \
+            (Viewport viewport.width 1 1) [look.style]
         when (term.term-put-row buffer row grid.0) {
             place-cursor driver app tree
             ^ nothing
@@ -279,31 +343,40 @@ fun present-row driver TerminalDriver app Ui tree Mounted row Number -> Nothing 
 
 fun mouse-input text String {
     when (not (starts-with text (join-text (byte 27) "[<"))) { ^ nothing }
-    all := characters text
+    all   := characters text
     count := length all
     when (< count 9) { ^ nothing }
     suffix := all.(- count 1)
     when (not (one-of suffix [(char "M") (char "m")])) { ^ nothing }
     fields := []
     for digits (items (split-text (slice-text text 3 (- count 1)) ";")) {
-        for character (items digits) { when (not (is-digit character)) { ^ nothing } }
+        for character (items digits) {
+            when (not (is-digit character)) { ^ nothing }
+        }
         fields @= append (move fields) (number digits)
     }
     when (not (== (length fields) 3)) { ^ nothing }
-    flags := fields.0
+    flags  := fields.0
     column := fields.1
-    row := fields.2
-    when (not (and (is flags Number) (is column Number) (is row Number)
-        (>= flags 0) (< flags 128) (> column 0) (> row 0))) { ^ nothing }
+    row    := fields.2
+    when (
+        not (
+            and (is flags Number) (is column Number) (is row Number)
+                (>= flags 0) (< flags 128) (> column 0) (> row 0)
+        )
+    ) { ^ nothing }
     button := % flags 4
-    x := - column 0.5
-    y := - row 0.5
+    x      := - column 0.5
+    y      := - row 0.5
     when (>= flags 64) {
         delta := if (== button 0) -1 else 1
         ^ view-ui.pointer-input view-ui.wheel-event x y button delta
     }
-    when (>= flags 32) { ^ view-ui.pointer-input view-ui.pointer-move x y button }
-    kind := if (== suffix (char "m")) view-ui.pointer-up else view-ui.pointer-down
+    when (>= flags 32) {
+        ^ view-ui.pointer-input view-ui.pointer-move x y button
+    }
+    kind := if (== suffix (char "m")) view-ui.pointer-up else \
+        view-ui.pointer-down
     view-ui.pointer-input kind x y button
 }
 
@@ -311,8 +384,9 @@ fun decode-input key Key {
     cond {
         (one-of key.name ["eof" "unknown"]) = nothing
         (== key.name "mouse") = mouse-input key.text
-        (== key.name "paste") = view-ui.key-input "paste" (screen-text key.text)
-        true = view-ui.key-input key.name key.text
+        (== key.name "paste") = view-ui.key-input "paste" \
+            (screen-text key.text)
+        true                  = view-ui.key-input key.name key.text
     }
 }
 
@@ -327,40 +401,43 @@ method next-input driver TerminalDriver -> (| Input Nothing) {
 
 fun with-terminal-driver action (TerminalDriver -> Nothing) \
     (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) {
-    buffer := native-term-buffer true
-    driver := terminal-driver buffer base-style
-    term.with-raw-mode #{
-        failure := nothing
-        try {
-            (enter-alternate-screen)
-            (hide-cursor)
-            term.term-write buffer (term.ansi "?1003h")
-            term.term-write buffer (term.ansi "?1006h")
-            term.term-write buffer (term.ansi "?2004h")
-            action driver
-        } catch error { failure @= error }
-        term.term-write buffer (term.ansi "?2004l")
-        term.term-write buffer (term.ansi "?1006l")
-        term.term-write buffer (term.ansi "?1003l")
-        (reset-style)
-        ; Restore the terminal's default cursor shape.
-        term.term-write buffer (term.ansi "0 q")
-        (show-cursor)
-        (exit-alternate-screen)
-        when (not (== failure nothing)) { raise failure }
+        buffer := native-term-buffer true
+        driver := terminal-driver buffer base-style
+        term.with-raw-mode #{
+            failure := nothing
+            try {
+                (enter-alternate-screen), (hide-cursor)
+                term.term-write buffer (term.ansi "?1003h")
+                term.term-write buffer (term.ansi "?1006h")
+                term.term-write buffer (term.ansi "?2004h")
+                action driver
+            } catch error { failure @= error }
+            term.term-write buffer (term.ansi "?2004l")
+            term.term-write buffer (term.ansi "?1006l")
+            term.term-write buffer (term.ansi "?1003l")
+            (reset-style)
+            ; Restore the terminal's default cursor shape.
+            term.term-write buffer (term.ansi "0 q")
+            (show-cursor), (exit-alternate-screen)
+            when (not (== failure nothing)) { raise failure }
+        }
     }
-}
 
-fun run-terminal view View (quit-key String = "ctrl-c") (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
+fun run-terminal view View (quit-key String = "ctrl-c") \
+    (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
     (reuse-hover Boolean = false) {
-    with-terminal-driver #driver {
-        view-ui.run driver (ui) view quit-key reuse-hover
-    } base-style
-}
+        with-terminal-driver \
+            #driver { view-ui.run driver (ui) view quit-key reuse-hover } \
+            base-style
+    }
 
 ; Compatibility with callers that used the terminal module's driver loop.
-fun draw driver UiDriver app Ui view WidgetLike -> Mounted { view-ui.draw driver app view }
-fun step driver UiDriver app Ui view WidgetLike -> Boolean { view-ui.step driver app view }
+fun draw driver UiDriver app Ui view WidgetLike -> Mounted {
+    view-ui.draw driver app view
+}
+fun step driver UiDriver app Ui view WidgetLike -> Boolean {
+    view-ui.step driver app view
+}
 fun run driver UiDriver app Ui view View (quit-key String = "ctrl-c") {
     view-ui.run driver app view quit-key
 }

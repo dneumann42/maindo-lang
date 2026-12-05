@@ -1,13 +1,12 @@
 seen := shared []
-save := lambda value { seen @= (append (@ seen) value) }
+save := lambda value { seen @= append (@ seen) value }
 for value (items [false 0]) { save value }
 for value (range 2 5) { save value }
 for value (items []) { fail "called for empty iterator" }
-calls := shared 0
+calls  := shared 0
 custom := lambda {
-    calls @= (+ (@ calls) 1)
+    calls @= + (@ calls) 1
     if (== (@ calls) 1) "last" else nothing
 }
 assert (== (for value custom { save value }) nothing)
-assert (== (@ calls) 2)
-echo (@ seen)
+assert (== (@ calls) 2), echo (@ seen)

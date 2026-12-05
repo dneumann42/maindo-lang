@@ -1,15 +1,18 @@
-export [evaluate repl-prompt selected-module input-module InputModule quit-command line-repl start-http-repl serve-local-repl-over-http connect-remote remote-port repl-title handle-http-input repl-modules repl-module-exports]
+export [
+    evaluate repl-prompt selected-module input-module InputModule \
+        quit-command line-repl start-http-repl serve-local-repl-over-http \
+        connect-remote remote-port repl-title handle-http-input repl-modules \
+        repl-module-exports
+]
 
-banner := "Maindo repl (0.0.0)"
+banner      := "Maindo repl (0.0.0)"
 environment := (make-environment)
 
 ; The port of a running program whose HTTP REPL evaluates input instead of
 ; the local environment.
 remote (&+ (| Int Nothing)) := &+ nothing
 
-fun help {
-    echo "Enter Maindo code to evaluate it. Type q or quit to exit."
-}
+fun help { echo "Enter Maindo code to evaluate it. Type q or quit to exit." }
 
 environment-define environment "help" help
 
@@ -35,37 +38,35 @@ fun repl-module-exports name String -> (| (List (List String)) String) {
     unless (is port Int) { ^ $repl-module-exports name }
     ; The program answers one export per line as name, a tab and its type.
     ; A line that starts with ! reports an error instead.
-    source := interpolate \
-        "exports := $repl-module-exports \"" name "\"\n" \
+    source := interpolate "exports := $repl-module-exports \"" name "\"\n" \
         "if (is exports String) (join-text \"!\" exports) else {\n" \
         "    rows := []\n" \
         "    for entry (items exports) { rows @= append rows (join-with entry \"\\t\") }\n" \
-        "    join-with rows \"\\n\"\n" \
-        "}"
+        "    join-with rows \"\\n\"\n" "}"
     try {
         reply := $repl-remote-eval port source
         unless reply.ok { ^ reply.text }
         text := trim-line-ending reply.text
         when (starts-with text "!") { ^ slice-text text 1 (length text) }
         rows (List (List String)) := []
-        for line (items (lines text)) { rows @= append rows (split-text line "\t") }
+        for line (items (lines text)) {
+            rows @= append rows (split-text line "\t")
+        }
         rows
-    } catch error {
-        tostring error
-    }
+    } catch error { tostring error }
 }
 
 fun repl-title -> String {
     port := @ remote
-    if (is port Int) (interpolate "Maindo REPL → 127.0.0.1:" port) else "Maindo REPL"
+    if (is port Int) (interpolate "Maindo REPL → 127.0.0.1:" port) else \
+        "Maindo REPL"
 }
 
 ; Print the result or error of evaluating input in scope. Report whether it succeeded.
 fun evaluate-in scope Environment line String -> Boolean {
     try {
         result := $repl-input line scope
-        echo result
-        true
+        echo result, true
     } catch error {
         details := error-details error
         if details { print details } else { echo error }
@@ -87,14 +88,22 @@ struct InputModule [module String code String]
 ; Other input runs in the selected module.
 fun input-module input String -> InputModule {
     text := trim-left input
-    unless (starts-with text "in-module ") { ^ InputModule (@ current-module) input }
-    rest := trim-left (slice-text text (length "in-module ") (length text))
-    end := 0
-    while (and (< end (length rest)) (not (one-of (slice-text rest end (+ end 1)) [" " "\t" "\r" "\n" ","]))) {
-        end += 1
+    unless (starts-with text "in-module ") {
+        ^ InputModule (@ current-module) input
     }
+    rest := trim-left (slice-text text (length "in-module ") (length text))
+    end  := 0
+    while (
+        and (< end (length rest)) (
+            not (
+                one-of (slice-text rest end (+ end 1)) [" " "\t" "\r" "\n" ","]
+            )
+        )
+    ) { end += 1 }
     code := trim-left (slice-text rest end (length rest))
-    when (starts-with code ",") { code @= trim-left (slice-text code 1 (length code)) }
+    when (starts-with code ",") {
+        code @= trim-left (slice-text code 1 (length code))
+    }
     InputModule (slice-text rest 0 end) code
 }
 
@@ -114,7 +123,10 @@ fun select-module line String -> (| Boolean Nothing) {
         echo "Evaluating in the REPL"
         ^ true
     }
-    when (or (contains-text name ",") (or (contains-text name " ") (contains-text name "\n"))) { ^ nothing }
+    when (
+        or (contains-text name ",")
+            (or (contains-text name " ") (contains-text name "\n"))
+    ) { ^ nothing }
     modules := (repl-modules)
     unless (one-of name modules) {
         echo "no project module " name "; modules: " (join-with modules " ")
@@ -136,32 +148,33 @@ fun session-command input String -> Boolean {
 fun evaluate input String -> Boolean {
     selected := select-module input
     unless (== selected nothing) { ^ check-type selected Boolean }
-    name := @ current-module
-    explicit := or (== name "") (starts-with (trim-text input) "in-module") (session-command input)
-    line := if explicit input else (interpolate "in-module " name "\n" input)
-    port := @ remote
+    name     := @ current-module
+    explicit := or (== name "") (starts-with (trim-text input) "in-module") \
+        (session-command input)
+    line     := if explicit input else \
+        (interpolate "in-module " name "\n" input)
+    port     := @ remote
     unless (is port Int) { ^ evaluate-in environment line }
     try {
         reply := $repl-remote-eval port line
-        print reply.text
-        reply.ok
-    } catch error {
-        echo error
-        false
-    }
+        print reply.text, reply.ok
+    } catch error { echo error, false }
 }
 
 ; Serve scope to HTTP clients. Requests run when the program reaches a
 ; checkpoint, such as waiting for terminal input or calling repl-poll.
 fun start-http-repl port Int scope Environment -> Int {
-    $serve-http-repl port #source String -> Boolean { evaluate-in scope source }
+    $serve-http-repl port \
+        #source String -> Boolean { evaluate-in scope source }
 }
 
 ; HTTP clients evaluate through this handler. The terminal REPL replaces it
 ; so their input appears in its transcript.
 http-handler (&+ (String -> Boolean)) := &+ evaluate
 
-fun handle-http-input handler (String -> Boolean) -> Nothing { http-handler @= handler }
+fun handle-http-input handler (String -> Boolean) -> Nothing {
+    http-handler @= handler
+}
 
 fun serve-local-repl-over-http port Int -> Int {
     $serve-http-repl port #source String -> Boolean { (@ http-handler) source }
@@ -170,8 +183,7 @@ fun serve-local-repl-over-http port Int -> Int {
 fun quit-command line String -> Boolean { one-of line ["q" "quit"] }
 
 fun line-repl {
-    echo banner
-    port := @ remote
+    echo banner, port := @ remote
     when (is port Int) { echo "Evaluating in the program at 127.0.0.1:" port }
     while true {
         line := read-line (repl-prompt)

@@ -2,9 +2,7 @@ fun render operation (Number -> (| String Nothing)) value Number {
     operation value
 }
 
-fun label value Object -> String {
-    tostring value
-}
+fun label value Object -> String { tostring value }
 
 assert (is (Object -> String) (Number -> (| String Nothing)))
 assert (== (render label 42) "42")

@@ -1,8 +1,12 @@
-export [Axis layout-x layout-y cross Unit pixels view-width view-height text-units
-    SizeKind fixed-size fit-size grow-size Length Size Edges Viewport Extent Rect
+export [
+    Axis layout-x layout-y cross Unit pixels view-width view-height text-units
+    SizeKind fixed-size fit-size grow-size Length Size Edges Viewport Extent \
+        Rect
     Place start center end Distribution between around evenly
-    Node Placement Measurable measure infinity px vw vh pt fixed fit grow limits
-    inset to-px]
+    Node Placement Measurable measure infinity px vw vh pt fixed fit grow \
+        limits
+    inset to-px
+]
 
 enum Axis [LayoutX LayoutY]
 layout-x Axis := low Axis
@@ -25,16 +29,11 @@ between Distribution := low Distribution
 around Distribution := next between
 evenly Distribution := next around
 
-fun cross axis Axis -> Axis {
-    if (== axis layout-x) layout-y else layout-x
-}
+fun cross axis Axis -> Axis { if (== axis layout-x) layout-y else layout-x }
 
-struct Length [
-    value Number
-    unit Unit = pixels
-]
+struct Length [value Number, unit Unit = pixels]
 zero-length := Length 0
-infinity := / 1.0 0.0
+infinity    := / 1.0 0.0
 
 struct Size [
     kind SizeKind = fit-size
@@ -51,11 +50,7 @@ struct Edges [
     right Length = zero-length
 ]
 
-struct Viewport [
-    width Number
-    height Number
-    text-size Number = 16
-]
+struct Viewport [width Number, height Number, text-size Number = 16]
 struct Extent width Number height Number
 struct Rect x Number y Number width Number height Number
 
@@ -63,16 +58,15 @@ struct Rect x Number y Number width Number height Number
 ; and zero requests the minimum unbreakable width.
 generic measure Self Number -> Extent
 class Measurable measure
-method measure callback (Number -> Extent) width Number -> Extent { callback width }
+method measure callback (Number -> Extent) width Number -> Extent {
+    callback width
+}
 
 struct Node [
     id String = ""
     direction Axis = layout-x
-    width Size = (Size)
-    height Size = (Size)
-    padding Edges = (Edges)
-    gap Length = zero-length
-    align Place = start
+    width Size = (Size), height Size = (Size), padding Edges = (Edges)
+    gap Length = zero-length, align Place = start
     justify (| Place Distribution) = start
     align-self (| Place Nothing) = nothing
     justify-self (| Place Nothing) = nothing
@@ -99,9 +93,9 @@ fun inset length Length -> Edges { Edges length length length length }
 
 fun to-px length Length viewport Viewport -> Number {
     cond {
-        (== length.unit pixels) = length.value
-        (== length.unit view-width) = * length.value (/ viewport.width 100)
+        (== length.unit pixels)      = length.value
+        (== length.unit view-width)  = * length.value (/ viewport.width 100)
         (== length.unit view-height) = * length.value (/ viewport.height 100)
-        true = * length.value viewport.text-size
+        true                         = * length.value viewport.text-size
     }
 }

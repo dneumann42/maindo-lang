@@ -1,7 +1,5 @@
 count := 0
-while (< count 3) {
-    count @= + count 1
-}
+while (< count 3) { count @= + count 1 }
 when (== count 3) { echo "Counted to three" }
 assert (== (if (> count 2) "many" else "few") "many")
 assert (== (if false "skipped") nothing)
@@ -9,5 +7,4 @@ assert (== (and true 42) 42)
 assert (== (and false (fail "skipped")) false)
 assert (== (or nothing "fallback") "fallback")
 assert (== (or "found" (fail "skipped")) "found")
-assert (and)
-assert (not (or))
+assert (and), assert (not (or))

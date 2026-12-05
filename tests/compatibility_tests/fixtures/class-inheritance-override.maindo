@@ -1,7 +1,12 @@
 base := class BaseParser [] { source }
 kind := class CliParser [base] { options }
 generic parse Object -> Object
-sample := struct kind (record [source = 40, options = 2])
+sample := struct kind (
+    record [
+        source  = 40
+        options = 2
+    ]
+)
 echo (class-name kind)
 method parse base self { self.source }
 echo (parse sample)

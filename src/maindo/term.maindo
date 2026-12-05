@@ -1,14 +1,18 @@
 export [
-    ansi sgr style-sequence style join-style styled print-styled echo-styled paint paint-parameters
+    ansi sgr style-sequence style join-style styled print-styled echo-styled \
+        paint paint-parameters
     fg bg color on-color rgb on-rgb
     black red green yellow blue magenta cyan white
-    bright-black bright-red bright-green bright-yellow bright-blue bright-magenta
+    bright-black bright-red bright-green bright-yellow bright-blue \
+        bright-magenta
     bright-cyan bright-white
     on-black on-red on-green on-yellow on-blue on-magenta on-cyan on-white
-    on-bright-black on-bright-red on-bright-green on-bright-yellow on-bright-blue
+    on-bright-black on-bright-red on-bright-green on-bright-yellow \
+        on-bright-blue
     on-bright-magenta on-bright-cyan on-bright-white
     bold dim italic underline blink reverse hidden strike
-    no-bold no-dim no-italic no-underline no-blink no-reverse no-hidden no-strike
+    no-bold no-dim no-italic no-underline no-blink no-reverse no-hidden \
+        no-strike
     default-foreground default-background
     clear-screen erase-display clear-line clear-line-to-start clear-line-to-end
     clear-below clear-above clear-scrollback clear-row
@@ -18,9 +22,11 @@ export [
     scroll-up scroll-down set-scroll-region reset-scroll-region
     enter-alternate-screen exit-alternate-screen
     enter-raw-mode exit-raw-mode with-raw-mode raw-mode-active
-    read-byte read-char read-key key-name key-sequence-name modified-key-name reset-style
+    read-byte read-char read-key key-name key-sequence-name modified-key-name \
+        reset-style
 
-    term-write term-put-cells term-put-grid term-put-row term-cursor term-read-key
+    term-write term-put-cells term-put-grid term-put-row term-cursor \
+        term-read-key
     term-clear term-erase-line
     term-size term-resize term-flush term-save-cursor term-restore-cursor
     term-scroll term-raw-mode TermBuffer Style Key TermSize Cell PlacedCell
@@ -78,52 +84,47 @@ fun join-style left Style right Style -> Style {
     style (concat-numbers left.parameters right.parameters)
 }
 
-fun style-sequence spec Style -> String {
-    sgr spec.parameters
-}
+fun style-sequence spec Style -> String { sgr spec.parameters }
 
 fun styled spec Style text String -> String {
     join-text (style-sequence spec) (join-text text reset-sequence)
 }
 
-fun print-styled spec Style text String {
-    print (styled spec text)
-}
+fun print-styled spec Style text String { print (styled spec text) }
 
-fun echo-styled spec Style text String {
-    echo (styled spec text)
-}
+fun echo-styled spec Style text String { echo (styled spec text) }
 
 fun paint-parameters specs (List Style) -> (List Number) {
     parameters := []
-    for spec (items specs) { parameters @= concat-numbers parameters spec.parameters }
+    for spec (items specs) {
+        parameters @= concat-numbers parameters spec.parameters
+    }
     parameters
 }
 
 ; paint takes style specs followed by the text to style.
 command paint forms... {
     when (== (length forms) 0) { ^ fail "paint expects at least one argument" }
-    last := number-subtract (length forms) 1
+    last  := number-subtract (length forms) 1
     specs := []
     index := 0
     while (< index last) {
         specs @= append (move specs) forms.(index)
         index @= number-add index 1
     }
-    `(std.Term.styled (std.Term.style (std.Term.paint-parameters [~@specs])) (maindo.Tostring.tostring ~(forms.(last))))
+    `(
+        std.Term.styled (std.Term.style (std.Term.paint-parameters [~@specs]))
+            (maindo.Tostring.tostring ~(forms.(last)))
+    )
 }
 
 ; ---------------------------------------------------------------------------
 ; Colors and text attributes
 ; ---------------------------------------------------------------------------
 
-fun fg code Number -> Style {
-    style [code]
-}
+fun fg code Number -> Style { style [code] }
 
-fun bg code Number -> Style {
-    style [code]
-}
+fun bg code Number -> Style { style [code] }
 
 fun color index Number -> Style {
     when (and (>= index 0) (< index 8)) { ^ style [(+ 30 index)] }
@@ -181,14 +182,14 @@ on-bright-magenta := bg 105
 on-bright-cyan    := bg 106
 on-bright-white   := bg 107
 
-bold       := style [1]
-dim        := style [2]
-italic     := style [3]
-underline  := style [4]
-blink      := style [5]
-reverse    := style [7]
-hidden     := style [8]
-strike     := style [9]
+bold      := style [1]
+dim       := style [2]
+italic    := style [3]
+underline := style [4]
+blink     := style [5]
+reverse   := style [7]
+hidden    := style [8]
+strike    := style [9]
 
 no-bold            := style [22]
 no-dim             := style [22]
@@ -205,43 +206,24 @@ default-background := style [49]
 ; Erasing and scrolling
 ; ---------------------------------------------------------------------------
 
-fun erase-display {
-    print (ansi "2J")
-}
+fun erase-display { print (ansi "2J") }
 
-fun clear-screen {
-    print (ansi "2J") (ansi "H")
-}
+fun clear-screen { print (ansi "2J") (ansi "H") }
 
-fun clear-line-to-start {
-    print (ansi "1K")
-}
+fun clear-line-to-start { print (ansi "1K") }
 
-fun clear-line-to-end {
-    print (ansi "0K")
-}
+fun clear-line-to-end { print (ansi "0K") }
 
-fun clear-line {
-    print (ansi "2K")
-}
+fun clear-line { print (ansi "2K") }
 
-fun clear-below {
-    print (ansi "0J")
-}
+fun clear-below { print (ansi "0J") }
 
-fun clear-above {
-    print (ansi "1J")
-}
+fun clear-above { print (ansi "1J") }
 
-fun clear-scrollback {
-    print (ansi "3J")
-}
+fun clear-scrollback { print (ansi "3J") }
 
 fun clear-row row Number {
-    (save-cursor)
-    (move-cursor row 1)
-    (clear-line)
-    (restore-cursor)
+    (save-cursor), move-cursor row 1, (clear-line), (restore-cursor)
 }
 
 fun scroll-up (lines Number = 1) {
@@ -256,17 +238,13 @@ fun set-scroll-region top Number bottom Number {
     print (ansi (interpolate top ";" bottom "r"))
 }
 
-fun reset-scroll-region {
-    print (ansi "r")
-}
+fun reset-scroll-region { print (ansi "r") }
 
 ; ---------------------------------------------------------------------------
 ; Cursor movement
 ; ---------------------------------------------------------------------------
 
-fun cursor-home {
-    print (ansi "H")
-}
+fun cursor-home { print (ansi "H") }
 
 fun move-cursor row Number column Number {
     print (ansi (interpolate row ";" column "H"))
@@ -288,21 +266,13 @@ fun cursor-left (columns Number = 1) {
     print (ansi (join-text (count-parameter columns) "D"))
 }
 
-fun cursor-forward (columns Number = 1) {
-    (cursor-right columns)
-}
+fun cursor-forward (columns Number = 1) { cursor-right columns }
 
-fun cursor-back (columns Number = 1) {
-    (cursor-left columns)
-}
+fun cursor-back (columns Number = 1) { cursor-left columns }
 
-fun cursor-column column Number {
-    print (ansi (interpolate column "G"))
-}
+fun cursor-column column Number { print (ansi (interpolate column "G")) }
 
-fun cursor-row row Number {
-    print (ansi (interpolate row "d"))
-}
+fun cursor-row row Number { print (ansi (interpolate row "d")) }
 
 fun cursor-next-line (lines Number = 1) {
     print (ansi (join-text (count-parameter lines) "E"))
@@ -312,33 +282,19 @@ fun cursor-previous-line (lines Number = 1) {
     print (ansi (join-text (count-parameter lines) "F"))
 }
 
-fun save-cursor {
-    print (ansi "s")
-}
+fun save-cursor { print (ansi "s") }
 
-fun restore-cursor {
-    print (ansi "u")
-}
+fun restore-cursor { print (ansi "u") }
 
-fun hide-cursor {
-    print (ansi "?25l")
-}
+fun hide-cursor { print (ansi "?25l") }
 
-fun show-cursor {
-    print (ansi "?25h")
-}
+fun show-cursor { print (ansi "?25h") }
 
-fun enter-alternate-screen {
-    print (ansi "?1049h")
-}
+fun enter-alternate-screen { print (ansi "?1049h") }
 
-fun exit-alternate-screen {
-    print (ansi "?1049l")
-}
+fun exit-alternate-screen { print (ansi "?1049l") }
 
-fun reset-style {
-    print reset-sequence
-}
+fun reset-style { print reset-sequence }
 
 ; ---------------------------------------------------------------------------
 ; Raw mode and key reading
@@ -351,60 +307,41 @@ raw-active     := false
 fun exit-raw-mode {
     when (not raw-active) { ^ nothing }
     when (not (== saved-terminal nothing)) {
-        try {
-            exec { stty (tostring saved-terminal) }
-        } catch error {
-            nothing
-        }
+        try { exec { stty (tostring saved-terminal) } } catch error { nothing }
     }
     saved-terminal @= nothing
-    raw-active     @= false
-    nothing
+    raw-active @= false, nothing
 }
 
 fun enter-raw-mode {
-    when raw-active {
-        ^ record [restore = #{ nothing }]
-    }
-    settings := try {
-        trim-line-ending (exec { stty -g })
-    } catch error {
+    when raw-active { ^ record [restore = #{ nothing }] }
+    settings := try { trim-line-ending (exec { stty -g }) } catch error {
         nothing
     }
     when (== settings nothing) { ^ nothing }
     exec { stty raw -echo min 1 time 0 }
     saved-terminal @= settings
-    raw-active     @= true
+    raw-active @= true
     record [restore = #{ (exit-raw-mode) }]
 }
 
-fun raw-mode-active -> Boolean {
-    raw-active
-}
+fun raw-mode-active -> Boolean { raw-active }
 
 fun with-raw-mode action Callable {
     session := (enter-raw-mode)
     when (== session nothing) { ^ (action) }
     result  := nothing
     failure := nothing
-    try {
-        result @= (action)
-    } catch error {
-        failure @= error
-    }
+    try { result @= (action) } catch error { failure @= error }
     restore := session.restore
     (restore)
-    when (not (== failure nothing)) { ^ (raise failure) }
+    when (not (== failure nothing)) { ^ raise failure }
     result
 }
 
-fun read-byte -> String {
-    $terminal-read-byte false
-}
+fun read-byte -> String { $terminal-read-byte false }
 
-fun read-char -> String {
-    (read-byte)
-}
+fun read-char -> String { (read-byte) }
 
 fun read-tail-until count Number stop (String -> Object) -> String {
     text := ""
@@ -417,9 +354,7 @@ fun read-tail-until count Number stop (String -> Object) -> String {
     text
 }
 
-fun read-tail count Number -> String {
-    read-tail-until count #next { false }
-}
+fun read-tail count Number -> String { read-tail-until count #next { false } }
 
 ; The name of a key that the terminal sends as one character. Control
 ; characters name their Ctrl chord. Carriage return is Enter and line feed is
@@ -428,19 +363,19 @@ fun key-name text String -> String {
     when (== text "") { ^ "eof" }
     code := codepoint text.0
     cond {
-        (== text "\t")             = "tab"
-        (== text " ")              = "space"
-        (== code 13)               = "enter"
-        (== code 8)                = "backspace"
-        (== code 127)              = "backspace"
-        (== code 27)               = "escape"
-        (== code 0)                = "ctrl-space"
+        (== text "\t") = "tab"
+        (== text " ")  = "space"
+        (== code 13)   = "enter"
+        (== code 8)    = "backspace"
+        (== code 127)  = "backspace"
+        (== code 27)   = "escape"
+        (== code 0)    = "ctrl-space"
         (and (>= code 1) (<= code 26)) = join-text "ctrl-" (char (+ code 96))
-        (== code 28)               = "ctrl-\\"
-        (== code 29)               = "ctrl-]"
-        (== code 30)               = "ctrl-^"
-        (== code 31)               = "ctrl-_"
-        true                      = text
+        (== code 28) = "ctrl-\\"
+        (== code 29) = "ctrl-]"
+        (== code 30) = "ctrl-^"
+        (== code 31) = "ctrl-_"
+        true         = text
     }
 }
 
@@ -481,18 +416,21 @@ fun csi-parameter parameters (List String) index Number fallback Number -> Numbe
 fun modified-key-name tail String -> String {
     size := length tail
     when (< size 3) { ^ "unknown" }
-    final := slice-text tail (- size 1)
+    final      := slice-text tail (- size 1)
     parameters := split-text (slice-text tail 1 (- size 1)) ";"
-    first := csi-parameter parameters 0 0
-    modifiers := csi-parameter parameters 1 1
-    base := cond {
+    first      := csi-parameter parameters 0 0
+    modifiers  := csi-parameter parameters 1 1
+    base       := cond {
         (== final "u") = codepoint-key-name first
         (and (== final "~") (== first 27)) = {
-            ^ join-text (modifier-prefix modifiers) (codepoint-key-name (csi-parameter parameters 2 0))
+            ^ join-text (modifier-prefix modifiers) \
+                (codepoint-key-name (csi-parameter parameters 2 0))
         }
         (== final "~") = key-sequence-name (interpolate "[" first "~")
-        (one-of final ["A" "B" "C" "D" "H" "F"]) = key-sequence-name (join-text "[" final)
-        (one-of final ["P" "Q" "R" "S"]) = key-sequence-name (join-text "O" final)
+        (one-of final ["A" "B" "C" "D" "H" "F"]) = key-sequence-name \
+            (join-text "[" final)
+        (one-of final ["P" "Q" "R" "S"]) = key-sequence-name \
+            (join-text "O" final)
         true = "unknown"
     }
     when (== base "unknown") { ^ base }
@@ -502,47 +440,48 @@ fun modified-key-name tail String -> String {
 ; Escape followed by a key is Alt with that key.
 fun alt-key-name text String -> String {
     name := key-name text
-    if (starts-with name "ctrl-") (join-text "ctrl-alt-" (slice-text name 5)) else (join-text "alt-" name)
+    if (starts-with name "ctrl-") (join-text "ctrl-alt-" (slice-text name 5)) \
+        else (join-text "alt-" name)
 }
 
 fun key-sequence-name tail String -> String {
     cond {
-        (== tail "[A")   = "up"
-        (== tail "[B")   = "down"
-        (== tail "[C")   = "right"
-        (== tail "[D")   = "left"
-        (== tail "[H")   = "home"
-        (== tail "[F")   = "end"
-        (== tail "[Z")   = "shift-tab"
-        (== tail "[1~")  = "home"
-        (== tail "[2~")  = "insert"
-        (== tail "[3~")  = "delete"
-        (== tail "[4~")  = "end"
-        (== tail "[5~")  = "page-up"
-        (== tail "[6~")  = "page-down"
-        (== tail "[11~") = "f1"
-        (== tail "[12~") = "f2"
-        (== tail "[13~") = "f3"
-        (== tail "[14~") = "f4"
-        (== tail "[15~") = "f5"
-        (== tail "[17~") = "f6"
-        (== tail "[18~") = "f7"
-        (== tail "[19~") = "f8"
-        (== tail "[20~") = "f9"
-        (== tail "[21~") = "f10"
-        (== tail "[23~") = "f11"
-        (== tail "[24~") = "f12"
-        (== tail "OP")   = "f1"
-        (== tail "OQ")   = "f2"
-        (== tail "OR")   = "f3"
-        (== tail "OS")   = "f4"
+        (== tail "[A")    = "up"
+        (== tail "[B")    = "down"
+        (== tail "[C")    = "right"
+        (== tail "[D")    = "left"
+        (== tail "[H")    = "home"
+        (== tail "[F")    = "end"
+        (== tail "[Z")    = "shift-tab"
+        (== tail "[1~")   = "home"
+        (== tail "[2~")   = "insert"
+        (== tail "[3~")   = "delete"
+        (== tail "[4~")   = "end"
+        (== tail "[5~")   = "page-up"
+        (== tail "[6~")   = "page-down"
+        (== tail "[11~")  = "f1"
+        (== tail "[12~")  = "f2"
+        (== tail "[13~")  = "f3"
+        (== tail "[14~")  = "f4"
+        (== tail "[15~")  = "f5"
+        (== tail "[17~")  = "f6"
+        (== tail "[18~")  = "f7"
+        (== tail "[19~")  = "f8"
+        (== tail "[20~")  = "f9"
+        (== tail "[21~")  = "f10"
+        (== tail "[23~")  = "f11"
+        (== tail "[24~")  = "f12"
+        (== tail "OP")    = "f1"
+        (== tail "OQ")    = "f2"
+        (== tail "OR")    = "f3"
+        (== tail "OS")    = "f4"
         (== tail "[1;2A") = "shift-up"
         (== tail "[1;2B") = "shift-down"
         (== tail "[1;2C") = "shift-right"
         (== tail "[1;2D") = "shift-left"
         (== tail "[1;2H") = "shift-home"
         (== tail "[1;2F") = "shift-end"
-        true            = "unknown"
+        true              = "unknown"
     }
 }
 
@@ -552,9 +491,7 @@ fun input-character first String -> String {
 }
 
 fun read-mouse-tail -> String {
-    terminator := #next {
-        and (not (== next ";")) (not (is-digit next.0))
-    }
+    terminator := #next { and (not (== next ";")) (not (is-digit next.0)) }
     join-text "[<" (read-tail-until 24 terminator)
 }
 
@@ -564,48 +501,86 @@ class Key [text String, name String]
 fun read-key -> Key {
     first := (read-byte)
     when (== first "") {
-        ^ record [text = "", name = "eof"]
+        ^ record [
+            text = ""
+            name = "eof"
+        ]
     }
     when (not (== first (byte 27))) {
         text := input-character first
-        ^ record [text = text, name = (key-name text)]
+        ^ record [
+            text = text
+            name = (key-name text)
+        ]
     }
-    introducer := (read-tail 1)
+    introducer := read-tail 1
     when (== introducer "") {
-        ^ record [text = first, name = "escape"]
+        ^ record [
+            text = first
+            name = "escape"
+        ]
     }
     ; Terminals send Alt+Enter as escape followed by Enter.
     when (== introducer (byte 13)) {
-        ^ record [text = (join-text first introducer), name = "alt-enter"]
+        ^ record [
+            text = (join-text first introducer)
+            name = "alt-enter"
+        ]
     }
     when (not (one-of introducer ["[" "O"])) {
         text := input-character introducer
-        ^ record [text = (join-text first text), name = (alt-key-name text)]
+        ^ record [
+            text = (join-text first text)
+            name = (alt-key-name text)
+        ]
     }
     tail := introducer
     when (== introducer "O") {
-        final := (read-tail 1)
-        when (== final "") { ^ record [text = (join-text first introducer), name = "alt-O"] }
+        final := read-tail 1
+        when (== final "") {
+            ^ record [
+                text = (join-text first introducer)
+                name = "alt-O"
+            ]
+        }
         tail @= join-text introducer final
     }
     when (== introducer "[") {
-        final := (read-tail 1)
-        when (== final "") { ^ record [text = (join-text first introducer), name = "alt-["] }
+        final := read-tail 1
+        when (== final "") {
+            ^ record [
+                text = (join-text first introducer)
+                name = "alt-["
+            ]
+        }
         when (== final "<") {
-            ^ record [text = (join-text first (read-mouse-tail)), name = "mouse"]
+            ^ record [
+                text = (join-text first (read-mouse-tail))
+                name = "mouse"
+            ]
         }
         tail @= join-text introducer final
         when (and (not (== final "")) (is-digit final.0)) {
-            tail @= join-text tail (read-tail-until 24 #next {
-                code := codepoint next.0
-                and (>= code 64) (<= code 126)
-            })
+            tail @= join-text tail (
+                read-tail-until 24 #next {
+                    code := codepoint next.0
+                    and (>= code 64) (<= code 126)
+                }
+            )
         }
     }
-    when (== tail "[200~") { ^ record [text = (terminal-paste), name = "paste"] }
+    when (== tail "[200~") {
+        ^ record [
+            text = (terminal-paste)
+            name = "paste"
+        ]
+    }
     name := key-sequence-name tail
     when (== name "unknown") { name @= modified-key-name tail }
-    record [text = (join-text first tail), name = name]
+    record [
+        text = (join-text first tail)
+        name = name
+    ]
 }
 
 ; ---------------------------------------------------------------------------
@@ -665,8 +640,8 @@ class PlacedCell [row Number, column Number, text String, style Style]
 class TermSize [width Number, height Number]
 
 class TermBuffer term-write term-put-cells term-put-grid term-cursor \
-    term-read-key term-clear term-erase-line term-size term-resize \
-    term-flush term-save-cursor term-restore-cursor term-scroll term-raw-mode
+    term-read-key term-clear term-erase-line term-size term-resize term-flush \
+    term-save-cursor term-restore-cursor term-scroll term-raw-mode
 
 ; -- native terminal ---------------------------------------------------------
 
@@ -686,23 +661,15 @@ requested-height (| Number Nothing) := nothing
 fun native-term-height -> Number {
     requested := requested-height
     when (not (== requested nothing)) { ^ requested }
-    text := try {
-        trim-line-ending (exec { tput lines })
-    } catch error {
-        ""
-    }
-    (number-or text 24)
+    text := try { trim-line-ending (exec { tput lines }) } catch error { "" }
+    number-or text 24
 }
 
 fun native-term-width -> Number {
     requested := requested-width
     when (not (== requested nothing)) { ^ requested }
-    text := try {
-        trim-line-ending (exec { tput cols })
-    } catch error {
-        ""
-    }
-    (number-or text 80)
+    text := try { trim-line-ending (exec { tput cols }) } catch error { "" }
+    number-or text 80
 }
 
 fun native-term-buffer (incremental Boolean = false) -> NativeTermBuffer {
@@ -710,7 +677,7 @@ fun native-term-buffer (incremental Boolean = false) -> NativeTermBuffer {
 }
 
 fun term-cell-sequence row Number column Number cell PlacedCell -> String {
-    position := (ansi (interpolate row ";" column "H"))
+    position   := ansi (interpolate row ";" column "H")
     parameters := cell.style.parameters
     if (== (length parameters) 0) {
         ^ join-text position (join-text (sgr []) cell.text)
@@ -719,36 +686,41 @@ fun term-cell-sequence row Number column Number cell PlacedCell -> String {
 }
 
 method term-write self NativeTermBuffer text String {
-    self.frame @= []
-    print text
+    self.frame @= [], print text
 }
 
 method term-put-cells self NativeTermBuffer cells (List PlacedCell) {
     self.frame @= []
     output := ""
-    index := 0
+    index  := 0
     while (< index (length cells)) {
         cell := cells.(index)
-        output @= join-text output (term-cell-sequence cell.row cell.column cell)
+        output @= join-text output \
+            (term-cell-sequence cell.row cell.column cell)
         index @= + index 1
     }
-    (print output)
-    nothing
+    print output, nothing
 }
 
-fun write-grid-diff self NativeTermBuffer rows (List (List Cell)) previous (List (List Cell)) first-row Number {
-    output := $terminal-grid-diff rows (move previous) first-row
-    when (not (== output "")) {
-        ; Terminals supporting synchronized output display the diff atomically.
-        print (if self.incremental (interpolate (ansi "?2026h") output (ansi "?2026l")) else output)
+fun write-grid-diff self NativeTermBuffer rows (List (List Cell)) previous \
+    (List (List Cell)) first-row Number {
+        output := $terminal-grid-diff rows (move previous) first-row
+        when (not (== output "")) {
+            ; Terminals supporting synchronized output display the diff atomically.
+            print (
+                if self.incremental
+                    (interpolate (ansi "?2026h") output (ansi "?2026l")) else
+                    output
+            )
+        }
+        nothing
     }
-    nothing
-}
 
 method term-put-grid self NativeTermBuffer rows (List (List Cell)) {
-    previous := if self.incremental (check-type (@ self.frame) (List (List Cell))) else []
+    previous := if self.incremental \
+        (check-type (@ self.frame) (List (List Cell))) else []
     write-grid-diff self rows (move previous) 0
-    when self.incremental { self.frame @= (move rows) }
+    when self.incremental { self.frame @= move rows }
     nothing
 }
 
@@ -759,48 +731,50 @@ fun term-put-row self NativeTermBuffer index Number row (List Cell) -> Boolean {
     before := check-type frame.(index) (List Cell)
     when (not (== (length before) (length row))) { ^ false }
     write-grid-diff self [row] [before] index
-    self.frame @= (replace-at (move frame) index row)
+    self.frame @= replace-at (move frame) index row
     true
 }
 
 method term-cursor self NativeTermBuffer row Number column Number {
-    (move-cursor row column)
+    move-cursor row column
 }
 
 method term-read-key self NativeTermBuffer {
     size := @ self.size
-    when (and (not (== size nothing)) (not (terminal-wait size.width size.height))) {
+    when (
+        and (not (== size nothing))
+            (not (terminal-wait size.width size.height))
+    ) {
         self.frame @= []
         self.size @= (terminal-size)
-        ^ record [text = "", name = "resize"]
+        ^ record [
+            text = ""
+            name = "resize"
+        ]
     }
     (read-key)
 }
 
-method term-clear self NativeTermBuffer {
-    self.frame @= []
-    (clear-screen)
-}
+method term-clear self NativeTermBuffer { self.frame @= [], (clear-screen) }
 
-method term-erase-line self NativeTermBuffer {
-    self.frame @= []
-    (clear-line)
-}
+method term-erase-line self NativeTermBuffer { self.frame @= [], (clear-line) }
 
 method term-size self NativeTermBuffer -> TermSize {
-    size := (terminal-size)
-    self.size @= size
+    size := (terminal-size), self.size @= size
     when (and (not (== size nothing)) (== requested-width nothing)) { ^ size }
-    record [width = (native-term-width), height = (native-term-height)]
+    record [
+        width  = (native-term-width)
+        height = (native-term-height)
+    ]
 }
 
 method term-resize self NativeTermBuffer width Number height Number {
     self.frame @= []
     columns := width
-    rows := height
+    rows    := height
     if (< columns 1) { columns @= 1 }
     if (< rows 1) { rows @= 1 }
-    requested-width := columns
+    requested-width  := columns
     requested-height := rows
     print (ansi (interpolate "8;" rows ";" columns "t"))
     nothing
@@ -814,11 +788,7 @@ method term-restore-cursor self NativeTermBuffer { (restore-cursor) }
 
 method term-scroll self NativeTermBuffer lines Number {
     self.frame @= []
-    if (> lines 0) {
-        (scroll-up lines)
-    } else {
-        (scroll-down (- 0 lines))
-    }
+    if (> lines 0) { scroll-up lines } else { scroll-down (- 0 lines) }
     nothing
 }
 
@@ -834,37 +804,37 @@ method term-raw-mode self NativeTermBuffer enabled Boolean {
 ; and draw those cells with its own font and palette.
 
 class VirtualState [
-    width Number
-    height Number
-    row Number
-    column Number
-    cells (List (List Cell))
-    style (List Number)
-    saved (List Number)
-    input (List Key)
-    blank (List (List Cell))
-    placed (List PlacedCell)
+    width Number, height Number, row Number, column Number
+    cells (List (List Cell)), style (List Number), saved (List Number)
+    input (List Key), blank (List (List Cell)), placed (List PlacedCell)
     dirty Boolean
 ]
 
 struct VirtualTermBuffer [
-    state (&+ VirtualState) = (&+ (record [
-        width = 80,
-        height = 24,
-        row = 1,
-        column = 1,
-        cells = [],
-        style = [],
-        saved = [1 1],
-        input = [],
-        blank = [],
-        placed = [],
-        dirty = false
-    ]))
+    state (&+ VirtualState) = (
+        &+ (
+            record [
+                width  = 80
+                height = 24
+                row    = 1
+                column = 1
+                cells  = []
+                style  = []
+                saved  = [1 1]
+                input  = []
+                blank  = []
+                placed = []
+                dirty  = false
+            ]
+        )
+    )
 ]
 
 fun virtual-blank-cell -> Cell {
-    record [text = " ", style = (style [])]
+    record [
+        text  = " "
+        style = (style [])
+    ]
 }
 
 fun virtual-blank-row width Number -> (List Cell) {
@@ -878,9 +848,9 @@ fun virtual-blank-row width Number -> (List Cell) {
 }
 
 fun virtual-blank-grid width Number height Number -> (List (List Cell)) {
-    rows := []
+    rows  := []
     index := 0
-    row := virtual-blank-row width
+    row   := virtual-blank-row width
     while (< index height) {
         rows @= append (move rows) row
         index @= + index 1
@@ -891,110 +861,117 @@ fun virtual-blank-grid width Number height Number -> (List (List Cell)) {
 fun virtual-term-buffer (width Number = 80) (height Number = 24) {
     VirtualTermBuffer
     columns := width
-    rows := height
+    rows    := height
     if (< columns 1) { columns @= 1 }
     if (< rows 1) { rows @= 1 }
-    blank-grid := (virtual-blank-grid columns rows)
-    VirtualTermBuffer (&+ (record [
-        width = columns,
-        height = rows,
-        row = 1,
-        column = 1,
-        cells = blank-grid,
-        style = [],
-        saved = [1 1],
-        input = [],
-        blank = blank-grid,
-        placed = [],
-        dirty = false
-    ]))
+    blank-grid := virtual-blank-grid columns rows
+    VirtualTermBuffer (
+        &+ (
+            record [
+                width  = columns
+                height = rows
+                row    = 1
+                column = 1
+                cells  = blank-grid
+                style  = []
+                saved  = [1 1]
+                input  = []
+                blank  = blank-grid
+                placed = []
+                dirty  = false
+            ]
+        )
+    )
 }
 
-fun virtual-put-cell buffer VirtualTermBuffer character Char current (List Number) {
-    buffer-state := @ buffer.state
-    width := buffer-state.width
-    height := buffer-state.height
-    row := buffer-state.row
-    column := buffer-state.column
-    if (> column width) {
-        column @= 1
-        row @= + row 1
-    }
-    if (> row height) {
-        rows := buffer-state.cells
-        index := 1
-        while (< index (length rows)) {
-            rows @= replace-at rows (- index 1) rows.(index)
-            index @= + index 1
+fun virtual-put-cell buffer VirtualTermBuffer character Char current \
+    (List Number) {
+        buffer-state := @ buffer.state
+        width        := buffer-state.width
+        height       := buffer-state.height
+        row          := buffer-state.row
+        column       := buffer-state.column
+        if (> column width) { column @= 1, row @= + row 1 }
+        if (> row height) {
+            rows  := buffer-state.cells
+            index := 1
+            while (< index (length rows)) {
+                rows @= replace-at rows (- index 1) rows.(index)
+                index @= + index 1
+            }
+            rows @= replace-at rows (- (length rows) 1) \
+                (virtual-blank-row width)
+            buffer-state.cells @= rows
+            row @= height
         }
-        rows @= (replace-at rows (- (length rows) 1)
-            (virtual-blank-row width))
-        buffer-state.cells @= rows
-        row @= height
+        cell   := record [
+            text  = (tostring character)
+            style = (style current)
+        ]
+        target := buffer-state.cells.(- row 1)
+        target @= replace-at target (- column 1) cell
+        buffer-state.cells @= replace-at buffer-state.cells (- row 1) target
+        buffer-state.row @= row
+        buffer-state.column @= + column 1
+        buffer.state @= buffer-state
+        nothing
     }
-    cell := record [text = (tostring character), style = (style current)]
-    target := buffer-state.cells.(- row 1)
-    target @= replace-at target (- column 1) cell
-    buffer-state.cells @= replace-at buffer-state.cells (- row 1) target
-    buffer-state.row @= row
-    buffer-state.column @= + column 1
-    buffer.state @= buffer-state
-    nothing
-}
 
 ; CSI SGR sequences are interpreted so that `styled` and `paint` work with
 ; either backend without changes to the drawing code.
 
 fun virtual-parse-sgr text (List Char) start Number {
     parameters := []
-    value := 0
-    have := false
-    index := start
+    value      := 0
+    have       := false
+    index      := start
     while (< index (length text)) {
         character := text.(index)
-        code := (codepoint character)
+        code      := codepoint character
         if (is-digit character) {
             value @= + (* value 10) (- code 48)
             have @= true
         } else {
             if (== code 59) {
                 parameters @= append parameters value
-                value @= 0
-                have @= false
+                value @= 0, have @= false
             } else {
                 if have { parameters @= append parameters value }
-                ^ record [parameters = parameters, next = (+ index 1),
-                    final = character]
+                ^ record [
+                    parameters = parameters
+                    next       = (+ index 1)
+                    final      = character
+                ]
             }
         }
         index @= + index 1
     }
     if have { parameters @= append parameters value }
-    record [parameters = parameters, next = index, final = (char "m")]
+    record [
+        parameters = parameters
+        next       = index
+        final      = (char "m")
+    ]
 }
 
 fun virtual-drop-kind parameters (List Number) kind String -> (List Number) {
     result := []
-    index := 0
+    index  := 0
     while (< index (length parameters)) {
-        code := parameters.(index)
+        code       := parameters.(index)
         foreground := and (>= code 30) (<= code 37)
         foreground @= or foreground (and (>= code 90) (<= code 97))
         background := and (>= code 40) (<= code 47)
         background @= or background (and (>= code 100) (<= code 107))
-        control := if (== kind "fg") { foreground } else { background }
-        extended := if (== kind "fg") { (== code 38) } else { (== code 48) }
-        if control {
-            index @= + index 1
-        } else {
+        control  := if (== kind "fg") { foreground } else { background }
+        extended := if (== kind "fg") { == code 38 } else { == code 48 }
+        if control { index @= + index 1 } else {
             if extended {
                 index @= + index 1
                 if (< index (length parameters)) {
                     mode := parameters.(index)
                     index @= + index 1
-                    if (== mode 5) {
-                        index @= + index 1
-                    } else {
+                    if (== mode 5) { index @= + index 1 } else {
                         if (== mode 2) { index @= + index 3 }
                     }
                 }
@@ -1009,20 +986,13 @@ fun virtual-drop-kind parameters (List Number) kind String -> (List Number) {
 
 fun virtual-apply-sgr current (List Number) parameters (List Number) -> (List Number) {
     result := current
-    index := 0
+    index  := 0
     while (< index (length parameters)) {
         code := parameters.(index)
-        if (== code 0) {
-            result @= []
-        } else {
-            if (== code 39) {
-                result @= (virtual-drop-kind result "fg")
-            } else {
-                if (== code 49) {
-                    result @= (virtual-drop-kind result "bg")
-                } else {
-                    result @= append result code
-                }
+        if (== code 0) { result @= [] } else {
+            if (== code 39) { result @= virtual-drop-kind result "fg" } else {
+                if (== code 49) { result @= virtual-drop-kind result "bg" } \
+                    else { result @= append result code }
             }
         }
         index @= + index 1
@@ -1032,22 +1002,24 @@ fun virtual-apply-sgr current (List Number) parameters (List Number) -> (List Nu
 
 fun virtual-write-text buffer VirtualTermBuffer source String {
     buffer-state := @ buffer.state
-    current := buffer-state.style
-    text := characters source
-    index := 0
+    current      := buffer-state.style
+    text         := characters source
+    index        := 0
     while (< index (length text)) {
         character := text.(index)
-        code := (codepoint character)
+        code      := codepoint character
         if (== code 27) {
-            if (and (< (+ index 1) (length text))
-                    (== text.(+ index 1) (char 91))) {
-                parsed := (virtual-parse-sgr text (+ index 2))
-                final := (tostring parsed.final)
+            if (
+                and (< (+ index 1) (length text))
+                    (== text.(+ index 1) (char 91))
+            ) {
+                parsed := virtual-parse-sgr text (+ index 2)
+                final  := tostring parsed.final
                 if (== final "m") {
-                    current @= (virtual-apply-sgr current parsed.parameters)
+                    current @= virtual-apply-sgr current parsed.parameters
                 } else {
                     if (== final "H") {
-                        target-row := 1
+                        target-row    := 1
                         target-column := 1
                         if (> (length parsed.parameters) 0) {
                             target-row @= parsed.parameters.0
@@ -1069,14 +1041,12 @@ fun virtual-write-text buffer VirtualTermBuffer source String {
                     }
                 }
                 index @= parsed.next
-            } else {
-                index @= + index 1
-            }
+            } else { index @= + index 1 }
         } else {
             if (== code 10) {
                 buffer-state.row @= + buffer-state.row 1
                 if (> buffer-state.row buffer-state.height) {
-                    (term-scroll buffer 1)
+                    term-scroll buffer 1
                     buffer-state @= @ buffer.state
                     buffer-state.row @= buffer-state.height
                 }
@@ -1087,7 +1057,7 @@ fun virtual-write-text buffer VirtualTermBuffer source String {
                     buffer-state.column @= 1
                     buffer.state @= buffer-state
                 } else {
-                    (virtual-put-cell buffer character current)
+                    virtual-put-cell buffer character current
                     buffer-state @= @ buffer.state
                 }
             }
@@ -1102,7 +1072,7 @@ fun virtual-write-text buffer VirtualTermBuffer source String {
 }
 
 method term-write self VirtualTermBuffer text String {
-    (virtual-write-text self text)
+    virtual-write-text self text
 }
 
 ; Bulk writes keep their placed-cell list so diffs can stay cheap. The
@@ -1125,13 +1095,15 @@ method term-put-grid self VirtualTermBuffer rows (List (List Cell)) {
 }
 
 method term-cursor self VirtualTermBuffer row Number column Number {
-    buffer-state := @ self.state
-    target-row := row
+    buffer-state  := @ self.state
+    target-row    := row
     target-column := column
     if (< target-row 1) { target-row @= 1 }
     if (< target-column 1) { target-column @= 1 }
     if (> target-row buffer-state.height) { target-row @= buffer-state.height }
-    if (> target-column buffer-state.width) { target-column @= buffer-state.width }
+    if (> target-column buffer-state.width) {
+        target-column @= buffer-state.width
+    }
     buffer-state.row @= target-row
     buffer-state.column @= target-column
     self.state @= buffer-state
@@ -1141,10 +1113,13 @@ method term-cursor self VirtualTermBuffer row Number column Number {
 method term-read-key self VirtualTermBuffer {
     buffer-state := @ self.state
     if (== (length buffer-state.input) 0) {
-        ^ record [text = "", name = "eof"]
+        ^ record [
+            text = ""
+            name = "eof"
+        ]
     }
     key := buffer-state.input.0
-    buffer-state.input @= (tail buffer-state.input)
+    buffer-state.input @= tail buffer-state.input
     self.state @= buffer-state
     key
 }
@@ -1154,16 +1129,15 @@ method term-clear self VirtualTermBuffer {
     buffer-state.cells @= buffer-state.blank
     buffer-state.placed @= []
     buffer-state.dirty @= false
-    buffer-state.row @= 1
-    buffer-state.column @= 1
+    buffer-state.row @= 1, buffer-state.column @= 1
     self.state @= buffer-state
     nothing
 }
 
 method term-erase-line self VirtualTermBuffer {
     buffer-state := @ self.state
-    buffer-state.cells @= (replace-at buffer-state.cells
-        (- buffer-state.row 1) (virtual-blank-row buffer-state.width))
+    buffer-state.cells @= replace-at buffer-state.cells \
+        (- buffer-state.row 1) (virtual-blank-row buffer-state.width)
     buffer-state.placed @= []
     buffer-state.dirty @= false
     self.state @= buffer-state
@@ -1172,30 +1146,33 @@ method term-erase-line self VirtualTermBuffer {
 
 method term-size self VirtualTermBuffer {
     buffer-state := @ self.state
-    record [width = buffer-state.width, height = buffer-state.height]
+    record [
+        width  = buffer-state.width
+        height = buffer-state.height
+    ]
 }
 
 method term-resize self VirtualTermBuffer width Number height Number {
     columns := width
-    rows := height
+    rows    := height
     if (< columns 1) { columns @= 1 }
     if (< rows 1) { rows @= 1 }
     buffer-state := @ self.state
-    old-rows := buffer-state.cells
-    resized := []
-    row-index := 0
+    old-rows     := buffer-state.cells
+    resized      := []
+    row-index    := 0
     while (< row-index rows) {
         source-row := []
         if (< row-index (length old-rows)) {
             source-row @= old-rows.(row-index)
         }
-        target-row := (virtual-blank-row columns)
+        target-row   := virtual-blank-row columns
         column-index := 0
-        limit := columns
+        limit        := columns
         if (> limit (length source-row)) { limit @= length source-row }
         while (< column-index limit) {
-            target-row @= (replace-at target-row column-index
-                source-row.(column-index))
+            target-row @= replace-at target-row column-index \
+                source-row.(column-index)
             column-index @= + column-index 1
         }
         resized @= append resized target-row
@@ -1203,13 +1180,13 @@ method term-resize self VirtualTermBuffer width Number height Number {
     }
     buffer-state.width @= columns
     buffer-state.height @= rows
-    buffer-state.blank @= (virtual-blank-grid columns rows)
+    buffer-state.blank @= virtual-blank-grid columns rows
     buffer-state.cells @= resized
     buffer-state.placed @= []
     buffer-state.dirty @= false
     if (> buffer-state.row rows) { buffer-state.row @= rows }
     if (> buffer-state.column columns) { buffer-state.column @= columns }
-    saved-row := buffer-state.saved.0
+    saved-row    := buffer-state.saved.0
     saved-column := buffer-state.saved.1
     if (> saved-row rows) { saved-row @= rows }
     if (> saved-column columns) { saved-column @= columns }
@@ -1229,8 +1206,8 @@ method term-save-cursor self VirtualTermBuffer {
 
 method term-restore-cursor self VirtualTermBuffer {
     buffer-state := @ self.state
-    row := buffer-state.saved.0
-    column := buffer-state.saved.1
+    row          := buffer-state.saved.0
+    column       := buffer-state.saved.1
     if (> row buffer-state.height) { row @= buffer-state.height }
     if (> column buffer-state.width) { column @= buffer-state.width }
     buffer-state.row @= row
@@ -1241,18 +1218,17 @@ method term-restore-cursor self VirtualTermBuffer {
 
 method term-scroll self VirtualTermBuffer lines Number {
     buffer-state := @ self.state
-    width := buffer-state.width
-    rows := buffer-state.cells
-    count := lines
-    if (< count 0) { count @= (- 0 count) }
+    width        := buffer-state.width
+    rows         := buffer-state.cells
+    count        := lines
+    if (< count 0) { count @= - 0 count }
     index := 0
     while (< index count) {
         if (> lines 0) {
-            rows @= (tail rows)
+            rows @= tail rows
             rows @= append rows (virtual-blank-row width)
         } else {
-            rows @= (drop-last rows)
-            with-blank := []
+            rows @= drop-last rows, with-blank := []
             with-blank @= append with-blank (virtual-blank-row width)
             row-index := 0
             while (< row-index (length rows)) {
@@ -1273,31 +1249,35 @@ method term-scroll self VirtualTermBuffer lines Number {
 method term-raw-mode self VirtualTermBuffer enabled Boolean { nothing }
 
 fun virtual-build-grid placed (List PlacedCell) width Number height Number -> (List (List Cell)) {
-    rows := []
+    rows      := []
     row-index := 0
     while (< row-index height) {
-        target-row := (+ row-index 1)
+        target-row := + row-index 1
         candidates := []
-        index := 0
+        index      := 0
         while (< index (length placed)) {
             cell := placed.(index)
-            if (== cell.row target-row) { candidates @= append candidates cell }
+            if (== cell.row target-row) {
+                candidates @= append candidates cell
+            }
             index @= + index 1
         }
-        row := []
+        row    := []
         column := 1
         while (<= column width) {
-            cell := (virtual-blank-cell)
+            cell            := (virtual-blank-cell)
             candidate-index := 0
             while (< candidate-index (length candidates)) {
                 candidate := candidates.(candidate-index)
                 if (== candidate.column column) {
-                    cell @= record [text = candidate.text, style = candidate.style]
+                    cell @= record [
+                        text  = candidate.text
+                        style = candidate.style
+                    ]
                 }
                 candidate-index @= + candidate-index 1
             }
-            row @= append row cell
-            column @= + column 1
+            row @= append row cell, column @= + column 1
         }
         rows @= append rows row
         row-index @= + row-index 1
@@ -1308,8 +1288,8 @@ fun virtual-build-grid placed (List PlacedCell) width Number height Number -> (L
 fun virtual-snapshot buffer VirtualTermBuffer -> (List (List Cell)) {
     buffer-state := @ buffer.state
     if buffer-state.dirty {
-        buffer-state.cells @= (virtual-build-grid buffer-state.placed
-            buffer-state.width buffer-state.height)
+        buffer-state.cells @= virtual-build-grid buffer-state.placed \
+            buffer-state.width buffer-state.height
         buffer-state.dirty @= false
         buffer.state @= buffer-state
     }
@@ -1321,12 +1301,12 @@ fun virtual-placed buffer VirtualTermBuffer -> (List PlacedCell) {
 }
 
 fun virtual-lines buffer VirtualTermBuffer -> (List String) {
-    cells := (virtual-snapshot buffer)
+    cells := virtual-snapshot buffer
     lines := []
     index := 0
     while (< index (length cells)) {
-        row := cells.(index)
-        parts := []
+        row    := cells.(index)
+        parts  := []
         cursor := 0
         while (< cursor (length row)) {
             parts @= append (move parts) row.(cursor).text
@@ -1340,10 +1320,12 @@ fun virtual-lines buffer VirtualTermBuffer -> (List String) {
 
 fun queue-virtual-key buffer VirtualTermBuffer text String name String {
     buffer-state := @ buffer.state
-    buffer-state.input @= append buffer-state.input (record [
-        text = text,
-        name = name
-    ])
+    buffer-state.input @= append buffer-state.input (
+        record [
+            text = text
+            name = name
+        ]
+    )
     buffer.state @= buffer-state
     nothing
 }

@@ -8,18 +8,27 @@ use maindo.LayoutDsl import [layout-property-code member-code]
 ; names are properties of the widget's layout.
 fun widget-property-code target name String value {
     layout := member-code target (symbol "layout")
-    when (== name "direction") { ^ `($set-field ~(member-code layout (symbol "direction")) ~value) }
-    unless (one-of name ["id" "layout" "text" "tooltip" "scroll-offset" "wrap" "face" "caret" "role" "focusable"
-                         "captures-tab" "tab-index" "enabled"]) {
-        ^ layout-property-code layout name value
+    when (== name "direction") {
+        ^ `($set-field ~(member-code layout (symbol "direction")) ~value)
     }
+    unless (
+        one-of name [
+            "id" "layout" "text" "tooltip" "scroll-offset" "wrap" "face" \
+                "caret" "role" "focusable"
+            "captures-tab" "tab-index" "enabled"
+        ]
+    ) { ^ layout-property-code layout name value }
     `($set-field ~(member-code target (symbol name)) ~value)
 }
 
 ; The code for a widget with one property set.
 fun with-property widget name String value {
     result := fresh-name 'widget
-    `{ $bind ~result ~widget, ~(widget-property-code result name value), ~result }
+    `{
+        $bind ~result ~widget
+        ~(widget-property-code result name value)
+        ~result
+    }
 }
 
 fun add-widget children (List Widget) value -> (List Widget) {
@@ -48,41 +57,67 @@ fun event-handler? value -> Boolean { is value EventHandler }
 ; declares an event, after-layout PARAM PARAM BODY sets a hook, and any other
 ; form is a child widget or handler.
 fun widget-code name direction block {
-    when (or (== (length block) 0) (not (== block.0 'do))) { ^ fail "Expected a widget block" }
-    result := fresh-name 'widget
-    children := fresh-name 'children
-    handlers := fresh-name 'handlers
-    declared := fresh-name 'emits
+    when (or (== (length block) 0) (not (== block.0 'do))) {
+        ^ fail "Expected a widget block"
+    }
+    result     := fresh-name 'widget
+    children   := fresh-name 'children
+    handlers   := fresh-name 'handlers
+    declared   := fresh-name 'emits
     statements := []
-    index := 1
+    index      := 1
     while (< index (length block)) {
-        form := block.(index)
-        size := length form
+        form      := block.(index)
+        size      := length form
         statement := cond {
             (and (== size 3) (== form.0 '=)) = {
                 widget-property-code result (syntax-symbol-name form.1) form.2
             }
             (and (== size 3) (== form.0 'event)) = {
                 ignored := fresh-name 'delivery
-                `($set ~handlers (maindo.Core.append (move ~handlers) (maindo.UiEvents.on ~(form.1) (lambda ~ignored ~(form.2)))))
+                `(
+                    $set ~handlers (
+                        maindo.Core.append (move ~handlers) (
+                            maindo.UiEvents.on ~(form.1)
+                                (lambda ~ignored ~(form.2))
+                        )
+                    )
+                )
             }
             (and (== size 4) (== form.0 'event)) = {
-                `($set ~handlers (maindo.Core.append (move ~handlers) (maindo.UiEvents.on ~(form.1) (lambda ~(form.2) ~(form.3)))))
+                `(
+                    $set ~handlers (
+                        maindo.Core.append (move ~handlers) (
+                            maindo.UiEvents.on ~(form.1)
+                                (lambda ~(form.2) ~(form.3))
+                        )
+                    )
+                )
             }
             (and (== size 2) (== form.0 'emits)) = {
-                `($set ~declared (maindo.Core.append (move ~declared) ~(form.1)))
+                `(
+                    $set ~declared
+                        (maindo.Core.append (move ~declared) ~(form.1))
+                )
             }
             (and (== size 4) (== form.0 'after-layout)) = {
-                `($set-field ~result.after-layout (lambda ~(form.1) ~(form.2) ~(form.3)))
+                `(
+                    $set-field ~result.after-layout
+                        (lambda ~(form.1) ~(form.2) ~(form.3))
+                )
             }
             true = {
                 value := fresh-name 'value
                 `{
                     $bind ~value ~form
                     $if (maindo.Core.is ~value EventHandler) {
-                        $set ~handlers (maindo.Core.append (move ~handlers) ~value)
+                        $set ~handlers \
+                            (maindo.Core.append (move ~handlers) ~value)
                     } {
-                        $set ~children (maindo.UiWidgetDsl.add-widget (move ~children) ~value)
+                        $set ~children (
+                            maindo.UiWidgetDsl.add-widget (move ~children)
+                                ~value
+                        )
                     }
                 }
             }
@@ -110,29 +145,36 @@ command item base block { widget-code base 'maindo.LayoutModel.layout-x block }
 command widget forms... {
     count := length forms
     when (< count 2) { ^ fail "Expected widget NAME PARAMETERS... { ... }" }
-    name := syntax-symbol-name forms.0
-    block := forms.(- count 1)
-    signature := []
+    name         := syntax-symbol-name forms.0
+    block        := forms.(- count 1)
+    signature    := []
     declarations := []
-    emitted := []
-    handled := []
-    sections := []
-    body := []
+    emitted      := []
+    handled      := []
+    sections     := []
+    body         := []
     for index (range 0 (- count 1)) {
         signature @= append (move signature) forms.(index)
     }
     for form (items (block-forms block)) {
         if (and (> (length form) 0) (== form.0 'emits)) {
             size := length form
-            when (or (< size 2) (> size 3)) { ^ fail "Expected emits KIND or emits Name [field Type ...]" }
+            when (or (< size 2) (> size 3)) {
+                ^ fail "Expected emits KIND or emits Name [field Type ...]"
+            }
             kind := form.1
             when (== size 3) {
                 event-name := syntax-symbol-name kind
                 event-kind := symbol (join-text "event-" event-name)
-                fields := form.2
-                declarations @= append (move declarations) `(struct ~kind ~fields)
-                declarations @= append (move declarations) `($bind ~event-kind
-                    (maindo.UiEvents.define-event ~event-name #value { maindo.Core.is value ~kind }))
+                fields     := form.2
+                declarations @= append (move declarations) \
+                    `(struct ~kind ~fields)
+                declarations @= append (move declarations) `(
+                    $bind ~event-kind (
+                        maindo.UiEvents.define-event ~event-name
+                            #value { maindo.Core.is value ~kind }
+                    )
+                )
                 kind @= event-kind
             }
             when (one-of kind emitted) { ^ fail "Duplicate emits declaration" }
@@ -140,24 +182,36 @@ command widget forms... {
             sections @= append (move sections) `(emits ~kind)
         } else if (and (> (length form) 0) (== form.0 'event)) {
             size := length form
-            when (or (< size 3) (> size 4)) { ^ fail "Expected event KIND [delivery] { ... }" }
+            when (or (< size 3) (> size 4)) {
+                ^ fail "Expected event KIND [delivery] { ... }"
+            }
             kind := form.1
-            when (one-of kind handled) { ^ fail "Duplicate widget event handler" }
+            when (one-of kind handled) {
+                ^ fail "Duplicate widget event handler"
+            }
             handled @= append (move handled) kind
             sections @= append (move sections) form
-        } else {
-            body @= append (move body) form
-        }
+        } else { body @= append (move body) form }
     }
-    when (== (length body) 0) { ^ fail (join-text "Missing widget body for " name) }
+    when (== (length body) 0) {
+        ^ fail (join-text "Missing widget body for " name)
+    }
     when (== (length sections) 0) { ^ `(fun ~@signature { ~@body }) }
-    result := widget-code `{ ~@body } 'maindo.LayoutModel.layout-x `{ ~@sections }
-    `{ ~@declarations, (fun ~@signature ~result) }
+    result := widget-code `{ ~@body } 'maindo.LayoutModel.layout-x \
+        `{ ~@sections }
+    `{
+        ~@declarations
+        (fun ~@signature ~result)
+    }
 }
 command row block { widget-code "row" 'maindo.LayoutModel.layout-x block }
-command column block { widget-code "column" 'maindo.LayoutModel.layout-y block }
+command column block {
+    widget-code "column" 'maindo.LayoutModel.layout-y block
+}
 command box block { widget-code "box" 'maindo.LayoutModel.layout-x block }
-command handle-events block { widget-code "handle-events" 'maindo.LayoutModel.layout-y block }
+command handle-events block {
+    widget-code "handle-events" 'maindo.LayoutModel.layout-y block
+}
 
 ; slot (with { ... }) becomes a function of no arguments.
 command slot form { `(lambda ~@(block-forms form)) }

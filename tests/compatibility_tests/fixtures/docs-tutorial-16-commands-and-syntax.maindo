@@ -1,5 +1,5 @@
-base := 40
-quoted := '(+ base 2)
+base     := 40
+quoted   := '(+ base 2)
 explicit := quote (+ base 2)
 assert (== quoted explicit)
 assert (== (eval quoted) 42)

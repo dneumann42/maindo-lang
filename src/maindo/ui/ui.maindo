@@ -4,32 +4,50 @@ include uiCharts
 include uiDriver
 include uiDates
 
-export [Widget Mounted Ui EventKind EventState EventHandler EventDelivery EventRecord Input
-    WidgetLike to-widget UiDriver driver-viewport measure-text present next-input
+export [
+    Widget Mounted Ui EventKind EventState EventHandler EventDelivery \
+        EventRecord Input
+    WidgetLike to-widget UiDriver driver-viewport measure-text present \
+        next-input
     EventAction handle-event View build-view
-    Caret widget-caret widget-face hovered-tooltip overlays is-overlay popover dialog render-frame draw step run
+    Caret widget-caret widget-face hovered-tooltip overlays is-overlay \
+        popover dialog render-frame draw step run
     WidgetRole plain-role text-role button-role checkbox-role field-role
-    widget item row column box handle-events slot on define-event emit emit-from reemit payload set-payload
+    widget item row column box handle-events slot on define-event emit \
+        emit-from reemit payload set-payload
     input-payload key-payload change-payload Change current-entry
     current-widget-key event-depth event-log
-    ui frame scene widget-path find-widget focused hovered pressed focused-key set-focus blur focus-next focus-prev
+    ui frame scene widget-path find-widget focused hovered pressed \
+        focused-key set-focus blur focus-next focus-prev
     dispatch-input key-input pointer-input
-    key-event activated changed gained-focus lost-focus pointer-down pointer-up pointer-move wheel-event
-    heading-role muted-role badge-role panel-role bar-role title-role tab-role selected-role
-    card card-panel stat-card card-row section prose labeled list-row list-card widget-list
-    menu sub-menu tool-bar menu-item menu-separator scrollbar scroll-panel scroll-area set-scroll-position
+    key-event activated changed gained-focus lost-focus pointer-down \
+        pointer-up pointer-move wheel-event
+    heading-role muted-role badge-role panel-role bar-role title-role \
+        tab-role selected-role
+    card card-panel stat-card card-row section prose labeled list-row \
+        list-card widget-list
+    menu sub-menu tool-bar menu-item menu-separator scrollbar scroll-panel \
+        scroll-area set-scroll-position
     Rope rope rope-text rope-replace
-    EditorState editor-caret editor-anchor select-text committed multiline-field code-editor rope-editor
+    EditorState editor-caret editor-anchor select-text committed \
+        multiline-field code-editor rope-editor
     line-start line-end vertical-caret editor-status
-    Keymap KeyBinding make-keymap bind-key bind-keys keymap-lookup keymap-dispatch emacs-key
-    EditorContext EditorCommand EditorCommandRequest editor-command define-editor-command find-editor-command
-    editor-command-names run-editor-command insert-text editor-keymap field-keymap kill-ring
-    label button checkbox text-field text-link switch heading body-text caption overline badge spacer
+    Keymap KeyBinding make-keymap bind-key bind-keys keymap-lookup \
+        keymap-dispatch emacs-key
+    EditorContext EditorCommand EditorCommandRequest editor-command \
+        define-editor-command find-editor-command
+    editor-command-names run-editor-command insert-text editor-keymap \
+        field-keymap kill-ring
+    label button checkbox text-field text-link switch heading body-text \
+        caption overline badge spacer
     h1 h2 h3 h4 h5 h6 empty-slot
     NumberState number-field int-number-field
-    DurationValue TimeOfDay CalendarDate CalendarSchedule two-digits days-in-month
+    DurationValue TimeOfDay CalendarDate CalendarSchedule two-digits \
+        days-in-month
     duration-picker time-picker date-picker calendar-picker
     Disclosure combo-box multi-select tab-strip tabbed-view
     TableColumn TableSort table-order table-text table-tooltip
-    table-container table-head table-body table-row table-cell table-header-cell data-table
-    ChartLine chart-range chart-point line-chart]
+    table-container table-head table-body table-row table-cell \
+        table-header-cell data-table
+    ChartLine chart-range chart-point line-chart
+]

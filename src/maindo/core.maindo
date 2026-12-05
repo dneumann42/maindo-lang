@@ -17,25 +17,33 @@ fun block-forms block -> List {
 ; generic name Types -> Result. generic "label" arity builds an anonymous
 ; one while the program runs.
 command generic forms... {
-    count := length forms
-    declared := and (< 3 count) (== (length forms.(number-subtract count 2)) 0) \
+    count    := length forms
+    declared := and (< 3 count) \
+        (== (length forms.(number-subtract count 2)) 0) \
         (== (syntax-atom-text forms.(number-subtract count 2)) "->")
     unless declared { ^ `(maindo.Core.make-generic ~@forms) }
     operation := forms.0
-    types := []
-    index := 1
+    types     := []
+    index     := 1
     while (< index (number-subtract count 2)) {
         types @= append (move types) forms.(index)
         index @= number-add index 1
     }
-    `($bind ~operation (maindo.Core.declare-generic ~(syntax-symbol-name operation) (list ~@types) ~(forms.(number-subtract count 1))))
+    `(
+        $bind ~operation (
+            maindo.Core.declare-generic ~(syntax-symbol-name operation)
+                (list ~@types) ~(forms.(number-subtract count 1))
+        )
+    )
 }
 
 ; struct and class declare a named type at file scope, or build a value
 ; from a class and record when the program runs.
 command struct forms... {
     declarations := struct-declarations forms
-    when (== declarations nothing) { ^ `(maindo.Core.make-struct ~(forms.0) ~(forms.1)) }
+    when (== declarations nothing) {
+        ^ `(maindo.Core.make-struct ~(forms.0) ~(forms.1))
+    }
     `{ ~@declarations }
 }
 
@@ -46,20 +54,29 @@ command class forms... {
     declarations := class-declarations forms
     when (not (== declarations nothing)) { ^ `{ ~@declarations } }
     fields := []
-    index := 1
+    index  := 1
     while (< index (length forms.2)) {
-        fields @= append (move fields) `(maindo.Core.field-specification '~(forms.2.(index)))
+        fields @= append (move fields) \
+            `(maindo.Core.field-specification '~(forms.2.(index)))
         index @= number-add index 1
     }
-    `(maindo.Core.make-field-class ~(syntax-symbol-name forms.0) ~(forms.1) [~@fields])
+    `(
+        maindo.Core.make-field-class ~(syntax-symbol-name forms.0) ~(forms.1) [
+            ~@fields
+        ]
+    )
 }
 
 command method forms... {
     when (typed-method-syntax forms) {
-        ^ `(maindo.Core.register-typed-method ~(forms.0) [~@(method-types forms)] ~(typed-method-lambda forms))
+        ^ `(
+            maindo.Core.register-typed-method ~(forms.0) [
+                ~@(method-types forms)
+            ] ~(typed-method-lambda forms)
+        )
     }
     parameters := []
-    index := 2
+    index      := 2
     while (< index (length forms)) {
         parameters @= append (move parameters) forms.(index)
         index @= number-add index 1
@@ -67,13 +84,9 @@ command method forms... {
     `(maindo.Core.register-method ~(forms.1) ~(forms.0) (lambda ~@parameters))
 }
 
-fun assert value {
-    when (not value) { fail "assertion failed" }
-}
+fun assert value { when (not value) { fail "assertion failed" } }
 
-fun > left Number right Number -> Boolean {
-    < right left
-}
+fun > left Number right Number -> Boolean { < right left }
 
 generic <= Self Object -> Boolean
 generic >= Self Object -> Boolean
@@ -94,35 +107,21 @@ method != left Object right Object -> Boolean {
     not (== (move left) (move right))
 }
 
-method % left Number right Number -> Number {
-    number-remainder left right
-}
+method % left Number right Number -> Number { number-remainder left right }
 
-method // left Number right Number -> Number {
-    number-floor-divide left right
-}
+method // left Number right Number -> Number { number-floor-divide left right }
 
-method ** left Number right Number -> Number {
-    number-power left right
-}
+method ** left Number right Number -> Number { number-power left right }
 
 generic + Self Object -> Object
 generic - Self Object -> Object
 generic * Self Object -> Object
 generic / Self Object -> Object
 
-method + left Number right Number -> Number {
-    number-add left right
-}
-method - left Number right Number -> Number {
-    number-subtract left right
-}
-method * left Number right Number -> Number {
-    number-multiply left right
-}
-method / left Number right Number -> Number {
-    number-divide left right
-}
+method + left Number right Number -> Number { number-add left right }
+method - left Number right Number -> Number { number-subtract left right }
+method * left Number right Number -> Number { number-multiply left right }
+method / left Number right Number -> Number { number-divide left right }
 
 class Additive +
 class Subtractive -
@@ -152,7 +151,7 @@ method less-than left Number right Number { < left right }
 class Ordered less-than
 
 fun is-digit character Char -> Boolean {
-    code := (codepoint character)
+    code := codepoint character
     and (>= code 48) (<= code 57)
 }
 
@@ -167,8 +166,8 @@ fun one-of value Object options List -> Boolean {
 
 fun number-power left Number right Number -> Number {
     when (and (is left Int) (is right Int) (not (< right 0))) {
-        result := 1
-        base := left
+        result   := 1
+        base     := left
         exponent := right
         while (> exponent 0) {
             when (not (== (number-remainder exponent 2) 0)) {
@@ -192,7 +191,6 @@ generic ord Self -> Int
 
 class Enum low high next prev ord
 
-
 ; Declaration syntax. The commands above run these while the program
 ; compiles, before Core's generics exist, so they use primitives such as
 ; number-add rather than +.
@@ -205,86 +203,119 @@ fun node-type node -> Type { check-type (syntax-type node) Type }
 
 ; A type term that names a type without parameters, such as Point.
 fun type-name-node node -> Boolean {
-    and (type-node node) (== (syntax-type node) (make-type (syntax-atom-text node) []))
+    and (type-node node) \
+        (== (syntax-type node) (make-type (syntax-atom-text node) []))
 }
 
 ; Whether node is a form whose head is the bare symbol label.
 fun syntax-head node label String -> Boolean {
-    and (< 0 (length node)) (== (syntax-kind node.0) "symbol") (== (syntax-atom-text node.0) label)
+    and (< 0 (length node)) (== (syntax-kind node.0) "symbol") \
+        (== (syntax-atom-text node.0) label)
 }
 
 ; A list literal: [a b] reads as (maindo.Core.list a b).
 fun list-form node -> Boolean {
-    or (syntax-head node "list") (and (< 0 (length node)) (== node.0 'maindo.Core.list))
+    or (syntax-head node "list") \
+        (and (< 0 (length node)) (== node.0 'maindo.Core.list))
 }
 
 ; The symbol a parameter binds: x in both x and (x = default).
 fun parameter-binding parameter {
-    when (and (== (syntax-kind parameter) "pair") (== (length parameter) 3)) { ^ parameter.1 }
+    when (and (== (syntax-kind parameter) "pair") (== (length parameter) 3)) {
+        ^ parameter.1
+    }
     parameter
 }
 
 fun type-binding label String declared definition {
-    `($bind ~(symbol (concat-text ["$type-" label])) (maindo.Core.declare-type ~declared ~definition))
+    `(
+        $bind ~(symbol (concat-text ["$type-" label]))
+            (maindo.Core.declare-type ~declared ~definition)
+    )
 }
 
 ; class Name expression names a class expression.
 fun class-alias-declarations forms (List Syntax) -> List {
-    unless (and (== (length forms) 2) (type-name-node forms.0) (type-node forms.1)) {
-        fail "class expects a name and a class expression"
-    }
+    unless (
+        and (== (length forms) 2) (type-name-node forms.0) (type-node forms.1)
+    ) { fail "class expects a name and a class expression" }
     [(type-binding (syntax-atom-text forms.0) forms.0 forms.1)]
 }
 
 ; A method of an enum operation on member, returning returns.
 fun enum-method operation domain expression returns {
-    when (== returns nothing) { ^ `(maindo.Core.method ~operation member ~domain { ~expression }) }
-    `(maindo.Core.method ~operation member ~domain ~(syntax-annotate `{ ~expression } returns))
+    when (== returns nothing) {
+        ^ `(maindo.Core.method ~operation member ~domain { ~expression })
+    }
+    `(
+        maindo.Core.method ~operation member ~domain
+            ~(syntax-annotate `{ ~expression } returns)
+    )
 }
 
 ; enum Name [Member ...] declares a symbol type for each member, Name as
 ; their union, and the Enum operations, which follow the members' order.
 fun enum-declarations forms (List Syntax) -> List {
-    unless (== (length forms) 2) { fail "enum expects a name and a list of members" }
-    declared := forms.0
-    members := forms.1
-    unless (and (type-name-node declared) (list-form members) (< 1 (length members))) {
-        fail "enum expects a type name and a nonempty list of members"
+    unless (== (length forms) 2) {
+        fail "enum expects a name and a list of members"
     }
-    label := syntax-atom-text declared
+    declared := forms.0
+    members  := forms.1
+    unless (
+        and (type-name-node declared) (list-form members)
+            (< 1 (length members))
+    ) { fail "enum expects a type name and a nonempty list of members" }
+    label  := syntax-atom-text declared
     family := make-type (concat-text [label "Symbol"]) []
     result := [(type-binding (concat-text [label "Symbol"]) family `Symbol)]
-    types := []
-    index := 1
+    types  := []
+    index  := 1
     while (< index (length members)) {
         member := members.(index)
-        unless (and (type-name-node member) (not (== (syntax-type member) (syntax-type declared))) \
-                (not (== (syntax-type member) family))) {
-            fail "expected a distinct enum member type name"
-        }
+        unless (
+            and (type-name-node member)
+                (not (== (syntax-type member) (syntax-type declared)))
+                (not (== (syntax-type member) family))
+        ) { fail "expected a distinct enum member type name" }
         when (one-of (syntax-type member) types) {
-            fail (concat-text ["duplicate enum member: " (syntax-atom-text member)])
+            fail (
+                concat-text [
+                    "duplicate enum member: " (syntax-atom-text member)
+                ]
+            )
         }
         types @= append (move types) (node-type member)
-        result @= append (move result) (type-binding (syntax-atom-text member) member family)
+        result @= append (move result) \
+            (type-binding (syntax-atom-text member) member family)
         index @= number-add index 1
     }
     ; A one-member enum still has its own type object and dispatch identity.
-    result @= append (move result) (type-binding label declared (make-type "Union" types))
+    result @= append (move result) \
+        (type-binding label declared (make-type "Union" types))
     values := symbol (concat-text ["$enum-" label])
     result @= append (move result) `($bind ~values ~members)
     meta := make-type "Type" [(node-type declared)]
     last := members.(number-subtract (length members) 1)
-    result @= append (move result) (enum-method `maindo.Core.low meta members.1 declared)
-    result @= append (move result) (enum-method `maindo.Core.high meta last declared)
-    result @= append (move result) (enum-method `maindo.Iterators.items meta \
-        `(maindo.Iterators.items ~values) nothing)
-    result @= append (move result) (enum-method `maindo.Core.next declared \
-        `(maindo.Core.$enum-step ~values member 1) declared)
-    result @= append (move result) (enum-method `maindo.Core.prev declared \
-        `(maindo.Core.$enum-step ~values member -1) declared)
-    append (move result) (enum-method `maindo.Core.ord declared \
-        `(maindo.Core.$enum-ord ~values member) `Int)
+    result @= append (move result) \
+        (enum-method `maindo.Core.low meta members.1 declared)
+    result @= append (move result) \
+        (enum-method `maindo.Core.high meta last declared)
+    result @= append (move result) (
+        enum-method `maindo.Iterators.items meta
+            `(maindo.Iterators.items ~values) nothing
+    )
+    result @= append (move result) (
+        enum-method `maindo.Core.next declared
+            `(maindo.Core.$enum-step ~values member 1) declared
+    )
+    result @= append (move result) (
+        enum-method `maindo.Core.prev declared
+            `(maindo.Core.$enum-step ~values member -1) declared
+    )
+    append (move result) (
+        enum-method `maindo.Core.ord declared
+            `(maindo.Core.$enum-ord ~values member) `Int
+    )
 }
 
 ; The position of member in members.
@@ -300,36 +331,54 @@ fun $enum-ord members List member -> Int {
 ; The member offset places after member in members, wrapping around.
 fun $enum-step members List member offset Int {
     count := length members
-    members.(number-remainder (number-add ($enum-ord members member) (number-add count offset)) count)
+    members.(
+        number-remainder
+            (number-add ($enum-ord members member) (number-add count offset))
+            count
+    )
 }
 
-fun class-declarations forms (List Syntax) { class-or-struct-declarations forms false }
+fun class-declarations forms (List Syntax) {
+    class-or-struct-declarations forms false
+}
 
 ; The fields of a class's [field Type ...] list. A class has no constructor,
 ; so each field needs a type and takes no default.
 fun class-fields listed -> List {
     result := []
-    index := 1
+    index  := 1
     while (< index (length listed)) {
         field := listed.(index)
-        when (== (syntax-kind field) "pair") { fail "a class field takes no default; use struct for defaults" }
-        unless (== (syntax-kind field) "symbol") { fail "expected a field name" }
+        when (== (syntax-kind field) "pair") {
+            fail "a class field takes no default; use struct for defaults"
+        }
+        unless (== (syntax-kind field) "symbol") {
+            fail "expected a field name"
+        }
         annotation := syntax-type field
         if (not (== annotation nothing)) {
             annotation @= syntax-at annotation field
         } else {
             index @= number-add index 1
             unless (and (< index (length listed)) (type-node listed.(index))) {
-                fail (concat-text ["class field " (syntax-atom-text field) " requires a type"])
+                fail (
+                    concat-text [
+                        "class field " (syntax-atom-text field) \
+                            " requires a type"
+                    ]
+                )
             }
             annotation @= listed.(index)
         }
-        result @= append (move result) `(list ~(syntax-atom-text field) ~annotation)
+        result @= append (move result) \
+            `(list ~(syntax-atom-text field) ~annotation)
         index @= number-add index 1
     }
     move result
 }
-fun struct-declarations forms (List Syntax) { class-or-struct-declarations forms true }
+fun struct-declarations forms (List Syntax) {
+    class-or-struct-declarations forms true
+}
 
 ; class Name [field Type ...] operations... declares a class whose members
 ; have the fields and support the operations. struct
@@ -338,86 +387,115 @@ fun struct-declarations forms (List Syntax) { class-or-struct-declarations forms
 ; while the program runs.
 fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     when (== (length forms) 0) {
-        fail (if constructor { "struct expects arguments" } else { "class expects arguments" })
+        fail (
+            if constructor { "struct expects arguments" } else {
+                "class expects arguments"
+            }
+        )
     }
     declared := forms.0
-    when (and (not constructor) (== (length forms) 3) (syntax-head forms.2 "do")) { ^ nothing }
+    when (
+        and (not constructor) (== (length forms) 3) (syntax-head forms.2 "do")
+    ) { ^ nothing }
     when (and constructor (not (type-node declared))) {
-        unless (== (length forms) 2) { fail "struct expects a class and record" }
+        unless (== (length forms) 2) {
+            fail "struct expects a class and record"
+        }
         ^ nothing
     }
     unless (type-name-node declared) { fail "expected a class name" }
     members := []
-    index := 1
+    index   := 1
     while (< index (length forms)) {
         members @= append (move members) forms.(index)
         index @= number-add index 1
     }
     when (and constructor (== (length members) 1) (list-form members.0)) {
-        listed := members.0
-        members @= []
-        index @= 1
+        listed := members.0, members @= [], index @= 1
         while (< index (length listed)) {
             members @= append (move members) listed.(index)
             index @= number-add index 1
         }
     }
 
-    fields := []
+    fields       := []
     requirements := []
-    parameters := []
-    entries := []
+    parameters   := []
+    entries      := []
     index @= 0
     while (< index (length members)) {
         member := members.(index)
-        when (and (not constructor) (syntax-head member ".") (== (length member) 3) \
-            (type-node member.1) (== (syntax-type member.1) (make-type "Self" []))) {
-            fail "a class lists its fields in brackets: class Name [field Type]"
+        when (
+            and (not constructor) (syntax-head member ".")
+                (== (length member) 3) (type-node member.1)
+                (== (syntax-type member.1) (make-type "Self" []))
+        ) {
+            fail \
+                "a class lists its fields in brackets: class Name [field Type]"
         }
         if (and (not constructor) (list-form member)) {
             listed-fields := class-fields member
-            field-index := 0
+            field-index   := 0
             while (< field-index (length listed-fields)) {
                 fields @= append (move fields) listed-fields.(field-index)
                 field-index @= number-add field-index 1
             }
         } else {
-            field := if constructor { parameter-binding member } else { member }
-            unless (== (syntax-kind field) "symbol") { fail "expected a field or operation name" }
+            field := if constructor { parameter-binding member } else {
+                member
+            }
+            unless (== (syntax-kind field) "symbol") {
+                fail "expected a field or operation name"
+            }
             if constructor {
-                parameter := member
+                parameter  := member
                 annotation := 'false
                 if (not (== (syntax-type field) nothing)) {
                     annotation @= syntax-at (syntax-type field) field
                 } else {
                     following := number-add index 1
-                    when (and (< following (length members)) (type-node members.(following))) {
+                    when (
+                        and (< following (length members))
+                            (type-node members.(following))
+                    ) {
                         index @= following
                         annotation @= members.(index)
                         parameter @= syntax-annotate member annotation
                     }
                 }
                 parameters @= append (move parameters) parameter
-                fields @= append (move fields) `(list ~(syntax-atom-text field) ~annotation)
+                fields @= append (move fields) \
+                    `(list ~(syntax-atom-text field) ~annotation)
                 reference := symbol (syntax-atom-text field)
                 entries @= append (move entries) `(~reference = ~reference)
-            } else {
-                requirements @= append (move requirements) field
-            }
+            } else { requirements @= append (move requirements) field }
         }
         index @= number-add index 1
     }
 
-    label := syntax-atom-text declared
-    binding := symbol (concat-text ["$class-" label])
-    declaration := `($bind ~binding (maindo.Core.declare-class ~declared (list ~@requirements) (list ~@fields)))
+    label       := syntax-atom-text declared
+    binding     := symbol (concat-text ["$class-" label])
+    declaration := `(
+        $bind ~binding (
+            maindo.Core.declare-class ~declared (list ~@requirements)
+                (list ~@fields)
+        )
+    )
     unless constructor { ^ [declaration] }
-    body := syntax-annotate `(maindo.Core.make-struct ~binding (maindo.Core.record (list ~@entries))) declared
+    body := syntax-annotate `(
+        maindo.Core.make-struct ~binding (maindo.Core.record (list ~@entries))
+    ) declared
     [
         declaration
         `(fun ~(symbol label) ~@parameters ~body)
-        `(maindo.Core.register-method ~binding maindo.Tostring.tostring \
-            (lambda self (maindo.Tostring.collection-text maindo.Tostring.tostring self)))
+        `(
+            maindo.Core.register-method ~binding maindo.Tostring.tostring (
+                lambda self (
+                    maindo.Tostring.collection-text maindo.Tostring.tostring
+                        self
+                )
+            )
+        )
     ]
 }
 
@@ -426,20 +504,29 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
 ; the type term after it or the annotation on the symbol it binds.
 fun method-parameters forms (List Syntax) {
     result := []
-    index := 1
+    index  := 1
     while (< (number-add index 1) (length forms)) {
         parameter := forms.(index)
-        binding := parameter-binding parameter
-        unless (and (== (syntax-kind binding) "symbol") (< 0 (length (syntax-atom-text binding)))) {
-            fail "method parameters must be symbols"
-        }
+        binding   := parameter-binding parameter
+        unless (
+            and (== (syntax-kind binding) "symbol")
+                (< 0 (length (syntax-atom-text binding)))
+        ) { fail "method parameters must be symbols" }
         annotation := syntax-type binding
-        following := number-add index 1
-        when (and (< (number-add following 1) (length forms)) (type-node forms.(following))) {
+        following  := number-add index 1
+        when (
+            and (< (number-add following 1) (length forms))
+                (type-node forms.(following))
+        ) {
             index @= following
             annotation @= syntax-type forms.(index)
         }
-        result @= append (move result) (record [parameter = parameter, annotation = annotation])
+        result @= append (move result) (
+            record [
+                parameter  = parameter
+                annotation = annotation
+            ]
+        )
         index @= number-add index 1
     }
     move result
@@ -447,9 +534,9 @@ fun method-parameters forms (List Syntax) {
 
 ; Whether a method form declares a type or has a single parameter.
 fun typed-method-syntax forms (List Syntax) -> Boolean {
-    typed := == (length forms) 2
+    typed   := == (length forms) 2
     entries := method-parameters forms
-    index := 0
+    index   := 0
     while (< index (length entries)) {
         when entries.(index).annotation { typed @= true }
         index @= number-add index 1
@@ -459,11 +546,12 @@ fun typed-method-syntax forms (List Syntax) -> Boolean {
 
 ; The parameter types of a method form, with Object for untyped parameters.
 fun method-types forms (List Syntax) -> List {
-    types := []
+    types   := []
     entries := method-parameters forms
-    index := 0
+    index   := 0
     while (< index (length entries)) {
-        types @= append (move types) (or entries.(index).annotation (make-type "Object" []))
+        types @= append (move types) \
+            (or entries.(index).annotation (make-type "Object" []))
         index @= number-add index 1
     }
     move types
@@ -472,10 +560,10 @@ fun method-types forms (List Syntax) -> List {
 ; A method form as a lambda whose parameters carry their types.
 fun typed-method-lambda forms (List Syntax) {
     parameters := []
-    entries := method-parameters forms
-    index := 0
+    entries    := method-parameters forms
+    index      := 0
     while (< index (length entries)) {
-        parameter := entries.(index).parameter
+        parameter  := entries.(index).parameter
         annotation := entries.(index).annotation
         when annotation { parameter @= syntax-annotate parameter annotation }
         parameters @= append (move parameters) parameter
@@ -488,7 +576,7 @@ fun typed-method-lambda forms (List Syntax) {
 ; Code for a list of the forms' values that leaves out each nothing, so a
 ; block can hold a conditional entry such as (if false x).
 fun present-list-code forms (List Syntax) {
-    code := '[]
+    code  := '[]
     index := 0
     while (< index (length forms)) {
         code @= `(maindo.Core.keep-present ~code ~(forms.(index)))

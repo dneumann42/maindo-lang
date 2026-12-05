@@ -7,7 +7,5 @@ export [start-repl]
 fun start-repl {
     if ($interactive-terminal) {
         tui.with-terminal-driver terminal-repl repl-theme
-    } else {
-        (line-repl)
-    }
+    } else { (line-repl) }
 }

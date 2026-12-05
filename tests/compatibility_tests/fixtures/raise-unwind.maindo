@@ -7,17 +7,13 @@ fun early-return {
     fail "try swallowed return"
 }
 assert (== (early-return) 41)
-state := 0
+state   := 0
 payload := shared 42
 try {
     try {
-        state @= 1
-        descend 40 payload
+        state @= 1, descend 40 payload
         fail "continued after raise"
-    } catch error {
-        assert (== state 1)
-        raise error
-    }
+    } catch error { assert (== state 1), raise error }
 } catch error {
     assert (== error payload)
     unless (is error &+Number) { fail "expected the raised reference" }

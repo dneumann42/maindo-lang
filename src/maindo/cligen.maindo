@@ -4,8 +4,9 @@ generic parse-args Object Object -> Object
 generic usage Object Object -> Object
 generic matches-option Object Object -> Object
 
-switch-class := class CliOption [] {
-    key Symbol, names (List String), label (| String Nothing), description String
+switch-class  := class CliOption [] {
+    key Symbol, names (List String), label (| String Nothing)
+    description String
 }
 operand-class := class CliOperand [] {
     key Symbol, label String, description String
@@ -15,16 +16,17 @@ method matches-option self CliOption argument String -> Boolean {
     one-of argument self.names
 }
 
-fun make-option key String names (List String) label (| String Nothing) description String -> CliOption {
-    struct switch-class (
-        record [
-            key         = (symbol key)
-            names       = names
-            label       = label
-            description = description
-        ]
-    )
-}
+fun make-option key String names (List String) label (| String Nothing) \
+    description String -> CliOption {
+        struct switch-class (
+            record [
+                key         = (symbol key)
+                names       = names
+                label       = label
+                description = description
+            ]
+        )
+    }
 
 ; flag, option and operand evaluate every argument, so they are functions.
 fun flag key String names (List String) description String -> CliOption {
@@ -46,71 +48,79 @@ fun operand key String label String description String {
 }
 
 fun find-option options (List CliOption) argument String {
-    for spec (items options) {
-        when (matches-option spec argument) { ^ spec }
-    }
+    for spec (items options) { when (matches-option spec argument) { ^ spec } }
     nothing
 }
 
-fun parse switches (List CliOption) operands (List CliOperand) \
-    arguments (List String) {
-    values := []
-    for group (items [switches operands]) {
-        for spec (items group) { values @= append (move values) (spec.key = nothing) }
+fun parse switches (List CliOption) operands (List CliOperand) arguments \
+    (List String) {
+        values := []
+        for group (items [switches operands]) {
+            for spec (items group) {
+                values @= append (move values) (spec.key = nothing)
+            }
+        }
+
+        next     := items arguments
+        position := 0
+        while true {
+            argument := (next)
+            when (or (== argument nothing) (== argument "--")) {
+                ^ record [
+                    values = (record values)
+                    rest   = (into-list next)
+                ]
+            }
+            spec := find-option switches argument
+            when spec {
+                value := true
+                when spec.label {
+                    value @= (next)
+                    when (
+                        or (== value nothing) (== value "--")
+                            (find-option switches value)
+                    ) { fail (interpolate argument " expects " spec.label) }
+                }
+                values @= append (move values) (spec.key = (move value))
+            }
+            when (not spec) {
+                when (and (not (== argument "-")) (starts-with argument "-")) {
+                    fail (interpolate "unknown option " argument)
+                }
+                when (not (< position (length operands))) {
+                    fail (
+                        interpolate "unexpected argument " (to-source argument)
+                    )
+                }
+                slot := operands.(position)
+                values @= append (move values) (slot.key = (move argument))
+                position @= + position 1
+            }
+        }
     }
 
-    next     := items arguments
-    position := 0
-    while true {
-        argument := (next)
-        when (or (== argument nothing) (== argument "--")) {
-            ^ record [
-                values = (record values)
-                rest   = (into-list next)
-            ]
-        }
-        spec := find-option switches argument
-        when spec {
-            value := true
+fun describe switches (List CliOption) operands (List CliOperand) synopsis \
+    String -> String {
+        parts := ["Usage: " synopsis "\n\n"]
+        for spec (items switches) {
+            parts @= append (move parts) \
+                (interpolate "  " (join-with spec.names ", "))
             when spec.label {
-                value @= (next)
-                when (
-                    or (== value nothing) (== value "--")
-                        (find-option switches value)
-                ) { fail (interpolate argument " expects " spec.label) }
+                parts @= append (move parts) (interpolate " " spec.label)
             }
-            values @= append (move values) (spec.key = (move value))
+            parts @= append (move parts) \
+                (interpolate "\t" spec.description "\n")
         }
-        when (not spec) {
-            when (and (not (== argument "-")) (starts-with argument "-")) {
-                fail (interpolate "unknown option " argument)
-            }
-            when (not (< position (length operands))) {
-                fail (interpolate "unexpected argument " (to-source argument))
-            }
-            slot     := operands.(position)
-            values   @= append (move values) (slot.key = (move argument))
-            position @= + position 1
+        for input (items operands) {
+            parts @= append (move parts) \
+                (interpolate "  " input.label "\t" input.description "\n")
         }
+        concat-text parts
     }
-}
-
-fun describe switches (List CliOption) operands (List CliOperand) \
-    synopsis String -> String {
-    parts := ["Usage: " synopsis "\n\n"]
-    for spec (items switches) {
-        parts @= append (move parts) (interpolate "  " (join-with spec.names ", "))
-        when spec.label { parts @= append (move parts) (interpolate " " spec.label) }
-        parts @= append (move parts) (interpolate "\t" spec.description "\n")
-    }
-    for input (items operands) {
-        parts @= append (move parts) (interpolate "  " input.label "\t" input.description "\n")
-    }
-    concat-text parts
-}
 
 parser-class := class CliParser [] {
-    switches (List CliOption), operands (List CliOperand)
+    switches (List CliOption)
+    operands (List CliOperand)
 }
 
 method parse-args self CliParser arguments (List String) {
@@ -130,17 +140,17 @@ fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
             fail "help is reserved by command-line"
         }
         when (one-of spec.key keys) {
-            fail (interpolate "duplicate command-line key " (to-source spec.key))
+            fail (
+                interpolate "duplicate command-line key " (to-source spec.key)
+            )
         }
         keys @= append (move keys) spec.key
         if (is spec CliOption) {
-            when (or (matches-option spec "--help") (matches-option spec "-h")) {
-                fail "--help and -h are reserved by command-line"
-            }
+            when (
+                or (matches-option spec "--help") (matches-option spec "-h")
+            ) { fail "--help and -h are reserved by command-line" }
             switches @= append (move switches) (move spec)
-        } else {
-            operands @= append (move operands) (move spec)
-        }
+        } else { operands @= append (move operands) (move spec) }
     }
     struct parser-class (
         record [
@@ -151,6 +161,8 @@ fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
 }
 
 command command-line block {
-    when (or (== (length block) 0) (not (== block.0 'do))) { ^ fail "command-line expects a block" }
+    when (or (== (length block) 0) (not (== block.0 'do))) {
+        ^ fail "command-line expects a block"
+    }
     `(std.Cligen.make-parser [~@(block-forms block)])
 }

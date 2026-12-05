@@ -4,44 +4,37 @@ use maindo.Html
 use handbook
 
 chapters := [
-    (Handbook.chapter "ui-system" "Build a UI" (Html.fragment {
-        p {
-            "Use "
-            code { "maindo.Ui" }
-            " to build a tree of widgets. A view reads your application state and returns the tree to draw. A driver measures text, presents the mounted tree, and supplies input. Keep state that must survive a redraw in shared references or in models such as "
-            code { "EditorState" }
-            " and "
-            code { "Disclosure" }
-            ". Create those models outside the view."
-        }
-        Handbook.subheading "ui-components" "Components, layout, and slots"
-        p {
-            "Declare reusable components with "
-            code { "ui.widget" }
-            ". Stack children with "
-            code { "ui.column" }
-            " or arrange them side by side with "
-            code { "ui.row" }
-            ". Use "
-            code { "ui.box" }
-            " for a leaf, or "
-            code { "ui.item" }
-            " to create a named node or add properties to an existing widget. Properties use "
-            code { "name = value" }
-            " syntax. Use "
-            code { "grow" }
-            " from "
-            code { "maindo.Layout" }
-            " to occupy available space. A child can be a widget, a list of widgets, or "
-            code { "nothing" }
-            "."
-        }
-        p {
-            "A slot is a closure that renders content when the receiving component calls it. Use "
-            code { "ui.slot (with { ... })" }
-            " for a zero-argument slot, or pass a lambda for a slot that receives an index or other value."
-        }
-        Handbook.example "use maindo.Ui as ui
+    (
+        Handbook.chapter "ui-system" "Build a UI" (
+            Html.fragment {
+                p {
+                    "Use ", code { "maindo.Ui" }
+                    " to build a tree of widgets. A view reads your application state and returns the tree to draw. A driver measures text, presents the mounted tree, and supplies input. Keep state that must survive a redraw in shared references or in models such as "
+                    code { "EditorState" }, " and ", code { "Disclosure" }
+                    ". Create those models outside the view."
+                }
+                Handbook.subheading "ui-components" \
+                    "Components, layout, and slots"
+                p {
+                    "Declare reusable components with "
+                    code { "ui.widget" }, ". Stack children with "
+                    code { "ui.column" }
+                    " or arrange them side by side with "
+                    code { "ui.row" }, ". Use ", code { "ui.box" }
+                    " for a leaf, or ", code { "ui.item" }
+                    " to create a named node or add properties to an existing widget. Properties use "
+                    code { "name = value" }, " syntax. Use ", code { "grow" }
+                    " from ", code { "maindo.Layout" }
+                    " to occupy available space. A child can be a widget, a list of widgets, or "
+                    code { "nothing" }, "."
+                }
+                p {
+                    "A slot is a closure that renders content when the receiving component calls it. Use "
+                    code { "ui.slot (with { ... })" }
+                    " for a zero-argument slot, or pass a lambda for a slot that receives an index or other value."
+                }
+                Handbook.example \
+                    "use maindo.Ui as ui
 use maindo.Ui import [Widget]
 use maindo.Layout import [grow]
 
@@ -60,26 +53,25 @@ tree := panel \"Status\" (ui.slot (with {
 }))
 assert (> (length tree.children) 0)
 "
-        p {
-            "Give repeated or reordered widgets stable IDs. Mounted keys include the parent path and widget identity. Use "
-            code { "mounted.key" }
-            " with the focus, lookup, and dispatch functions. A control ID such as "
-            code { "\"email\"" }
-            " is also available in its change payload."
-        }
-        Handbook.subheading "ui-controls" "Controls and editors"
-        p {
-            "Buttons and text links take an activation callback. Checkboxes and switches edit a shared Boolean. Text fields, multiline fields, and code editors edit a shared String. Pass a persistent "
-            code { "EditorState" }
-            " to keep selection and caret state. In the terminal, the focused editor shows the terminal’s own cursor at its caret, as Vim does: a bar where typing inserts text, or a block in a read-only editor. The cursor never shifts the text. Use "
-            code { "rope-editor" }
-            " with a "
-            code { "Rope" }
-            " for rope-backed text. Number fields support bounds and step sizes, and "
-            code { "int-number-field" }
-            " restricts editing to whole numbers."
-        }
-        Handbook.example "use maindo.Ui as ui
+                p {
+                    "Give repeated or reordered widgets stable IDs. Mounted keys include the parent path and widget identity. Use "
+                    code { "mounted.key" }
+                    " with the focus, lookup, and dispatch functions. A control ID such as "
+                    code { "\"email\"" }
+                    " is also available in its change payload."
+                }
+                Handbook.subheading "ui-controls" "Controls and editors"
+                p {
+                    "Buttons and text links take an activation callback. Checkboxes and switches edit a shared Boolean. Text fields, multiline fields, and code editors edit a shared String. Pass a persistent "
+                    code { "EditorState" }
+                    " to keep selection and caret state. In the terminal, the focused editor shows the terminal’s own cursor at its caret, as Vim does: a bar where typing inserts text, or a block in a read-only editor. The cursor never shifts the text. Use "
+                    code { "rope-editor" }, " with a ", code { "Rope" }
+                    " for rope-backed text. Number fields support bounds and step sizes, and "
+                    code { "int-number-field" }
+                    " restricts editing to whole numbers."
+                }
+                Handbook.example \
+                    "use maindo.Ui as ui
 
 enabled := &+ false
 text := &+ \"\"
@@ -97,16 +89,15 @@ form := ui.column {
 }
 assert (== (length form.children) 5)
 "
-        p {
-            "Use "
-            code { "tab-strip" }
-            " or "
-            code { "tabbed-view" }
-            " with a shared selected index. Use "
-            code { "multi-select" }
-            " with a shared list of selections. The date, time, duration, and calendar pickers each take their own persistent model."
-        }
-        Handbook.example "use maindo.Ui as ui
+                p {
+                    "Use ", code { "tab-strip" }, " or "
+                    code { "tabbed-view" }
+                    " with a shared selected index. Use "
+                    code { "multi-select" }
+                    " with a shared list of selections. The date, time, duration, and calendar pickers each take their own persistent model."
+                }
+                Handbook.example \
+                    "use maindo.Ui as ui
 
 tab := &+ 0
 members := &+ []
@@ -130,25 +121,21 @@ tree := ui.tabbed-view \"settings\" [\"Members\" \"Schedule\"] tab #index {
 }
 assert (> (length tree.children) 0)
 "
-        Handbook.subheading "ui-composites" "Lists, tables, charts, menus, and overlays"
-        p {
-            "Use "
-            code { "card" }
-            ", "
-            code { "section" }
-            ", "
-            code { "labeled" }
-            ", and "
-            code { "stat-card" }
-            " to structure a screen. A "
-            code { "scroll-panel" }
-            " renders rows by index using a shared offset. Use "
-            code { "scroll-area" }
-            " for arbitrary content or "
-            code { "scrollbar" }
-            " with a custom viewport."
-        }
-        Handbook.example "use maindo.Ui as ui
+                Handbook.subheading "ui-composites" \
+                    "Lists, tables, charts, menus, and overlays"
+                p {
+                    "Use ", code { "card" }, ", ", code { "section" }, ", "
+                    code { "labeled" }, ", and ", code { "stat-card" }
+                    " to structure a screen. A "
+                    code { "scroll-panel" }
+                    " renders rows by index using a shared offset. Use "
+                    code { "scroll-area" }
+                    " for arbitrary content or "
+                    code { "scrollbar" }
+                    " with a custom viewport."
+                }
+                Handbook.example \
+                    "use maindo.Ui as ui
 
 offset := &+ 0
 tree := ui.card \"Tasks\" {
@@ -160,25 +147,23 @@ tree := ui.card \"Tasks\" {
 }
 assert (> (length tree.children) 0)
 "
-        p {
-            "Use "
-            code { "data-table" }
-            " with column specifications, a cell callback, and shared sort and scroll state. Use "
-            code { "line-chart" }
-            " with one or more "
-            code { "ChartLine" }
-            " series. Menus take a "
-            code { "Disclosure" }
-            " and can contain action items, separators, and submenus."
-        }
-        p {
-            "Return "
-            code { "ui.popover anchor id width height dismiss body" }
-            " for an anchored overlay or "
-            code { "ui.dialog anchor id width height dismiss body" }
-            " for a centered modal. The body receives the available width and height. The dismiss callback should update the state that controls whether the overlay is present."
-        }
-        Handbook.example "use maindo.Ui as ui
+                p {
+                    "Use ", code { "data-table" }
+                    " with column specifications, a cell callback, and shared sort and scroll state. Use "
+                    code { "line-chart" }, " with one or more "
+                    code { "ChartLine" }, " series. Menus take a "
+                    code { "Disclosure" }
+                    " and can contain action items, separators, and submenus."
+                }
+                p {
+                    "Return "
+                    code { "ui.popover anchor id width height dismiss body" }
+                    " for an anchored overlay or "
+                    code { "ui.dialog anchor id width height dismiss body" }
+                    " for a centered modal. The body receives the available width and height. The dismiss callback should update the state that controls whether the overlay is present."
+                }
+                Handbook.example \
+                    "use maindo.Ui as ui
 
 sort := &+ (ui.TableSort)
 offset := &+ 0
@@ -192,7 +177,8 @@ tree := ui.column {
 }
 assert (== (length tree.children) 2)
 "
-        Handbook.example "use maindo.Ui as ui
+                Handbook.example \
+                    "use maindo.Ui as ui
 
 file-menu := (ui.Disclosure)
 confirm := &+ false
@@ -220,51 +206,53 @@ assert (== (view).overlay nothing)
 confirm @= true
 assert (not (== (view).overlay nothing))
 "
-        p {
-            "Run "
-            code { "bin/maindo --run examples/gallery.maindo" }
-            " to explore menus, tabbed cards, scrolling, pickers, editors, sortable tables, and a modal form. Run "
-            code { "bin/maindo --run examples/tui-demo.maindo" }
-            " for a smaller app with reusable components and slots."
-        }
-    }))
+                p {
+                    "Run "
+                    code { "bin/maindo --run examples/gallery.maindo" }
+                    " to explore menus, tabbed cards, scrolling, pickers, editors, sortable tables, and a modal form. Run "
+                    code { "bin/maindo --run examples/tui-demo.maindo" }
+                    " for a smaller app with reusable components and slots."
+                }
+            }
+        )
+    )
 
-    (Handbook.chapter "ui-events" "Handle UI events" (Html.fragment {
-        Handbook.subheading "ui-built-in-events" "Handle activation, changes, and input"
-        p {
-            "Use a control callback for an action local to a button or text link. Use "
-            code { "event KIND delivery { ... }" }
-            " inside a component or layout block to handle an event from that widget or its descendants. Use "
-            code { "ui.on kind action" }
-            " when you already have a callback, or omit the delivery argument when the handler needs no event data."
-        }
-        p {
-            "Use "
-            code { "ui.activated" }
-            " for activation and "
-            code { "ui.changed" }
-            " for edited values. "
-            code { "ui.change-payload delivery" }
-            " gives you the control ID and its new value. Use "
-            code { "ui.committed" }
-            " to handle submission. A text field commits on Enter. Multiline fields and code editors commit on Alt+Enter and when they lose focus, because Enter starts a new line. Editors use Emacs keys, which keymaps bind to named editor commands; pass "
-            code { "keymap" }
-            " to an editor to change them. For "
-            code { "ui.key-event" }
-            ", pointer events, and "
-            code { "ui.wheel-event" }
-            ", read "
-            code { "ui.input-payload delivery" }
-            " for the key name, text, coordinates, button, or scroll delta. Focus events carry the other widget’s key, available through "
-            code { "ui.key-payload" }
-            "."
-        }
-        p {
-            "Give a parent handler its own layout node when it needs to receive events from an interactive child. In the search component, the field handles Enter and emits "
-            code { "committed" }
-            ". Escape travels to the enclosing column, which clears the query."
-        }
-        Handbook.example "require std as s
+    (
+        Handbook.chapter "ui-events" "Handle UI events" (
+            Html.fragment {
+                Handbook.subheading "ui-built-in-events" \
+                    "Handle activation, changes, and input"
+                p {
+                    "Use a control callback for an action local to a button or text link. Use "
+                    code { "event KIND delivery { ... }" }
+                    " inside a component or layout block to handle an event from that widget or its descendants. Use "
+                    code { "ui.on kind action" }
+                    " when you already have a callback, or omit the delivery argument when the handler needs no event data."
+                }
+                p {
+                    "Use ", code { "ui.activated" }, " for activation and "
+                    code { "ui.changed" }, " for edited values. "
+                    code { "ui.change-payload delivery" }
+                    " gives you the control ID and its new value. Use "
+                    code { "ui.committed" }
+                    " to handle submission. A text field commits on Enter. Multiline fields and code editors commit on Alt+Enter and when they lose focus, because Enter starts a new line. Editors use Emacs keys, which keymaps bind to named editor commands; pass "
+                    code { "keymap" }
+                    " to an editor to change them. For "
+                    code { "ui.key-event" }, ", pointer events, and "
+                    code { "ui.wheel-event" }
+                    ", read "
+                    code { "ui.input-payload delivery" }
+                    " for the key name, text, coordinates, button, or scroll delta. Focus events carry the other widget’s key, available through "
+                    code { "ui.key-payload" }
+                    "."
+                }
+                p {
+                    "Give a parent handler its own layout node when it needs to receive events from an interactive child. In the search component, the field handles Enter and emits "
+                    code { "committed" }
+                    ". Escape travels to the enclosing column, which clears the query."
+                }
+                Handbook.example \
+                    "require std as s
 use s.Term as term
 use maindo.Tui as tui
 use maindo.Ui as ui
@@ -292,44 +280,41 @@ assert (== (@ submitted) \"maindo\")
 assert (ui.dispatch-input app (ui.key-input \"escape\"))
 assert (== (@ query) \"\")
 "
-        Handbook.subheading "ui-custom-events" "Declare and emit a typed event"
-        p {
-            "Put "
-            code { "emits TicketChosen [number Number]" }
-            " at the top level of a widget declaration. It creates the "
-            code { "TicketChosen" }
-            " payload type and the "
-            code { "event-TicketChosen" }
-            " event kind. Use "
-            code { "emits existing-kind" }
-            " to reuse a kind. Export the generated type and kind alongside the component if callers in another module need to handle the event."
-        }
-        p {
-            "From a control callback, pass "
-            code { "delivery.app" }
-            " and "
-            code { "delivery.current" }
-            " to "
-            code { "ui.emit-from" }
-            ". The source must be mounted and must declare the kind. Read a custom payload with "
-            code { "ui.payload" }
-            " and narrow it with "
-            code { "check-type" }
-            "."
-        }
-        p {
-            "Use "
-            code { "ui.define-event name" }
-            " to create an event kind separately, with an optional validator for its payload. Event names are labels. Keep and reuse the same kind value when you declare, emit, and handle an event."
-        }
-        p {
-            "Dispatch follows the mounted path toward the root. A matching handler consumes the event by default. Call "
-            code { "ui.reemit delivery" }
-            " to continue up that path. If you call "
-            code { "ui.set-payload" }
-            " first, the next handler sees the replacement. A new event emitted inside a handler starts at that handler’s parent. In the example, Enter activates the button, the middle component adds one to the event payload, and the page records the result."
-        }
-        Handbook.example "require std as s
+                Handbook.subheading "ui-custom-events" \
+                    "Declare and emit a typed event"
+                p {
+                    "Put "
+                    code { "emits TicketChosen [number Number]" }
+                    " at the top level of a widget declaration. It creates the "
+                    code { "TicketChosen" }, " payload type and the "
+                    code { "event-TicketChosen" }
+                    " event kind. Use "
+                    code { "emits existing-kind" }
+                    " to reuse a kind. Export the generated type and kind alongside the component if callers in another module need to handle the event."
+                }
+                p {
+                    "From a control callback, pass "
+                    code { "delivery.app" }, " and "
+                    code { "delivery.current" }
+                    " to ", code { "ui.emit-from" }
+                    ". The source must be mounted and must declare the kind. Read a custom payload with "
+                    code { "ui.payload" }, " and narrow it with "
+                    code { "check-type" }, "."
+                }
+                p {
+                    "Use "
+                    code { "ui.define-event name" }
+                    " to create an event kind separately, with an optional validator for its payload. Event names are labels. Keep and reuse the same kind value when you declare, emit, and handle an event."
+                }
+                p {
+                    "Dispatch follows the mounted path toward the root. A matching handler consumes the event by default. Call "
+                    code { "ui.reemit delivery" }
+                    " to continue up that path. If you call "
+                    code { "ui.set-payload" }
+                    " first, the next handler sees the replacement. A new event emitted inside a handler starts at that handler’s parent. In the example, Enter activates the button, the middle component adds one to the event payload, and the page records the result."
+                }
+                Handbook.example \
+                    "require std as s
 use s.Term as term
 use maindo.Tui as tui
 use maindo.Ui as ui
@@ -367,43 +352,46 @@ ui.set-focus app tree.children.0.children.0.key
 assert (ui.dispatch-input app (ui.key-input \"enter\"))
 echo (@ chosen)
 " "{\"stdout\": \"42\"}"
-        p {
-            "The delivery identifies the original source in "
-            "`delivery.source`, the handler’s current widget in "
-            "`delivery.current`, and the app in "
-            "`delivery.app`. Look up the handler’s mounted node with "
-            code { "ui.current-entry" }
-            ". Inspect "
-            code { "ui.event-log app" }
-            " before drawing the next frame to see which widgets were visited, which handled the event, and whether it was consumed. Use "
-            code { "ui.dispatch-input" }
-            " with "
-            code { "ui.key-input" }
-            " or "
-            code { "ui.pointer-input" }
-            " to exercise input routing in a test."
-        }
-    }))
+                p {
+                    "The delivery identifies the original source in "
+                    "`delivery.source`, the handler’s current widget in "
+                    "`delivery.current`, and the app in "
+                    "`delivery.app`. Look up the handler’s mounted node with "
+                    code { "ui.current-entry" }
+                    ". Inspect "
+                    code { "ui.event-log app" }
+                    " before drawing the next frame to see which widgets were visited, which handled the event, and whether it was consumed. Use "
+                    code { "ui.dispatch-input" }
+                    " with ", code { "ui.key-input" }, " or "
+                    code { "ui.pointer-input" }
+                    " to exercise input routing in a test."
+                }
+            }
+        )
+    )
 
-    (Handbook.chapter "tui-driver" "Run a terminal UI" (Html.fragment {
-        p {
-            "Use "
-            code { "maindo.Tui" }
-            " to render a UI in a terminal. "
-            code { "tui.run-terminal view" }
-            " manages raw mode, the alternate screen, mouse input, paste, and cleanup. Pass "
-            code { "quit-key" }
-            " to choose an exit key. Tab and Shift+Tab move focus. Enter and Space activate focused controls that leave those keys unhandled."
-        }
-        Handbook.subheading "tui-interactive" "Run an interactive counter"
-        p {
-            "Save this program as "
-            code { "counter.maindo" }
-            " and run "
-            code { "bin/maindo --run counter.maindo" }
-            ". Tab to the button and press Enter, or click it. Press Ctrl+Q to exit."
-        }
-        Handbook.snippet "maindo" "use maindo.Ui as ui
+    (
+        Handbook.chapter "tui-driver" "Run a terminal UI" (
+            Html.fragment {
+                p {
+                    "Use ", code { "maindo.Tui" }
+                    " to render a UI in a terminal. "
+                    code { "tui.run-terminal view" }
+                    " manages raw mode, the alternate screen, mouse input, paste, and cleanup. Pass "
+                    code { "quit-key" }
+                    " to choose an exit key. Tab and Shift+Tab move focus. Enter and Space activate focused controls that leave those keys unhandled."
+                }
+                Handbook.subheading "tui-interactive" \
+                    "Run an interactive counter"
+                p {
+                    "Save this program as "
+                    code { "counter.maindo" }
+                    " and run "
+                    code { "bin/maindo --run counter.maindo" }
+                    ". Tab to the button and press Enter, or click it. Press Ctrl+Q to exit."
+                }
+                Handbook.snippet "maindo" \
+                    "use maindo.Ui as ui
 use maindo.Tui as tui
 
 count := &+ 0
@@ -416,21 +404,22 @@ view := #{
 
 tui.run-terminal view (quit-key = \"ctrl-q\")
 "
-        Handbook.subheading "tui-testing" "Test drawing and input without a terminal"
-        p {
-            "For deterministic tests, construct a virtual terminal buffer and pass it to "
-            code { "tui.terminal-driver" }
-            ". Call "
-            code { "tui.draw" }
-            " for the initial frame. Use "
-            code { "tui.step" }
-            " to draw the supplied widget tree and process one queued input. To inspect the result of a handler, rebuild the view from the updated state and draw it again. Inspect "
-            code { "term.virtual-lines" }
-            " for the text or "
-            code { "term.virtual-snapshot" }
-            " for cell data."
-        }
-        Handbook.example "require std as s
+                Handbook.subheading "tui-testing" \
+                    "Test drawing and input without a terminal"
+                p {
+                    "For deterministic tests, construct a virtual terminal buffer and pass it to "
+                    code { "tui.terminal-driver" }
+                    ". Call ", code { "tui.draw" }
+                    " for the initial frame. Use "
+                    code { "tui.step" }
+                    " to draw the supplied widget tree and process one queued input. To inspect the result of a handler, rebuild the view from the updated state and draw it again. Inspect "
+                    code { "term.virtual-lines" }
+                    " for the text or "
+                    code { "term.virtual-snapshot" }
+                    " for cell data."
+                }
+                Handbook.example \
+                    "require std as s
 use s.Term as term
 use maindo.Ui as ui
 use maindo.Tui as tui
@@ -454,26 +443,21 @@ assert (tui.step driver app (view))
 tui.draw driver app (view)
 assert (starts-with (term.virtual-lines buffer).0 \"Count 1\")
 "
-        p {
-            "For a custom loop, call "
-            code { "tui.with-terminal-driver" }
-            " with a callback that receives the driver. You can call "
-            code { "tui.draw" }
-            " and "
-            code { "tui.step" }
-            " explicitly, or hand off to "
-            code { "tui.run" }
-            " with your own "
-            code { "Ui" }
-            " instance. Supply a zero-argument "
-            code { "base-style" }
-            " callback returning a terminal "
-            code { "Style" }
-            " or a "
-            code { "TerminalTheme" }
-            " to customize painting. The gallery demonstrates a complete theme and an app model with a "
-            code { "build-view" }
-            " method."
-        }
-    }))
+                p {
+                    "For a custom loop, call "
+                    code { "tui.with-terminal-driver" }
+                    " with a callback that receives the driver. You can call "
+                    code { "tui.draw" }, " and ", code { "tui.step" }
+                    " explicitly, or hand off to "
+                    code { "tui.run" }, " with your own ", code { "Ui" }
+                    " instance. Supply a zero-argument "
+                    code { "base-style" }
+                    " callback returning a terminal "
+                    code { "Style" }, " or a ", code { "TerminalTheme" }
+                    " to customize painting. The gallery demonstrates a complete theme and an app model with a "
+                    code { "build-view" }, " method."
+                }
+            }
+        )
+    )
 ]

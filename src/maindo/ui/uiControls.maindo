@@ -9,51 +9,74 @@ fun label text String (id String = "") -> Widget {
 }
 
 fun button id String text String action EventAction (tab-index Number = 0) -> Widget {
-    (Widget "button" (id = id) (text = text) (role = button-role) (focusable = true)
-        (tab-index = tab-index) (layout = (Node (padding = (Layout.Edges (Layout.px 0) (Layout.px 1) (Layout.px 0) (Layout.px 1)))))
-        (handlers = [(on activated action)]))
+    Widget "button" (id = id) (text = text) (role = button-role) \
+        (focusable = true) (tab-index = tab-index) (
+            layout = (
+                Node (
+                    padding = (
+                        Layout.Edges (Layout.px 0) (Layout.px 1) (Layout.px 0)
+                            (Layout.px 1)
+                    )
+                )
+            )
+        ) (handlers = [(on activated action)])
 }
 
 fun checkbox id String text String value &+Boolean (tab-index Number = 0) -> Widget {
-    face := if (@ value) "[x] " else "[ ] "
+    face   := if (@ value) "[x] " else "[ ] "
     toggle := #delivery {
-        value @= (not (@ value))
-        emit-from delivery.app delivery.current changed (record [id = id, value = (@ value)])
+        value @= not (@ value)
+        emit-from delivery.app delivery.current changed (
+            record [
+                id    = id
+                value = (@ value)
+            ]
+        )
         nothing
     }
-    (Widget "checkbox" (id = id) (text = (join-text face text)) (role = checkbox-role)
-        (focusable = true) (tab-index = tab-index) (emits = [changed]) (handlers = [(on activated toggle)]))
+    Widget "checkbox" (id = id) (text = (join-text face text)) \
+        (role = checkbox-role) (focusable = true) (tab-index = tab-index) \
+        (emits = [changed]) (handlers = [(on activated toggle)])
 }
 
 fun text-link id String text String action EventAction (tab-index Number = 0) -> Widget {
     item (button id text action tab-index) {
         layout = (Node)
-        role = text-role
+        role   = text-role
     }
 }
 
 fun switch id String text String value &+Boolean (tab-index Number = 0) -> Widget {
     item (checkbox id text value tab-index) {
-        text = (interpolate (if (@ value) "On  " else "Off ") text)
+        text = interpolate (if (@ value) "On  " else "Off ") text
     }
 }
 
 fun heading text String (level Number = 1) -> Widget {
-    item (label text) { role = (if (< level 4) heading-role else muted-role) }
+    item (label text) { role = if (< level 4) heading-role else muted-role }
 }
 
 fun body-text text String -> Widget { label text }
 fun caption text String -> Widget { item (label text) { role = muted-role } }
 fun overline text String -> Widget { caption text }
-fun badge text String -> Widget { item (label (interpolate " [" text "] ")) { role = badge-role } }
+fun badge text String -> Widget {
+    item (label (interpolate " [" text "] ")) { role = badge-role }
+}
 fun spacer (width Number = 1) (height Number = 1) -> Widget {
-    box { width = width, height = height }
+    box {
+        width  = width
+        height = height
+    }
 }
 
 fun notify-change delivery EventDelivery id String value Object {
-    emit-from delivery.app delivery.current changed (record [id = id, value = value])
+    emit-from delivery.app delivery.current changed (
+        record [
+            id    = id
+            value = value
+        ]
+    )
 }
-
 
 fun h1 text String -> Widget { heading text 1 }
 fun h2 text String -> Widget { heading text 2 }

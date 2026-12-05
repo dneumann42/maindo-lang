@@ -4,182 +4,194 @@ use maindo.Html
 use handbook
 
 chapters := [
-    (Handbook.chapter "overview" "Overview" (Html.fragment {
-        p {
-            "A value satisfies a classification when it meets its requirements. "
-            "For example, both a string and a list satisfy "
-            code { "Sized" }
-            " because each has an applicable "
-            code { "size" }
-            " method."
-        }
+    (
+        Handbook.chapter "overview" "Overview" (
+            Html.fragment {
+                p {
+                    "A value satisfies a classification when it meets its requirements. "
+                    "For example, both a string and a list satisfy "
+                    code { "Sized" }
+                    " because each has an applicable "
+                    code { "size" }, " method."
+                }
 
-        p {
-            "Maindo can transform code during compilation. A "
-            a { href = "#commands-and-syntax", "command" }
-            " can take its arguments as source expressions and return syntax that "
-            "replaces the call."
-        }
+                p {
+                    "Maindo can transform code during compilation. A "
+                    a {
+                        href = "#commands-and-syntax"
+                        "command"
+                    }
+                    " can take its arguments as source expressions and return syntax that "
+                    "replaces the call."
+                }
 
-        p {
-            "Each runnable example is a separate program unless it names files that "
-            "belong together."
-        }
-    }))
+                p {
+                    "Each runnable example is a separate program unless it names files that "
+                    "belong together."
+                }
+            }
+        )
+    )
 
-    (Handbook.chapter "build-and-run-your-first-program" "Build and run your first program" (Html.fragment {
-        p {
-            "From the repository root, run "
-            code { "make" }
-            " with a C++23 compiler and the LLVM 23, Clang, and LLD development libraries installed. Set "
-            code { "LLVM_CONFIG" }
-            " if llvm-config is outside your path."
-        }
+    (
+        Handbook.chapter "build-and-run-your-first-program"
+            "Build and run your first program" (
+                Html.fragment {
+                    p {
+                        "From the repository root, run "
+                        code { "make" }
+                        " with a C++23 compiler and the LLVM 23, Clang, and LLD development libraries installed. Set "
+                        code { "LLVM_CONFIG" }
+                        " if llvm-config is outside your path."
+                    }
 
-        p {
-            "Save the following program as "
-            code { "hello.maindo" }
-            ", then run it with the command below."
-        }
+                    p {
+                        "Save the following program as "
+                        code { "hello.maindo" }
+                        ", then run it with the command below."
+                    }
 
-        Handbook.example "name := \"Ada\"
+                    Handbook.example \
+                        "name := \"Ada\"
 echo \"Hello, \" name \"!\"
 " "{\"stdout\": \"Hello, Ada!\"}"
 
-        Handbook.snippet "sh" "bin/maindo --run hello.maindo
+                    Handbook.snippet "sh" \
+                        "bin/maindo --run hello.maindo
 # Hello, Ada!
 "
 
-        p {
-            "With "
-            code { "--run" }
-            ", Maindo generates LLVM IR, builds an executable in-process, and runs it. "
-            "Use "
-            code { "-o hello" }
-            " to save the executable, "
-            code { "--emit-ir hello.ll" }
-            " to save the IR, or "
-            code { "--keep-ir" }
-            " to keep the generated IR under "
-            code { ".maindocache" }
-            ". To inspect the parsed program, use "
-            code { "--ast" }
-            "."
-        }
+                    p {
+                        "With ", code { "--run" }
+                        ", Maindo generates LLVM IR, builds an executable in-process, and runs it. "
+                        "Use ", code { "-o hello" }
+                        " to save the executable, "
+                        code { "--emit-ir hello.ll" }
+                        " to save the IR, or ", code { "--keep-ir" }
+                        " to keep the generated IR under "
+                        code { ".maindocache" }
+                        ". To inspect the parsed program, use "
+                        code { "--ast" }, "."
+                    }
 
-        p {
-            "If you leave off "
-            code { "--run" }
-            ", "
-            code { "-o" }
-            ", and "
-            code { "--emit-ir" }
-            ", the compiler writes LLVM IR to standard output. You can pass "
-            code { "-" }
-            " as the filename to read Maindo source from standard input. For a build "
-            "without the compiler components used by dynamic "
-            code { "read" }
-            " and "
-            code { "eval" }
-            ", add "
-            code { "--no-eval" }
-            "."
-        }
+                    p {
+                        "If you leave off ", code { "--run" }, ", "
+                        code { "-o" }, ", and ", code { "--emit-ir" }
+                        ", the compiler writes LLVM IR to standard output. You can pass "
+                        code { "-" }
+                        " as the filename to read Maindo source from standard input. For a build "
+                        "without the compiler components used by dynamic "
+                        code { "read" }, " and ", code { "eval" }, ", add "
+                        code { "--no-eval" }, "."
+                    }
 
-        p {
-            "Maindo’s CLI is written in Maindo. Its source and the bundled library "
-            "modules live in "
-            code { "src/maindo/" }
-            ". See "
-            a { href = "#declare-a-command-line", "command-line declarations" }
-            " for the "
-            code { "std.Cligen" }
-            " parser it uses."
-        }
-    }))
-
-    (Handbook.chapter "quick-reference" "Quick reference" (Html.fragment {
-        div {
-            class = "table-scroll"
-            table {
-                thead {
-                    tr {
-                        th { "Task" }
-                        th { "Maindo" }
+                    p {
+                        "Maindo’s CLI is written in Maindo. Its source and the bundled library "
+                        "modules live in ", code { "src/maindo/" }, ". See "
+                        a {
+                            href = "#declare-a-command-line"
+                            "command-line declarations"
+                        }
+                        " for the ", code { "std.Cligen" }, " parser it uses."
                     }
                 }
-                tbody {
-                    tr {
-                        td { "Add two numbers" }
-                        td { code { "+ 20 22" } }
-                    }
-                    tr {
-                        td { "Nest a call" }
-                        td { code { "echo (+ 20 22)" } }
-                    }
-                    tr {
-                        td { "Call with no arguments" }
-                        td { code { "(args)" } }
-                    }
-                    tr {
-                        td { "Bind or update a name" }
-                        td { code { "total := 42" }, ", then ", code { "total @= + total 1" } }
-                    }
-                    tr {
-                        td { "Read a list element" }
-                        td { code { "values.0" } }
-                    }
-                    tr {
-                        td { "Read a record field" }
-                        td { code { "person.name" } }
-                    }
-                    tr {
-                        td { "Branch and return a value" }
-                        td { code { "if ready \"go\" else \"wait\"" } }
-                    }
-                    tr {
-                        td { "Declare a closure" }
-                        td { code { "#n { * n 2 }" } }
-                    }
-                    tr {
-                        td { "Give a parameter a default" }
-                        td { code { "fun add n (step Number = 1) { + n step }" } }
-                    }
-                    tr {
-                        td { "Return early" }
-                        td { code { "^ result" } }
-                    }
-                    tr {
-                        td { "Borrow and dereference" }
-                        td { code { "alias := & total" }, ", then ", code { "@ alias" } }
-                    }
-                    tr {
-                        td { "Write through a reference" }
-                        td { code { "@= alias 42" } }
-                    }
-                    tr {
-                        td { "Keep source as data" }
-                        td { code { "quote (+ 20 22)" } }
-                    }
-                    tr {
-                        td { "Load a bundled module" }
-                        td {
-                            code { "use maindo.Html" }
-                            ", then use qualified names such as "
-                            code { "Html.tag" }
+            )
+    )
+
+    (
+        Handbook.chapter "quick-reference" "Quick reference" (
+            Html.fragment {
+                div {
+                    class = "table-scroll"
+                    table {
+                        thead { tr { th { "Task" }, th { "Maindo" } } }
+                        tbody {
+                            tr {
+                                td { "Add two numbers" }
+                                td { code { "+ 20 22" } }
+                            }
+                            tr {
+                                td { "Nest a call" }
+                                td { code { "echo (+ 20 22)" } }
+                            }
+                            tr {
+                                td { "Call with no arguments" }
+                                td { code { "(args)" } }
+                            }
+                            tr {
+                                td { "Bind or update a name" }
+                                td {
+                                    code { "total := 42" }, ", then "
+                                    code { "total @= + total 1" }
+                                }
+                            }
+                            tr {
+                                td { "Read a list element" }
+                                td { code { "values.0" } }
+                            }
+                            tr {
+                                td { "Read a record field" }
+                                td { code { "person.name" } }
+                            }
+                            tr {
+                                td { "Branch and return a value" }
+                                td { code { "if ready \"go\" else \"wait\"" } }
+                            }
+                            tr {
+                                td { "Declare a closure" }
+                                td { code { "#n { * n 2 }" } }
+                            }
+                            tr {
+                                td { "Give a parameter a default" }
+                                td {
+                                    code {
+                                        "fun add n (step Number = 1) { + n step }"
+                                    }
+                                }
+                            }
+                            tr {
+                                td { "Return early" }
+                                td { code { "^ result" } }
+                            }
+                            tr {
+                                td { "Borrow and dereference" }
+                                td {
+                                    code { "alias := & total" }
+                                    ", then ", code { "@ alias" }
+                                }
+                            }
+                            tr {
+                                td { "Write through a reference" }
+                                td { code { "@= alias 42" } }
+                            }
+                            tr {
+                                td { "Keep source as data" }
+                                td { code { "quote (+ 20 22)" } }
+                            }
+                            tr {
+                                td { "Load a bundled module" }
+                                td {
+                                    code { "use maindo.Html" }
+                                    ", then use qualified names such as "
+                                    code { "Html.tag" }
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        p {
-            "A newline or comma separates forms. A backslash continues a line. A "
-            "semicolon starts a comment. See the "
-            a { href = "#grammar", "surface grammar" }
-            " for the complete syntax and "
-            a { href = "#compiler-tools-and-repl", "compiler tools" }
-            " for command-line switches."
-        }
-    }))
+                p {
+                    "A newline or comma separates forms. A backslash continues a line. A "
+                    "semicolon starts a comment. See the "
+                    a { href = "#grammar", "surface grammar" }
+                    " for the complete syntax and "
+                    a {
+                        href = "#compiler-tools-and-repl"
+                        "compiler tools"
+                    }
+                    " for command-line switches."
+                }
+            }
+        )
+    )
 ]

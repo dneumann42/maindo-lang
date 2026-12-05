@@ -1,17 +1,14 @@
-first := items [false 0 42]
+first  := items [false 0 42]
 second := items [9]
 assert (== (first) false)
-assert (== (second) 9)
-assert (== (first) 0)
+assert (== (second) 9), assert (== (first) 0)
 assert (== (second) nothing)
 assert (== (first) 42)
 assert (== (first) nothing)
 assert (== (first) nothing)
 empty := items []
 assert (== (empty) nothing)
-next := range -2 1
-assert (== (next) -2)
-assert (== (next) -1)
+next := range -2 1, assert (== (next) -2), assert (== (next) -1)
 assert (== (next) 0)
 assert (== (next) nothing)
 assert (== (next) nothing)

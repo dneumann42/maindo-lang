@@ -53,41 +53,38 @@ struct EditorState [
 
 ; What an editor command acts on.
 struct EditorContext [
-    delivery EventDelivery
-    id String
-    value &+String
-    state EditorState
-    rows Number
-    read-only Boolean
-    input Input
+    delivery EventDelivery, id String, value &+String, state EditorState
+    rows Number, read-only Boolean, input Input
 ]
 
 ; A named command. A command that writes does nothing in a read-only
 ; editor. A motion command extends the selection when Shift is held.
-struct EditorCommand [name String run (EditorContext Number -> Object) writes Boolean motion Boolean]
+struct EditorCommand [
+    name String run (EditorContext Number -> Object) writes Boolean motion \
+        Boolean
+]
 
 ; A key's command that no editor command defines. The editor emits it, so
 ; the enclosing widgets can run it.
 struct EditorCommandRequest [name String argument Number context EditorContext]
 
-committed := define-event "Committed"
+committed      := define-event "Committed"
 editor-command := define-event "EditorCommand"
 
 editor-commands (List EditorCommand) := []
 
-fun define-editor-command name String run (EditorContext Number -> Object) (writes Boolean = false) (motion Boolean = false) -> Nothing {
-    kept (List EditorCommand) := []
-    for entry (items editor-commands) {
-        unless (== entry.name name) { kept @= append kept entry }
+fun define-editor-command name String run (EditorContext Number -> Object) \
+    (writes Boolean = false) (motion Boolean = false) -> Nothing {
+        kept (List EditorCommand) := []
+        for entry (items editor-commands) {
+            unless (== entry.name name) { kept @= append kept entry }
+        }
+        editor-commands @= append kept (EditorCommand name run writes motion)
+        nothing
     }
-    editor-commands @= append kept (EditorCommand name run writes motion)
-    nothing
-}
 
 fun find-editor-command name String -> (| EditorCommand Nothing) {
-    for entry (items editor-commands) {
-        when (== entry.name name) { ^ entry }
-    }
+    for entry (items editor-commands) { when (== entry.name name) { ^ entry } }
     nothing
 }
 
@@ -103,18 +100,22 @@ fun editor-command-names -> (List String) {
 
 fun line-start text String caret Number -> Number {
     all := characters text
-    while (and (> caret 0) (not (== all.(- caret 1) (char "\n")))) { caret -= 1 }
+    while (and (> caret 0) (not (== all.(- caret 1) (char "\n")))) {
+        caret -= 1
+    }
     caret
 }
 
 fun line-end text String caret Number -> Number {
     all := characters text
-    while (and (< caret (length all)) (not (== all.(caret) (char "\n")))) { caret += 1 }
+    while (and (< caret (length all)) (not (== all.(caret) (char "\n")))) {
+        caret += 1
+    }
     caret
 }
 
 fun vertical-caret text String caret Number direction Number -> Number {
-    start := line-start text caret
+    start  := line-start text caret
     column := - caret start
     if (< direction 0) {
         when (== start 0) { ^ caret }
@@ -158,17 +159,29 @@ fun line-index all (List Char) p Number -> Number {
 
 fun word-char character Char -> Boolean {
     code := codepoint character
-    or (and (>= code 48) (<= code 57)) (and (>= code 65) (<= code 90)) (and (>= code 97) (<= code 122)) \
-        (== code 95) (>= code 128)
+    or (and (>= code 48) (<= code 57)) (and (>= code 65) (<= code 90)) \
+        (and (>= code 97) (<= code 122)) (== code 95) (>= code 128)
 }
 
-fun blank-char character Char -> Boolean { or (== character (char " ")) (== character (char "\t")) }
-fun space-char character Char -> Boolean { or (blank-char character) (== character (char "\n")) (== (codepoint character) 13) }
-fun opener character Char -> Boolean { one-of (codepoint character) [40 91 123] }
-fun closer character Char -> Boolean { one-of (codepoint character) [41 93 125] }
+fun blank-char character Char -> Boolean {
+    or (== character (char " ")) (== character (char "\t"))
+}
+fun space-char character Char -> Boolean {
+    or (blank-char character) (== character (char "\n")) \
+        (== (codepoint character) 13)
+}
+fun opener character Char -> Boolean {
+    one-of (codepoint character) [40 91 123]
+}
+fun closer character Char -> Boolean {
+    one-of (codepoint character) [41 93 125]
+}
 fun quote-char character Char -> Boolean { == (codepoint character) 34 }
 fun symbol-char character Char -> Boolean {
-    not (or (space-char character) (opener character) (closer character) (quote-char character))
+    not (
+        or (space-char character) (opener character) (closer character)
+            (quote-char character)
+    )
 }
 
 fun blank-line-at all (List Char) start Number -> Boolean {
@@ -198,7 +211,8 @@ fun backward-word-from all (List Char) p Number -> Number {
 ; The position n words away, backward for a negative n.
 fun word-steps all (List Char) p Number n Number -> Number {
     for index (range 0 (magnitude n)) {
-        p @= (if (< n 0) (backward-word-from all p) else (forward-word-from all p))
+        p @= if (< n 0) (backward-word-from all p) else \
+            (forward-word-from all p)
     }
     p
 }
@@ -211,7 +225,9 @@ fun clamp-offset value Number low Number high Number -> Number {
 
 fun paragraph-forward all (List Char) p Number -> Number {
     line := start-of-line all p
-    while (and (< line (length all)) (blank-line-at all line)) { line @= next-line-start all line }
+    while (and (< line (length all)) (blank-line-at all line)) {
+        line @= next-line-start all line
+    }
     while (and (< line (length all)) (not (blank-line-at all line))) {
         next := next-line-start all line
         when (== next line) { ^ length all }
@@ -222,10 +238,12 @@ fun paragraph-forward all (List Char) p Number -> Number {
 
 fun paragraph-backward all (List Char) p Number -> Number {
     line := start-of-line all p
-    while (and (> line 0) (blank-line-at all line)) { line @= previous-line-start all line }
-    while (and (> line 0) (not (blank-line-at all (previous-line-start all line)))) {
+    while (and (> line 0) (blank-line-at all line)) {
         line @= previous-line-start all line
     }
+    while (
+        and (> line 0) (not (blank-line-at all (previous-line-start all line)))
+    ) { line @= previous-line-start all line }
     if (> line 0) (previous-line-start all line) else 0
 }
 
@@ -245,18 +263,14 @@ fun list-end all (List Char) p Number -> Number {
     while (< p (length all)) {
         current := all.(p)
         cond {
-            (quote-char current) = { p @= string-end all p }
+            (quote-char current)        = { p @= string-end all p }
             (== (codepoint current) 59) = { p @= end-of-line all p }
-            (opener current) = {
-                depth += 1
-                p += 1
-            }
-            (closer current) = {
-                depth -= 1
-                p += 1
+            (opener current)            = { depth += 1, p += 1 }
+            (closer current)            = {
+                depth -= 1, p += 1
                 when (<= depth 0) { ^ p }
             }
-            true = { p += 1 }
+            true                        = { p += 1 }
         }
     }
     length all
@@ -265,8 +279,7 @@ fun list-end all (List Char) p Number -> Number {
 fun list-start all (List Char) p Number -> Number {
     depth := 0
     while (> p 0) {
-        p -= 1
-        current := all.(p)
+        p -= 1, current := all.(p)
         when (closer current) { depth += 1 }
         when (opener current) {
             depth -= 1
@@ -281,10 +294,10 @@ fun sexp-forward all (List Char) p Number -> Number {
     when (>= p (length all)) { ^ length all }
     current := all.(p)
     cond {
-        (opener current) = (list-end all p)
-        (quote-char current) = (string-end all p)
-        (closer current) = p
-        true = {
+        (opener current)     = list-end all p
+        (quote-char current) = string-end all p
+        (closer current)     = p
+        true                 = {
             while (and (< p (length all)) (symbol-char all.(p))) { p += 1 }
             p
         }
@@ -296,14 +309,14 @@ fun sexp-backward all (List Char) p Number -> Number {
     when (== p 0) { ^ 0 }
     current := all.(- p 1)
     cond {
-        (closer current) = (list-start all p)
+        (closer current)     = list-start all p
         (quote-char current) = {
             p -= 1
             while (and (> p 0) (not (quote-char all.(- p 1)))) { p -= 1 }
             LayoutResolve.larger 0 (- p 1)
         }
-        (opener current) = p
-        true = {
+        (opener current)     = p
+        true                 = {
             while (and (> p 0) (symbol-char all.(- p 1))) { p -= 1 }
             p
         }
@@ -312,7 +325,7 @@ fun sexp-backward all (List Char) p Number -> Number {
 
 fun sexp-steps all (List Char) p Number n Number -> Number {
     for index (range 0 (magnitude n)) {
-        p @= (if (< n 0) (sexp-backward all p) else (sexp-forward all p))
+        p @= if (< n 0) (sexp-backward all p) else (sexp-forward all p)
     }
     p
 }
@@ -321,8 +334,7 @@ fun sexp-steps all (List Char) p Number n Number -> Number {
 fun enclosing-start all (List Char) p Number -> Number {
     depth := 0
     while (> p 0) {
-        p -= 1
-        current := all.(p)
+        p -= 1, current := all.(p)
         when (closer current) { depth += 1 }
         when (opener current) {
             when (== depth 0) { ^ p }
@@ -343,7 +355,8 @@ fun capitalize-text text String -> String {
     for character (items (characters text)) {
         piece := concat-text [character]
         if (word-char character) {
-            parts @= append parts (if first (uppercase piece) else (lowercase piece))
+            parts @= append parts \
+                (if first (uppercase piece) else (lowercase piece))
             first @= false
         } else {
             parts @= append parts piece
@@ -359,25 +372,27 @@ fun capitalize-text text String -> String {
 
 fun editor-caret state EditorState text String -> Number {
     caret := @ state.caret
-    if (< caret 0) (length text) else (LayoutResolve.smaller caret (length text))
+    if (< caret 0) (length text) else \
+        (LayoutResolve.smaller caret (length text))
 }
 
 fun editor-anchor state EditorState text String -> Number {
     anchor := @ state.anchor
-    if (< anchor 0) (editor-caret state text) else (LayoutResolve.smaller anchor (length text))
+    if (< anchor 0) (editor-caret state text) else \
+        (LayoutResolve.smaller anchor (length text))
 }
 
 ; Place the caret and the anchor. The selection runs between them.
 fun select-text state EditorState caret Number anchor Number {
-    state.caret @= caret
-    state.anchor @= anchor
+    state.caret @= caret, state.anchor @= anchor
     state.mark-active @= false
     state.shift-selection @= false
     nothing
 }
 
 fun region-active state EditorState text String -> Boolean {
-    or (@ state.mark-active) (not (== (editor-anchor state text) (editor-caret state text)))
+    or (@ state.mark-active) \
+        (not (== (editor-anchor state text) (editor-caret state text)))
 }
 
 fun region-start state EditorState text String -> Number {
@@ -389,48 +404,57 @@ fun region-end state EditorState text String -> Number {
 }
 
 fun snapshot-edit state EditorState text String -> Edit {
-    record [text = text, caret = (editor-caret state text), anchor = (editor-anchor state text)]
+    record [
+        text   = text
+        caret  = (editor-caret state text)
+        anchor = (editor-anchor state text)
+    ]
 }
 
-fun restore-edit state EditorState value &+String from (&+ (List Edit)) into (&+ (List Edit)) -> Boolean {
-    history := @ from
-    when (== (length history) 0) { ^ false }
-    prior := history.0
-    into @= (insert-at (@ into) 0 (snapshot-edit state (@ value)))
-    from @= (tail history)
-    value @= prior.text
-    select-text state prior.caret prior.anchor
-    true
-}
+fun restore-edit state EditorState value &+String from (&+ (List Edit)) into \
+    (&+ (List Edit)) -> Boolean {
+        history := @ from
+        when (== (length history) 0) { ^ false }
+        prior := history.0
+        into @= insert-at (@ into) 0 (snapshot-edit state (@ value))
+        from @= tail history, value @= prior.text
+        select-text state prior.caret prior.anchor
+        true
+    }
 
 ; Replace the text from start to end with insert and put the caret after it.
 ; A run of typed characters undoes as one step, as in Emacs.
-fun replace-selection value &+String state EditorState start Number end Number insert String {
-    text := @ value
-    next := interpolate (slice-text text 0 start) insert (slice-text text end)
-    when (not (== next text)) {
-        typing := and (== (@ state.this-command) "self-insert-command") (== (@ state.last-command) "self-insert-command")
-        if (and typing (< (@ state.undo-run) 20) (> (length (@ state.undo)) 0)) {
-            state.undo-run @= (+ (@ state.undo-run) 1)
-        } else {
-            state.undo @= (insert-at (@ state.undo) 0 (snapshot-edit state text))
-            state.undo-run @= 1
+fun replace-selection value &+String state EditorState start Number end \
+    Number insert String {
+        text := @ value
+        next := interpolate (slice-text text 0 start) insert \
+            (slice-text text end)
+        when (not (== next text)) {
+            typing := and (== (@ state.this-command) "self-insert-command") \
+                (== (@ state.last-command) "self-insert-command")
+            if (
+                and typing (< (@ state.undo-run) 20)
+                    (> (length (@ state.undo)) 0)
+            ) { state.undo-run @= + (@ state.undo-run) 1 } else {
+                state.undo @= insert-at (@ state.undo) 0 \
+                    (snapshot-edit state text)
+                state.undo-run @= 1
+            }
+            state.redo @= [], value @= next
         }
-        state.redo @= []
-        value @= next
+        caret := + start (length insert)
+        select-text state caret caret
     }
-    caret := + start (length insert)
-    select-text state caret caret
-}
 
 ; Move the caret. An active region keeps its anchor.
 fun move-point ctx EditorContext target Number -> Nothing {
-    state := ctx.state
-    text := @ ctx.value
+    state  := ctx.state
+    text   := @ ctx.value
     anchor := editor-anchor state text
-    next := clamp-offset target 0 (length text)
+    next   := clamp-offset target 0 (length text)
     state.caret @= next
-    state.anchor @= (if (or (@ state.mark-active) (@ state.shift-selection)) anchor else next)
+    state.anchor @= if (or (@ state.mark-active) (@ state.shift-selection)) \
+        anchor else next
     nothing
 }
 
@@ -446,7 +470,7 @@ fun edit ctx EditorContext start Number end Number insert String -> Nothing {
 
 ; Insert text at the caret, replacing an active region.
 fun insert-text ctx EditorContext insert String -> Nothing {
-    text := @ ctx.value
+    text  := @ ctx.value
     state := ctx.state
     if (region-active state text) {
         edit ctx (region-start state text) (region-end state text) insert
@@ -461,8 +485,11 @@ fun paste-text text String rows Number -> String {
 }
 
 fun printable-input input Input -> Boolean {
-    or (== input.name "space") (and (== input.name input.text) (> (length input.text) 0)
-        (>= (codepoint input.text.0) 32) (not (== (codepoint input.text.0) 127)))
+    or (== input.name "space") (
+        and (== input.name input.text) (> (length input.text) 0)
+            (>= (codepoint input.text.0) 32)
+            (not (== (codepoint input.text.0) 127))
+    )
 }
 
 fun explicit-argument ctx EditorContext -> Boolean { @ ctx.state.explicit }
@@ -476,8 +503,12 @@ kill-ring (List String) := []
 kill-index := 0
 
 fun push-kill ctx EditorContext text String forward Boolean -> Nothing {
-    if (and (== (@ ctx.state.last-command) "kill-region") (> (length kill-ring) 0)) {
-        merged := if forward (join-text kill-ring.0 text) else (join-text text kill-ring.0)
+    if (
+        and (== (@ ctx.state.last-command) "kill-region")
+            (> (length kill-ring) 0)
+    ) {
+        merged := if forward (join-text kill-ring.0 text) else \
+            (join-text text kill-ring.0)
         kill-ring @= replace-at kill-ring 0 merged
     } else {
         kill-ring @= insert-at kill-ring 0 text
@@ -494,33 +525,33 @@ fun kill-text ctx EditorContext start Number end Number forward Boolean -> Nothi
     push-kill ctx (slice-text (@ ctx.value) start end) forward
     if ctx.read-only {
         editor-message ctx "Text is read-only, but it was copied"
-    } else {
-        edit ctx start end ""
-    }
+    } else { edit ctx start end "" }
     ctx.state.this-command @= "kill-region"
     nothing
 }
 
 fun current-kill offset Number -> String {
     when (== (length kill-ring) 0) { ^ "" }
-    kill-index @= (% (+ kill-index offset) (length kill-ring))
-    when (< kill-index 0) { kill-index @= (+ kill-index (length kill-ring)) }
+    kill-index @= % (+ kill-index offset) (length kill-ring)
+    when (< kill-index 0) { kill-index @= + kill-index (length kill-ring) }
     kill-ring.(kill-index)
 }
 
 ; The region to act on: the active region, or the text between the caret
 ; and the mark.
 fun command-region ctx EditorContext -> (| (List Number) Nothing) {
-    text := @ ctx.value
+    text  := @ ctx.value
     state := ctx.state
-    when (region-active state text) { ^ [(region-start state text) (region-end state text)] }
+    when (region-active state text) {
+        ^ [(region-start state text) (region-end state text)]
+    }
     mark := @ state.mark
     when (< mark 0) {
         editor-message ctx "The mark is not set now, so there is no region"
         ^ nothing
     }
     caret := editor-caret state text
-    end := LayoutResolve.smaller mark (length text)
+    end   := LayoutResolve.smaller mark (length text)
     [(LayoutResolve.smaller caret end) (LayoutResolve.larger caret end)]
 }
 
@@ -528,13 +559,11 @@ fun deactivate-mark state EditorState text String -> Nothing {
     caret := editor-caret state text
     state.mark-active @= false
     state.shift-selection @= false
-    state.anchor @= caret
-    nothing
+    state.anchor @= caret, nothing
 }
 
 fun set-mark-at state EditorState position Number active Boolean -> Nothing {
-    state.mark @= position
-    state.anchor @= position
+    state.mark @= position, state.anchor @= position
     state.mark-active @= active
     nothing
 }
@@ -546,42 +575,51 @@ fun set-mark-at state EditorState position Number active Boolean -> Nothing {
 ; The first visible line. It stays put until the caret leaves the rows.
 fun editor-scroll text String state EditorState rows Number -> Number {
     caret := editor-caret state text
-    line := - (length (split-text (slice-text text 0 caret) "\n")) 1
+    line  := - (length (split-text (slice-text text 0 caret) "\n")) 1
     count := length (split-text text "\n")
-    top := @ state.top
+    top   := @ state.top
     when (< top 0) { top @= LayoutResolve.larger 0 (- line (- rows 1)) }
     when (> top line) { top @= line }
-    when (<= (+ top rows) line) { top @= (- line (- rows 1)) }
-    top @= LayoutResolve.larger 0 (LayoutResolve.smaller top (LayoutResolve.larger line (- count rows)))
-    state.top @= top
-    top
+    when (<= (+ top rows) line) { top @= - line (- rows 1) }
+    top @= LayoutResolve.larger 0 \
+        (LayoutResolve.smaller top (LayoutResolve.larger line (- count rows)))
+    state.top @= top, top
 }
 
 fun line-move ctx EditorContext n Number -> Nothing {
-    state := ctx.state
-    text := @ ctx.value
-    all := characters text
-    caret := editor-caret state text
-    start := start-of-line all caret
-    vertical := one-of (@ state.last-command) ["next-line" "previous-line" "scroll-up-command" "scroll-down-command"]
-    goal := if (and vertical (>= (@ state.goal-column) 0)) (@ state.goal-column) else (- caret start)
+    state    := ctx.state
+    text     := @ ctx.value
+    all      := characters text
+    caret    := editor-caret state text
+    start    := start-of-line all caret
+    vertical := one-of (@ state.last-command) [
+        "next-line" "previous-line" "scroll-up-command" "scroll-down-command"
+    ]
+    goal     := if (and vertical (>= (@ state.goal-column) 0)) \
+        (@ state.goal-column) else (- caret start)
     state.goal-column @= goal
-    line := start
+    line  := start
     moved := 0
     while (< moved (magnitude n)) {
-        next := if (> n 0) (next-line-start all line) else (previous-line-start all line)
-        if (or (== next line) (and (> n 0) (== next (length all)) (== (end-of-line all line) (length all)))) {
-            moved @= (magnitude n)
-            editor-message ctx (if (> n 0) "End of buffer" else "Beginning of buffer")
-        } else {
-            line @= next
-            moved += 1
-        }
+        next := if (> n 0) (next-line-start all line) else \
+            (previous-line-start all line)
+        if (
+            or (== next line) (
+                and (> n 0) (== next (length all))
+                    (== (end-of-line all line) (length all))
+            )
+        ) {
+            moved @= magnitude n
+            editor-message ctx \
+                (if (> n 0) "End of buffer" else "Beginning of buffer")
+        } else { line @= next, moved += 1 }
     }
     move-point ctx (LayoutResolve.smaller (+ line goal) (end-of-line all line))
 }
 
-fun scroll-lines ctx EditorContext -> Number { LayoutResolve.larger 1 (- ctx.rows 2) }
+fun scroll-lines ctx EditorContext -> Number {
+    LayoutResolve.larger 1 (- ctx.rows 2)
+}
 
 ; ---------------------------------------------------------------------------
 ; Indentation and comments
@@ -592,14 +630,15 @@ indent-width := 4
 ; The lines from the one holding start to the one holding end, as the start
 ; of the first and the end of the last.
 fun line-span all (List Char) start Number end Number -> (List Number) {
-    last := if (and (> end start) (== all.(- end 1) (char "\n"))) (- end 1) else end
+    last := if (and (> end start) (== all.(- end 1) (char "\n"))) (- end 1) \
+        else end
     [(start-of-line all start) (end-of-line all last)]
 }
 
 fun selected-lines ctx EditorContext -> (List Number) {
-    text := @ ctx.value
+    text  := @ ctx.value
     state := ctx.state
-    all := characters text
+    all   := characters text
     if (region-active state text) {
         line-span all (region-start state text) (region-end state text)
     } else {
@@ -609,22 +648,30 @@ fun selected-lines ctx EditorContext -> (List Number) {
 }
 
 fun shift-line line String amount Number -> String {
-    when (> amount 0) { ^ if (== (trim-text line) "") line else (join-text (repeat-text " " amount) line) }
+    when (> amount 0) {
+        ^ if (== (trim-text line) "") line else \
+            (join-text (repeat-text " " amount) line)
+    }
     all := characters line
-    when (and (> (length all) 0) (== all.0 (char "\t"))) { ^ slice-text line 1 }
+    when (and (> (length all) 0) (== all.0 (char "\t"))) {
+        ^ slice-text line 1
+    }
     count := 0
-    while (and (< count (magnitude amount)) (< count (length all)) (== all.(count) (char " "))) { count += 1 }
+    while (
+        and (< count (magnitude amount)) (< count (length all))
+            (== all.(count) (char " "))
+    ) { count += 1 }
     slice-text line count
 }
 
 ; Indent the selected lines by amount columns, or outdent them for a negative
 ; amount. The region stays selected.
 fun shift-lines ctx EditorContext amount Number -> Nothing {
-    text := @ ctx.value
-    state := ctx.state
-    span := selected-lines ctx
+    text   := @ ctx.value
+    state  := ctx.state
+    span   := selected-lines ctx
     active := region-active state text
-    parts := []
+    parts  := []
     for line (items (split-text (slice-text text span.0 span.1) "\n")) {
         parts @= append parts (shift-line line amount)
     }
@@ -632,7 +679,7 @@ fun shift-lines ctx EditorContext amount Number -> Nothing {
     edit ctx span.0 span.1 block
     when active {
         state.anchor @= span.0
-        state.caret @= (+ span.0 (length block))
+        state.caret @= + span.0 (length block)
         state.mark-active @= true
     }
     nothing
@@ -640,7 +687,7 @@ fun shift-lines ctx EditorContext amount Number -> Nothing {
 
 fun comment-start line String -> (| Number Nothing) {
     all := characters line
-    p := 0
+    p   := 0
     while (and (< p (length all)) (blank-char all.(p))) { p += 1 }
     if (and (< p (length all)) (== (codepoint all.(p)) 59)) p else nothing
 }
@@ -648,24 +695,29 @@ fun comment-start line String -> (| Number Nothing) {
 ; Comment the lines out, or uncomment them when every line that holds text
 ; is a comment.
 fun toggle-comments text String -> String {
-    lines := split-text text "\n"
+    lines     := split-text text "\n"
     commented := true
     for line (items lines) {
-        when (and (not (== (trim-text line) "")) (== (comment-start line) nothing)) { commented @= false }
+        when (
+            and (not (== (trim-text line) ""))
+                (== (comment-start line) nothing)
+        ) { commented @= false }
     }
     parts := []
     for line (items lines) {
-        start := comment-start line
+        start  := comment-start line
         result := cond {
             (== (trim-text line) "") = line
-            commented = {
+            commented                = {
                 position := check-type start Number
-                rest := slice-text line (+ position 1)
-                interpolate (slice-text line 0 position) (if (starts-with rest " ") (slice-text rest 1) else rest)
+                rest     := slice-text line (+ position 1)
+                interpolate (slice-text line 0 position) \
+                    (if (starts-with rest " ") (slice-text rest 1) else rest)
             }
-            true = {
+            true                     = {
                 indent := - (length line) (length (trim-left line))
-                interpolate (slice-text line 0 indent) "; " (slice-text line indent)
+                interpolate (slice-text line 0 indent) "; " \
+                    (slice-text line indent)
             }
         }
         parts @= append parts result
@@ -674,9 +726,9 @@ fun toggle-comments text String -> String {
 }
 
 fun newline-text all (List Char) p Number -> String {
-    start := start-of-line all p
+    start   := start-of-line all p
     leading := []
-    q := start
+    q       := start
     while (and (< q p) (blank-char all.(q))) {
         leading @= append leading all.(q)
         q += 1
@@ -684,7 +736,10 @@ fun newline-text all (List Char) p Number -> String {
     e := p
     while (and (> e start) (blank-char all.(- e 1))) { e -= 1 }
     deeper := and (> e start) (opener all.(- e 1))
-    concat-text ["\n" (concat-text leading) (if deeper (repeat-text " " indent-width) else "")]
+    concat-text [
+        "\n" (concat-text leading) \
+            (if deeper (repeat-text " " indent-width) else "")
+    ]
 }
 
 ; ---------------------------------------------------------------------------
@@ -700,60 +755,56 @@ fun has-uppercase text String -> Boolean { not (== (lowercase text) text) }
 fun search-text text String needle String from Number backward Boolean -> Number {
     when (== needle "") { ^ from }
     fold := not (has-uppercase needle)
-    hay := if fold (lowercase text) else text
+    hay  := if fold (lowercase text) else text
     when (not backward) {
         when (> from (length hay)) { ^ -1 }
         found := find-text (slice-text hay from) needle
         ^ if (== found nothing) -1 else (+ from found)
     }
-    best := -1
-    position := 0
+    best      := -1
+    position  := 0
     searching := true
     while searching {
         found := find-text (slice-text hay position) needle
         if (or (== found nothing) (> (+ position found) from)) {
             searching @= false
-        } else {
-            best @= (+ position found)
-            position @= (+ best 1)
-        }
+        } else { best @= + position found, position @= + best 1 }
     }
     best
 }
 
 fun search-status state EditorState -> Nothing {
-    direction := if (< (@ state.searching) 0) "I-search backward: " else "I-search: "
-    state.message @= (interpolate (if (@ state.search-failed) "Failing " else "") direction (@ state.search))
+    direction := if (< (@ state.searching) 0) "I-search backward: " else \
+        "I-search: "
+    state.message @= interpolate \
+        (if (@ state.search-failed) "Failing " else "") direction \
+        (@ state.search)
     nothing
 }
 
 ; Find the search text from position and select the match, or report the
 ; failure and stay.
 fun search-to ctx EditorContext from Number -> Nothing {
-    state := ctx.state
-    text := @ ctx.value
-    needle := @ state.search
+    state    := ctx.state
+    text     := @ ctx.value
+    needle   := @ state.search
     backward := < (@ state.searching) 0
-    found := search-text text needle from backward
-    if (< found 0) {
-        state.search-failed @= true
-    } else {
+    found    := search-text text needle from backward
+    if (< found 0) { state.search-failed @= true } else {
         state.search-failed @= false
         state.search-match @= found
         caret := if backward found else (+ found (length needle))
-        state.caret @= caret
-        state.anchor @= caret
+        state.caret @= caret, state.anchor @= caret
     }
     search-status state
 }
 
 fun end-search ctx EditorContext -> Nothing {
     state := ctx.state
-    unless (== (@ state.search) "") { last-search @= (@ state.search) }
+    unless (== (@ state.search) "") { last-search @= @ state.search }
     state.searching @= 0
-    state.mark @= (@ state.search-origin)
-    state.message @= ""
-    nothing
+    state.mark @= @ state.search-origin
+    state.message @= "", nothing
 }
 
 ; A key during incremental search. Keys that search does not use end it and
@@ -761,43 +812,42 @@ fun end-search ctx EditorContext -> Nothing {
 fun search-key ctx EditorContext -> Boolean {
     state := ctx.state
     input := ctx.input
-    key := emacs-key input.name
-    text := @ ctx.value
+    key   := emacs-key input.name
+    text  := @ ctx.value
     match := @ state.search-match
     cond {
         (one-of key ["C-s" "C-r"]) = {
             direction := if (== key "C-s") 1 else -1
-            repeat := == direction (@ state.searching)
+            repeat    := == direction (@ state.searching)
             state.searching @= direction
             when (== (@ state.search) "") { state.search @= last-search }
             from := cond {
-                (and repeat (@ state.search-failed)) = (if (> direction 0) 0 else (length text))
-                (not repeat) = match
-                (> direction 0) = (+ match 1)
-                true = (- match 1)
+                (and repeat (@ state.search-failed)) = if (> direction 0) 0 \
+                    else (length text)
+                (not repeat)    = match
+                (> direction 0) = + match 1
+                true            = - match 1
             }
             search-to ctx from
         }
-        (== key "DEL") = {
+        (== key "DEL")             = {
             search := @ state.search
-            state.search @= (if (== search "") "" else (slice-text search 0 (- (length search) 1)))
+            state.search @= if (== search "") "" else \
+                (slice-text search 0 (- (length search) 1))
             search-to ctx (@ state.search-origin)
         }
-        (== key "C-g") = {
+        (== key "C-g")             = {
             origin := @ state.search-origin
             end-search ctx
             select-text state origin origin
             state.message @= "Quit"
         }
-        (== key "RET") = { end-search ctx }
+        (== key "RET")             = { end-search ctx }
         (or (printable-input input) (== input.name "paste")) = {
-            state.search @= (join-text (@ state.search) input.text)
+            state.search @= join-text (@ state.search) input.text
             search-to ctx match
         }
-        true = {
-            end-search ctx
-            ^ false
-        }
+        true = { end-search ctx, ^ false }
     }
     true
 }
@@ -807,88 +857,94 @@ fun search-key ctx EditorContext -> Boolean {
 ; ---------------------------------------------------------------------------
 
 fun read-argument ctx EditorContext reader String prompt String n Number -> Nothing {
-    state := ctx.state
-    state.awaiting @= reader
-    state.prompt @= ""
+    state := ctx.state, state.awaiting @= reader, state.prompt @= ""
     state.awaiting-count @= n
-    state.message @= prompt
-    nothing
+    state.message @= prompt, nothing
 }
 
 fun typed-character input Input -> String {
     key := emacs-key input.name
     cond {
-        (printable-input input) = input.text
+        (printable-input input)    = input.text
         (one-of key ["RET" "C-j"]) = "\n"
-        (== key "TAB") = "\t"
-        true = ""
+        (== key "TAB")             = "\t"
+        true                       = ""
     }
 }
 
 fun goto-line ctx EditorContext line Number -> Nothing {
-    all := characters (@ ctx.value)
+    all      := characters (@ ctx.value)
     position := 0
-    count := 1
+    count    := 1
     while (and (< count line) (< position (length all))) {
         position @= next-line-start all position
         count += 1
     }
     state := ctx.state
-    unless (@ state.mark-active) { state.mark @= (editor-caret state (@ ctx.value)) }
+    unless (@ state.mark-active) {
+        state.mark @= editor-caret state (@ ctx.value)
+    }
     move-point ctx position
 }
 
 fun zap-to-char ctx EditorContext target String n Number -> Nothing {
-    text := @ ctx.value
-    caret := editor-caret ctx.state text
+    text     := @ ctx.value
+    caret    := editor-caret ctx.state text
     position := caret
     for index (range 0 (magnitude n)) {
         when (>= position 0) {
-            found := search-text text target (if (< n 0) (- position 1) else position) (< n 0)
-            position @= (if (< found 0) -1 else (if (< n 0) found else (+ found 1)))
+            found := search-text text target \
+                (if (< n 0) (- position 1) else position) (< n 0)
+            position @= if (< found 0) -1 else \
+                (if (< n 0) found else (+ found 1))
         }
     }
     if (< position 0) {
         editor-message ctx (interpolate "Search failed: " target)
     } else {
-        kill-text ctx (LayoutResolve.smaller caret position) (LayoutResolve.larger caret position) (> n 0)
+        kill-text ctx (LayoutResolve.smaller caret position) \
+            (LayoutResolve.larger caret position) (> n 0)
     }
 }
 
 fun answer-prompt ctx EditorContext -> Nothing {
-    state := ctx.state
-    input := ctx.input
-    key := emacs-key input.name
+    state  := ctx.state
+    input  := ctx.input
+    key    := emacs-key input.name
     reader := @ state.awaiting
-    n := @ state.awaiting-count
+    n      := @ state.awaiting-count
     when (== key "C-g") {
         state.awaiting @= ""
         ^ editor-message ctx "Quit"
     }
     when (one-of reader ["zap-to-char" "quoted-insert"]) {
-        state.awaiting @= ""
-        state.message @= ""
+        state.awaiting @= "", state.message @= ""
         character := typed-character input
-        when (== character "") { ^ editor-message ctx (interpolate key " cannot be read as a character") }
+        when (== character "") {
+            ^ editor-message ctx \
+                (interpolate key " cannot be read as a character")
+        }
         state.this-command @= reader
         if (== reader "quoted-insert") {
             insert-text ctx (repeat-text character (LayoutResolve.larger 1 n))
-        } else {
-            zap-to-char ctx character n
-        }
+        } else { zap-to-char ctx character n }
         ^ nothing
     }
     ; goto-line reads a line number.
     typed := @ state.prompt
     cond {
         (== key "RET") = {
-            state.awaiting @= ""
-            state.message @= ""
+            state.awaiting @= "", state.message @= ""
             goto-line ctx (number-or typed 0)
             ^ nothing
         }
-        (== key "DEL") = { state.prompt @= (if (== typed "") "" else (slice-text typed 0 (- (length typed) 1))) }
-        (and (printable-input input) (is-digit input.text.0)) = { state.prompt @= (join-text typed input.text) }
+        (== key "DEL") = {
+            state.prompt @= if (== typed "") "" else \
+                (slice-text typed 0 (- (length typed) 1))
+        }
+        (and (printable-input input) (is-digit input.text.0)) = {
+            state.prompt @= join-text typed input.text
+        }
         true = { nothing }
     }
     editor-message ctx (interpolate "Goto line: " (@ state.prompt))
@@ -898,14 +954,22 @@ fun answer-prompt ctx EditorContext -> Nothing {
 ; Commands
 ; ---------------------------------------------------------------------------
 
-fun caret-of ctx EditorContext -> Number { editor-caret ctx.state (@ ctx.value) }
+fun caret-of ctx EditorContext -> Number {
+    editor-caret ctx.state (@ ctx.value)
+}
 fun chars-of ctx EditorContext -> (List Char) { characters (@ ctx.value) }
 
 ; Motion
-define-editor-command "forward-char" #ctx EditorContext n Number { move-point ctx (+ (caret-of ctx) n) } (motion = true)
-define-editor-command "backward-char" #ctx EditorContext n Number { move-point ctx (- (caret-of ctx) n) } (motion = true)
-define-editor-command "next-line" #ctx EditorContext n Number { line-move ctx n } (motion = true)
-define-editor-command "previous-line" #ctx EditorContext n Number { line-move ctx (- 0 n) } (motion = true)
+define-editor-command "forward-char" \
+    #ctx EditorContext n Number { move-point ctx (+ (caret-of ctx) n) } \
+    (motion = true)
+define-editor-command "backward-char" \
+    #ctx EditorContext n Number { move-point ctx (- (caret-of ctx) n) } \
+    (motion = true)
+define-editor-command "next-line" \
+    #ctx EditorContext n Number { line-move ctx n } (motion = true)
+define-editor-command "previous-line" \
+    #ctx EditorContext n Number { line-move ctx (- 0 n) } (motion = true)
 define-editor-command "forward-word" #ctx EditorContext n Number {
     move-point ctx (word-steps (chars-of ctx) (caret-of ctx) n)
 } (motion = true)
@@ -913,13 +977,13 @@ define-editor-command "backward-word" #ctx EditorContext n Number {
     move-point ctx (word-steps (chars-of ctx) (caret-of ctx) (- 0 n))
 } (motion = true)
 define-editor-command "move-beginning-of-line" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all  := chars-of ctx
     line := start-of-line all (caret-of ctx)
     for index (range 1 n) { line @= next-line-start all line }
     move-point ctx line
 } (motion = true)
 define-editor-command "move-end-of-line" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all  := chars-of ctx
     line := caret-of ctx
     for index (range 1 n) { line @= next-line-start all line }
     move-point ctx (end-of-line all line)
@@ -929,53 +993,64 @@ define-editor-command "back-to-indentation" #ctx EditorContext n Number {
 } (motion = true)
 define-editor-command "beginning-of-buffer" #ctx EditorContext n Number {
     state := ctx.state
-    unless (@ state.mark-active) { state.mark @= (caret-of ctx) }
+    unless (@ state.mark-active) { state.mark @= caret-of ctx }
     move-point ctx 0
     editor-message ctx "Mark set"
 } (motion = true)
 define-editor-command "end-of-buffer" #ctx EditorContext n Number {
     state := ctx.state
-    unless (@ state.mark-active) { state.mark @= (caret-of ctx) }
+    unless (@ state.mark-active) { state.mark @= caret-of ctx }
     move-point ctx (length (@ ctx.value))
     editor-message ctx "Mark set"
 } (motion = true)
 define-editor-command "forward-paragraph" #ctx EditorContext n Number {
     all := chars-of ctx
-    p := caret-of ctx
-    for index (range 0 (magnitude n)) { p @= (if (< n 0) (paragraph-backward all p) else (paragraph-forward all p)) }
+    p   := caret-of ctx
+    for index (range 0 (magnitude n)) {
+        p @= if (< n 0) (paragraph-backward all p) else \
+            (paragraph-forward all p)
+    }
     move-point ctx p
 } (motion = true)
 define-editor-command "backward-paragraph" #ctx EditorContext n Number {
     all := chars-of ctx
-    p := caret-of ctx
-    for index (range 0 (magnitude n)) { p @= (if (< n 0) (paragraph-forward all p) else (paragraph-backward all p)) }
+    p   := caret-of ctx
+    for index (range 0 (magnitude n)) {
+        p @= if (< n 0) (paragraph-forward all p) else \
+            (paragraph-backward all p)
+    }
     move-point ctx p
 } (motion = true)
 define-editor-command "scroll-up-command" #ctx EditorContext n Number {
     lines := if (explicit-argument ctx) n else (scroll-lines ctx)
-    ctx.state.top @= (+ (@ ctx.state.top) lines)
+    ctx.state.top @= + (@ ctx.state.top) lines
     line-move ctx lines
 } (motion = true)
 define-editor-command "scroll-down-command" #ctx EditorContext n Number {
     lines := if (explicit-argument ctx) n else (scroll-lines ctx)
-    ctx.state.top @= (LayoutResolve.larger 0 (- (@ ctx.state.top) lines))
+    ctx.state.top @= LayoutResolve.larger 0 (- (@ ctx.state.top) lines)
     line-move ctx (- 0 lines)
 } (motion = true)
 define-editor-command "recenter-top-bottom" #ctx EditorContext n Number {
     state := ctx.state
-    line := line-index (chars-of ctx) (caret-of ctx)
+    line  := line-index (chars-of ctx) (caret-of ctx)
     ; Repeating the command cycles the caret's line from the middle to the
     ; top and then the bottom.
-    step := if (== (@ state.last-command) "recenter-top-bottom") (% (+ (@ state.awaiting-count) 1) 3) else 0
+    step := if (== (@ state.last-command) "recenter-top-bottom") \
+        (% (+ (@ state.awaiting-count) 1) 3) else 0
     state.awaiting-count @= step
-    state.top @= (cond {
-        (== step 0) = (- line (// ctx.rows 2))
-        (== step 1) = line
-        true = (- line (- ctx.rows 1))
-    })
+    state.top @= (
+        cond {
+            (== step 0) = - line (// ctx.rows 2)
+            (== step 1) = line
+            true        = - line (- ctx.rows 1)
+        }
+    )
 }
 define-editor-command "goto-line" #ctx EditorContext n Number {
-    if (explicit-argument ctx) { goto-line ctx n } else { read-argument ctx "goto-line" "Goto line: " n }
+    if (explicit-argument ctx) { goto-line ctx n } else {
+        read-argument ctx "goto-line" "Goto line: " n
+    }
 }
 define-editor-command "forward-sexp" #ctx EditorContext n Number {
     move-point ctx (sexp-steps (chars-of ctx) (caret-of ctx) n)
@@ -985,7 +1060,7 @@ define-editor-command "backward-sexp" #ctx EditorContext n Number {
 } (motion = true)
 define-editor-command "backward-up-list" #ctx EditorContext n Number {
     all := chars-of ctx
-    p := caret-of ctx
+    p   := caret-of ctx
     for index (range 0 (magnitude n)) {
         start := enclosing-start all p
         when (>= start 0) { p @= start }
@@ -994,36 +1069,46 @@ define-editor-command "backward-up-list" #ctx EditorContext n Number {
 } (motion = true)
 define-editor-command "down-list" #ctx EditorContext n Number {
     all := chars-of ctx
-    p := caret-of ctx
+    p   := caret-of ctx
     while (and (< p (length all)) (not (opener all.(p)))) { p += 1 }
     move-point ctx (LayoutResolve.smaller (length all) (+ p 1))
 } (motion = true)
 define-editor-command "beginning-of-defun" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all  := chars-of ctx
     line := start-of-line all (caret-of ctx)
     when (== line (caret-of ctx)) { line @= previous-line-start all line }
-    while (and (> line 0) (not (definition-start-at all line))) { line @= previous-line-start all line }
+    while (and (> line 0) (not (definition-start-at all line))) {
+        line @= previous-line-start all line
+    }
     move-point ctx line
 } (motion = true)
 define-editor-command "end-of-defun" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all  := chars-of ctx
     line := next-line-start all (caret-of ctx)
-    while (and (< line (length all)) (not (definition-start-at all line))) { line @= next-line-start all line }
+    while (and (< line (length all)) (not (definition-start-at all line))) {
+        line @= next-line-start all line
+    }
     move-point ctx line
 } (motion = true)
 
 ; The mark and the region
 define-editor-command "set-mark-command" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
+    text  := @ ctx.value
     caret := editor-caret state text
     cond {
         ; C-u C-SPC returns to the mark.
         (explicit-argument ctx) = {
-            when (>= (@ state.mark) 0) { select-text state (LayoutResolve.smaller (@ state.mark) (length text)) caret }
+            when (>= (@ state.mark) 0) {
+                select-text state \
+                    (LayoutResolve.smaller (@ state.mark) (length text)) caret
+            }
             deactivate-mark state text
         }
-        (and (== (@ state.last-command) "set-mark-command") (@ state.mark-active)) = {
+        (
+            and (== (@ state.last-command) "set-mark-command")
+                (@ state.mark-active)
+        ) = {
             deactivate-mark state text
             editor-message ctx "Mark deactivated"
         }
@@ -1035,37 +1120,38 @@ define-editor-command "set-mark-command" #ctx EditorContext n Number {
 }
 define-editor-command "exchange-point-and-mark" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
-    mark := @ state.mark
+    text  := @ ctx.value
+    mark  := @ state.mark
     when (< mark 0) { ^ editor-message ctx "No mark set in this buffer" }
     caret := editor-caret state text
-    state.caret @= (LayoutResolve.smaller mark (length text))
+    state.caret @= LayoutResolve.smaller mark (length text)
     set-mark-at state caret true
 }
 define-editor-command "mark-whole-buffer" #ctx EditorContext n Number {
-    state := ctx.state
-    state.caret @= 0
+    state := ctx.state, state.caret @= 0
     set-mark-at state (length (@ ctx.value)) true
     editor-message ctx "Mark set"
 }
 define-editor-command "mark-word" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
-    from := if (region-active state text) (editor-anchor state text) else (editor-caret state text)
+    text  := @ ctx.value
+    from  := if (region-active state text) (editor-anchor state text) else \
+        (editor-caret state text)
     set-mark-at state (word-steps (characters text) from n) true
 }
 define-editor-command "mark-sexp" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
-    from := if (region-active state text) (editor-anchor state text) else (editor-caret state text)
+    text  := @ ctx.value
+    from  := if (region-active state text) (editor-anchor state text) else \
+        (editor-caret state text)
     set-mark-at state (sexp-steps (characters text) from n) true
 }
 define-editor-command "mark-paragraph" #ctx EditorContext n Number {
     state := ctx.state
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
-    end := paragraph-forward all caret
-    state.caret @= (paragraph-backward all end)
+    end   := paragraph-forward all caret
+    state.caret @= paragraph-backward all end
     set-mark-at state end true
 }
 define-editor-command "keyboard-quit" #ctx EditorContext n Number {
@@ -1077,9 +1163,9 @@ define-editor-command "keyboard-quit" #ctx EditorContext n Number {
 
 ; Killing and yanking
 define-editor-command "kill-line" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
-    end := cond {
+    end   := cond {
         (and (explicit-argument ctx) (> n 0)) = {
             p := caret
             for index (range 0 n) { p @= next-line-start all p }
@@ -1087,45 +1173,57 @@ define-editor-command "kill-line" #ctx EditorContext n Number {
         }
         (explicit-argument ctx) = {
             p := start-of-line all caret
-            for index (range 0 (magnitude n)) { p @= previous-line-start all p }
+            for index (range 0 (magnitude n)) {
+                p @= previous-line-start all p
+            }
             p
         }
-        true = {
-            eol := end-of-line all caret
+        true                    = {
+            eol  := end-of-line all caret
             rest := slice-text (@ ctx.value) caret eol
-            if (and (== (trim-text rest) "") (< eol (length all))) (+ eol 1) else eol
+            if (and (== (trim-text rest) "") (< eol (length all))) (+ eol 1) \
+                else eol
         }
     }
-    kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (>= end caret)
+    kill-text ctx (LayoutResolve.smaller caret end) \
+        (LayoutResolve.larger caret end) (>= end caret)
 } (writes = true)
 define-editor-command "kill-whole-line" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
     start := start-of-line all caret
-    end := start
-    for index (range 0 (LayoutResolve.larger 1 n)) { end @= next-line-start all end }
-    when (and (== end (length all)) (> start 0) (== end (end-of-line all start))) { start @= (- start 1) }
+    end   := start
+    for index (range 0 (LayoutResolve.larger 1 n)) {
+        end @= next-line-start all end
+    }
+    when (
+        and (== end (length all)) (> start 0) (== end (end-of-line all start))
+    ) { start @= - start 1 }
     kill-text ctx start end true
 } (writes = true)
 define-editor-command "kill-word" #ctx EditorContext n Number {
     caret := caret-of ctx
-    end := word-steps (chars-of ctx) caret n
-    kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (> n 0)
+    end   := word-steps (chars-of ctx) caret n
+    kill-text ctx (LayoutResolve.smaller caret end) \
+        (LayoutResolve.larger caret end) (> n 0)
 } (writes = true)
 define-editor-command "backward-kill-word" #ctx EditorContext n Number {
     caret := caret-of ctx
     start := word-steps (chars-of ctx) caret (- 0 n)
-    kill-text ctx (LayoutResolve.smaller caret start) (LayoutResolve.larger caret start) (< n 0)
+    kill-text ctx (LayoutResolve.smaller caret start) \
+        (LayoutResolve.larger caret start) (< n 0)
 } (writes = true)
 define-editor-command "kill-sexp" #ctx EditorContext n Number {
     caret := caret-of ctx
-    end := sexp-steps (chars-of ctx) caret n
-    kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (> n 0)
+    end   := sexp-steps (chars-of ctx) caret n
+    kill-text ctx (LayoutResolve.smaller caret end) \
+        (LayoutResolve.larger caret end) (> n 0)
 } (writes = true)
 define-editor-command "backward-kill-sexp" #ctx EditorContext n Number {
     caret := caret-of ctx
     start := sexp-steps (chars-of ctx) caret (- 0 n)
-    kill-text ctx (LayoutResolve.smaller caret start) (LayoutResolve.larger caret start) (< n 0)
+    kill-text ctx (LayoutResolve.smaller caret start) \
+        (LayoutResolve.larger caret start) (< n 0)
 } (writes = true)
 define-editor-command "kill-region" #ctx EditorContext n Number {
     span := command-region ctx
@@ -1145,12 +1243,12 @@ define-editor-command "yank" #ctx EditorContext n Number {
         current-kill (if (explicit-argument ctx) (- n 1) else 0)
     } else (@ state.clipboard)
     when (== entry "") { ^ editor-message ctx "Kill ring is empty" }
-    text := @ ctx.value
-    start := if (region-active state text) (region-start state text) else (editor-caret state text)
-    insert-text ctx entry
-    state.mark @= start
+    text  := @ ctx.value
+    start := if (region-active state text) (region-start state text) else \
+        (editor-caret state text)
+    insert-text ctx entry, state.mark @= start
     state.yank-start @= start
-    state.yank-end @= (+ start (length entry))
+    state.yank-end @= + start (length entry)
 } (writes = true)
 define-editor-command "yank-pop" #ctx EditorContext n Number {
     state := ctx.state
@@ -1160,7 +1258,7 @@ define-editor-command "yank-pop" #ctx EditorContext n Number {
     entry := current-kill n
     start := @ state.yank-start
     edit ctx start (@ state.yank-end) entry
-    state.yank-end @= (+ start (length entry))
+    state.yank-end @= + start (length entry)
     state.this-command @= "yank"
 } (writes = true)
 define-editor-command "zap-to-char" #ctx EditorContext n Number {
@@ -1170,37 +1268,41 @@ define-editor-command "zap-to-char" #ctx EditorContext n Number {
 ; Deleting
 define-editor-command "delete-char" #ctx EditorContext n Number {
     caret := caret-of ctx
-    end := clamp-offset (+ caret n) 0 (length (@ ctx.value))
+    end   := clamp-offset (+ caret n) 0 (length (@ ctx.value))
     if (explicit-argument ctx) {
-        kill-text ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) (> n 0)
+        kill-text ctx (LayoutResolve.smaller caret end) \
+            (LayoutResolve.larger caret end) (> n 0)
     } else {
-        edit ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) ""
+        edit ctx (LayoutResolve.smaller caret end) \
+            (LayoutResolve.larger caret end) ""
     }
 } (writes = true)
 define-editor-command "delete-forward-char" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
+    text  := @ ctx.value
     if (and (region-active state text) (not (explicit-argument ctx))) {
         edit ctx (region-start state text) (region-end state text) ""
     } else {
         caret := editor-caret state text
-        end := clamp-offset (+ caret n) 0 (length text)
-        edit ctx (LayoutResolve.smaller caret end) (LayoutResolve.larger caret end) ""
+        end   := clamp-offset (+ caret n) 0 (length text)
+        edit ctx (LayoutResolve.smaller caret end) \
+            (LayoutResolve.larger caret end) ""
     }
 } (writes = true)
 define-editor-command "delete-backward-char" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
+    text  := @ ctx.value
     if (and (region-active state text) (not (explicit-argument ctx))) {
         edit ctx (region-start state text) (region-end state text) ""
     } else {
         caret := editor-caret state text
         start := clamp-offset (- caret n) 0 (length text)
-        edit ctx (LayoutResolve.smaller caret start) (LayoutResolve.larger caret start) ""
+        edit ctx (LayoutResolve.smaller caret start) \
+            (LayoutResolve.larger caret start) ""
     }
 } (writes = true)
 define-editor-command "delete-horizontal-space" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
     start := caret
     while (and (> start 0) (blank-char all.(- start 1))) { start -= 1 }
@@ -1211,7 +1313,7 @@ define-editor-command "delete-horizontal-space" #ctx EditorContext n Number {
     edit ctx start end ""
 } (writes = true)
 define-editor-command "just-one-space" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
     start := caret
     while (and (> start 0) (blank-char all.(- start 1))) { start -= 1 }
@@ -1220,72 +1322,78 @@ define-editor-command "just-one-space" #ctx EditorContext n Number {
     edit ctx start end (repeat-text " " (magnitude n))
 } (writes = true)
 define-editor-command "delete-blank-lines" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
-    line := start-of-line all caret
+    line  := start-of-line all caret
     if (blank-line-at all line) {
         first := line
-        while (and (> first 0) (blank-line-at all (previous-line-start all first))) { first @= previous-line-start all first }
+        while (
+            and (> first 0) (blank-line-at all (previous-line-start all first))
+        ) { first @= previous-line-start all first }
         last := line
-        while (and (< (next-line-start all last) (length all)) (blank-line-at all (next-line-start all last))) {
-            last @= next-line-start all last
-        }
-        if (== first last) {
-            edit ctx line (next-line-start all line) ""
-        } else {
-            edit ctx first (end-of-line all last) ""
-        }
+        while (
+            and (< (next-line-start all last) (length all))
+                (blank-line-at all (next-line-start all last))
+        ) { last @= next-line-start all last }
+        if (== first last) { edit ctx line (next-line-start all line) "" } \
+            else { edit ctx first (end-of-line all last) "" }
     } else {
         eol := end-of-line all caret
         when (< eol (length all)) {
             q := + eol 1
             while (and (< q (length all)) (blank-line-at all q)) {
                 next := next-line-start all q
-                q @= (if (== next q) (length all) else next)
+                q @= if (== next q) (length all) else next
             }
             when (> q (+ eol 1)) {
-                edit ctx (+ eol 1) (if (>= q (length all)) (length all) else q) ""
+                edit ctx (+ eol 1) \
+                    (if (>= q (length all)) (length all) else q) ""
                 move-point ctx caret
             }
         }
     }
 } (writes = true)
 define-editor-command "delete-indentation" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     start := start-of-line all (caret-of ctx)
     when (== start 0) { ^ nothing }
     q := start
     while (and (< q (length all)) (blank-char all.(q))) { q += 1 }
     p := - start 1
     while (and (> p 0) (blank-char all.(- p 1))) { p -= 1 }
-    joined := or (== p (start-of-line all p)) (>= q (length all)) (closer all.(q)) (and (> p 0) (opener all.(- p 1)))
+    joined := or (== p (start-of-line all p)) (>= q (length all)) \
+        (closer all.(q)) (and (> p 0) (opener all.(- p 1)))
     edit ctx p q (if joined "" else " ")
     move-point ctx p
 } (writes = true)
 
 ; Inserting
 define-editor-command "self-insert-command" #ctx EditorContext n Number {
-    typed := if (and (== ctx.input.name "space") (== ctx.input.text "")) " " else ctx.input.text
+    typed := if (and (== ctx.input.name "space") (== ctx.input.text "")) " " \
+        else ctx.input.text
     insert-text ctx (repeat-text typed (LayoutResolve.larger 1 n))
 } (writes = true)
 define-editor-command "newline" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     state := ctx.state
-    text := @ ctx.value
-    start := if (region-active state text) (region-start state text) else (editor-caret state text)
-    insert-text ctx (repeat-text (newline-text all start) (LayoutResolve.larger 1 n))
+    text  := @ ctx.value
+    start := if (region-active state text) (region-start state text) else \
+        (editor-caret state text)
+    insert-text ctx \
+        (repeat-text (newline-text all start) (LayoutResolve.larger 1 n))
 } (writes = true)
-define-editor-command "electric-newline-and-maybe-indent" #ctx EditorContext n Number {
-    insert-text ctx (repeat-text "\n" (LayoutResolve.larger 1 n))
-} (writes = true)
+define-editor-command "electric-newline-and-maybe-indent" \
+    #ctx EditorContext n Number {
+        insert-text ctx (repeat-text "\n" (LayoutResolve.larger 1 n))
+    } (writes = true)
 define-editor-command "open-line" #ctx EditorContext n Number {
     caret := caret-of ctx
     edit ctx caret caret (repeat-text "\n" (LayoutResolve.larger 1 n))
     move-point ctx caret
 } (writes = true)
 define-editor-command "split-line" #ctx EditorContext n Number {
-    all := chars-of ctx
-    caret := caret-of ctx
+    all    := chars-of ctx
+    caret  := caret-of ctx
     column := - caret (start-of-line all caret)
     edit ctx caret caret (join-text "\n" (repeat-text " " column))
     move-point ctx caret
@@ -1294,38 +1402,53 @@ define-editor-command "quoted-insert" #ctx EditorContext n Number {
     read-argument ctx "quoted-insert" "C-q-" n
 } (writes = true)
 define-editor-command "transpose-chars" #ctx EditorContext n Number {
-    all := chars-of ctx
+    all   := chars-of ctx
     caret := caret-of ctx
-    size := length all
-    when (or (< size 2) (== caret 0)) { ^ editor-message ctx "Beginning of buffer" }
+    size  := length all
+    when (or (< size 2) (== caret 0)) {
+        ^ editor-message ctx "Beginning of buffer"
+    }
     at-end := or (>= caret size) (== all.(caret) (char "\n"))
-    first := if at-end (- caret 2) else (- caret 1)
+    first  := if at-end (- caret 2) else (- caret 1)
     when (< first 0) { ^ nothing }
     swapped := concat-text [all.(+ first 1) all.(first)]
     edit ctx first (+ first 2) swapped
 } (writes = true)
 define-editor-command "transpose-words" #ctx EditorContext n Number {
-    all := chars-of ctx
-    text := @ ctx.value
-    second-end := forward-word-from all (caret-of ctx)
+    all          := chars-of ctx
+    text         := @ ctx.value
+    second-end   := forward-word-from all (caret-of ctx)
     second-start := backward-word-from all second-end
-    first-start := backward-word-from all second-start
-    first-end := forward-word-from all first-start
-    when (or (== first-start second-start) (> first-end second-start) (<= second-end second-start)) {
-        ^ editor-message ctx "Don't have two things to transpose"
-    }
-    edit ctx first-start second-end (concat-text [(slice-text text second-start second-end)
-        (slice-text text first-end second-start) (slice-text text first-start first-end)])
+    first-start  := backward-word-from all second-start
+    first-end    := forward-word-from all first-start
+    when (
+        or (== first-start second-start) (> first-end second-start)
+            (<= second-end second-start)
+    ) { ^ editor-message ctx "Don't have two things to transpose" }
+    edit ctx first-start second-end (
+        concat-text [
+            (slice-text text second-start second-end)
+            (slice-text text first-end second-start) \
+                (slice-text text first-start first-end)
+        ]
+    )
 } (writes = true)
 define-editor-command "transpose-lines" #ctx EditorContext n Number {
-    all := chars-of ctx
-    text := @ ctx.value
-    caret := caret-of ctx
+    all     := chars-of ctx
+    text    := @ ctx.value
+    caret   := caret-of ctx
     current := start-of-line all caret
-    when (== current 0) { ^ editor-message ctx "Don't have two things to transpose" }
+    when (== current 0) {
+        ^ editor-message ctx "Don't have two things to transpose"
+    }
     previous := previous-line-start all current
-    end := end-of-line all caret
-    edit ctx previous end (concat-text [(slice-text text current end) "\n" (slice-text text previous (- current 1))])
+    end      := end-of-line all caret
+    edit ctx previous end (
+        concat-text [
+            (slice-text text current end) "\n" \
+                (slice-text text previous (- current 1))
+        ]
+    )
     move-point ctx (if (< end (length all)) (+ end 1) else end)
 } (writes = true)
 
@@ -1333,7 +1456,7 @@ fun change-words ctx EditorContext n Number convert (String -> String) -> Nothin
     caret := caret-of ctx
     other := word-steps (chars-of ctx) caret n
     start := LayoutResolve.smaller caret other
-    end := LayoutResolve.larger caret other
+    end   := LayoutResolve.larger caret other
     when (>= start end) { ^ nothing }
     edit ctx start end (convert (slice-text (@ ctx.value) start end))
     move-point ctx (if (< n 0) caret else end)
@@ -1347,37 +1470,51 @@ fun change-region ctx EditorContext convert (String -> String) -> Nothing {
     move-point ctx caret
 }
 
-define-editor-command "upcase-word" #ctx EditorContext n Number { change-words ctx n uppercase } (writes = true)
-define-editor-command "downcase-word" #ctx EditorContext n Number { change-words ctx n lowercase } (writes = true)
-define-editor-command "capitalize-word" #ctx EditorContext n Number { change-words ctx n capitalize-text } (writes = true)
-define-editor-command "upcase-region" #ctx EditorContext n Number { change-region ctx uppercase } (writes = true)
-define-editor-command "downcase-region" #ctx EditorContext n Number { change-region ctx lowercase } (writes = true)
+define-editor-command "upcase-word" \
+    #ctx EditorContext n Number { change-words ctx n uppercase } \
+    (writes = true)
+define-editor-command "downcase-word" \
+    #ctx EditorContext n Number { change-words ctx n lowercase } \
+    (writes = true)
+define-editor-command "capitalize-word" \
+    #ctx EditorContext n Number { change-words ctx n capitalize-text } \
+    (writes = true)
+define-editor-command "upcase-region" \
+    #ctx EditorContext n Number { change-region ctx uppercase } (writes = true)
+define-editor-command "downcase-region" \
+    #ctx EditorContext n Number { change-region ctx lowercase } (writes = true)
 
 ; Indentation and comments
 define-editor-command "indent-for-tab-command" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
-    all := characters text
-    if (and (region-active state text) (contains-text (slice-text text (region-start state text) (region-end state text)) "\n")) {
-        shift-lines ctx indent-width
-    } else {
-        caret := editor-caret state text
+    text  := @ ctx.value
+    all   := characters text
+    if (
+        and (region-active state text) (
+            contains-text (
+                slice-text text (region-start state text)
+                    (region-end state text)
+            ) "\n"
+        )
+    ) { shift-lines ctx indent-width } else {
+        caret  := editor-caret state text
         column := - caret (start-of-line all caret)
-        insert-text ctx (repeat-text " " (- indent-width (% column indent-width)))
+        insert-text ctx \
+            (repeat-text " " (- indent-width (% column indent-width)))
     }
 } (writes = true)
 define-editor-command "indent-rigidly" #ctx EditorContext n Number {
     shift-lines ctx (if (explicit-argument ctx) n else indent-width)
 } (writes = true)
-define-editor-command "indent-rigidly-left" #ctx EditorContext n Number {
-    shift-lines ctx (- 0 indent-width)
-} (writes = true)
-define-editor-command "indent-rigidly-right" #ctx EditorContext n Number {
-    shift-lines ctx indent-width
-} (writes = true)
+define-editor-command "indent-rigidly-left" \
+    #ctx EditorContext n Number { shift-lines ctx (- 0 indent-width) } \
+    (writes = true)
+define-editor-command "indent-rigidly-right" \
+    #ctx EditorContext n Number { shift-lines ctx indent-width } \
+    (writes = true)
 define-editor-command "comment-line" #ctx EditorContext n Number {
-    span := selected-lines ctx
-    text := @ ctx.value
+    span   := selected-lines ctx
+    text   := @ ctx.value
     active := region-active ctx.state text
     edit ctx span.0 span.1 (toggle-comments (slice-text text span.0 span.1))
     unless active {
@@ -1387,42 +1524,47 @@ define-editor-command "comment-line" #ctx EditorContext n Number {
 } (writes = true)
 define-editor-command "comment-dwim" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
-    all := characters text
+    text  := @ ctx.value
+    all   := characters text
     caret := editor-caret state text
     start := start-of-line all caret
-    end := end-of-line all caret
-    line := slice-text text start end
+    end   := end-of-line all caret
+    line  := slice-text text start end
     cond {
         (region-active state text) = {
             span := selected-lines ctx
-            edit ctx span.0 span.1 (toggle-comments (slice-text text span.0 span.1))
+            edit ctx span.0 span.1 \
+                (toggle-comments (slice-text text span.0 span.1))
         }
-        (== (trim-text line) "") = { edit ctx end end "; " }
-        (contains-text line ";") = {
+        (== (trim-text line) "")   = { edit ctx end end "; " }
+        (contains-text line ";")   = {
             position := + start (check-type (find-text line ";") Number)
-            p := + position 1
+            p        := + position 1
             while (and (< p end) (blank-char all.(p))) { p += 1 }
             move-point ctx p
         }
-        true = { edit ctx end end "  ; " }
+        true                       = { edit ctx end end "  ; " }
     }
 } (writes = true)
 
 ; History
 define-editor-command "undo" #ctx EditorContext n Number {
     state := ctx.state
-    done := false
+    done  := false
     for index (range 0 (LayoutResolve.larger 1 n)) {
-        when (restore-edit state ctx.value state.undo state.redo) { done @= true }
+        when (restore-edit state ctx.value state.undo state.redo) {
+            done @= true
+        }
     }
     editor-message ctx (if done "Undo" else "No further undo information")
 } (writes = true)
 define-editor-command "undo-redo" #ctx EditorContext n Number {
     state := ctx.state
-    done := false
+    done  := false
     for index (range 0 (LayoutResolve.larger 1 n)) {
-        when (restore-edit state ctx.value state.redo state.undo) { done @= true }
+        when (restore-edit state ctx.value state.redo state.undo) {
+            done @= true
+        }
     }
     editor-message ctx (if done "Redo" else "No further redo information")
 } (writes = true)
@@ -1431,22 +1573,24 @@ define-editor-command "undo-redo" #ctx EditorContext n Number {
 fun argument-status state EditorState -> Nothing {
     parts := []
     for index (range 0 (@ state.universal)) { parts @= append parts "C-u " }
-    state.message @= (interpolate (concat-text parts) (@ state.digits) "-")
+    state.message @= interpolate (concat-text parts) (@ state.digits) "-"
     nothing
 }
 
 define-editor-command "universal-argument" #ctx EditorContext n Number {
-    ctx.state.universal @= (+ (@ ctx.state.universal) 1)
+    ctx.state.universal @= + (@ ctx.state.universal) 1
     argument-status ctx.state
 }
 define-editor-command "digit-argument" #ctx EditorContext n Number {
     key := emacs-key ctx.input.name
-    ctx.state.digits @= (join-text (@ ctx.state.digits) (slice-text key (- (length key) 1)))
+    ctx.state.digits @= join-text (@ ctx.state.digits) \
+        (slice-text key (- (length key) 1))
     argument-status ctx.state
 }
 define-editor-command "negative-argument" #ctx EditorContext n Number {
     digits := @ ctx.state.digits
-    ctx.state.digits @= (if (starts-with digits "-") (slice-text digits 1) else (join-text "-" digits))
+    ctx.state.digits @= if (starts-with digits "-") (slice-text digits 1) \
+        else (join-text "-" digits)
     argument-status ctx.state
 }
 
@@ -1454,8 +1598,7 @@ define-editor-command "negative-argument" #ctx EditorContext n Number {
 define-editor-command "isearch-forward" #ctx EditorContext n Number {
     state := ctx.state
     caret := caret-of ctx
-    state.searching @= 1
-    state.search @= ""
+    state.searching @= 1, state.search @= ""
     state.search-origin @= caret
     state.search-match @= caret
     state.search-failed @= false
@@ -1465,8 +1608,7 @@ define-editor-command "isearch-forward" #ctx EditorContext n Number {
 define-editor-command "isearch-backward" #ctx EditorContext n Number {
     state := ctx.state
     caret := caret-of ctx
-    state.searching @= -1
-    state.search @= ""
+    state.searching @= -1, state.search @= ""
     state.search-origin @= caret
     state.search-match @= caret
     state.search-failed @= false
@@ -1475,36 +1617,52 @@ define-editor-command "isearch-backward" #ctx EditorContext n Number {
 }
 define-editor-command "count-words-region" #ctx EditorContext n Number {
     state := ctx.state
-    text := @ ctx.value
-    span := if (region-active state text) (slice-text text (region-start state text) (region-end state text)) else text
+    text  := @ ctx.value
+    span  := if (region-active state text) \
+        (slice-text text (region-start state text) (region-end state text)) \
+        else text
     words := 0
-    all := characters span
-    p := 0
+    all   := characters span
+    p     := 0
     while (< p (length all)) {
         next := forward-word-from all p
         when (and (> next p) (word-char all.(- next 1))) { words += 1 }
-        p @= (if (> next p) next else (length all))
+        p @= if (> next p) next else (length all)
     }
-    editor-message ctx (interpolate (if (region-active state text) "Region has " else "Buffer has ")
-        (length (split-text span "\n")) " lines, " words " words, and " (length span) " characters")
+    editor-message ctx (
+        interpolate
+            (if (region-active state text) "Region has " else "Buffer has ")
+            (length (split-text span "\n")) " lines, " words " words, and "
+            (length span) " characters"
+    )
 }
 define-editor-command "what-cursor-position" #ctx EditorContext n Number {
-    text := @ ctx.value
-    all := characters text
+    text  := @ ctx.value
+    all   := characters text
     caret := caret-of ctx
-    shown := if (< caret (length all)) (interpolate "Char: " (concat-text [all.(caret)]) " (" (codepoint all.(caret)) ") ") else ""
-    editor-message ctx (interpolate shown "point=" (+ caret 1) " of " (+ (length all) 1)
-        " line " (+ (line-index all caret) 1) " column " (- caret (start-of-line all caret)))
+    shown := if (< caret (length all)) (
+        interpolate "Char: " (concat-text [all.(caret)]) " ("
+            (codepoint all.(caret)) ") "
+    ) else ""
+    editor-message ctx (
+        interpolate shown "point=" (+ caret 1) " of " (+ (length all) 1)
+            " line " (+ (line-index all caret) 1) " column "
+            (- caret (start-of-line all caret))
+    )
 }
 
 ; Widgets
 define-editor-command "commit" #ctx EditorContext n Number {
     delivery := ctx.delivery
-    emit-from delivery.app delivery.current committed (record [id = ctx.id, value = (@ ctx.value)])
+    emit-from delivery.app delivery.current committed (
+        record [
+            id    = ctx.id
+            value = (@ ctx.value)
+        ]
+    )
 }
-define-editor-command "other-window" #ctx EditorContext n Number {
-    focus-next ctx.delivery.app
-}
+define-editor-command "other-window" \
+    #ctx EditorContext n Number { focus-next ctx.delivery.app }
 
 ; ---------------------------------------------------------------------------
 ; Keymaps
@@ -1516,69 +1674,68 @@ editor-keymap := (make-keymap)
 
 bind-keys editor-keymap [
     ; Motion
-    "C-f" "forward-char"                "<right>" "forward-char"
-    "C-b" "backward-char"               "<left>" "backward-char"
-    "C-n" "next-line"                   "<down>" "next-line"
-    "C-p" "previous-line"               "<up>" "previous-line"
-    "M-f" "forward-word"                "C-<right>" "forward-word"     "M-<right>" "forward-word"
-    "M-b" "backward-word"               "C-<left>" "backward-word"     "M-<left>" "backward-word"
-    "C-a" "move-beginning-of-line"      "<home>" "move-beginning-of-line"
-    "C-e" "move-end-of-line"            "<end>" "move-end-of-line"
+    "C-f" "forward-char" "<right>" "forward-char"
+    "C-b" "backward-char" "<left>" "backward-char"
+    "C-n" "next-line" "<down>" "next-line"
+    "C-p" "previous-line" "<up>" "previous-line"
+    "M-f" "forward-word" "C-<right>" "forward-word" "M-<right>" "forward-word"
+    "M-b" "backward-word" "C-<left>" "backward-word" "M-<left>" "backward-word"
+    "C-a" "move-beginning-of-line" "<home>" "move-beginning-of-line"
+    "C-e" "move-end-of-line" "<end>" "move-end-of-line"
     "M-m" "back-to-indentation"
-    "M-<" "beginning-of-buffer"         "C-<home>" "beginning-of-buffer"
-    "M->" "end-of-buffer"               "C-<end>" "end-of-buffer"
-    "M-}" "forward-paragraph"           "C-<down>" "forward-paragraph"
-    "M-{" "backward-paragraph"          "C-<up>" "backward-paragraph"
-    "C-v" "scroll-up-command"           "<next>" "scroll-up-command"
-    "M-v" "scroll-down-command"         "<prior>" "scroll-down-command"
+    "M-<" "beginning-of-buffer" "C-<home>" "beginning-of-buffer"
+    "M->" "end-of-buffer" "C-<end>" "end-of-buffer"
+    "M-}" "forward-paragraph" "C-<down>" "forward-paragraph"
+    "M-{" "backward-paragraph" "C-<up>" "backward-paragraph"
+    "C-v" "scroll-up-command" "<next>" "scroll-up-command"
+    "M-v" "scroll-down-command" "<prior>" "scroll-down-command"
     "C-l" "recenter-top-bottom"
-    "M-g g" "goto-line"                 "M-g M-g" "goto-line"
-    "C-M-f" "forward-sexp"              "C-M-b" "backward-sexp"
-    "C-M-u" "backward-up-list"          "C-M-d" "down-list"
-    "C-M-a" "beginning-of-defun"        "C-M-e" "end-of-defun"
+    "M-g g" "goto-line" "M-g M-g" "goto-line"
+    "C-M-f" "forward-sexp" "C-M-b" "backward-sexp"
+    "C-M-u" "backward-up-list" "C-M-d" "down-list"
+    "C-M-a" "beginning-of-defun" "C-M-e" "end-of-defun"
     ; The mark and the region
-    "C-SPC" "set-mark-command"          "C-@" "set-mark-command"
+    "C-SPC" "set-mark-command" "C-@" "set-mark-command"
     "C-x C-x" "exchange-point-and-mark"
     "C-x h" "mark-whole-buffer"
-    "M-@" "mark-word"                   "C-M-SPC" "mark-sexp"          "C-M-@" "mark-sexp"
-    "M-h" "mark-paragraph"
-    "C-g" "keyboard-quit"
+    "M-@" "mark-word" "C-M-SPC" "mark-sexp" "C-M-@" "mark-sexp"
+    "M-h" "mark-paragraph", "C-g" "keyboard-quit"
     ; Killing and yanking
-    "C-k" "kill-line"                   "C-S-DEL" "kill-whole-line"
-    "M-d" "kill-word"                   "C-<delete>" "kill-word"
-    "M-DEL" "backward-kill-word"        "C-DEL" "backward-kill-word"
-    "C-M-k" "kill-sexp"                 "C-M-DEL" "backward-kill-sexp"
-    "C-w" "kill-region"                 "M-w" "kill-ring-save"
-    "C-y" "yank"                        "M-y" "yank-pop"
+    "C-k" "kill-line" "C-S-DEL" "kill-whole-line"
+    "M-d" "kill-word" "C-<delete>" "kill-word"
+    "M-DEL" "backward-kill-word" "C-DEL" "backward-kill-word"
+    "C-M-k" "kill-sexp" "C-M-DEL" "backward-kill-sexp"
+    "C-w" "kill-region" "M-w" "kill-ring-save"
+    "C-y" "yank" "M-y" "yank-pop"
     "M-z" "zap-to-char"
     ; Deleting
-    "C-d" "delete-char"                 "<delete>" "delete-forward-char"
+    "C-d" "delete-char" "<delete>" "delete-forward-char"
     "DEL" "delete-backward-char"
-    "M-\\" "delete-horizontal-space"    "M-SPC" "just-one-space"
-    "C-x C-o" "delete-blank-lines"      "M-^" "delete-indentation"
+    "M-\\" "delete-horizontal-space" "M-SPC" "just-one-space"
+    "C-x C-o" "delete-blank-lines" "M-^" "delete-indentation"
     ; Inserting and changing
-    "RET" "newline"                     "C-j" "electric-newline-and-maybe-indent"
-    "C-o" "open-line"                   "C-M-o" "split-line"
+    "RET" "newline" "C-j" "electric-newline-and-maybe-indent"
+    "C-o" "open-line" "C-M-o" "split-line"
     "C-q" "quoted-insert"
-    "C-t" "transpose-chars"             "M-t" "transpose-words"        "C-x C-t" "transpose-lines"
-    "M-u" "upcase-word"                 "M-l" "downcase-word"          "M-c" "capitalize-word"
-    "C-x C-u" "upcase-region"           "C-x C-l" "downcase-region"
-    "TAB" "indent-for-tab-command"      "<backtab>" "indent-rigidly-left"
+    "C-t" "transpose-chars" "M-t" "transpose-words" "C-x C-t" "transpose-lines"
+    "M-u" "upcase-word" "M-l" "downcase-word" "M-c" "capitalize-word"
+    "C-x C-u" "upcase-region" "C-x C-l" "downcase-region"
+    "TAB" "indent-for-tab-command" "<backtab>" "indent-rigidly-left"
     "C-x TAB" "indent-rigidly"
-    "M-;" "comment-dwim"                "C-x C-;" "comment-line"
+    "M-;" "comment-dwim" "C-x C-;" "comment-line"
     ; History
-    "C-/" "undo"                        "C-_" "undo"                   "C-x u" "undo"
+    "C-/" "undo" "C-_" "undo" "C-x u" "undo"
     "<undo>" "undo"
-    "C-?" "undo-redo"                   "C-M-_" "undo-redo"            "C-S-/" "undo-redo"
+    "C-?" "undo-redo" "C-M-_" "undo-redo" "C-S-/" "undo-redo"
     ; Arguments
     "C-u" "universal-argument"
-    "M--" "negative-argument"           "C--" "negative-argument"      "C-M--" "negative-argument"
+    "M--" "negative-argument" "C--" "negative-argument" "C-M--" \
+        "negative-argument"
     ; Searching and information
-    "C-s" "isearch-forward"             "C-r" "isearch-backward"
-    "M-=" "count-words-region"          "C-x =" "what-cursor-position"
+    "C-s" "isearch-forward" "C-r" "isearch-backward"
+    "M-=" "count-words-region" "C-x =" "what-cursor-position"
     ; Widgets
-    "C-x o" "other-window"
-    "M-RET" "commit"
+    "C-x o" "other-window", "M-RET" "commit"
 ]
 
 for digit (range 0 10) {
@@ -1592,10 +1749,10 @@ for digit (range 0 10) {
 field-keymap := make-keymap [editor-keymap]
 
 bind-keys field-keymap [
-    "RET" "commit"                      "C-j" "commit"
+    "RET" "commit" "C-j" "commit"
     "M-RET" "pass"
-    "<up>" "pass"                       "<down>" "pass"
-    "<prior>" "pass"                    "<next>" "pass"
+    "<up>" "pass" "<down>" "pass"
+    "<prior>" "pass" "<next>" "pass"
 ]
 
 ; ---------------------------------------------------------------------------
@@ -1605,58 +1762,66 @@ bind-keys field-keymap [
 fun prefix-value state EditorState -> Number {
     digits := @ state.digits
     cond {
-        (== digits "-") = -1
-        (not (== digits "")) = (number-or digits 1)
-        (> (@ state.universal) 0) = (** 4 (@ state.universal))
-        true = 1
+        (== digits "-")           = -1
+        (not (== digits ""))      = number-or digits 1
+        (> (@ state.universal) 0) = ** 4 (@ state.universal)
+        true                      = 1
     }
 }
 
 ; Run the editor command name, or emit it when the editor does not define it.
-fun run-editor-command ctx EditorContext name String (n Number = 1) (shifted Boolean = false) -> Nothing {
-    state := ctx.state
-    when (== name "pass") { ^ reemit ctx.delivery }
-    entry := find-editor-command name
-    when (== entry nothing) {
-        ; A handler may run an editor command, which then counts as this one.
-        delivery := ctx.delivery
-        state.this-command @= name
-        emit-from delivery.app delivery.current editor-command (EditorCommandRequest name n ctx)
-        state.last-command @= (@ state.this-command)
-        ^ nothing
-    }
-    when (and entry.writes ctx.read-only) { ^ editor-message ctx "Text is read-only" }
-    text := @ ctx.value
-    when entry.motion {
-        caret := editor-caret state text
-        if shifted {
-            when (and (not (@ state.mark-active)) (not (@ state.shift-selection))) {
-                state.anchor @= caret
-                state.shift-selection @= true
-            }
-        } else {
-            when (@ state.shift-selection) {
-                state.shift-selection @= false
-                state.anchor @= caret
+fun run-editor-command ctx EditorContext name String (n Number = 1) \
+    (shifted Boolean = false) -> Nothing {
+        state := ctx.state
+        when (== name "pass") { ^ reemit ctx.delivery }
+        entry := find-editor-command name
+        when (== entry nothing) {
+            ; A handler may run an editor command, which then counts as this one.
+            delivery := ctx.delivery
+            state.this-command @= name
+            emit-from delivery.app delivery.current editor-command \
+                (EditorCommandRequest name n ctx)
+            state.last-command @= @ state.this-command
+            ^ nothing
+        }
+        when (and entry.writes ctx.read-only) {
+            ^ editor-message ctx "Text is read-only"
+        }
+        text := @ ctx.value
+        when entry.motion {
+            caret := editor-caret state text
+            if shifted {
+                when (
+                    and (not (@ state.mark-active))
+                        (not (@ state.shift-selection))
+                ) {
+                    state.anchor @= caret
+                    state.shift-selection @= true
+                }
+            } else {
+                when (@ state.shift-selection) {
+                    state.shift-selection @= false
+                    state.anchor @= caret
+                }
             }
         }
+        state.this-command @= name
+        run := entry.run, run ctx n
+        state.last-command @= @ state.this-command
+        nothing
     }
-    state.this-command @= name
-    run := entry.run
-    run ctx n
-    state.last-command @= (@ state.this-command)
-    nothing
-}
 
 fun argument-key state EditorState key String -> Boolean {
-    and (> (@ state.universal) 0) (== (length (@ state.pending)) 0) \
-        (or (and (== (length key) 1) (is-digit key.0)) (and (== key "-") (== (@ state.digits) "")))
+    and (> (@ state.universal) 0) (== (length (@ state.pending)) 0) (
+        or (and (== (length key) 1) (is-digit key.0))
+            (and (== key "-") (== (@ state.digits) ""))
+    )
 }
 
 ; Handle a key in an editor with keymap.
 fun editor-key ctx EditorContext keymap Keymap -> Nothing {
-    state := ctx.state
-    input := ctx.input
+    state  := ctx.state
+    input  := ctx.input
     before := @ ctx.value
     state.message @= ""
     cond {
@@ -1664,49 +1829,57 @@ fun editor-key ctx EditorContext keymap Keymap -> Nothing {
         (and (not (== (@ state.searching) 0)) (search-key ctx)) = { nothing }
         (== input.name "paste") = {
             state.this-command @= "paste"
-            unless ctx.read-only { insert-text ctx (paste-text input.text ctx.rows) }
+            unless ctx.read-only {
+                insert-text ctx (paste-text input.text ctx.rows)
+            }
             state.last-command @= "paste"
         }
-        true = { dispatch-editor-key ctx keymap }
+        true                    = { dispatch-editor-key ctx keymap }
     }
-    unless (== (@ ctx.value) before) { notify-change ctx.delivery ctx.id (@ ctx.value) }
+    unless (== (@ ctx.value) before) {
+        notify-change ctx.delivery ctx.id (@ ctx.value)
+    }
     nothing
 }
 
 fun dispatch-editor-key ctx EditorContext keymap Keymap -> Nothing {
     state := ctx.state
     input := ctx.input
-    key := emacs-key input.name
+    key   := emacs-key input.name
     ; Digits after C-u make up its argument, as with C-u 1 2 C-f.
     when (argument-key state key) {
-        state.digits @= (join-text (@ state.digits) key)
+        state.digits @= join-text (@ state.digits) key
         ^ argument-status state
     }
-    prefix := @ state.pending
-    found := keymap-dispatch keymap state.pending key
-    shifted := and (is found String) (contains-text key "S-") (== (keymap-lookup keymap (append prefix key)) nothing)
-    when (and (== found nothing) (printable-input input)) { found @= "self-insert-command" }
+    prefix  := @ state.pending
+    found   := keymap-dispatch keymap state.pending key
+    shifted := and (is found String) (contains-text key "S-") \
+        (== (keymap-lookup keymap (append prefix key)) nothing)
+    when (and (== found nothing) (printable-input input)) {
+        found @= "self-insert-command"
+    }
     cond {
         (is found String) = {
-            argument := one-of found ["universal-argument" "digit-argument" "negative-argument"]
-            n := prefix-value state
-            state.explicit @= (or (> (@ state.universal) 0) (not (== (@ state.digits) "")))
-            unless argument {
-                state.universal @= 0
-                state.digits @= ""
-            }
+            argument := one-of found [
+                "universal-argument" "digit-argument" "negative-argument"
+            ]
+            n        := prefix-value state
+            state.explicit @= or (> (@ state.universal) 0) \
+                (not (== (@ state.digits) ""))
+            unless argument { state.universal @= 0, state.digits @= "" }
             run-editor-command ctx found n shifted
             unless argument { state.explicit @= false }
         }
-        (== found true) = {
+        (== found true)   = {
             pending := @ state.pending
             state.message @= cond {
-                (> (length pending) 0) = (join-text (join-with pending " ") "-")
-                (== key "C-g") = "Quit"
-                true = (interpolate (join-with (append prefix key) " ") " is undefined")
+                (> (length pending) 0) = join-text (join-with pending " ") "-"
+                (== key "C-g")         = "Quit"
+                true                   = interpolate \
+                    (join-with (append prefix key) " ") " is undefined"
             }
         }
-        true = { reemit ctx.delivery }
+        true              = { reemit ctx.delivery }
     }
     nothing
 }

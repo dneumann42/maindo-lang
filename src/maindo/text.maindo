@@ -5,9 +5,12 @@
 ; on them, so each function takes time proportional to its text. text.[i]
 ; scans from the start of the string; loops walk (characters text) instead.
 
-export [join-text join-with repeat-text slice-text split-text find-text contains-text
+export [
+    join-text join-with repeat-text slice-text split-text find-text \
+        contains-text
     starts-with ends-with trim-text trim-left trim-right lowercase uppercase
-    replace-text lines sort-text drop-last-character trim-line-ending]
+    replace-text lines sort-text drop-last-character trim-line-ending
+]
 
 fun join-text left (| Char String) right (| Char String) -> String {
     concat-text [left right]
@@ -55,9 +58,9 @@ fun text-between characters (List Text) start Number end Number -> String {
 ; The characters of text from start up to end, or to its end. Both
 ; positions are clamped to the text.
 fun slice-text text String start Number (end (| Number Nothing) = nothing) -> String {
-    all := characters text
+    all   := characters text
     count := length all
-    last := if (== end nothing) count else (clamp end 0 count)
+    last  := if (== end nothing) count else (clamp end 0 count)
     text-between all (clamp start 0 count) last
 }
 
@@ -75,10 +78,10 @@ fun matches-at characters List index Number pattern List -> Boolean {
 
 ; The position of needle's first occurrence in text, or nothing.
 fun find-text text String needle String -> (| Number Nothing) {
-    all := characters text
+    all     := characters text
     pattern := characters needle
-    limit := - (length all) (length pattern)
-    index := 0
+    limit   := - (length all) (length pattern)
+    index   := 0
     while (<= index limit) {
         when (matches-at all index pattern) { ^ index }
         index @= + index 1
@@ -95,7 +98,7 @@ fun starts-with text String prefix String -> Boolean {
 }
 
 fun ends-with text String suffix String -> Boolean {
-    all := characters text
+    all     := characters text
     pattern := characters suffix
     matches-at all (- (length all) (length pattern)) pattern
 }
@@ -103,22 +106,19 @@ fun ends-with text String suffix String -> Boolean {
 ; The pieces of text between occurrences of separator, from left to right.
 ; There is one more piece than there are separators.
 fun split-text text String separator String -> (List String) {
-    all := characters text
+    all     := characters text
     pattern := characters separator
-    width := length pattern
+    width   := length pattern
     when (== width 0) { fail "split-text expects a nonempty separator" }
     pieces := []
-    start := 0
-    index := 0
-    limit := - (length all) width
+    start  := 0
+    index  := 0
+    limit  := - (length all) width
     while (<= index limit) {
         if (matches-at all index pattern) {
             pieces @= append (move pieces) (text-between all start index)
-            index @= + index width
-            start @= index
-        } else {
-            index @= + index 1
-        }
+            index @= + index width, start @= index
+        } else { index @= + index 1 }
     }
     append (move pieces) (text-between all start (length all))
 }
@@ -132,7 +132,9 @@ fun replace-text text String old String new (| Char String) -> String {
 ; line ending does not start another line.
 fun lines text String -> (List String) {
     pieces := split-text text "\n"
-    when (== pieces.(- (length pieces) 1) "") { pieces @= drop-last (move pieces) }
+    when (== pieces.(- (length pieces) 1) "") {
+        pieces @= drop-last (move pieces)
+    }
     result := []
     for piece (items pieces) {
         when (ends-with piece "\r") { piece @= drop-last-character piece }
@@ -148,11 +150,13 @@ fun whitespace character Char -> Boolean {
 }
 
 fun trim-between text String trim-start Boolean trim-end Boolean -> String {
-    all := characters text
+    all   := characters text
     start := 0
-    end := length all
+    end   := length all
     when trim-start {
-        while (and (< start end) (whitespace all.(start))) { start @= + start 1 }
+        while (and (< start end) (whitespace all.(start))) {
+            start @= + start 1
+        }
     }
     when trim-end {
         while (and (< start end) (whitespace all.(- end 1))) { end @= - end 1 }
@@ -169,7 +173,9 @@ fun shift-case text String first Number last Number offset Number -> String {
     parts := []
     for character (items text) {
         point := codepoint character
-        when (and (<= first point) (<= point last)) { character @= char (+ point offset) }
+        when (and (<= first point) (<= point last)) {
+            character @= char (+ point offset)
+        }
         parts @= append (move parts) character
     }
     concat-text parts
@@ -192,8 +198,8 @@ fun trim-line-ending text String -> String {
 ; Strings order by their characters' code points, which is also UTF-8 byte
 ; order.
 method less-than left String right String -> Boolean {
-    a := characters left
-    b := characters right
+    a     := characters left
+    b     := characters right
     index := 0
     while (and (< index (length a)) (< index (length b))) {
         x := codepoint a.(index)
@@ -206,17 +212,20 @@ method less-than left String right String -> Boolean {
 
 ; The values in ascending order, by merge sort.
 fun sort-range values (List String) start Number end Number -> (List String) {
-    when (< (- end start) 2) {
-        ^ if (< start end) [values.(start)] else []
-    }
+    when (< (- end start) 2) { ^ if (< start end) [values.(start)] else [] }
     middle := // (+ start end) 2
-    left := sort-range values start middle
-    right := sort-range values middle end
+    left   := sort-range values start middle
+    right  := sort-range values middle end
     merged := []
-    i := 0
-    j := 0
+    i      := 0
+    j      := 0
     while (or (< i (length left)) (< j (length right))) {
-        if (and (< i (length left)) (or (not (< j (length right))) (not (less-than right.(j) left.(i))))) {
+        if (
+            and (< i (length left)) (
+                or (not (< j (length right)))
+                    (not (less-than right.(j) left.(i)))
+            )
+        ) {
             merged @= append (move merged) left.(i)
             i @= + i 1
         } else {

@@ -1,3 +1,2 @@
-write "start "
-print "value=" 42
-echo " done"                  ; start value=42 done
+write "start ", print "value=" 42
+echo " done" ; start value=42 done

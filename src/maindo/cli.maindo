@@ -4,15 +4,18 @@ use maindo.Format import [format-source]
 
 parser := command-line {
     flag "repl" ["--repl" "-i"] "Start an interactive REPL"
-    option "repl-port" ["--repl-port"] "PORT" "Serve the REPL, or with --run the program's REPL, over HTTP on loopback"
-    option "connect" ["--connect" "-c"] "PORT" "Start a REPL that evaluates in the program serving PORT"
+    option "repl-port" ["--repl-port"] "PORT" \
+        "Serve the REPL, or with --run the program's REPL, over HTTP on loopback"
+    option "connect" ["--connect" "-c"] "PORT" \
+        "Start a REPL that evaluates in the program serving PORT"
     flag "run" ["--run" "-r"] "Compile and run the source"
     flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
     flag "format" ["--format"] "Format source and write it to stdout"
     flag "ast" ["--ast"] "Print parsed source"
     flag "no-eval" ["--no-eval"] "Build without dynamic evaluation"
     flag "keep-ir" ["--keep-ir"] "Keep intermediate LLVM IR in the cache"
-    flag "link-ir" ["--link-ir"] "Use textual LLVM IR as the input to --build or --run"
+    flag "link-ir" ["--link-ir"] \
+        "Use textual LLVM IR as the input to --build or --run"
     option "output" ["-o"] "FILE" "Save an executable to FILE"
     option "ir" ["--emit-ir"] "FILE" "Write LLVM IR to FILE (use - for stdout)"
     operand "source" "PATH" "Maindo source (use - to read stdin)"
@@ -30,7 +33,7 @@ fun dispatch parsed {
         ^ nothing
     }
     repl-mode := or options.repl options.connect
-    actions := 0
+    actions   := 0
     when repl-mode { actions @= + actions 1 }
     when options.run { actions @= + actions 1 }
     when options.build { actions @= + actions 1 }
@@ -43,12 +46,13 @@ fun dispatch parsed {
         fail "program arguments require --run"
     }
     when options.format {
-        when (or options.output options.ir options.no-eval options.keep-ir options.link-ir) {
-            fail "--format does not accept build options"
-        }
+        when (
+            or options.output options.ir options.no-eval options.keep-ir
+                options.link-ir
+        ) { fail "--format does not accept build options" }
         source := options.source
-        path := if (is source String) source else "-"
-        name := if (== path "-") "<stdin>" else path
+        path   := if (is source String) source else "-"
+        name   := if (== path "-") "<stdin>" else path
         write (format-source (read-source-file path) name)
         ^ nothing
     }
@@ -56,13 +60,16 @@ fun dispatch parsed {
         fail "--repl-port requires --repl, --connect, or --run"
     }
     when repl-mode {
-        when (or options.source options.output options.ir options.no-eval options.keep-ir options.link-ir) {
-            fail "--repl does not accept a source path or build options"
-        }
+        when (
+            or options.source options.output options.ir options.no-eval
+                options.keep-ir options.link-ir
+        ) { fail "--repl does not accept a source path or build options" }
         target := options.connect
         when (is target String) {
             remote := number target
-            unless (and (is remote Int) (> remote 0)) { fail "--connect requires a port number" }
+            unless (and (is remote Int) (> remote 0)) {
+                fail "--connect requires a port number"
+            }
             maindo.ReplEval.connect-remote remote
         }
         port-option := options.repl-port
@@ -71,9 +78,7 @@ fun dispatch parsed {
             if (is port Int) {
                 listening := maindo.ReplEval.serve-local-repl-over-http port
                 echo "HTTP REPL listening on 127.0.0.1:" listening
-            } else {
-                fail "--repl-port requires an integer"
-            }
+            } else { fail "--repl-port requires an integer" }
         }
         ^ (launch-repl)
     }
@@ -83,37 +88,46 @@ fun dispatch parsed {
     run-port := options.repl-port
     when (is run-port String) {
         port := number run-port
-        unless (and (is port Int) (>= port 0) (<= port 65535)) { fail "--repl-port requires a port number" }
-        when options.no-eval { fail "--repl-port needs dynamic evaluation, so it does not accept --no-eval" }
+        unless (and (is port Int) (>= port 0) (<= port 65535)) {
+            fail "--repl-port requires a port number"
+        }
+        when options.no-eval {
+            fail \
+                "--repl-port needs dynamic evaluation, so it does not accept --no-eval"
+        }
     }
     output := options.output
     when (and options.build (not output)) { output @= "a.out" }
     when (and (== options.ir "-") (or options.run output)) {
         fail "linking requires an IR file"
     }
-    when (and options.ast (or output options.ir options.no-eval options.keep-ir options.link-ir)) {
-        fail "--ast does not accept build options"
-    }
-    when (and options.link-ir (not (and options.source (or options.run output)))) {
-        fail "--link-ir expects an LLVM IR input and an executable output or --run"
+    when (
+        and options.ast (
+            or output options.ir options.no-eval options.keep-ir
+                options.link-ir
+        )
+    ) { fail "--ast does not accept build options" }
+    when (
+        and options.link-ir (not (and options.source (or options.run output)))
+    ) {
+        fail \
+            "--link-ir expects an LLVM IR input and an executable output or --run"
     }
     record [
-        source = (or options.source "-")
-        ast = options.ast
-        run = options.run
+        source       = (or options.source "-")
+        ast          = options.ast
+        run          = options.run
         eval-enabled = (not options.no-eval)
-        output = (or output "")
-        ir = (or options.ir "")
-        keep-ir = options.keep-ir
-        link-ir = options.link-ir
-        arguments = parsed.rest
-        repl-port = (if (is run-port String) run-port else "")
+        output       = (or output "")
+        ir           = (or options.ir "")
+        keep-ir      = options.keep-ir
+        link-ir      = options.link-ir
+        arguments    = parsed.rest
+        repl-port    = (if (is run-port String) run-port else "")
     ]
 }
 
 arguments := (program-arguments)
-if (== (length arguments) 0) {
-    (launch-repl)
-} else {
+if (== (length arguments) 0) { (launch-repl) } else {
     dispatch (parse-args parser arguments)
 }

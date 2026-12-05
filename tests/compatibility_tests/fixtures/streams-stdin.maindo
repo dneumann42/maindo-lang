@@ -1,4 +1,3 @@
 echo (read-line "Name: ")
 echo (to-source (stream-read stdin))
-echo (stream-read stdin)
-echo (read-line)
+echo (stream-read stdin), echo (read-line)

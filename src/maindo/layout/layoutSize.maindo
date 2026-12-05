@@ -19,8 +19,8 @@ fun fit-axis node Work axis Axis {
         for child (items node.children) {
             data := axis-work child axis
             if along {
-                natural += (@ data.dimension)
-                minimum += (floor-size data)
+                natural += @ data.dimension
+                minimum += floor-size data
             } else {
                 natural @= larger natural (@ data.dimension)
                 minimum @= larger minimum (floor-size data)
@@ -28,15 +28,15 @@ fun fit-axis node Work axis Axis {
         }
         when along {
             gap-space := gaps (length node.children) node.gap
-            natural += gap-space
-            minimum += gap-space
+            natural += gap-space, minimum += gap-space
         }
     } else {
         if (== axis layout-x) {
-            unwrapped := measure content infinity
+            unwrapped   := measure content infinity
             unbreakable := measure content 0.0
             natural @= checked-number unwrapped.width "Measured width"
-            minimum @= checked-number unbreakable.width "Measured minimum width"
+            minimum @= checked-number unbreakable.width \
+                "Measured minimum width"
         } else {
             wrapped := measure content (larger 0 (inner node.x))
             natural @= checked-number wrapped.height "Measured height"
@@ -45,10 +45,10 @@ fun fit-axis node Work axis Axis {
     }
 
     data := axis-work node axis
-    pad := padding-sum data
-    data.min-content @= (+ minimum pad)
+    pad  := padding-sum data
+    data.min-content @= + minimum pad
     basis := if (== data.kind fixed-size) data.basis else (+ natural pad)
-    data.dimension @= (clamp-size basis data.minimum data.maximum)
+    data.dimension @= clamp-size basis data.minimum data.maximum
     nothing
 }
 
@@ -57,16 +57,21 @@ struct Share [axis ResolvedAxis factor Number room Number]
 fun shares children (List Work) axis Axis expanding Boolean -> (List Share) {
     result := []
     for child (items children) {
-        data := axis-work child axis
+        data      := axis-work child axis
         dimension := @ data.dimension
         if expanding {
-            when (and (== data.kind grow-size) (> data.weight 0) (< dimension data.maximum)) {
-                result @= append (move result) (Share data data.weight (- data.maximum dimension))
+            when (
+                and (== data.kind grow-size) (> data.weight 0)
+                    (< dimension data.maximum)
+            ) {
+                result @= append (move result) \
+                    (Share data data.weight (- data.maximum dimension))
             }
         } else {
             floor := floor-size data
             when (and (not (== data.kind fixed-size)) (> dimension floor)) {
-                result @= append (move result) (Share data dimension (- dimension floor))
+                result @= append (move result) \
+                    (Share data dimension (- dimension floor))
             }
         }
     }
@@ -79,27 +84,27 @@ fun distribute children (List Work) axis Axis space Number {
     when (== space 0) { ^ nothing }
     expanding := > space 0
     remaining := if expanding space else (- 0 space)
-    active := shares children axis expanding
+    active    := shares children axis expanding
     while (and (> remaining 0) (> (length active) 0)) {
         total := 0.0
         for share (items active) { total += share.factor }
-        used := 0.0
+        used    := 0.0
         pending := []
         for share (items active) {
-            wanted := * remaining (/ share.factor total)
+            wanted  := * remaining (/ share.factor total)
             applied := smaller wanted share.room
-            data := share.axis
-            delta := if expanding applied else (- 0 applied)
-            data.dimension @= (+ (@ data.dimension) delta)
+            data    := share.axis
+            delta   := if expanding applied else (- 0 applied)
+            data.dimension @= + (@ data.dimension) delta
             used += applied
             when (< applied share.room) {
-                pending @= append (move pending) (Share data share.factor (- share.room applied))
+                pending @= append (move pending) \
+                    (Share data share.factor (- share.room applied))
             }
         }
         ; With no new freezes, all shares have received their allotment.
         when (== (length pending) (length active)) { ^ nothing }
-        remaining -= used
-        active @= move pending
+        remaining -= used, active @= move pending
     }
     nothing
 }
@@ -112,10 +117,12 @@ fun grow-axis node Work axis Axis {
         for child (items node.children) {
             data := axis-work child axis
             when (== data.kind grow-size) {
-                data.dimension @= (clamp-size available data.minimum data.maximum)
+                data.dimension @= clamp-size available data.minimum \
+                    data.maximum
             }
             when (== data.kind fit-size) {
-                data.dimension @= (larger (floor-size data) (smaller (@ data.dimension) available))
+                data.dimension @= larger (floor-size data) \
+                    (smaller (@ data.dimension) available)
             }
         }
     }

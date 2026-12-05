@@ -1,9 +1,16 @@
 ; retain comments
-x  := (+ 2 3)
-long-name := record [a = 1, width = (+ 2 3)]
+x         := + 2 3
+long-name := record [
+    a     = 1
+    width = (+ 2 3)
+]
 
 fun render (value = 42) {
-echo  ((value)), echo (value = 20)
-echo value "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz"
-echo "prefix \(echo "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz") suffix"
+    echo ((value)), echo (value = 20)
+    echo value "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" \
+        "abcdefghijklmnopqrstuvwxyz"
+    echo "prefix \(
+        echo "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz"
+            "abcdefghijklmnopqrstuvwxyz"
+    ) suffix"
 }

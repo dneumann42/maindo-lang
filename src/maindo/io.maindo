@@ -2,7 +2,8 @@ command interpolate forms... {
     parts := []
     index := 0
     while (< index (length forms)) {
-        parts @= append (move parts) `(maindo.Tostring.tostring ~(forms.(index)))
+        parts @= append (move parts) \
+            `(maindo.Tostring.tostring ~(forms.(index)))
         index @= number-add index 1
     }
     `(maindo.Core.concat-text [~@parts])
@@ -14,13 +15,15 @@ command exec block {
     when (not (and (== (length block) 2) (== block.0 'do))) {
         ^ fail "exec expects a block containing one command"
     }
-    line := block.1
-    parts := if (and (< 0 (length line)) (not (== line.0 'interpolate))) line else [line]
+    line  := block.1
+    parts := if (and (< 0 (length line)) (not (== line.0 'interpolate))) line \
+        else [line]
     words := []
     index := 0
     while (< index (length parts)) {
         part := parts.(index)
-        words @= append (move words) (if (< 0 (length part)) part else (syntax-atom-text part))
+        words @= append (move words) \
+            (if (< 0 (length part)) part else (syntax-atom-text part))
         index @= number-add index 1
     }
     `(maindo.Core.exec-words (maindo.Core.list ~@words))
@@ -29,13 +32,14 @@ command exec block {
 ; A stream is a record of its read and write operations.
 fun stream read-operation write-operation {
     record [
-        read = read-operation
+        read  = read-operation
         write = write-operation
     ]
 }
 
 fun native-stream operations (List Callable) {
-    stream (check-type operations.0 (-> (| String Nothing))) (check-type operations.1 (String -> Nothing))
+    stream (check-type operations.0 (-> (| String Nothing))) \
+        (check-type operations.1 (String -> Nothing))
 }
 
 fun open-file-stream path String mode String {
@@ -46,19 +50,13 @@ fun open-string-stream text String {
     native-stream (string-stream-operations text)
 }
 
-fun stream-read input {
-    (input.read)
-}
+fun stream-read input { (input.read) }
 
-fun stream-write output text String {
-    output.write text
-}
+fun stream-write output text String { output.write text }
 
-fun read-line (prompt String = "") {
-    read-input-line prompt
-}
+fun read-line (prompt String = "") { read-input-line prompt }
 
-stdin := stream #{ (read-line) } #text { fail "stdin is read-only" }
+stdin  := stream #{ (read-line) } #text { fail "stdin is read-only" }
 stdout := stream #{ fail "stdout is write-only" } #text { write text }
 
 command print forms... {
@@ -66,5 +64,8 @@ command print forms... {
 }
 
 command echo forms... {
-    `(maindo.Io.stream-write maindo.Io.stdout (maindo.Io.interpolate ~@forms "\n"))
+    `(
+        maindo.Io.stream-write maindo.Io.stdout
+            (maindo.Io.interpolate ~@forms "\n")
+    )
 }

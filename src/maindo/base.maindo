@@ -23,7 +23,15 @@ postfix-command @@= target value { `($rebind ~target ~value) }
 ; spelling, and name resolution skips it, so this body never runs.
 postfix-command = left right { fail "= is built into the compiler" }
 
-postfix-command += target value { `(maindo.Base.set ~target (maindo.Core.+ ~target ~value)) }
-postfix-command *= target value { `(maindo.Base.set ~target (maindo.Core.* ~target ~value)) }
-postfix-command /= target value { `(maindo.Base.set ~target (maindo.Core./ ~target ~value)) }
-postfix-command -= target value { `(maindo.Base.set ~target (maindo.Core.- ~target ~value)) }
+postfix-command += target value {
+    `(maindo.Base.set ~target (maindo.Core.+ ~target ~value))
+}
+postfix-command *= target value {
+    `(maindo.Base.set ~target (maindo.Core.* ~target ~value))
+}
+postfix-command /= target value {
+    `(maindo.Base.set ~target (maindo.Core./ ~target ~value))
+}
+postfix-command -= target value {
+    `(maindo.Base.set ~target (maindo.Core.- ~target ~value))
+}

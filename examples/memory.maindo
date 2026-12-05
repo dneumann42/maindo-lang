@@ -12,14 +12,11 @@
 ; get that value. If the stored value is itself a shared reference, the copy
 ; is another strong owner of the inner cell.
 
-fun increment counter {
-    counter @= (+ (@ counter) 1)
-}
+fun increment counter { counter @= + (@ counter) 1 }
 
 owner := &+ 40
 alias := owner
-increment alias
-assert (== (@ owner) 41)
+increment alias, assert (== (@ owner) 41)
 
 ; Weak observation
 ;
@@ -28,9 +25,7 @@ assert (== (@ owner) 41)
 ; Check for nothing before using the result. A successful lock keeps the
 ; cell alive until its returned owner is released.
 
-observer := &! owner
-owner @@= nothing
-assert (== (@ alias) 41)
+observer := &! owner, owner @@= nothing, assert (== (@ alias) 41)
 
 locked := lock observer
 when (== locked nothing) { fail "the cell is gone" }
@@ -52,19 +47,14 @@ assert (== (lock observer) nothing)
 ; returning it from a local binding. The cell remains alive under its new
 ; owner. Each call below transfers the same cell rather than creating one.
 
-fun update-and-return cell {
-    cell @= (+ (@ cell) 1)
-    ^ move cell
-}
+fun update-and-return cell { cell @= + (@ cell) 1, ^ move cell }
 
 original := &^ 40
 assert (== (@ original) 40)
 next := move original
 assert (== original nothing)
 final := update-and-return (move next)
-assert (== next nothing)
-assert (== (@ final) 41)
-final @@= nothing
+assert (== next nothing), assert (== (@ final) 41), final @@= nothing
 
 ; The runtime enforces uniqueness by rejecting attempts to copy a live
 ; unique reference. For example, with u := &^ 1, each of the first two
@@ -96,15 +86,12 @@ final @@= nothing
 ; observers still exist. Here a weak handle lets us check that dropping a
 ; unique owner also releases the shared reference stored inside its cell.
 
-fun watch-local {
-    cell := &+ "local"
-    ^ weak cell
-}
+fun watch-local { cell := &+ "local", ^ weak cell }
 assert (== (lock (watch-local)) nothing)
 
-inner := &+ 42
+inner       := &+ 42
 watch-inner := &! inner
-container := &^ (move inner)
+container   := &^ (move inner)
 assert (== inner nothing)
 when true {
     from-container := @ container
@@ -120,15 +107,13 @@ assert (== (lock watch-inner) nothing)
 ; go of the handles you can use to reach it.
 
 parent := &+ nothing
-child := &+ (&! parent)
-parent @= child
-watch-child := &! child
-child @@= nothing
+child  := &+ (&! parent)
+parent @= child, watch-child := &! child, child @@= nothing
 
 when true {
     ; A cell holding cells has no type of its own, so each step checks one.
     current-child := check-type (@ parent) (&+)
-    back-link := lock (check-type (@ current-child) (&!))
+    back-link     := lock (check-type (@ current-child) (&!))
     assert (== back-link parent)
 }
 parent @@= nothing

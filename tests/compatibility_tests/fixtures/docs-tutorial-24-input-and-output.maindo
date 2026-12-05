@@ -5,8 +5,7 @@ assert (== (stream-read buffer) "second")
 assert (== (stream-read buffer) nothing)
 
 output := open-file-stream "tutorial-output.txt" "w"
-output.write "first\n"
-output @= nothing
+output.write "first\n", output @= nothing
 output @= open-file-stream "tutorial-output.txt" "a"
 stream-write output "second\n"
 output @= nothing

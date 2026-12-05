@@ -1,4 +1,2 @@
 fun twice n Int -> Int { + n n }
-echo (twice 21)
-echo "compiled"
-twice "x"
+echo (twice 21), echo "compiled", twice "x"

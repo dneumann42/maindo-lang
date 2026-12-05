@@ -1,6 +1,4 @@
-fun raise value {
-    raise-value (move value)
-}
+fun raise value { raise-value (move value) }
 
 command try body keyword name handler {
     when (not (== keyword 'catch)) { ^ fail "try expects the catch keyword" }

@@ -4,53 +4,52 @@ use maindo.Html
 use handbook
 
 chapters := [
-    (Handbook.chapter "calls-values-and-bindings" "Calls, values, and bindings" (Html.fragment {
-        p {
-            "A call such as "
-            code { "echo \"Total: \" total" }
-            " takes space-separated arguments and normally ends at the newline. "
-            "Parentheses mark a nested call. In "
-            code { "echo (+ 20 22)" }
-            ", the result of the addition becomes one argument to "
-            code { "echo" }
-            "."
-        }
+    (
+        Handbook.chapter "calls-values-and-bindings"
+            "Calls, values, and bindings" (
+                Html.fragment {
+                    p {
+                        "A call such as "
+                        code { "echo \"Total: \" total" }
+                        " takes space-separated arguments and normally ends at the newline. "
+                        "Parentheses mark a nested call. In "
+                        code { "echo (+ 20 22)" }
+                        ", the result of the addition becomes one argument to "
+                        code { "echo" }, "."
+                    }
 
-        p {
-            "A zero-argument function call needs parentheses. For example, "
-            code { "callback := read-line" }
-            " stores the function itself, while "
-            code { "(callback)" }
-            " reads a line by calling it."
-        }
+                    p {
+                        "A zero-argument function call needs parentheses. For example, "
+                        code { "callback := read-line" }
+                        " stores the function itself, while "
+                        code { "(callback)" }
+                        " reads a line by calling it."
+                    }
 
-        p {
-            "In a condition, only "
-            code { "false" }
-            " and "
-            code { "nothing" }
-            " count as false."
-        }
+                    p {
+                        "In a condition, only ", code { "false" }, " and "
+                        code { "nothing" }, " count as false."
+                    }
 
-        p {
-            "Use "
-            code { "name := expression" }
-            " to introduce a binding in the current scope and "
-            code { "name @= expression" }
-            " to update it. Assignments return "
-            code { "nothing" }
-            ". A name introduced inside a block stays local to that block, and the block "
-            "returns the value of its last expression, or "
-            code { "nothing" }
-            " if empty."
-        }
+                    p {
+                        "Use "
+                        code { "name := expression" }
+                        " to introduce a binding in the current scope and "
+                        code { "name @= expression" }
+                        " to update it. Assignments return "
+                        code { "nothing" }
+                        ". A name introduced inside a block stays local to that block, and the block "
+                        "returns the value of its last expression, or "
+                        code { "nothing" }, " if empty."
+                    }
 
-        p {
-            "Use a comma to separate expressions on one line or a backslash immediately "
-            "before a newline to continue an expression. A semicolon starts a comment."
-        }
+                    p {
+                        "Use a comma to separate expressions on one line or a backslash immediately "
+                        "before a newline to continue an expression. A semicolon starts a comment."
+                    }
 
-        Handbook.example "total := + 40 1
+                    Handbook.example \
+                        "total := + 40 1
 total @= + total 1            ; Change an existing binding.
 echo \"Total: \" total          ; Total: 42
 echo \"Built from \" \\
@@ -62,20 +61,20 @@ assert (== (do 1 2 42) 42)     ; do explicitly sequences expressions.
 assert (== nothing nothing)
 "
 
-        p {
-            "Arithmetic and comparisons use the same call syntax. Write "
-            code { "+ 20 22" }
-            " for addition and "
-            code { "== total 42" }
-            " to compare values. The separate "
-            code { "=" }
-            " syntax builds a pair, as in "
-            code { "(name = value)" }
-            ". The same syntax spells parameter defaults and, written directly in a call, "
-            "named arguments."
-        }
+                    p {
+                        "Arithmetic and comparisons use the same call syntax. Write "
+                        code { "+ 20 22" }, " for addition and "
+                        code { "== total 42" }
+                        " to compare values. The separate "
+                        code { "=" }
+                        " syntax builds a pair, as in "
+                        code { "(name = value)" }
+                        ". The same syntax spells parameter defaults and, written directly in a call, "
+                        "named arguments."
+                    }
 
-        Handbook.example "assert (== (+ 20 22) 42)
+                    Handbook.example \
+                        "assert (== (+ 20 22) 42)
 assert (== (- 50 8) 42)
 assert (== (* 6 7) 42)
 assert (== (/ 84 2) 42)
@@ -90,74 +89,68 @@ assert (== (** 2 5) 32)
 assert (not false)
 "
 
-        p {
-            code { "%" }
-            " returns the remainder with the sign of the dividend. "
-            code { "//" }
-            " rounds the quotient down, and "
-            code { "**" }
-            " raises the first number to the power of the second. These three operators"
-            " and "
-            code { "<=" }
-            ", "
-            code { ">=" }
-            ", and "
-            code { "!=" }
-            " are generics. Add a "
-            code { "method" }
-            " to define how they work with a class you add."
-        }
-    }))
+                    p {
+                        code { "%" }
+                        " returns the remainder with the sign of the dividend. "
+                        code { "//" }
+                        " rounds the quotient down, and "
+                        code { "**" }
+                        " raises the first number to the power of the second. These three operators"
+                        " and ", code { "<=" }, ", ", code { ">=" }, ", and "
+                        code { "!=" }, " are generics. Add a "
+                        code { "method" }
+                        " to define how they work with a class you add."
+                    }
+                }
+            )
+    )
 
-    (Handbook.chapter "lists-records-and-text" "Lists, records, and text" (Html.fragment {
-        p {
-            "Use square brackets or "
-            code { "list" }
-            " to build a list. Inside brackets, commas and newlines only separate items, "
-            "so "
-            code { "[1 2 3]" }
-            " and "
-            code { "[1, 2, 3]" }
-            " are the same list, and a call inside a list needs parentheses. Indices "
-            "start at zero: "
-            code { "values.0" }
-            " reads the first item, and "
-            code { "values.(i)" }
-            " reads the item at a computed index. "
-            code { "append" }
-            " returns a list with one extra item. "
-            code { "length" }
-            " counts items in a list, Unicode scalar values in a string, or children "
-            "in a syntax form."
-        }
+    (
+        Handbook.chapter "lists-records-and-text" "Lists, records, and text" (
+            Html.fragment {
+                p {
+                    "Use square brackets or "
+                    code { "list" }
+                    " to build a list. Inside brackets, commas and newlines only separate items, "
+                    "so ", code { "[1 2 3]" }, " and ", code { "[1, 2, 3]" }
+                    " are the same list, and a call inside a list needs parentheses. Indices "
+                    "start at zero: ", code { "values.0" }
+                    " reads the first item, and "
+                    code { "values.(i)" }
+                    " reads the item at a computed index. "
+                    code { "append" }
+                    " returns a list with one extra item. "
+                    code { "length" }
+                    " counts items in a list, Unicode scalar values in a string, or children "
+                    "in a syntax form."
+                }
 
-        p {
-            "To build a record, pass "
-            code { "record" }
-            " a list of entries. Each "
-            code { "key = value" }
-            " is a pair, and a bare name on the left becomes a symbol key. In a list, "
-            "each side of "
-            code { "=" }
-            " is one term, so write "
-            code { "record [total = (+ a b)]" }
-            ". To compute a key from a binding, use an expression such as "
-            code { "(symbol name)" }
-            ". Maindo uses the entry's zero-based position as the key for an item without "
-            "an explicit pair. If you supply a key more than once, the last entry wins."
-        }
+                p {
+                    "To build a record, pass "
+                    code { "record" }
+                    " a list of entries. Each "
+                    code { "key = value" }
+                    " is a pair, and a bare name on the left becomes a symbol key. In a list, "
+                    "each side of ", code { "=" }
+                    " is one term, so write "
+                    code { "record [total = (+ a b)]" }
+                    ". To compute a key from a binding, use an expression such as "
+                    code { "(symbol name)" }
+                    ". Maindo uses the entry's zero-based position as the key for an item without "
+                    "an explicit pair. If you supply a key more than once, the last entry wins."
+                }
 
-        p {
-            "Use "
-            code { "entry.name" }
-            " to read a field by its literal symbol key, or "
-            code { "entry.(key)" }
-            " to evaluate an expression for the key. A string, a symbol with the same "
-            "spelling, and quoted syntax are distinct values. Reading a missing key or "
-            "an index outside the list raises an error."
-        }
+                p {
+                    "Use ", code { "entry.name" }
+                    " to read a field by its literal symbol key, or "
+                    code { "entry.(key)" }
+                    " to evaluate an expression for the key. A string, a symbol with the same "
+                    "spelling, and quoted syntax are distinct values. Reading a missing key or "
+                    "an index outside the list raises an error."
+                }
 
-        Handbook.example "numbers := list 20 21
+                Handbook.example \
+                    "numbers := list 20 21
 assert (== numbers [20 21])
 more := append numbers 22
 assert (== (length more) 3)
@@ -170,63 +163,54 @@ assert (== person.name \"Ada\")
 assert (== person.(key) 42)
 "
 
-        p {
-            "Whole-number literals such as "
-            code { "-3" }
-            " are signed 64-bit "
-            code { "Int" }
-            " values. Literals with a decimal point, including "
-            code { "3.0" }
-            ", are double-precision "
-            code { "Real" }
-            " values. Both belong to the "
-            code { "Number" }
-            " class. Addition, subtraction, multiplication, remainder, and floor "
-            "division preserve "
-            code { "Int" }
-            " when both operands are "
-            code { "Int" }
-            ". Division always returns "
-            code { "Real" }
-            ". Powers preserve "
-            code { "Int" }
-            " for two "
-            code { "Int" }
-            " operands with a nonnegative exponent. Mixed arithmetic returns "
-            code { "Real" }
-            ", and integer overflow raises an error. Use "
-            code { "number" }
-            " to parse finite numbers from strings. Scientific notation such as "
-            code { "\"1e3\"" }
-            " produces a "
-            code { "Real" }
-            ". Parse failures return "
-            code { "nothing" }
-            ". "
-            code { "symbol" }
-            " makes a symbol from a string. "
-            code { "byte" }
-            " makes a single-byte string from an integer from 0 through 255. "
-            code { "join-text" }
-            " concatenates two strings. "
-            code { "interpolate" }
-            " evaluates its arguments and concatenates their text, and "
-            code { "\\(form)" }
-            " embeds an expression in a string."
-        }
+                p {
+                    "Whole-number literals such as "
+                    code { "-3" }, " are signed 64-bit ", code { "Int" }
+                    " values. Literals with a decimal point, including "
+                    code { "3.0" }
+                    ", are double-precision "
+                    code { "Real" }
+                    " values. Both belong to the "
+                    code { "Number" }
+                    " class. Addition, subtraction, multiplication, remainder, and floor "
+                    "division preserve ", code { "Int" }
+                    " when both operands are "
+                    code { "Int" }
+                    ". Division always returns "
+                    code { "Real" }, ". Powers preserve ", code { "Int" }
+                    " for two ", code { "Int" }
+                    " operands with a nonnegative exponent. Mixed arithmetic returns "
+                    code { "Real" }
+                    ", and integer overflow raises an error. Use "
+                    code { "number" }
+                    " to parse finite numbers from strings. Scientific notation such as "
+                    code { "\"1e3\"" }, " produces a ", code { "Real" }
+                    ". Parse failures return "
+                    code { "nothing" }, ". ", code { "symbol" }
+                    " makes a symbol from a string. "
+                    code { "byte" }
+                    " makes a single-byte string from an integer from 0 through 255. "
+                    code { "join-text" }
+                    " concatenates two strings. "
+                    code { "interpolate" }
+                    " evaluates its arguments and concatenates their text, and "
+                    code { "\\(form)" }
+                    " embeds an expression in a string."
+                }
 
-        p {
-            code { "to-text" }
-            " leaves a string's contents as-is. "
-            code { "to-source" }
-            " adds the quotes and escapes needed to represent it as Maindo source. Both"
-            " can format values such as numbers and lists. Formatting raises an error "
-            "for values without a standalone source representation, including live "
-            "references, functions, classes, generics, and structs. This also applies "
-            "when one of these values occurs inside a list or record being formatted."
-        }
+                p {
+                    code { "to-text" }
+                    " leaves a string's contents as-is. "
+                    code { "to-source" }
+                    " adds the quotes and escapes needed to represent it as Maindo source. Both"
+                    " can format values such as numbers and lists. Formatting raises an error "
+                    "for values without a standalone source representation, including live "
+                    "references, functions, classes, generics, and structs. This also applies "
+                    "when one of these values occurs inside a list or record being formatted."
+                }
 
-        Handbook.example "assert (== (number \"42\") 42)
+                Handbook.example \
+                    "assert (== (number \"42\") 42)
 assert (== (number \"unknown\") nothing)
 assert (== (length \"Ada\") 3)
 assert (== (byte 65) \"A\")
@@ -237,19 +221,19 @@ assert (== (to-text \"Ada\") \"Ada\")
 assert (== (to-source \"Ada\") \"\\\"Ada\\\"\")
 "
 
-        p {
-            "A tuple can also be built with "
-            code { "pair" }
-            " and indexed at zero and one. "
-            code { "starts-with text prefix" }
-            " tests a string prefix. Division can produce infinities or NaN even though"
-            " "
-            code { "number" }
-            " accepts only finite results. The serializer represents those values as "
-            "division expressions."
-        }
+                p {
+                    "A tuple can also be built with "
+                    code { "pair" }
+                    " and indexed at zero and one. "
+                    code { "starts-with text prefix" }
+                    " tests a string prefix. Division can produce infinities or NaN even though"
+                    " ", code { "number" }
+                    " accepts only finite results. The serializer represents those values as "
+                    "division expressions."
+                }
 
-        Handbook.example "entry := pair (symbol \"name\") \"Ada\"
+                Handbook.example \
+                    "entry := pair (symbol \"name\") \"Ada\"
 mixed := record [entry, \"second\", (\"name\" = \"string key\")]
 assert (== entry.1 \"Ada\")
 assert (== mixed.name \"Ada\")
@@ -260,24 +244,21 @@ assert (== (number \"1e3\") 1000)
 echo (to-source [(/ 0 0) (/ 1 0) (/ -1 0)])
 "
 
-        p {
-            "A "
-            code { "Char" }
-            " represents one Unicode scalar value. Write it with "
-            code { "(char \"…\")" }
-            " or construct it with "
-            code { "char" }
-            " from a code point or a one-scalar string. String indices start at zero "
-            "and return a "
-            code { "Char" }
-            ". Use "
-            code { "codepoint" }
-            " to get its integer value and "
-            code { "tostring" }
-            " to get its UTF-8 text."
-        }
+                p {
+                    "A ", code { "Char" }
+                    " represents one Unicode scalar value. Write it with "
+                    code { "(char \"…\")" }, " or construct it with "
+                    code { "char" }
+                    " from a code point or a one-scalar string. String indices start at zero "
+                    "and return a ", code { "Char" }, ". Use "
+                    code { "codepoint" }
+                    " to get its integer value and "
+                    code { "tostring" }
+                    " to get its UTF-8 text."
+                }
 
-        Handbook.example "text := \"café🙂\"
+                Handbook.example \
+                    "text := \"café🙂\"
 initial := text.0
 assert (is initial Char)
 assert (== text.3 (char \"é\"))
@@ -287,35 +268,33 @@ assert (== (codepoint text.4) 128578)
 assert (== (tostring text.4) \"🙂\")
 "
 
-        p {
-            "Combining marks count as separate scalars. String equality and prefix "
-            "matching preserve the original Unicode spelling. Raw bytes from "
-            code { "byte" }
-            " and streams are preserved. When counting or indexing malformed UTF-8, "
-            "each invalid byte counts as one replacement character, U+FFFD."
-        }
+                p {
+                    "Combining marks count as separate scalars. String equality and prefix "
+                    "matching preserve the original Unicode spelling. Raw bytes from "
+                    code { "byte" }
+                    " and streams are preserved. When counting or indexing malformed UTF-8, "
+                    "each invalid byte counts as one replacement character, U+FFFD."
+                }
 
-        Handbook.subheading "lists-records-and-text-working-with-text" "Working with text"
+                Handbook.subheading \
+                    "lists-records-and-text-working-with-text" \
+                    "Working with text"
 
-        p {
-            "The prelude includes "
-            code { "maindo.Text" }
-            ", which splits, searches, trims, and rebuilds strings. Positions count "
-            "characters. Indexing "
-            code { "text.(i)" }
-            " walks the string from its start, so a loop over a long string should use "
-            code { "for character (items text)" }
-            " or "
-            code { "characters text" }
-            ", which decode it once. Build a long string by collecting its pieces in a "
-            "list and joining them with "
-            code { "concat-text" }
-            " or "
-            code { "join-with" }
-            "."
-        }
+                p {
+                    "The prelude includes ", code { "maindo.Text" }
+                    ", which splits, searches, trims, and rebuilds strings. Positions count "
+                    "characters. Indexing ", code { "text.(i)" }
+                    " walks the string from its start, so a loop over a long string should use "
+                    code { "for character (items text)" }
+                    " or "
+                    code { "characters text" }
+                    ", which decode it once. Build a long string by collecting its pieces in a "
+                    "list and joining them with "
+                    code { "concat-text" }, " or ", code { "join-with" }, "."
+                }
 
-        Handbook.example "line := \"  name=Ada Lovelace  \"
+                Handbook.example \
+                    "line := \"  name=Ada Lovelace  \"
 parts := split-text (trim-text line) \"=\"
 assert (== parts [\"name\" \"Ada Lovelace\"])
 assert (== (find-text parts.1 \"Love\") 4)
@@ -329,35 +308,37 @@ for character (items \"héllo\") {
 assert (== (concat-text shouted) \"héLLo\")
 assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
 "
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "types-and-inference" "Classifications and inference" (Html.fragment {
-        p {
-            "A classification can require fields or generic methods. "
-            code { "class HasAmount [amount Number]" }
-            " requires an "
-            code { "amount" }
-            " field of classification "
-            code { "Number" }
-            ". The record "
-            code { "record [amount = 42]" }
-            " satisfies "
-            code { "HasAmount" }
-            "."
-        }
+    (
+        Handbook.chapter "types-and-inference" "Classifications and inference"
+            (
+                Html.fragment {
+                    p {
+                        "A classification can require fields or generic methods. "
+                        code { "class HasAmount [amount Number]" }
+                        " requires an ", code { "amount" }
+                        " field of classification "
+                        code { "Number" }, ". The record "
+                        code { "record [amount = 42]" }
+                        " satisfies ", code { "HasAmount" }, "."
+                    }
 
-        p {
-            "The compiler works out which class describes each expression as it checks "
-            "the program and the modules it uses. If you leave a parameter unannotated, "
-            "the compiler can check the function with the argument classes it sees at "
-            "each call. In the example below, "
-            code { "identity" }
-            " returns a string when given a string and a number when given a number. "
-            "Annotating the result sets a requirement for what the function can return, "
-            "and the compiler can still infer a more specific result for a particular call."
-        }
+                    p {
+                        "The compiler works out which class describes each expression as it checks "
+                        "the program and the modules it uses. If you leave a parameter unannotated, "
+                        "the compiler can check the function with the argument classes it sees at "
+                        "each call. In the example below, "
+                        code { "identity" }
+                        " returns a string when given a string and a number when given a number. "
+                        "Annotating the result sets a requirement for what the function can return, "
+                        "and the compiler can still infer a more specific result for a particular call."
+                    }
 
-        Handbook.example "fun identity value { value }
+                    Handbook.example \
+                        "fun identity value { value }
 fun apply-one operation value { operation value }
 fun decrement value { - value 1 }
 
@@ -365,26 +346,26 @@ assert (== (apply-one identity \"Maindo\") \"Maindo\")
 assert (== (decrement (apply-one identity 43)) 42)
 " "{\"no_eval\": true}"
 
-        p {
-            "Class names start with a capital letter. You can use "
-            code { "Number" }
-            " on its own, or give a class an argument, as in "
-            code { "(List Number)" }
-            ". Nest these expressions to describe values such as "
-            code { "(List (List Number))" }
-            "."
-        }
+                    p {
+                        "Class names start with a capital letter. You can use "
+                        code { "Number" }
+                        " on its own, or give a class an argument, as in "
+                        code { "(List Number)" }
+                        ". Nest these expressions to describe values such as "
+                        code { "(List (List Number))" }
+                        "."
+                    }
 
-        p {
-            "Put a class after the name of a binding, parameter, or field to specify what "
-            "it accepts. Put "
-            code { "-> ClassName" }
-            " before the opening brace of a block to specify what it returns, including "
-            "values returned early. Assignments to an annotated binding must satisfy "
-            "its declared classification."
-        }
+                    p {
+                        "Put a class after the name of a binding, parameter, or field to specify what "
+                        "it accepts. Put ", code { "-> ClassName" }
+                        " before the opening brace of a block to specify what it returns, including "
+                        "values returned early. Assignments to an annotated binding must satisfy "
+                        "its declared classification."
+                    }
 
-        Handbook.example "fun first values (List Number) -> Number {
+                    Handbook.example \
+                        "fun first values (List Number) -> Number {
     values.0
 }
 numbers (List Number) := [42 43]
@@ -393,129 +374,113 @@ assert (== result 42)
 assert (== (to-text (List Number)) \"(List Number)\")
 " "{\"no_eval\": true}"
 
-        p {
-            code { "as value ClassName" }
-            " changes the classification the compiler uses for the result. The compiler "
-            "accepts casts to a broader classification and lets you cast a Number to Int or Real. "
-            "A conversion to Int or Real must preserve the value exactly. For example, "
-            "casting 42.0 to Int succeeds, while casting 42.5 to Int raises an error."
-        }
+                    p {
+                        code { "as value ClassName" }
+                        " changes the classification the compiler uses for the result. The compiler "
+                        "accepts casts to a broader classification and lets you cast a Number to Int or Real. "
+                        "A conversion to Int or Real must preserve the value exactly. For example, "
+                        "casting 42.0 to Int succeeds, while casting 42.5 to Int raises an error."
+                    }
 
-        p {
-            code { "unsafe-as value ClassName" }
-            " checks the cast at runtime. It also parses strings for Number, Int, and Real "
-            "targets. Invalid numeric text, inexact conversions, and values that fail the "
-            "target classification raise an error."
-        }
+                    p {
+                        code { "unsafe-as value ClassName" }
+                        " checks the cast at runtime. It also parses strings for Number, Int, and Real "
+                        "targets. Invalid numeric text, inexact conversions, and values that fail the "
+                        "target classification raise an error."
+                    }
 
-        Handbook.example "assert (== (as 42 Number) 42)
+                    Handbook.example \
+                        "assert (== (as 42 Number) 42)
 assert (== (as 42.0 Int) 42)
 assert (== (unsafe-as \"42\" Number) 42)
 "
 
-        p {
-            "Choose lowercase names for functions and commands so that Maindo reads them "
-            "as callable names. Capitalized names denote classes or symbol values."
-        }
+                    p {
+                        "Choose lowercase names for functions and commands so that Maindo reads them "
+                        "as callable names. Capitalized names denote classes or symbol values."
+                    }
 
-        p {
-            "The compiler checks annotations as part of compilation. To test a value "
-            "explicitly, use "
-            code { "is" }
-            ", "
-            code { "check-type" }
-            ", or "
-            code { "supports" }
-            ", depending on whether you want to test class membership, require it, or "
-            "check for a particular operation."
-        }
+                    p {
+                        "The compiler checks annotations as part of compilation. To test a value "
+                        "explicitly, use ", code { "is" }, ", "
+                        code { "check-type" }, ", or ", code { "supports" }
+                        ", depending on whether you want to test class membership, require it, or "
+                        "check for a particular operation."
+                    }
 
-        p {
-            "Every value satisfies "
-            code { "Object" }
-            ". If the compiler only knows a value as "
-            code { "Object" }
-            ", as with the result of "
-            code { "eval" }
-            " or a caught error, check its class before using it in a more specific way. "
-            "A plain "
-            code { "List" }
-            " allows any element class, and "
-            code { "Never" }
-            " describes a class with no values."
-        }
+                    p {
+                        "Every value satisfies ", code { "Object" }
+                        ". If the compiler only knows a value as "
+                        code { "Object" }
+                        ", as with the result of "
+                        code { "eval" }
+                        " or a caught error, check its class before using it in a more specific way. "
+                        "A plain ", code { "List" }
+                        " allows any element class, and "
+                        code { "Never" }
+                        " describes a class with no values."
+                    }
 
-        Handbook.subheading "types-and-inference-unions-and-narrowing" "Unions and narrowing"
+                    Handbook.subheading \
+                        "types-and-inference-unions-and-narrowing" \
+                        "Unions and narrowing"
 
-        p {
-            "Use "
-            code { "(| A B)" }
-            " to accept a value that satisfies either class and "
-            code { "(& A B)" }
-            " to require both. The first is a union and the second is an intersection. "
-            "The compiler describes a mixed list such as "
-            code { "[1 \"a\"]" }
-            " as "
-            code { "(List (| Int String))" }
-            ", and an empty list as "
-            code { "(List Never)" }
-            "."
-        }
+                    p {
+                        "Use ", code { "(| A B)" }
+                        " to accept a value that satisfies either class and "
+                        code { "(& A B)" }
+                        " to require both. The first is a union and the second is an intersection. "
+                        "The compiler describes a mixed list such as "
+                        code { "[1 \"a\"]" }, " as "
+                        code { "(List (| Int String))" }
+                        ", and an empty list as "
+                        code { "(List Never)" }, "."
+                    }
 
-        p {
-            "You can pass a list with a more specific element class where a broader one "
-            "is expected. A reference cell needs an exact match for its element class "
-            "because another reference can write to it. If you leave out the class when "
-            "creating a cell, the compiler uses the general class of its initial value. "
-            "For example, the cell created by "
-            code { "&+ 0" }
-            " accepts any number."
-        }
+                    p {
+                        "You can pass a list with a more specific element class where a broader one "
+                        "is expected. A reference cell needs an exact match for its element class "
+                        "because another reference can write to it. If you leave out the class when "
+                        "creating a cell, the compiler uses the general class of its initial value. "
+                        "For example, the cell created by "
+                        code { "&+ 0" }, " accepts any number."
+                    }
 
-        p {
-            "The compiler follows assignments, so an unannotated binding can have a "
-            "different class after an update. At a point where several paths meet, such "
-            "as after an "
-            code { "if" }
-            " or a loop, the compiler keeps the union of the possible classes. An "
-            "annotated binding accepts only values that satisfy its declared class."
-        }
+                    p {
+                        "The compiler follows assignments, so an unannotated binding can have a "
+                        "different class after an update. At a point where several paths meet, such "
+                        "as after an ", code { "if" }
+                        " or a loop, the compiler keeps the union of the possible classes. An "
+                        "annotated binding accepts only values that satisfy its declared class."
+                    }
 
-        p {
-            "A test can give the compiler more information inside a branch. After "
-            code { "is x Int" }
-            ", the true branch can use "
-            code { "x" }
-            " as an integer, and the false branch can rule out integers from its known "
-            "alternatives. This is called narrowing. Comparing with "
-            code { "nothing" }
-            " tests for "
-            code { "Nothing" }
-            ", and a binding used as a condition excludes "
-            code { "nothing" }
-            " in the true branch."
-        }
+                    p {
+                        "A test can give the compiler more information inside a branch. After "
+                        code { "is x Int" }
+                        ", the true branch can use "
+                        code { "x" }
+                        " as an integer, and the false branch can rule out integers from its known "
+                        "alternatives. This is called narrowing. Comparing with "
+                        code { "nothing" }, " tests for ", code { "Nothing" }
+                        ", and a binding used as a condition excludes "
+                        code { "nothing" }, " in the true branch."
+                    }
 
-        p {
-            "The same rules apply in "
-            code { "when" }
-            ", "
-            code { "unless" }
-            ", "
-            code { "cond" }
-            ", and the logical operators "
-            code { "and" }
-            ", "
-            code { "or" }
-            ", and "
-            code { "not" }
-            ". You can also narrow a field with a check such as "
-            code { "is entry.value Int" }
-            ". If a function can assign to a module binding, copy it into a local "
-            "binding before narrowing it."
-        }
+                    p {
+                        "The same rules apply in "
+                        code { "when" }, ", ", code { "unless" }, ", "
+                        code { "cond" }
+                        ", and the logical operators "
+                        code { "and" }, ", ", code { "or" }, ", and "
+                        code { "not" }
+                        ". You can also narrow a field with a check such as "
+                        code { "is entry.value Int" }
+                        ". If a function can assign to a module binding, copy it into a local "
+                        "binding before narrowing it."
+                    }
 
-        Handbook.example "values := [1 2.0]
+                    Handbook.example \
+                        "values := [1 2.0]
 total Number := + values.0 values.1
 assert (== total 3)
 
@@ -535,53 +500,50 @@ fun sum values... Int -> Int {
 assert (== (sum 20 22) 42)
 " "{\"no_eval\": true}"
 
-        p {
-            "Write "
-            code { "name..." }
-            " as the last parameter to collect the remaining arguments in a list. "
-            "An annotation on that parameter applies to each argument in the list."
-        }
+                    p {
+                        "Write ", code { "name..." }
+                        " as the last parameter to collect the remaining arguments in a list. "
+                        "An annotation on that parameter applies to each argument in the list."
+                    }
 
-        p {
-            "For a record literal, the compiler tracks each field from its "
-            code { "name = value" }
-            " entries and rejects a read of a missing field. If the key is computed, the "
-            "result can belong to any of the record's field classes."
-        }
+                    p {
+                        "For a record literal, the compiler tracks each field from its "
+                        code { "name = value" }
+                        " entries and rejects a read of a missing field. If the key is computed, the "
+                        "result can belong to any of the record's field classes."
+                    }
 
-        p {
-            "Register methods at the top level of a module so the compiler can find "
-            "them. If the compiler cannot infer a result, as can happen when functions "
-            "call each other, give the result a class annotation."
-        }
+                    p {
+                        "Register methods at the top level of a module so the compiler can find "
+                        "them. If the compiler cannot infer a result, as can happen when functions "
+                        "call each other, give the result a class annotation."
+                    }
 
-        Handbook.subheading "types-and-inference-using-capability-types" "Requiring a method"
+                    Handbook.subheading \
+                        "types-and-inference-using-capability-types" \
+                        "Requiring a method"
 
-        p {
-            "A parameter annotated with "
-            code { "Sized" }
-            " accepts values with an applicable "
-            code { "size" }
-            " method. The example calls that method on a string and a list. "
-            code { "Ordered" }
-            " requires "
-            code { "less-than" }
-            ", and "
-            code { "Stringable" }
-            " requires "
-            code { "tostring" }
-            "."
-        }
+                    p {
+                        "A parameter annotated with "
+                        code { "Sized" }
+                        " accepts values with an applicable "
+                        code { "size" }
+                        " method. The example calls that method on a string and a list. "
+                        code { "Ordered" }, " requires ", code { "less-than" }
+                        ", and ", code { "Stringable" }, " requires "
+                        code { "tostring" }, "."
+                    }
 
-        p {
-            "Use "
-            code { "is value ClassName" }
-            " to test a value. You can also pass two classes, as in "
-            code { "is String Sized" }
-            ", to ask whether values described by the first class satisfy the second."
-        }
+                    p {
+                        "Use "
+                        code { "is value ClassName" }
+                        " to test a value. You can also pass two classes, as in "
+                        code { "is String Sized" }
+                        ", to ask whether values described by the first class satisfy the second."
+                    }
 
-        Handbook.example "fun count value Sized -> Number {
+                    Handbook.example \
+                        "fun count value Sized -> Number {
     size value
 }
 assert (== (count \"Ada\") 3)
@@ -593,47 +555,34 @@ assert (is 42 (| Number Nothing))
 assert (is true Bool)
 " "{\"no_eval\": true}"
 
-        p {
-            "Other built-in classes include "
-            code { "Nothing" }
-            ", "
-            code { "Symbol" }
-            ", "
-            code { "Syntax" }
-            ", "
-            code { "Tuple" }
-            ", "
-            code { "(&+)" }
-            ", "
-            code { "(&^)" }
-            ", "
-            code { "(&!)" }
-            ", "
-            code { "Callable" }
-            ", "
-            code { "Type" }
-            ", "
-            code { "Environment" }
-            ", "
-            code { "Class" }
-            ", and "
-            code { "Generic" }
-            ". Generic and function values can be used wherever a plain "
-            code { "Callable" }
-            " is expected."
-        }
-    }))
+                    p {
+                        "Other built-in classes include "
+                        code { "Nothing" }, ", ", code { "Symbol" }, ", "
+                        code { "Syntax" }, ", ", code { "Tuple" }, ", "
+                        code { "(&+)" }, ", ", code { "(&^)" }, ", "
+                        code { "(&!)" }, ", ", code { "Callable" }, ", "
+                        code { "Type" }, ", ", code { "Environment" }, ", "
+                        code { "Class" }, ", and ", code { "Generic" }
+                        ". Generic and function values can be used wherever a plain "
+                        code { "Callable" }, " is expected."
+                    }
+                }
+            )
+    )
 
-    (Handbook.chapter "structs-classes-and-generic-calls" "Structs, classes, and generic calls" (Html.fragment {
-        p {
-            "Use "
-            code { "struct" }
-            " to declare named fields and create a constructor under the same name. Each "
-            "field can have a class annotation. You can pass constructor arguments by "
-            "position or by name and use a dot to read a field."
-        }
+    (
+        Handbook.chapter "structs-classes-and-generic-calls"
+            "Structs, classes, and generic calls" (
+                Html.fragment {
+                    p {
+                        "Use ", code { "struct" }
+                        " to declare named fields and create a constructor under the same name. Each "
+                        "field can have a class annotation. You can pass constructor arguments by "
+                        "position or by name and use a dot to read a field."
+                    }
 
-        Handbook.example "struct Quantity amount Number unit String
+                    Handbook.example \
+                        "struct Quantity amount Number unit String
 class HasAmount [amount Number]
 
 value := Quantity 40 (unit = \"items\")
@@ -643,34 +592,34 @@ assert (is value HasAmount)
 assert (is (record [amount = 42]) HasAmount)
 " "{\"no_eval\": true}"
 
-        p {
-            "Use "
-            code { "class" }
-            " to declare a classification. List its fields in brackets after the name, "
-            "as in "
-            code { "class HasAmount [amount Number]" }
-            ", and name any operations it requires after them. In the example, "
-            code { "Quantity" }
-            " and the record both satisfy "
-            code { "HasAmount" }
-            " through their "
-            code { "amount" }
-            " field. The next example uses "
-            code { "Measurable" }
-            " to require a method."
-        }
+                    p {
+                        "Use ", code { "class" }
+                        " to declare a classification. List its fields in brackets after the name, "
+                        "as in "
+                        code { "class HasAmount [amount Number]" }
+                        ", and name any operations it requires after them. In the example, "
+                        code { "Quantity" }
+                        " and the record both satisfy "
+                        code { "HasAmount" }, " through their "
+                        code { "amount" }
+                        " field. The next example uses "
+                        code { "Measurable" }, " to require a method."
+                    }
 
-        p {
-            "Declare a generic with "
-            code { "generic name ArgumentClass ... -> ResultClass" }
-            ". List the classes in argument order, then give the arguments names in each "
-            code { "method" }
-            ", where the parameter classes tell Maindo when it can use that implementation. "
-            code { "Self" }
-            " ties the signature to the class supplied by an argument."
-        }
+                    p {
+                        "Declare a generic with "
+                        code {
+                            "generic name ArgumentClass ... -> ResultClass"
+                        }
+                        ". List the classes in argument order, then give the arguments names in each "
+                        code { "method" }
+                        ", where the parameter classes tell Maindo when it can use that implementation. "
+                        code { "Self" }
+                        " ties the signature to the class supplied by an argument."
+                    }
 
-        Handbook.example "struct Quantity amount Number
+                    Handbook.example \
+                        "struct Quantity amount Number
 generic magnitude Self -> Number
 method magnitude value Quantity -> Number { value.amount }
 class Measurable magnitude
@@ -688,45 +637,44 @@ assert (== (combine value \"items\") \"40 items\")
 assert (== (combine value 2) \"unsupported\")
 " "{\"no_eval\": true}"
 
-        p {
-            "Maindo considers every argument when choosing a method. To prefer one method "
-            "over another, each of its parameter classes must be at least as specific "
-            "as the corresponding class in the other method, and at least one must be "
-            "more specific. Discard any match with a more specific match. If more than "
-            "one match remains, the call is ambiguous. Generic calls take positional arguments."
-        }
+                    p {
+                        "Maindo considers every argument when choosing a method. To prefer one method "
+                        "over another, each of its parameter classes must be at least as specific "
+                        "as the corresponding class in the other method, and at least one must be "
+                        "more specific. Discard any match with a more specific match. If more than "
+                        "one match remains, the call is ambiguous. Generic calls take positional arguments."
+                    }
 
-        Handbook.subheading "structs-classes-and-generic-calls-unions-and-intersections" "Combining classifications with | and &"
+                    Handbook.subheading \
+                        "structs-classes-and-generic-calls-unions-and-intersections" \
+                        "Combining classifications with | and &"
 
-        p {
-            code { "(| A B)" }
-            " is a union. A value can satisfy either classification. "
-            code { "(& A B)" }
-            " is an intersection. A value must satisfy both. Both forms put the "
-            "operator inside the parentheses and can combine more than two classifications."
-        }
+                    p {
+                        code { "(| A B)" }
+                        " is a union. A value can satisfy either classification. "
+                        code { "(& A B)" }
+                        " is an intersection. A value must satisfy both. Both forms put the "
+                        "operator inside the parentheses and can combine more than two classifications."
+                    }
 
-        p {
-            "You can name the result with "
-            code { "class" }
-            " or write the expression directly in an annotation. Here "
-            code { "AmountInput" }
-            " accepts a number or a value with an "
-            code { "amount" }
-            " field. The "
-            code { "describe-amount" }
-            " method requires both an "
-            code { "amount" }
-            " field of classification "
-            code { "Number" }
-            " and a "
-            code { "unit" }
-            " field of classification "
-            code { "String" }
-            "."
-        }
+                    p {
+                        "You can name the result with "
+                        code { "class" }
+                        " or write the expression directly in an annotation. Here "
+                        code { "AmountInput" }
+                        " accepts a number or a value with an "
+                        code { "amount" }, " field. The "
+                        code { "describe-amount" }
+                        " method requires both an "
+                        code { "amount" }
+                        " field of classification "
+                        code { "Number" }, " and a ", code { "unit" }
+                        " field of classification "
+                        code { "String" }, "."
+                    }
 
-        Handbook.example "struct Quantity amount Number unit String
+                    Handbook.example \
+                        "struct Quantity amount Number unit String
 class HasAmount [amount Number]
 class HasUnit [unit String]
 
@@ -751,27 +699,22 @@ assert (is measured (& HasAmount HasUnit))
 assert (== (describe-amount measured) \"42 items\")
 " "{\"no_eval\": true}"
 
-        p {
-            "A generic can also receive a class as an argument. In a signature such as "
-            code { "generic low (type Self) -> Self" }
-            ", the argument supplies the class and the result must satisfy that class. "
-            code { "enum" }
-            " defines a named union of symbol values and installs the methods for the "
-            code { "Enum" }
-            " class. Use the enum name with "
-            code { "low" }
-            " and "
-            code { "high" }
-            ", and use a member with "
-            code { "next" }
-            ", "
-            code { "prev" }
-            ", or "
-            code { "ord" }
-            "."
-        }
+                    p {
+                        "A generic can also receive a class as an argument. In a signature such as "
+                        code { "generic low (type Self) -> Self" }
+                        ", the argument supplies the class and the result must satisfy that class. "
+                        code { "enum" }
+                        " defines a named union of symbol values and installs the methods for the "
+                        code { "Enum" }
+                        " class. Use the enum name with "
+                        code { "low" }, " and ", code { "high" }
+                        ", and use a member with "
+                        code { "next" }, ", ", code { "prev" }, ", or "
+                        code { "ord" }, "."
+                    }
 
-        Handbook.example "enum Justify [Start, Center, End]
+                    Handbook.example \
+                        "enum Justify [Start, Center, End]
 
 assert (== (low Justify) Start)
 assert (== (high Justify) End)
@@ -782,64 +725,56 @@ assert (is Center Justify)
 assert (== (into-list (items Justify)) [Start Center End])
 " "{\"no_eval\": true}"
 
-        p {
-            code { "next" }
-            " and "
-            code { "prev" }
-            " wrap at the ends. "
-            code { "ord" }
-            " returns the member's zero-based position in the declaration."
-        }
-    }))
+                    p {
+                        code { "next" }, " and ", code { "prev" }
+                        " wrap at the ends. ", code { "ord" }
+                        " returns the member's zero-based position in the declaration."
+                    }
+                }
+            )
+    )
 
-    (Handbook.chapter "control-flow" "Control flow" (Html.fragment {
-        p {
-            code { "when condition { ... }" }
-            " returns the block's value when the condition is true and "
-            code { "nothing" }
-            " otherwise. "
-            code { "if" }
-            " evaluates only the selected branch and returns its value. If its "
-            "condition is false and the "
-            code { "else" }
-            " branch is omitted, it returns "
-            code { "nothing" }
-            ". Write "
-            code { "else if" }
-            " to chain further conditions. "
-            code { "unless condition { ... }" }
-            " runs the block when the condition is false. "
-            code { "while" }
-            " checks its condition before each iteration and returns "
-            code { "nothing" }
-            " on normal completion."
-        }
+    (
+        Handbook.chapter "control-flow" "Control flow" (
+            Html.fragment {
+                p {
+                    code { "when condition { ... }" }
+                    " returns the block's value when the condition is true and "
+                    code { "nothing" }, " otherwise. ", code { "if" }
+                    " evaluates only the selected branch and returns its value. If its "
+                    "condition is false and the "
+                    code { "else" }
+                    " branch is omitted, it returns "
+                    code { "nothing" }, ". Write ", code { "else if" }
+                    " to chain further conditions. "
+                    code { "unless condition { ... }" }
+                    " runs the block when the condition is false. "
+                    code { "while" }
+                    " checks its condition before each iteration and returns "
+                    code { "nothing" }, " on normal completion."
+                }
 
-        p {
-            "These are commands in the base module, like "
-            code { "cond" }
-            ", "
-            code { "and" }
-            ", and "
-            code { "or" }
-            ". They expand to the compiler's one branch, "
-            code { "($if condition then else)" }
-            " with the else optional, and its one loop, "
-            code { "($while condition body)" }
-            "."
-        }
+                p {
+                    "These are commands in the base module, like "
+                    code { "cond" }, ", ", code { "and" }, ", and "
+                    code { "or" }
+                    ". They expand to the compiler's one branch, "
+                    code { "($if condition then else)" }
+                    " with the else optional, and its one loop, "
+                    code { "($while condition body)" }
+                    "."
+                }
 
-        p {
-            code { "cond" }
-            " checks the clauses in a block from top to bottom and returns the body of "
-            "the first truthy clause. If no clause matches, it returns "
-            code { "nothing" }
-            ". Use "
-            code { "true = body" }
-            " as a fallback."
-        }
+                p {
+                    code { "cond" }
+                    " checks the clauses in a block from top to bottom and returns the body of "
+                    "the first truthy clause. If no clause matches, it returns "
+                    code { "nothing" }, ". Use ", code { "true = body" }
+                    " as a fallback."
+                }
 
-        Handbook.example "name := \"Ada\"
+                Handbook.example \
+                    "name := \"Ada\"
 reply := cond {
     (== name \"Ada\") = \"Hello, Ada!\"
     (== name \"\") = \"Who are you?\"
@@ -848,55 +783,49 @@ reply := cond {
 assert (== reply \"Hello, Ada!\")
 "
 
-        p {
-            code { "and" }
-            " stops at the first false value, and "
-            code { "or" }
-            " stops at the first true value. Each returns the value that caused it to "
-            "stop, or the last value it evaluated. With no arguments, "
-            code { "(and)" }
-            " returns "
-            code { "true" }
-            " and "
-            code { "(or)" }
-            " returns "
-            code { "false" }
-            ". "
-            code { "assert" }
-            " raises an error on a false value. "
-            code { "fail message" }
-            " raises an error with the given text."
-        }
+                p {
+                    code { "and" }
+                    " stops at the first false value, and "
+                    code { "or" }
+                    " stops at the first true value. Each returns the value that caused it to "
+                    "stop, or the last value it evaluated. With no arguments, "
+                    code { "(and)" }, " returns ", code { "true" }, " and "
+                    code { "(or)" }, " returns ", code { "false" }, ". "
+                    code { "assert" }
+                    " raises an error on a false value. "
+                    code { "fail message" }
+                    " raises an error with the given text."
+                }
 
-        p {
-            code { "raise value" }
-            " raises any Maindo value. "
-            code { "try" }
-            " evaluates an expression or block and returns its result if it completes "
-            "normally. When a value is raised, the nearest enclosing "
-            code { "catch" }
-            " binds the original value and returns the handler's result. "
-            code { "fail" }
-            " raises its message as a string. A handler can use "
-            code { "raise" }
-            " again to pass a value to an outer handler. Use "
-            code { "error-details error" }
-            " to get the message, source window, and stack trace as a string. It "
-            "returns "
-            code { "nothing" }
-            " for a value without a recorded error. The command-line runner prints the "
-            "same information for uncaught errors. Every other runtime error, such as an "
-            "out-of-range index, reaches "
-            code { "catch" }
-            " as its message string, the way "
-            code { "fail" }
-            " raises it. Integer division by zero, integer overflow, and running out of "
-            "stack in unbounded recursion are faults: "
-            code { "catch" }
-            " does not stop them, and they end the program."
-        }
+                p {
+                    code { "raise value" }
+                    " raises any Maindo value. "
+                    code { "try" }
+                    " evaluates an expression or block and returns its result if it completes "
+                    "normally. When a value is raised, the nearest enclosing "
+                    code { "catch" }
+                    " binds the original value and returns the handler's result. "
+                    code { "fail" }
+                    " raises its message as a string. A handler can use "
+                    code { "raise" }
+                    " again to pass a value to an outer handler. Use "
+                    code { "error-details error" }
+                    " to get the message, source window, and stack trace as a string. It "
+                    "returns ", code { "nothing" }
+                    " for a value without a recorded error. The command-line runner prints the "
+                    "same information for uncaught errors. Every other runtime error, such as an "
+                    "out-of-range index, reaches "
+                    code { "catch" }
+                    " as its message string, the way "
+                    code { "fail" }
+                    " raises it. Integer division by zero, integer overflow, and running out of "
+                    "stack in unbounded recursion are faults: "
+                    code { "catch" }
+                    " does not stop them, and they end the program."
+                }
 
-        Handbook.example "result := try {
+                Handbook.example \
+                    "result := try {
     raise ('value-error = \"Expected a name\")
 } catch error {
     if (is error Tuple) error.1 else error
@@ -907,7 +836,8 @@ assert (== missing \"list index 5 out of range (size 2)\")
 assert (error-details missing)
 "
 
-        Handbook.example "count := 0
+                Handbook.example \
+                    "count := 0
 while (< count 3) {
     count @= + count 1
 }
@@ -923,53 +853,59 @@ assert (and)
 assert (not (or))
 "
 
-        p {
-            "To see an intentional error, run this as a separate program. It exits with"
-            " a nonzero status and reports "
-            code { "maindo: missing input" }
-            "."
-        }
+                p {
+                    "To see an intentional error, run this as a separate program. It exits with"
+                    " a nonzero status and reports "
+                    code { "maindo: missing input" }
+                    "."
+                }
 
-        Handbook.example "fail \"missing input\"
+                Handbook.example \
+                    "fail \"missing input\"
 " "{\"error\": \"maindo: missing input\"}"
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "functions-and-closures" "Functions and closures" (Html.fragment {
-        p {
-            code { "fun" }
-            " declares a function at file scope. A call evaluates arguments once, from "
-            "left to right. The body returns its last value unless you return early with "
-            code { "^ expression" }
-            ", which is short for "
-            code { "return expression" }
-            "."
-        }
+    (
+        Handbook.chapter "functions-and-closures" "Functions and closures" (
+            Html.fragment {
+                p {
+                    code { "fun" }
+                    " declares a function at file scope. A call evaluates arguments once, from "
+                    "left to right. The body returns its last value unless you return early with "
+                    code { "^ expression" }, ", which is short for "
+                    code { "return expression" }
+                    "."
+                }
 
-        p {
-            "Write "
-            code { "(parameter = expression)" }
-            " for a default. At the call site, positional arguments bind the leading "
-            "parameters and named arguments fill the remaining parameter positions in "
-            "any order. A required parameter can be supplied by name. Omitted defaults "
-            "are evaluated in parameter order and can use earlier parameters."
-        }
+                p {
+                    "Write "
+                    code { "(parameter = expression)" }
+                    " for a default. At the call site, positional arguments bind the leading "
+                    "parameters and named arguments fill the remaining parameter positions in "
+                    "any order. A required parameter can be supplied by name. Omitted defaults "
+                    "are evaluated in parameter order and can use earlier parameters."
+                }
 
-        p {
-            "A named argument is call syntax: only an argument written as "
-            code { "(name = expression)" }
-            ", with a bare name on the left, names a parameter. A pair held in a "
-            "variable or returned by a call is an ordinary value and fills the next "
-            "positional parameter."
-        }
+                p {
+                    "A named argument is call syntax: only an argument written as "
+                    code { "(name = expression)" }
+                    ", with a bare name on the left, names a parameter. A pair held in a "
+                    "variable or returned by a call is an ordinary value and fills the next "
+                    "positional parameter."
+                }
 
-        Handbook.example "fun show value { value }
+                Handbook.example \
+                    "fun show value { value }
 
 setting := (name = 1)
 assert (== (show setting) setting)
 assert (== (show (value = 1)) 1)
 "
 
-        Handbook.example "fun price base (fee = 2) (total = (+ base fee)) {
+                Handbook.example \
+                    "fun price base (fee = 2) (total = (+ base fee)) {
     when (< base 0) { ^ nothing }
     return total
 }
@@ -986,27 +922,24 @@ add-two := make-adder 2
 assert (== (add-two 40) 42)
 "
 
-        p {
-            code { "#parameters { body }" }
-            " writes a closure as one term, so it can be an argument without "
-            "parentheses. It is short for "
-            code { "lambda parameters { body }" }
-            ", just as "
-            code { "^" }
-            " is short for "
-            code { "return" }
-            ". Parameters take the same forms as in "
-            code { "fun" }
-            ": classes, defaults, a rest parameter and a result class. They stay "
-            "on the line of the "
-            code { "#" }
-            ". The block ends the closure, so any terms after its closing brace are "
-            "more arguments to the enclosing call. "
-            code { "#{ body }" }
-            " takes no arguments."
-        }
+                p {
+                    code { "#parameters { body }" }
+                    " writes a closure as one term, so it can be an argument without "
+                    "parentheses. It is short for "
+                    code { "lambda parameters { body }" }
+                    ", just as ", code { "^" }, " is short for "
+                    code { "return" }
+                    ". Parameters take the same forms as in "
+                    code { "fun" }
+                    ": classes, defaults, a rest parameter and a result class. They stay "
+                    "on the line of the ", code { "#" }
+                    ". The block ends the closure, so any terms after its closing brace are "
+                    "more arguments to the enclosing call. "
+                    code { "#{ body }" }, " takes no arguments."
+                }
 
-        Handbook.example "fun apply f value { f value }
+                Handbook.example \
+                    "fun apply f value { f value }
 
 assert (== (apply #n { * n 2 } 21) 42)
 assert (== (apply #n Number (step = 2) -> Number { + n step } 40) 42)
@@ -1022,45 +955,48 @@ total := apply #n {
 assert (== total 42)
 "
 
-        p {
-            "A closure captures the enclosing local bindings it uses by copying their values. "
-            "If a captured value is a shared reference, the copy still points to the "
-            "same cell, so the closure can see later writes. A local name appearing "
-            "only inside a string passed to "
-            code { "eval" }
-            " does not cause a capture."
-        }
-    }))
+                p {
+                    "A closure captures the enclosing local bindings it uses by copying their values. "
+                    "If a captured value is a shared reference, the copy still points to the "
+                    "same cell, so the closure can see later writes. A local name appearing "
+                    "only inside a string passed to "
+                    code { "eval" }
+                    " does not cause a capture."
+                }
+            }
+        )
+    )
 
-    (Handbook.chapter "commands-and-syntax" "Commands and syntax" (Html.fragment {
-        p {
-            "Use "
-            code { "command" }
-            " to work with argument expressions during compilation. The command returns "
-            "syntax to replace the call, and the compiler resolves names in that "
-            "replacement in the caller's scope."
-        }
+    (
+        Handbook.chapter "commands-and-syntax" "Commands and syntax" (
+            Html.fragment {
+                p {
+                    "Use ", code { "command" }
+                    " to work with argument expressions during compilation. The command returns "
+                    "syntax to replace the call, and the compiler resolves names in that "
+                    "replacement in the caller's scope."
+                }
 
-        p {
-            "A template builds that syntax. A backquote keeps a form as syntax, "
-            code { "~name" }
-            " inserts a value, and "
-            code { "~@forms" }
-            " splices a list of forms. "
-            code { "~" }
-            " takes one name or parenthesized expression: "
-            code { "~(forms.0)" }
-            " inserts the first form, "
-            code { "~item.name" }
-            " reads a field in the generated code, and "
-            code { "(~f)" }
-            " calls the inserted value. A last parameter written "
-            code { "name..." }
-            " collects the remaining arguments into a list, in functions, lambdas, and"
-            " commands alike."
-        }
+                p {
+                    "A template builds that syntax. A backquote keeps a form as syntax, "
+                    code { "~name" }, " inserts a value, and "
+                    code { "~@forms" }
+                    " splices a list of forms. "
+                    code { "~" }
+                    " takes one name or parenthesized expression: "
+                    code { "~(forms.0)" }
+                    " inserts the first form, "
+                    code { "~item.name" }
+                    " reads a field in the generated code, and "
+                    code { "(~f)" }
+                    " calls the inserted value. A last parameter written "
+                    code { "name..." }
+                    " collects the remaining arguments into a list, in functions, lambdas, and"
+                    " commands alike."
+                }
 
-        Handbook.example "command when-not condition action {
+                Handbook.example \
+                    "command when-not condition action {
     `(when (not ~condition) ~action)
 }
 
@@ -1074,71 +1010,64 @@ value := 40
 when-not false { echo (sum value 1 1) }  ; 42
 "
 
-        p {
-            "A command's body is ordinary Maindo that runs during compilation. It can "
-            "call functions and other commands, but it cannot use "
-            code { "eval" }
-            " or read its own module's values, because the module has not run yet. "
-            "An argument spliced twice runs twice. To use its value more than once, "
-            "bind it to a name made by "
-            code { "fresh-name 'prefix" }
-            ", which no source text can spell."
-        }
+                p {
+                    "A command's body is ordinary Maindo that runs during compilation. It can "
+                    "call functions and other commands, but it cannot use "
+                    code { "eval" }
+                    " or read its own module's values, because the module has not run yet. "
+                    "An argument spliced twice runs twice. To use its value more than once, "
+                    "bind it to a name made by "
+                    code { "fresh-name 'prefix" }
+                    ", which no source text can spell."
+                }
 
-        p {
-            "Names in a template are looked up where the command is used, so a "
-            "definition there can replace them. When a command depends on a "
-            "particular function, write its full name, such as "
-            code { "maindo.Tostring.tostring" }
-            ". Primitives are reached through Core, as in "
-            code { "maindo.Core.append" }
-            ", and the compiler's own forms, such as "
-            code { "$bind" }
-            ", "
-            code { "$if" }
-            ", and "
-            code { "$while" }
-            ", cannot be replaced at all."
-        }
+                p {
+                    "Names in a template are looked up where the command is used, so a "
+                    "definition there can replace them. When a command depends on a "
+                    "particular function, write its full name, such as "
+                    code { "maindo.Tostring.tostring" }
+                    ". Primitives are reached through Core, as in "
+                    code { "maindo.Core.append" }
+                    ", and the compiler's own forms, such as "
+                    code { "$bind" }, ", ", code { "$if" }, ", and "
+                    code { "$while" }
+                    ", cannot be replaced at all."
+                }
 
-        p {
-            "A command that takes no arguments can be called by naming it alone on a "
-            "line, without parentheses."
-        }
+                p {
+                    "A command that takes no arguments can be called by naming it alone on a "
+                    "line, without parentheses."
+                }
 
-        p {
-            "Use "
-            code { "'form" }
-            " or "
-            code { "quote form" }
-            " to keep syntax as data. "
-            code { "read" }
-            " parses a string as a program and returns its syntax without running it. "
-            code { "eval" }
-            " executes syntax, source text, a symbol used as a name, or a list that can"
-            " be converted to a call. Other values pass through unchanged. Dynamic "
-            "evaluation can use the bindings available at the call. It requires the "
-            "runtime compiler, which is included by default. Commands also work with "
-            code { "--no-eval" }
-            ", because they run while the program compiles."
-        }
+                p {
+                    "Use ", code { "'form" }, " or ", code { "quote form" }
+                    " to keep syntax as data. "
+                    code { "read" }
+                    " parses a string as a program and returns its syntax without running it. "
+                    code { "eval" }
+                    " executes syntax, source text, a symbol used as a name, or a list that can"
+                    " be converted to a call. Other values pass through unchanged. Dynamic "
+                    "evaluation can use the bindings available at the call. It requires the "
+                    "runtime compiler, which is included by default. Commands also work with "
+                    code { "--no-eval" }
+                    ", because they run while the program compiles."
+                }
 
-        p {
-            "Dynamic "
-            code { "eval" }
-            " raises a "
-            code { "('syntax-error = message)" }
-            " tuple if the source cannot be parsed and a "
-            code { "('runtime-error = message)" }
-            " tuple if the code cannot be compiled or run. Invalid input to "
-            code { "read" }
-            " also raises a tuple whose first element is "
-            code { "'syntax-error" }
-            ". Values raised explicitly by the evaluated code reach the handler "
-            "unchanged."
-        }
+                p {
+                    "Dynamic ", code { "eval" }, " raises a "
+                    code { "('syntax-error = message)" }
+                    " tuple if the source cannot be parsed and a "
+                    code { "('runtime-error = message)" }
+                    " tuple if the code cannot be compiled or run. Invalid input to "
+                    code { "read" }
+                    " also raises a tuple whose first element is "
+                    code { "'syntax-error" }
+                    ". Values raised explicitly by the evaluated code reach the handler "
+                    "unchanged."
+                }
 
-        Handbook.example "base := 40
+                Handbook.example \
+                    "base := 40
 quoted := '(+ base 2)
 explicit := quote (+ base 2)
 assert (== quoted explicit)
@@ -1150,58 +1079,56 @@ callback := check-type (eval \"#value { + value 2 }\") (Number -> Object)
 assert (== (callback 40) 42)
 "
 
-        p {
-            "Evaluated code runs in the same process and can modify reachable state. "
-            "Functions, references, and structs returned by "
-            code { "eval" }
-            " remain usable. See "
-            a { href = "#evaluation", "How evaluation works" }
-            " for details."
-        }
+                p {
+                    "Evaluated code runs in the same process and can modify reachable state. "
+                    "Functions, references, and structs returned by "
+                    code { "eval" }, " remain usable. See "
+                    a { href = "#evaluation", "How evaluation works" }
+                    " for details."
+                }
 
-        Handbook.subheading "commands-and-syntax-rewriting-caller-syntax" "Rewriting caller syntax"
+                Handbook.subheading \
+                    "commands-and-syntax-rewriting-caller-syntax" \
+                    "Rewriting caller syntax"
 
-        p {
-            "A command can take a caller's form apart and rebuild it. "
-            code { "block-forms form" }
-            " returns every part of a form after its head, so a template can put a new"
-            " head in front of the caller's operands. The operands still resolve names"
-            " where the caller wrote them."
-        }
+                p {
+                    "A command can take a caller's form apart and rebuild it. "
+                    code { "block-forms form" }
+                    " returns every part of a form after its head, so a template can put a new"
+                    " head in front of the caller's operands. The operands still resolve names"
+                    " where the caller wrote them."
+                }
 
-        Handbook.example "command add-instead form {
+                Handbook.example \
+                    "command add-instead form {
     `(+ ~@(block-forms form))
 }
 value := 40
 assert (== (add-instead (- value 2)) 42)
 " "{\"no_eval\": true}"
 
-        Handbook.subheading "commands-and-syntax-postfix-commands" "Postfix commands"
+                Handbook.subheading "commands-and-syntax-postfix-commands" \
+                    "Postfix commands"
 
-        p {
-            "Declare a "
-            code { "postfix-command" }
-            " at file scope to put its name after the first operand. The remaining "
-            "terms form a single right-hand expression, so "
-            code { "40 plus-by + 1 1" }
-            " passes "
-            code { "40" }
-            " and "
-            code { "(+ 1 1)" }
-            " to the command. The postfix spelling is available throughout the "
-            "declaring file, including lines before the declaration. It also works in "
-            "any file that can name the command without a prefix: one that "
-            code { "include" }
-            "s or "
-            code { "import" }
-            "s the declaring module, or lists the name in "
-            code { "use Module import [name]" }
-            ". An "
-            code { "export" }
-            " list that leaves the name out hides the spelling too."
-        }
+                p {
+                    "Declare a "
+                    code { "postfix-command" }
+                    " at file scope to put its name after the first operand. The remaining "
+                    "terms form a single right-hand expression, so "
+                    code { "40 plus-by + 1 1" }
+                    " passes ", code { "40" }, " and ", code { "(+ 1 1)" }
+                    " to the command. The postfix spelling is available throughout the "
+                    "declaring file, including lines before the declaration. It also works in "
+                    "any file that can name the command without a prefix: one that "
+                    code { "include" }, "s or ", code { "import" }
+                    "s the declaring module, or lists the name in "
+                    code { "use Module import [name]" }
+                    ". An ", code { "export" }
+                    " list that leaves the name out hides the spelling too."
+                }
 
-        Handbook.example "postfix-command plus-by left right { `(+ ~left ~right) }
+                Handbook.example \
+                    "postfix-command plus-by left right { `(+ ~left ~right) }
 assert (== (40 plus-by + 1 1) 42)
 
 total := 40
@@ -1209,66 +1136,60 @@ total += 2
 assert (== total 42)
 "
 
-        p {
-            "The base module provides "
-            code { "+=" }
-            ", "
-            code { "*=" }
-            ", "
-            code { "/=" }
-            ", and "
-            code { "-=" }
-            " for updating bindings and record fields. Binding itself is a postfix "
-            "command in the base module: "
-            code { ":=" }
-            " defines a variable. The postfix command "
-            code { "@=" }
-            " calls "
-            code { "set target value" }
-            " to update a binding or a field such as "
-            code { "point.x" }
-            ". The base module also declares "
-            code { "=" }
-            " so the reader knows its postfix spelling, but the compiler implements it: "
-            code { "(key = value)" }
-            " builds a pair and "
-            code { "(== a b)" }
-            " compares."
-        }
+                p {
+                    "The base module provides "
+                    code { "+=" }, ", ", code { "*=" }, ", ", code { "/=" }
+                    ", and ", code { "-=" }
+                    " for updating bindings and record fields. Binding itself is a postfix "
+                    "command in the base module: "
+                    code { ":=" }
+                    " defines a variable. The postfix command "
+                    code { "@=" }, " calls "
+                    code { "set target value" }
+                    " to update a binding or a field such as "
+                    code { "point.x" }
+                    ". The base module also declares "
+                    code { "=" }
+                    " so the reader knows its postfix spelling, but the compiler implements it: "
+                    code { "(key = value)" }, " builds a pair and "
+                    code { "(== a b)" }, " compares."
+                }
 
-        Handbook.subheading "commands-and-syntax-reader-commands" "Reader commands"
+                Handbook.subheading "commands-and-syntax-reader-commands" \
+                    "Reader commands"
 
-        p {
-            "A file-scope reader command gives a punctuation marker to a Maindo form. "
-            code { "reader-command \"!\" expression twice" }
-            " makes "
-            code { "! + 1 2" }
-            " read as "
-            code { "(twice (+ 1 2))" }
-            ". The expression marker starts a form and passes the remaining expression as one operand. "
-            "A block marker passes each following term as an operand and ends at the block, "
-            "which becomes its last operand. A terms marker passes all remaining terms "
-            "of the enclosing form as separate operands. Declarations apply to the rest of the file."
-        }
+                p {
+                    "A file-scope reader command gives a punctuation marker to a Maindo form. "
+                    code { "reader-command \"!\" expression twice" }
+                    " makes ", code { "! + 1 2" }, " read as "
+                    code { "(twice (+ 1 2))" }
+                    ". The expression marker starts a form and passes the remaining expression as one operand. "
+                    "A block marker passes each following term as an operand and ends at the block, "
+                    "which becomes its last operand. A terms marker passes all remaining terms "
+                    "of the enclosing form as separate operands. Declarations apply to the rest of the file."
+                }
 
-        p {
-            "Maindo Base makes both of these reader commands available throughout a program."
-        }
+                p {
+                    "Maindo Base makes both of these reader commands available throughout a program."
+                }
 
-        Handbook.example "reader-command \"^\" expression return
+                Handbook.example \
+                    "reader-command \"^\" expression return
 reader-command \"#\" block lambda
 " "{\"no_eval\": true}"
 
-        Handbook.subheading "commands-and-syntax-binary-expressions" "Binary expressions"
+                Handbook.subheading "commands-and-syntax-binary-expressions" \
+                    "Binary expressions"
 
-        p {
-            code { "$" }
-            " introduces a binary expression that runs to the end of the enclosing form. "
-            "Operators with higher precedence bind more tightly. Parentheses group punctuation "
-            "operators, or enclose an ordinary Maindo call."
-        }
+                p {
+                    code { "$" }
+                    " introduces a binary expression that runs to the end of the enclosing form. "
+                    "Operators with higher precedence bind more tightly. Parentheses group punctuation "
+                    "operators, or enclose an ordinary Maindo call."
+                }
 
-        Handbook.example "fun foo value { + value 9 }
+                Handbook.example \
+                    "fun foo value { + value 9 }
 x := $ 1 + (foo 32)
 y := $ 4 * 3 + 2
 z := + 100 $ 4 * (3 / 2) - 5
@@ -1277,38 +1198,43 @@ assert (== y 14)
 assert (== z 101)
 "
 
-        p {
-            code { "register-binary-operator spelling precedence operation" }
-            " adds or replaces an operator for subsequent evaluations. The operation takes two "
-            "arguments. Precedence is a nonnegative integer. Comparisons use 10 or 20, "
-            "addition uses 30, multiplication uses 40, and exponentiation uses 50. Operators "
-            "associate to the left by default. Pass a fourth argument of "
-            code { "true" }
-            " for right association, as with exponentiation. Use "
-            code { "($ ...)" }
-            " to group a word operator or to end a binary expression before the enclosing form ends. "
-            "Arithmetic expressions return a Number and comparisons return a Boolean. "
-            "For a custom result, put its type immediately after the marker, as in "
-            code { "$ String left join right" }
-            "."
-        }
+                p {
+                    code {
+                        "register-binary-operator spelling precedence operation"
+                    }
+                    " adds or replaces an operator for subsequent evaluations. The operation takes two "
+                    "arguments. Precedence is a nonnegative integer. Comparisons use 10 or 20, "
+                    "addition uses 30, multiplication uses 40, and exponentiation uses 50. Operators "
+                    "associate to the left by default. Pass a fourth argument of "
+                    code { "true" }
+                    " for right association, as with exponentiation. Use "
+                    code { "($ ...)" }
+                    " to group a word operator or to end a binary expression before the enclosing form ends. "
+                    "Arithmetic expressions return a Number and comparisons return a Boolean. "
+                    "For a custom result, put its type immediately after the marker, as in "
+                    code { "$ String left join right" }
+                    "."
+                }
 
-        Handbook.example "fun combine left Number right Number { + (* left 10) right }
+                Handbook.example \
+                    "fun combine left Number right Number { + (* left 10) right }
 register-binary-operator \"++\" 35 combine
 assert (== ($ 1 + 2 ++ 3 * 4) 33)
 "
 
-        Handbook.subheading "commands-and-syntax-binding-in-the-caller" "Binding names where a command is called"
+                Handbook.subheading \
+                    "commands-and-syntax-binding-in-the-caller" \
+                    "Binding names where a command is called"
 
-        p {
-            "A command's result takes the place of its call, so a binding in it belongs"
-            " to the caller's scope, and later forms can use it. Names the command makes"
-            " with "
-            code { "fresh-name" }
-            " stay out of the caller's way."
-        }
+                p {
+                    "A command's result takes the place of its call, so a binding in it belongs"
+                    " to the caller's scope, and later forms can use it. Names the command makes"
+                    " with ", code { "fresh-name" }
+                    " stay out of the caller's way."
+                }
 
-        Handbook.example "command let name value { `(~name := ~value) }
+                Handbook.example \
+                    "command let name value { `(~name := ~value) }
 let answer 42
 assert (== answer 42)
 
@@ -1325,34 +1251,36 @@ temporary := \"unchanged\"
 assert (== (double (+ 20 1)) 42)
 assert (== temporary \"unchanged\")
 " "{\"no_eval\": true}"
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "iterators-and-command-line-arguments" "Iterators and command-line arguments" (Html.fragment {
-        p {
-            "An iterator is a zero-argument function that returns one item per call. "
-            code { "nothing" }
-            " ends iteration. "
-            code { "items" }
-            " reads from a list. Pass an enum name, as in "
-            code { "items Justify" }
-            ", to visit its members in declaration order. "
-            code { "range start end" }
-            " adds one at each step and excludes "
-            code { "end" }
-            ". "
-            code { "for item iterator { ... }" }
-            " binds each item in the block and stops when the iterator returns nothing. "
-            code { "into-list iterator" }
-            " returns the remaining items in order. "
-            code { "nothing" }
-            " ends iteration. Using it as a list element in a literal or with "
-            code { "append" }
-            " raises an error. Use "
-            code { "false" }
-            " for an absent value."
-        }
+    (
+        Handbook.chapter "iterators-and-command-line-arguments"
+            "Iterators and command-line arguments" (
+                Html.fragment {
+                    p {
+                        "An iterator is a zero-argument function that returns one item per call. "
+                        code { "nothing" }, " ends iteration. "
+                        code { "items" }
+                        " reads from a list. Pass an enum name, as in "
+                        code { "items Justify" }
+                        ", to visit its members in declaration order. "
+                        code { "range start end" }
+                        " adds one at each step and excludes "
+                        code { "end" }, ". "
+                        code { "for item iterator { ... }" }
+                        " binds each item in the block and stops when the iterator returns nothing. "
+                        code { "into-list iterator" }
+                        " returns the remaining items in order. "
+                        code { "nothing" }
+                        " ends iteration. Using it as a list element in a literal or with "
+                        code { "append" }, " raises an error. Use "
+                        code { "false" }, " for an absent value."
+                    }
 
-        Handbook.example "for item (items [\"first\" \"second\"]) { echo item }
+                    Handbook.example \
+                        "for item (items [\"first\" \"second\"]) { echo item }
 next := range 0 4
 assert (== (next) 0)
 assert (== (into-list next) [1 2 3])
@@ -1361,32 +1289,36 @@ assert (== (into-list (items [false 0 \"\"])) [false 0 \"\"])
 assert (== (try { [1 nothing] } catch error { error }) \"a list cannot hold nothing\")
 "
 
-        p {
-            code { "(args)" }
-            " creates a fresh iterator over the program arguments as strings, excluding"
-            " the executable name. Save this block as "
-            code { "arguments.maindo" }
-            ". The underlying "
-            code { "(program-arguments)" }
-            " primitive returns the same arguments as a list."
-        }
+                    p {
+                        code { "(args)" }
+                        " creates a fresh iterator over the program arguments as strings, excluding"
+                        " the executable name. Save this block as "
+                        code { "arguments.maindo" }
+                        ". The underlying "
+                        code { "(program-arguments)" }
+                        " primitive returns the same arguments as a list."
+                    }
 
-        Handbook.example "arguments := into-list (args)
+                    Handbook.example \
+                        "arguments := into-list (args)
 assert (== arguments (program-arguments))
 echo arguments
-" "{\"args\": [\"--flag\", \"two words\", \"\"], \"stdout\": \"[\\\"--flag\\\" \\\"two words\\\" \\\"\\\"]\"}"
+" \
+                        "{\"args\": [\"--flag\", \"two words\", \"\"], \"stdout\": \"[\\\"--flag\\\" \\\"two words\\\" \\\"\\\"]\"}"
 
-        Handbook.snippet "sh" "bin/maindo --run arguments.maindo -- --flag \"two words\" \"\"
+                    Handbook.snippet "sh" \
+                        "bin/maindo --run arguments.maindo -- --flag \"two words\" \"\"
 # [\"--flag\" \"two words\" \"\"]
 "
 
-        p {
-            "A closure can implement its own iterator. Only "
-            code { "nothing" }
-            " ends the sequence, so false values and zero can be items."
-        }
+                    p {
+                        "A closure can implement its own iterator. Only "
+                        code { "nothing" }
+                        " ends the sequence, so false values and zero can be items."
+                    }
 
-        Handbook.example "fun countdown start {
+                    Handbook.example \
+                        "fun countdown start {
     current := &+ start
     #{
         value := @ current
@@ -1397,30 +1329,32 @@ echo arguments
 }
 assert (== (into-list (countdown 3)) [3 2 1 0])
 "
-    }))
+                }
+            )
+    )
 
-    (Handbook.chapter "shared-and-unique-references" "Borrowed, shared, unique, and weak references" (Html.fragment {
-        p {
-            "Use "
-            code { "& binding" }
-            " to borrow an existing binding. A parameter declared "
-            code { "&T" }
-            " accepts a borrowed reference to a value that satisfies "
-            code { "T" }
-            ". Use "
-            code { "@" }
-            " and "
-            code { "@=" }
-            " to read and replace the value. Field access and field assignment through "
-            "a borrowed reference operate on the original binding. Inside a branch that "
-            "narrows a binding with "
-            code { "is" }
-            ", assignments to the binding must fit the narrower class. A borrow taken "
-            "there uses that class, which also constrains later writes while the borrow "
-            "may still be live."
-        }
+    (
+        Handbook.chapter "shared-and-unique-references"
+            "Borrowed, shared, unique, and weak references" (
+                Html.fragment {
+                    p {
+                        "Use ", code { "& binding" }
+                        " to borrow an existing binding. A parameter declared "
+                        code { "&T" }
+                        " accepts a borrowed reference to a value that satisfies "
+                        code { "T" }, ". Use ", code { "@" }, " and "
+                        code { "@=" }
+                        " to read and replace the value. Field access and field assignment through "
+                        "a borrowed reference operate on the original binding. Inside a branch that "
+                        "narrows a binding with "
+                        code { "is" }
+                        ", assignments to the binding must fit the narrower class. A borrow taken "
+                        "there uses that class, which also constrains later writes while the borrow "
+                        "may still be live."
+                    }
 
-        Handbook.example "struct Reader [index Number = 0]
+                    Handbook.example \
+                        "struct Reader [index Number = 0]
 
 fun next reader &Reader {
     reader.index @= + reader.index 1
@@ -1431,49 +1365,46 @@ next (& reader)
 assert (== reader.index 1)
 "
 
-        p {
-            "A borrow follows the binding when its value changes. Keep the binding "
-            "alive for as long as you use the borrow. Using a reference after the "
-            "binding leaves scope raises a runtime error."
-        }
+                    p {
+                        "A borrow follows the binding when its value changes. Keep the binding "
+                        "alive for as long as you use the borrow. Using a reference after the "
+                        "binding leaves scope raises a runtime error."
+                    }
 
-        p {
-            "Annotate owning cells with "
-            code { "&+T" }
-            " or "
-            code { "&^T" }
-            " and weak observers with "
-            code { "&!T" }
-            ". The element class describes what the cell can hold. Locking a weak "
-            "observer can return "
-            code { "nothing" }
-            " when the cell expires."
-        }
+                    p {
+                        "Annotate owning cells with "
+                        code { "&+T" }, " or ", code { "&^T" }
+                        " and weak observers with "
+                        code { "&!T" }
+                        ". The element class describes what the cell can hold. Locking a weak "
+                        "observer can return ", code { "nothing" }
+                        " when the cell expires."
+                    }
 
-        p {
-            "Use "
-            code { "&+ value" }
-            " to create a mutable cell with copyable owners. "
-            code { "@ ref" }
-            " reads a copy of its contents. "
-            code { "ref @= value" }
-            " replaces the contents. All shared owners see the same updates. Use "
-            code { "ref @@= other" }
-            " to replace the stored reference, or assign "
-            code { "nothing" }
-            " with that operator to clear the slot when its class accepts it."
-        }
+                    p {
+                        "Use ", code { "&+ value" }
+                        " to create a mutable cell with copyable owners. "
+                        code { "@ ref" }
+                        " reads a copy of its contents. "
+                        code { "ref @= value" }
+                        " replaces the contents. All shared owners see the same updates. Use "
+                        code { "ref @@= other" }
+                        " to replace the stored reference, or assign "
+                        code { "nothing" }
+                        " with that operator to clear the slot when its class accepts it."
+                    }
 
-        p {
-            code { "&!" }
-            " observes a shared cell without owning it. "
-            code { "lock" }
-            " returns a strong reference if the cell is alive, or "
-            code { "nothing" }
-            " after its last strong owner is dropped."
-        }
+                    p {
+                        code { "&!" }
+                        " observes a shared cell without owning it. "
+                        code { "lock" }
+                        " returns a strong reference if the cell is alive, or "
+                        code { "nothing" }
+                        " after its last strong owner is dropped."
+                    }
 
-        Handbook.example "counter := &+ 40
+                    Handbook.example \
+                        "counter := &+ 40
 alias := counter
 observer := &! counter
 alias @= (+ (@ counter) 2)
@@ -1487,20 +1418,20 @@ alias @@= nothing
 assert (== (lock observer) nothing)
 "
 
-        p {
-            "Use "
-            code { "&^ value" }
-            " when a cell has one owner. Maindo rejects a copy of a live unique "
-            "reference at runtime. Use "
-            code { "move" }
-            " on a binding to transfer ownership and leave "
-            code { "nothing" }
-            " in the old binding. Scope exit and replacement release owned values. "
-            "Shared reference counting cannot reclaim a strong cycle, so use weak "
-            "references for links that should not own their target."
-        }
+                    p {
+                        "Use ", code { "&^ value" }
+                        " when a cell has one owner. Maindo rejects a copy of a live unique "
+                        "reference at runtime. Use "
+                        code { "move" }
+                        " on a binding to transfer ownership and leave "
+                        code { "nothing" }
+                        " in the old binding. Scope exit and replacement release owned values. "
+                        "Shared reference counting cannot reclaim a strong cycle, so use weak "
+                        "references for links that should not own their target."
+                    }
 
-        Handbook.example "fun update cell {
+                    Handbook.example \
+                        "fun update cell {
     cell @= (+ (@ cell) 2)
     move cell
 }
@@ -1511,101 +1442,98 @@ assert (== original nothing)
 assert (== (@ result) 42)
 result @@= nothing
 "
-    }))
+                }
+            )
+    )
 
-    (Handbook.chapter "input-and-output" "Input and output" (Html.fragment {
-        p {
-            code { "print" }
-            " writes its arguments without adding a separator or newline. "
-            code { "echo" }
-            " adds a newline. The lower-level "
-            code { "write" }
-            " takes a single string."
-        }
+    (
+        Handbook.chapter "input-and-output" "Input and output" (
+            Html.fragment {
+                p {
+                    code { "print" }
+                    " writes its arguments without adding a separator or newline. "
+                    code { "echo" }
+                    " adds a newline. The lower-level "
+                    code { "write" }
+                    " takes a single string."
+                }
 
-        Handbook.example "write \"start \"
+                Handbook.example \
+                    "write \"start \"
 print \"value=\" 42
 echo \" done\"                  ; start value=42 done
 "
 
-        p {
-            "The standard library's "
-            code { "Term" }
-            " module writes ANSI escape sequences. "
-            code { "(clear-screen)" }
-            " clears the screen and moves the cursor home."
-        }
+                p {
+                    "The standard library's "
+                    code { "Term" }
+                    " module writes ANSI escape sequences. "
+                    code { "(clear-screen)" }
+                    " clears the screen and moves the cursor home."
+                }
 
-        Handbook.example "require std
+                Handbook.example \
+                    "require std
 use std.Term import [clear-screen]
 (clear-screen)
 echo \"Ready\"
 "
 
-        p {
-            code { "Term.move-cursor row column" }
-            " uses one-based coordinates. The module also provides "
-            code { "clear-line" }
-            ", "
-            code { "hide-cursor" }
-            ", "
-            code { "show-cursor" }
-            ", and "
-            code { "reset-style" }
-            ". "
-            code { "Term.ansi sequence" }
-            " returns a string prefixed with the ANSI control sequence introducer."
-        }
+                p {
+                    code { "Term.move-cursor row column" }
+                    " uses one-based coordinates. The module also provides "
+                    code { "clear-line" }, ", ", code { "hide-cursor" }, ", "
+                    code { "show-cursor" }, ", and ", code { "reset-style" }
+                    ". "
+                    code { "Term.ansi sequence" }
+                    " returns a string prefixed with the ANSI control sequence introducer."
+                }
 
-        p {
-            code { "read-line \"Name: \"" }
-            " displays a prompt and returns the input as a string without its newline. "
-            "Press Ctrl+C to cancel the read and return "
-            code { "nothing" }
-            ". "
-            code { "(read-line)" }
-            " and "
-            code { "stream-read stdin" }
-            " read without a prompt. All three return "
-            code { "nothing" }
-            " at end of input. "
-            code { "stream-write stdout text" }
-            " writes a string to standard output."
-        }
+                p {
+                    code { "read-line \"Name: \"" }
+                    " displays a prompt and returns the input as a string without its newline. "
+                    "Press Ctrl+C to cancel the read and return "
+                    code { "nothing" }, ". ", code { "(read-line)" }, " and "
+                    code { "stream-read stdin" }
+                    " read without a prompt. All three return "
+                    code { "nothing" }, " at end of input. "
+                    code { "stream-write stdout text" }
+                    " writes a string to standard output."
+                }
 
-        p {
-            "Save the next block as "
-            code { "input.maindo" }
-            " and run "
-            code { "printf 'first\\nsecond\\n' | bin/maindo --run input.maindo" }
-            "."
-        }
+                p {
+                    "Save the next block as "
+                    code { "input.maindo" }, " and run "
+                    code {
+                        "printf 'first\\nsecond\\n' | bin/maindo --run input.maindo"
+                    }
+                    "."
+                }
 
-        Handbook.example "first := (read-line)
+                Handbook.example \
+                    "first := (read-line)
 second := stream-read stdin
 stream-write stdout \"\\(first) / \\(second)\\n\"   ; first / second
 assert (== (read-line) nothing)
 " "{\"stdin\": \"first\\nsecond\\n\", \"stdout\": \"first / second\"}"
 
-        p {
-            code { "open-string-stream" }
-            " reads from a string and appends writes to it. "
-            code { "open-file-stream path mode" }
-            " opens a file for reading ("
-            code { "\"r\"" }
-            "), truncating writes ("
-            code { "\"w\"" }
-            "), or appending ("
-            code { "\"a\"" }
-            "). The stream keeps its file open while owners remain. Both "
-            code { "stream-write output text" }
-            " and "
-            code { "output.write text" }
-            " send text to a stream. Run the file examples in a scratch directory. They"
-            " create or truncate the named output files there."
-        }
+                p {
+                    code { "open-string-stream" }
+                    " reads from a string and appends writes to it. "
+                    code { "open-file-stream path mode" }
+                    " opens a file for reading ("
+                    code { "\"r\"" }, "), truncating writes ("
+                    code { "\"w\"" }, "), or appending (", code { "\"a\"" }
+                    "). The stream keeps its file open while owners remain. Both "
+                    code { "stream-write output text" }
+                    " and "
+                    code { "output.write text" }
+                    " send text to a stream. Run the file examples in a scratch directory. They"
+                    " create or truncate the named output files there."
+                }
 
-        Handbook.example "buffer := open-string-stream \"first\\n\"
+                Handbook.example \
+                    "buffer := open-string-stream \"first\\n\"
 stream-write buffer \"second\\n\"
 assert (== (stream-read buffer) \"first\")
 assert (== (stream-read buffer) \"second\")
@@ -1622,19 +1550,19 @@ assert (== (stream-read input) \"first\")
 assert (== (stream-read input) \"second\")
 "
 
-        p {
-            "Use "
-            code { "stream" }
-            " directly to adapt a zero-argument read operation and a one-argument write"
-            " operation. The lower-level "
-            code { "string-stream-operations" }
-            " and "
-            code { "file-stream-operations" }
-            " each return a list with the read callable at index zero and the write "
-            "callable at index one."
-        }
+                p {
+                    "Use ", code { "stream" }
+                    " directly to adapt a zero-argument read operation and a one-argument write"
+                    " operation. The lower-level "
+                    code { "string-stream-operations" }
+                    " and "
+                    code { "file-stream-operations" }
+                    " each return a list with the read callable at index zero and the write "
+                    "callable at index one."
+                }
 
-        Handbook.example "custom := stream #{ \"ready\" } #text { print text }
+                Handbook.example \
+                    "custom := stream #{ \"ready\" } #text { print text }
 assert (== (stream-read custom) \"ready\")
 stream-write custom \"custom\\n\"
 
@@ -1647,18 +1575,20 @@ write-file := check-type file-ops.1 (String -> Nothing)
 write-file \"raw operations\\n\"
 "
 
-        Handbook.subheading "input-and-output-drawing-a-terminal-status-line" "Drawing a terminal status line"
+                Handbook.subheading \
+                    "input-and-output-drawing-a-terminal-status-line" \
+                    "Drawing a terminal status line"
 
-        p {
-            "Import the zero-argument terminal helpers by name to call them. This "
-            "example clears a line, draws a status message, then restores the cursor "
-            "and style. "
-            code { "ansi" }
-            " builds an escape sequence as a string, so your program can inspect it "
-            "before writing it."
-        }
+                p {
+                    "Import the zero-argument terminal helpers by name to call them. This "
+                    "example clears a line, draws a status message, then restores the cursor "
+                    "and style. ", code { "ansi" }
+                    " builds an escape sequence as a string, so your program can inspect it "
+                    "before writing it."
+                }
 
-        Handbook.example "require std
+                Handbook.example \
+                    "require std
 use std.Term import [clear-line hide-cursor show-cursor reset-style]
 assert (== (Term.ansi \"0m\") (join-text (byte 27) \"[0m\"))
 (hide-cursor)
@@ -1668,75 +1598,74 @@ print \"Ready\"
 (reset-style)
 (show-cursor)
 "
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "modules-and-libraries" "Modules and libraries" (Html.fragment {
-        p {
-            "Maindo treats the "
-            code { ".maindo" }
-            " files in the entry file's directory as modules of the same library. The "
-            "module name comes from the filename without its extension, with an initial "
-            "lowercase ASCII letter capitalized. Maindo follows module references from "
-            "the entry file and builds every module in any library it requires. An "
-            "unrelated file in the entry directory can stay unfinished without breaking "
-            "the build."
-        }
+    (
+        Handbook.chapter "modules-and-libraries" "Modules and libraries" (
+            Html.fragment {
+                p {
+                    "Maindo treats the ", code { ".maindo" }
+                    " files in the entry file's directory as modules of the same library. The "
+                    "module name comes from the filename without its extension, with an initial "
+                    "lowercase ASCII letter capitalized. Maindo follows module references from "
+                    "the entry file and builds every module in any library it requires. An "
+                    "unrelated file in the entry directory can stay unfinished without breaking "
+                    "the build."
+                }
 
-        p {
-            "Use "
-            code { "export" }
-            " to choose which names other modules can see. By default, all top-level "
-            "definitions and bindings are public. "
-            code { "include module" }
-            " brings a sibling module's public names into the current module and "
-            "re-exports them. An explicit export list can include both local and "
-            "included names."
-        }
+                p {
+                    "Use ", code { "export" }
+                    " to choose which names other modules can see. By default, all top-level "
+                    "definitions and bindings are public. "
+                    code { "include module" }
+                    " brings a sibling module's public names into the current module and "
+                    "re-exports them. An explicit export list can include both local and "
+                    "included names."
+                }
 
-        p {
-            "Maindo automatically loads "
-            code { "maindo.Base" }
-            ". Its exports, including "
-            code { "if" }
-            ", "
-            code { "echo" }
-            ", and "
-            code { "range" }
-            ", are available by name or through "
-            code { "maindo.Base" }
-            ". The bundled standard library is available with "
-            code { "require std" }
-            "."
-        }
+                p {
+                    "Maindo automatically loads "
+                    code { "maindo.Base" }
+                    ". Its exports, including "
+                    code { "if" }, ", ", code { "echo" }, ", and "
+                    code { "range" }
+                    ", are available by name or through "
+                    code { "maindo.Base" }
+                    ". The bundled standard library is available with "
+                    code { "require std" }, "."
+                }
 
-        p {
-            "Each imported module's top-level statements run once per program. "
-            "Functions and commands can refer to later definitions. A top-level value "
-            "must be initialized before another expression reads it. A module used as a"
-            " value produces a record of its current exports. Calling a function "
-            "through that module record passes only the arguments given in the call."
-        }
+                p {
+                    "Each imported module's top-level statements run once per program. "
+                    "Functions and commands can refer to later definitions. A top-level value "
+                    "must be initialized before another expression reads it. A module used as a"
+                    " value produces a record of its current exports. Calling a function "
+                    "through that module record passes only the arguments given in the call."
+                }
 
-        p {
-            "Save these next two blocks in the same directory. In "
-            code { "numbers.maindo" }
-            ", define and export two functions."
-        }
+                p {
+                    "Save these next two blocks in the same directory. In "
+                    code { "numbers.maindo" }
+                    ", define and export two functions."
+                }
 
-        Handbook.example "export [double twice-plus-two]
+                Handbook.example \
+                    "export [double twice-plus-two]
 fun double value { * value 2 }
 fun twice-plus-two value { + (double value) 2 }
 " "{\"fixture\": \"numbers.maindo\"}"
 
-        p {
-            "In "
-            code { "main.maindo" }
-            ", use qualified names, unqualified imports, and aliases. Run "
-            code { "bin/maindo --run path/to/main.maindo" }
-            "."
-        }
+                p {
+                    "In ", code { "main.maindo" }
+                    ", use qualified names, unqualified imports, and aliases. Run "
+                    code { "bin/maindo --run path/to/main.maindo" }
+                    "."
+                }
 
-        Handbook.example "use numbers
+                Handbook.example \
+                    "use numbers
 import numbers
 import numbers as n
 use numbers as math
@@ -1755,76 +1684,73 @@ doubled := check-type module-value.double (Number -> Object)
 assert (== (doubled 21) 42)
 " "{\"files\": [\"numbers.maindo\"]}"
 
-        p {
-            "To share "
-            code { "numbers.maindo" }
-            " across projects, install it as "
-            code { "~/.local/maindo/tutorialTools/numbers.maindo" }
-            ". In another project, "
-            code { "require tutorialTools as tools" }
-            " loads the library under the name "
-            code { "tools" }
-            ". Then "
-            code { "use tools.Numbers import [double]" }
-            " makes "
-            code { "double" }
-            " available without qualification. A library can also be a single installed"
-            " file named "
-            code { "~/.local/maindo/tutorialTools.maindo" }
-            "."
-        }
+                p {
+                    "To share "
+                    code { "numbers.maindo" }
+                    " across projects, install it as "
+                    code { "~/.local/maindo/tutorialTools/numbers.maindo" }
+                    ". In another project, "
+                    code { "require tutorialTools as tools" }
+                    " loads the library under the name "
+                    code { "tools" }, ". Then "
+                    code { "use tools.Numbers import [double]" }
+                    " makes ", code { "double" }
+                    " available without qualification. A library can also be a single installed"
+                    " file named "
+                    code { "~/.local/maindo/tutorialTools.maindo" }
+                    "."
+                }
 
-        Handbook.subheading "modules-and-libraries-re-exporting-a-public-interface" "Re-exporting a public interface"
+                Handbook.subheading \
+                    "modules-and-libraries-re-exporting-a-public-interface" \
+                    "Re-exporting a public interface"
 
-        p {
-            "Put this facade in "
-            code { "public.maindo" }
-            " alongside the earlier "
-            code { "numbers.maindo" }
-            ". "
-            code { "include" }
-            " brings the names into scope, and "
-            code { "export" }
-            " narrows the public interface to the function downstream programs should "
-            "call."
-        }
+                p {
+                    "Put this facade in ", code { "public.maindo" }
+                    " alongside the earlier "
+                    code { "numbers.maindo" }
+                    ". ", code { "include" }
+                    " brings the names into scope, and "
+                    code { "export" }
+                    " narrows the public interface to the function downstream programs should "
+                    "call."
+                }
 
-        Handbook.example "include numbers
+                Handbook.example \
+                    "include numbers
 export [twice-plus-two]
 " "{\"fixture\": \"public.maindo\"}"
 
-        Handbook.example "import public
+                Handbook.example \
+                    "import public
 assert (== (twice-plus-two 20) 42)
 assert (== (Public.twice-plus-two 20) 42)
 " "{\"files\": [\"numbers.maindo\", \"public.maindo\"]}"
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "declare-a-command-line" "Declare a command line" (Html.fragment {
-        p {
-            "The bundled "
-            code { "std.Cligen" }
-            " module builds a parser from "
-            code { "flag" }
-            ", "
-            code { "option" }
-            ", and "
-            code { "operand" }
-            " declarations inside a "
-            code { "command-line" }
-            " block. Flags take no value, options consume the following argument, and "
-            "operands are filled in order. Each declaration names a field in the "
-            "result's "
-            code { "values" }
-            " record. Unset fields contain "
-            code { "nothing" }
-            ". The "
-            code { "rest" }
-            " list contains arguments after "
-            code { "--" }
-            "."
-        }
+    (
+        Handbook.chapter "declare-a-command-line" "Declare a command line" (
+            Html.fragment {
+                p {
+                    "The bundled ", code { "std.Cligen" }
+                    " module builds a parser from "
+                    code { "flag" }, ", ", code { "option" }, ", and "
+                    code { "operand" }
+                    " declarations inside a "
+                    code { "command-line" }
+                    " block. Flags take no value, options consume the following argument, and "
+                    "operands are filled in order. Each declaration names a field in the "
+                    "result's ", code { "values" }
+                    " record. Unset fields contain "
+                    code { "nothing" }, ". The ", code { "rest" }
+                    " list contains arguments after "
+                    code { "--" }, "."
+                }
 
-        Handbook.example "require std
+                Handbook.example \
+                    "require std
 import std.Cligen
 
 parser := command-line {
@@ -1841,32 +1767,32 @@ assert (== result.rest [\"--extra\"])
 assert (parse-args parser [\"-h\"]).values.help
 "
 
-        p {
-            "Pass the parser and a synopsis to "
-            code { "usage" }
-            " to generate help text from the same declarations. Cligen adds "
-            code { "--help" }
-            " and "
-            code { "-h" }
-            " to every parser and sets "
-            code { "result.values.help" }
-            " when either flag is present."
-        }
+                p {
+                    "Pass the parser and a synopsis to "
+                    code { "usage" }
+                    " to generate help text from the same declarations. Cligen adds "
+                    code { "--help" }, " and ", code { "-h" }
+                    " to every parser and sets "
+                    code { "result.values.help" }
+                    " when either flag is present."
+                }
 
-        Handbook.subheading "declare-a-command-line-parsing-a-live-command-line" "Parsing a live command line"
+                Handbook.subheading \
+                    "declare-a-command-line-parsing-a-live-command-line" \
+                    "Parsing a live command line"
 
-        p {
-            "Use "
-            code { "into-list (args)" }
-            " to feed the application arguments to the parser. A help request can print"
-            " usage without requiring operands. Validate any required values yourself. "
-            "Cligen raises errors for unknown options, missing option values, and "
-            "surplus operands before "
-            code { "--" }
-            "."
-        }
+                p {
+                    "Use "
+                    code { "into-list (args)" }
+                    " to feed the application arguments to the parser. A help request can print"
+                    " usage without requiring operands. Validate any required values yourself. "
+                    "Cligen raises errors for unknown options, missing option values, and "
+                    "surplus operands before "
+                    code { "--" }, "."
+                }
 
-        Handbook.example "require std
+                Handbook.example \
+                    "require std
 import std.Cligen
 
 parser := command-line {
@@ -1883,45 +1809,51 @@ fun greet arguments {
     echo (or parsed.values.name \"Someone\") \" greets \" target \" with \" parsed.rest
 }
 greet (into-list (args))
-" "{\"args\": [\"-n\", \"Ada\", \"world\", \"--\", \"extra\"], \"stdout\": \"Ada greets world with [\\\"extra\\\"]\"}"
-    }))
+" \
+                    "{\"args\": [\"-n\", \"Ada\", \"world\", \"--\", \"extra\"], \"stdout\": \"Ada greets world with [\\\"extra\\\"]\"}"
+            }
+        )
+    )
 
-    (Handbook.chapter "run-another-program" "Run another program" (Html.fragment {
-        p {
-            code { "exec" }
-            " runs one command from a block. Bare words and string literals become "
-            "arguments directly. Parenthesized Maindo expressions can supply strings. "
-            "The child process inherits standard input and the environment. Maindo "
-            "captures standard output and standard error. A successful command returns "
-            "its standard output as a string. Any nonempty standard error is raised as "
-            "a string, even if the process exits successfully. With empty standard "
-            "error, a nonzero exit status raises a message that includes the status. "
-            code { "exec" }
-            " is a command: it turns the words into a call to "
-            code { "exec-words" }
-            ", which takes a list of strings and is useful when the words are only "
-            "known at run time."
-        }
+    (
+        Handbook.chapter "run-another-program" "Run another program" (
+            Html.fragment {
+                p {
+                    code { "exec" }
+                    " runs one command from a block. Bare words and string literals become "
+                    "arguments directly. Parenthesized Maindo expressions can supply strings. "
+                    "The child process inherits standard input and the environment. Maindo "
+                    "captures standard output and standard error. A successful command returns "
+                    "its standard output as a string. Any nonempty standard error is raised as "
+                    "a string, even if the process exits successfully. With empty standard "
+                    "error, a nonzero exit status raises a message that includes the status. "
+                    code { "exec" }
+                    " is a command: it turns the words into a call to "
+                    code { "exec-words" }
+                    ", which takes a list of strings and is useful when the words are only "
+                    "known at run time."
+                }
 
-        Handbook.example "name := \"Ada\"
+                Handbook.example \
+                    "name := \"Ada\"
 result := exec { printf \"%s\" (join-text \"Hello, \" name) }
 assert (== result \"Hello, Ada\")
 "
 
-        p {
-            "The command runs directly. Shell syntax is interpreted only when a shell "
-            "is the program being run."
-        }
+                p {
+                    "The command runs directly. Shell syntax is interpreted only when a shell "
+                    "is the program being run."
+                }
 
-        p {
-            "Catch a child's stderr or a failure status with "
-            code { "try" }
-            ". The shell is explicit in this example because it interprets "
-            code { ">&2" }
-            "."
-        }
+                p {
+                    "Catch a child's stderr or a failure status with "
+                    code { "try" }
+                    ". The shell is explicit in this example because it interprets "
+                    code { ">&2" }, "."
+                }
 
-        Handbook.example "warning := try {
+                Handbook.example \
+                    "warning := try {
     exec { /bin/sh \"-c\" \"printf warning >&2\" }
 } catch error { error }
 assert (== warning \"warning\")
@@ -1931,30 +1863,38 @@ failure := try {
 } catch error { error }
 assert (== failure \"process exited with status 7\")
 "
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "put-it-together" "Put it together" (Html.fragment {
-        p {
-            "Save this example as "
-            code { "sum.maindo" }
-            ". Command-line arguments arrive as strings, so the program uses "
-            code { "number" }
-            " to parse them. It returns "
-            code { "nothing" }
-            " for invalid input, which lets the program report the original argument."
-        }
+    (
+        Handbook.chapter "put-it-together" "Put it together" (
+            Html.fragment {
+                p {
+                    "Save this example as ", code { "sum.maindo" }
+                    ". Command-line arguments arrive as strings, so the program uses "
+                    code { "number" }
+                    " to parse them. It returns "
+                    code { "nothing" }
+                    " for invalid input, which lets the program report the original argument."
+                }
 
-        Handbook.example "total := 0
+                Handbook.example \
+                    "total := 0
 for text (args) {
     value := number text
     when (== value nothing) { fail \"expected a number, got \\(text)\" }
     total += value
 }
 echo \"Sum: \\(total)\"
-" "{\"args\": [\"10\", \"20\", \"12\"], \"stdout\": \"Sum: 42\", \"no_eval\": true}"
+" \
+                    "{\"args\": [\"10\", \"20\", \"12\"], \"stdout\": \"Sum: 42\", \"no_eval\": true}"
 
-        Handbook.snippet "sh" "bin/maindo --run --no-eval sum.maindo -- 10 20 12
+                Handbook.snippet "sh" \
+                    "bin/maindo --run --no-eval sum.maindo -- 10 20 12
 # Sum: 42
 "
-    }))
+            }
+        )
+    )
 ]

@@ -1,6 +1,4 @@
-result := try {
-    raise ('value-error = "Expected a name")
-} catch error {
+result := try { raise ('value-error = "Expected a name") } catch error {
     if (is error Tuple) error.1 else error
 }
 assert (== result "Expected a name")

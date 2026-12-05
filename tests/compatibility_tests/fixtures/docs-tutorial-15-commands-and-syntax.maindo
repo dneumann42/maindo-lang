@@ -1,6 +1,4 @@
-command when-not condition action {
-    `(when (not ~condition) ~action)
-}
+command when-not condition action { `(when (not ~condition) ~action) }
 
 command sum forms... {
     result := 0
@@ -9,4 +7,4 @@ command sum forms... {
 }
 
 value := 40
-when-not false { echo (sum value 1 1) }  ; 42
+when-not false { echo (sum value 1 1) } ; 42

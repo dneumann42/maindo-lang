@@ -1,6 +1,8 @@
 use maindo.Layout
-use maindo.Layout import [row column box px vw vh pt grow limits
-    start center end between around evenly measure Extent Rect]
+use maindo.Layout import [
+    row column box px vw vh pt grow limits
+    start center end between around evenly measure Extent Rect
+]
 
 fun close actual Number expected Number {
     delta := - actual expected
@@ -8,9 +10,7 @@ fun close actual Number expected Number {
 }
 
 fun bounds actual Rect x Number y Number width Number height Number {
-    close actual.x x
-    close actual.y y
-    close actual.width width
+    close actual.x x, close actual.y y, close actual.width width
     close actual.height height
 }
 
@@ -23,31 +23,31 @@ method measure text Paragraph width Number -> Extent {
 
 viewport := Layout.Viewport 100 80 10
 gap-size := 5
-toolbar := row {
-    padding = (Layout.Edges (pt 0.5) (vw 10) (vh 12.5) (px 10))
-    gap = gap-size
-    align = center
+toolbar  := row {
+    padding = Layout.Edges (pt 0.5) (vw 10) (vh 12.5) (px 10)
+    gap     = gap-size
+    align   = center
     justify = between
     box {
-        id = "left"
-        width = 10
+        id     = "left"
+        width  = 10
         height = 10
     }
     box {
-        id = "title"
-        width = 20
-        height = 10
+        id           = "title"
+        width        = 20
+        height       = 10
         justify-self = center
     }
     box {
-        id = "right"
-        width = 10
-        height = 10
+        id           = "right"
+        width        = 10
+        height       = 10
         justify-self = end
-        align-self = end
+        align-self   = end
     }
 }
-placed := Layout.layout toolbar viewport
+placed   := Layout.layout toolbar viewport
 bounds placed.bounds 0 0 100 80
 bounds placed.children.0.bounds 10 32.5 10 10
 bounds placed.children.1.bounds 40 32.5 20 10
@@ -60,12 +60,10 @@ bounds placed.children.0.bounds 10 32.5 10 10
 growth := row {
     gap = 10
     box {
-        width = (limits (grow) (px 20) (px 10))
+        width  = limits (grow) (px 20) (px 10)
         height = (grow)
     }
-    box { width = (grow) }
-    box { width = (grow 2) }
-    box { width = (grow 0) }
+    box { width = (grow) }, box { width = grow 2 }, box { width = grow 0 }
 }
 placed @= Layout.layout growth viewport
 bounds placed.children.0.bounds 0 0 20 80
@@ -77,10 +75,10 @@ wrapped := column {
     gap = 5
     box {
         padding = 5
-        content = (Paragraph 150 30)
+        content = Paragraph 150 30
     }
     box {
-        width = (grow)
+        width  = (grow)
         height = (grow)
     }
 }
@@ -91,8 +89,8 @@ bounds placed.children.1.bounds 0 35 100 45
 measure-leaf := lambda available {
     if (== available 0) (Extent 10 10) else (Extent 80 10)
 }
-shrink := row {
-    box { content = (Paragraph 80 60) }
+shrink       := row {
+    box { content = Paragraph 80 60 }
     box { content = measure-leaf }
     box { width = 15 }
 }
@@ -102,28 +100,29 @@ bounds placed.children.1.bounds 60 0 25 10
 bounds placed.children.2.bounds 85 0 15 0
 
 fun spacing mode lead Number second Number {
-    leaf := box { width = 20 }
-    tree := row {
-        justify = mode
-        leaf
-        (if false leaf)
+    leaf   := box { width = 20 }
+    tree   := row {
+        justify = mode, leaf
+        if false leaf
         [leaf]
     }
     result := Layout.layout tree (Layout.Viewport 100 80)
     bounds result.children.0.bounds lead 0 20 0
     bounds result.children.1.bounds second 0 20 0
 }
-spacing start 0 20
-spacing center 30 50
-spacing end 60 80
-spacing between 0 80
-spacing around 15 65
-spacing evenly 20 60
+spacing start 0 20, spacing center 30 50, spacing end 60 80
+spacing between 0 80, spacing around 15 65, spacing evenly 20 60
 
 override := row {
     gap = 10
-    box { width = 40, justify-self = end }
-    box { width = 40, justify-self = start }
+    box {
+        width        = 40
+        justify-self = end
+    }
+    box {
+        width        = 40
+        justify-self = start
+    }
 }
 placed @= Layout.layout override viewport
 bounds placed.children.0.bounds 10 0 40 0
@@ -137,25 +136,35 @@ assert (== (length empty.children) 0)
 
 ; Compare native placement and measurement order with the boxed fallback.
 calls (&+ (List Number)) := &+ []
-measured := lambda width {
-    calls @= (append (@ calls) width)
+measured        := lambda width {
+    calls @= append (@ calls) width
     Layout.Extent (if (== width 0) 12 else 25) 5
 }
-sample := row {
-    gap = 3
+sample          := row {
+    gap     = 3
     justify = evenly
-    box { width = (grow), padding = (pt 0.5), content = measured }
-    box { width = 18, align-self = end, height = 4 }
+    box {
+        width   = (grow)
+        padding = pt 0.5
+        content = measured
+    }
+    box {
+        width      = 18
+        align-self = end
+        height     = 4
+    }
 }
-native-bindings := [Layout.measure
+native-bindings := [
+    Layout.measure
     (class-of (Layout.Rect 0 0 0 0))
-    (class-of (Layout.Placement "" (Layout.Rect 0 0 0 0) []))]
-native := $native-layout sample viewport native-bindings
+    (class-of (Layout.Placement "" (Layout.Rect 0 0 0 0) []))
+]
+native          := $native-layout sample viewport native-bindings
 assert (not (== native nothing))
-native-calls := @ calls
-calls @= []
+native-calls := @ calls, calls @= []
 ; A replacement the compiler cannot prove equal to the built-in + turns native layout math off.
-register-typed-method + [Number Number] (lambda left Number right Number -> Number { number-add right left })
+register-typed-method + [Number Number] \
+    (lambda left Number right Number -> Number { number-add right left })
 assert (== ($native-layout sample viewport native-bindings) nothing)
 boxed := Layout.layout sample viewport
 assert (== native boxed)

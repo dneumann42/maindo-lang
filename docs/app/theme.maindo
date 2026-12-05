@@ -5,103 +5,203 @@ use maindo.Css
 styles := Css.css {
     ":root" {
         color-scheme = "light dark"
-        font-family = "system-ui, sans-serif"
-        line-height = "1.65"
-        background = "Canvas"
-        color = "CanvasText"
+        font-family  = "system-ui, sans-serif"
+        line-height  = "1.65"
+        background   = "Canvas"
+        color        = "CanvasText"
     }
     ":root[data-theme=light]" { color-scheme = "light" }
     ":root[data-theme=dark]" { color-scheme = "dark" }
     "*" { box-sizing = "border-box" }
     "[hidden]" { display = "none !important" }
     body { margin = 0 }
-    a { color = "LinkText", text-underline-offset = ".15em" }
-    ":focus-visible" { outline = "2px solid Highlight", outline-offset = "3px" }
+    a {
+        color                 = "LinkText"
+        text-underline-offset = ".15em"
+    }
+    ":focus-visible" {
+        outline        = "2px solid Highlight"
+        outline-offset = "3px"
+    }
     ".sr-only" {
-        position = "absolute"
-        width = "1px"
-        height = "1px"
-        clip-path = "inset(50%)"
-        overflow = "hidden"
+        position    = "absolute"
+        width       = "1px"
+        height      = "1px"
+        clip-path   = "inset(50%)"
+        overflow    = "hidden"
         white-space = "nowrap"
     }
-    ".skip" { position = "absolute", left = "1rem", top = "-5rem" }
-    ".skip:focus" { top = ".5rem", background = "Canvas", padding = ".25rem .5rem", z-index = 1 }
+    ".skip" {
+        position = "absolute"
+        left     = "1rem"
+        top      = "-5rem"
+    }
+    ".skip:focus" {
+        top        = ".5rem"
+        background = "Canvas"
+        padding    = ".25rem .5rem"
+        z-index    = 1
+    }
     ".site-header" { border-bottom = "1px solid light-dark(#ddd, #444)" }
     ".header-inner" {
-        max-width = "78rem"
-        margin = "0 auto"
-        padding = ".75rem 1.25rem"
-        display = "flex"
+        max-width   = "78rem"
+        margin      = "0 auto"
+        padding     = ".75rem 1.25rem"
+        display     = "flex"
         align-items = "center"
-        flex-wrap = "wrap"
-        gap = ".75rem 1.25rem"
+        flex-wrap   = "wrap"
+        gap         = ".75rem 1.25rem"
     }
-    ".brand" { font-weight = 700, color = "inherit", text-decoration = "none" }
-    ".search" { position = "relative", margin-left = "auto", width = "min(100%, 20rem)" }
+    ".brand" {
+        font-weight     = 700
+        color           = "inherit"
+        text-decoration = "none"
+    }
+    ".search" {
+        position    = "relative"
+        margin-left = "auto"
+        width       = "min(100%, 20rem)"
+    }
     ".search input" {
-        width = "100%"
-        font = "inherit"
-        padding = ".25rem .5rem"
-        color = "inherit"
+        width      = "100%"
+        font       = "inherit"
+        padding    = ".25rem .5rem"
+        color      = "inherit"
         background = "Canvas"
-        border = "1px solid light-dark(#888, #888)"
+        border     = "1px solid light-dark(#888, #888)"
     }
     ".search kbd" {
-        position = "absolute"
-        right = ".6rem"
-        top = ".3rem"
+        position       = "absolute"
+        right          = ".6rem"
+        top            = ".3rem"
         pointer-events = "none"
     }
-    ".search:focus-within kbd, .search:has(input:not(:placeholder-shown)) kbd" { display = "none" }
-    ".theme-switch" { display = "inline-flex", align-items = "center", gap = ".35rem", cursor = "pointer" }
+    ".search:focus-within kbd, .search:has(input:not(:placeholder-shown)) kbd" \
+        { display = "none" }
+    ".theme-switch" {
+        display     = "inline-flex"
+        align-items = "center"
+        gap         = ".35rem"
+        cursor      = "pointer"
+    }
     ".theme-switch input" { margin = 0 }
     ".layout" {
-        max-width = "78rem"
-        display = "grid"
+        max-width             = "78rem"
+        display               = "grid"
         grid-template-columns = "15rem minmax(0, 1fr)"
-        gap = "clamp(1.5rem, 4vw, 4rem)"
-        margin = "0 auto"
-        padding = "0 1.25rem"
+        gap                   = "clamp(1.5rem, 4vw, 4rem)"
+        margin                = "0 auto"
+        padding               = "0 1.25rem"
     }
     nav {
         align-self = "start"
-        position = "sticky"
-        top = 0
+        position   = "sticky"
+        top        = 0
         max-height = "100dvh"
-        overflow = "auto"
-        padding = "1.5rem .75rem 1.5rem 0"
-        font-size = ".9rem"
+        overflow   = "auto"
+        padding    = "1.5rem .75rem 1.5rem 0"
+        font-size  = ".9rem"
     }
     ".nav-group + .nav-group" { margin-top = "1rem" }
-    ".nav-label" { margin = "0 0 .25rem", font-weight = 700 }
-    "nav ul" { list-style = "none", margin = 0, padding = 0 }
-    "nav a" { display = "block", padding = ".15rem 0", color = "inherit", text-decoration = "none" }
-    "nav a:hover, nav a[aria-current]" { color = "LinkText", text-decoration = "underline" }
-    main { min-width = 0, max-width = "54rem", padding = "1.5rem 0 4rem" }
+    ".nav-label" {
+        margin      = "0 0 .25rem"
+        font-weight = 700
+    }
+    "nav ul" {
+        list-style = "none"
+        margin     = 0
+        padding    = 0
+    }
+    "nav a" {
+        display         = "block"
+        padding         = ".15rem 0"
+        color           = "inherit"
+        text-decoration = "none"
+    }
+    "nav a:hover, nav a[aria-current]" {
+        color           = "LinkText"
+        text-decoration = "underline"
+    }
+    main {
+        min-width = 0
+        max-width = "54rem"
+        padding   = "1.5rem 0 4rem"
+    }
     "h1, h2, h3" { line-height = "1.25" }
-    h1 { margin = 0, font-size = "clamp(1.8rem, 5vw, 2.5rem)" }
-    h2 { margin = "0 0 .75rem", font-size = "1.55rem" }
-    h3 { margin = "1.5rem 0 .5rem", font-size = "1.15rem" }
-    ".actions" { display = "flex", flex-wrap = "wrap", gap = ".75rem 1.25rem" }
-    article { margin-top = "2rem", padding-top = "1.5rem", border-top = "1px solid light-dark(#ddd, #444)" }
+    h1 {
+        margin    = 0
+        font-size = "clamp(1.8rem, 5vw, 2.5rem)"
+    }
+    h2 {
+        margin    = "0 0 .75rem"
+        font-size = "1.55rem"
+    }
+    h3 {
+        margin    = "1.5rem 0 .5rem"
+        font-size = "1.15rem"
+    }
+    ".actions" {
+        display   = "flex"
+        flex-wrap = "wrap"
+        gap       = ".75rem 1.25rem"
+    }
+    article {
+        margin-top  = "2rem"
+        padding-top = "1.5rem"
+        border-top  = "1px solid light-dark(#ddd, #444)"
+    }
     "article p, article li" { max-width = "76ch" }
     "article, h3" { scroll-margin-top = "1rem" }
-    ".permalink" { margin-left = ".5rem", font-size = ".7em" }
-    "code, pre, kbd" { font-family = "ui-monospace, monospace", font-size = ".9em" }
-    ":not(pre) > code" { background = "light-dark(#eee, #292929)", padding = ".1em .25em", overflow-wrap = "anywhere" }
+    ".permalink" {
+        margin-left = ".5rem"
+        font-size   = ".7em"
+    }
+    "code, pre, kbd" {
+        font-family = "ui-monospace, monospace"
+        font-size   = ".9em"
+    }
+    ":not(pre) > code" {
+        background    = "light-dark(#eee, #292929)"
+        padding       = ".1em .25em"
+        overflow-wrap = "anywhere"
+    }
     "pre code" { font-size = "inherit" }
-    pre { padding = ".85rem 1rem", background = "light-dark(#f4f4f4, #242424)", overflow = "auto", tab-size = 4 }
+    pre {
+        padding    = ".85rem 1rem"
+        background = "light-dark(#f4f4f4, #242424)"
+        overflow   = "auto"
+        tab-size   = 4
+    }
     ".table-scroll" { overflow-x = "auto" }
-    table { width = "100%", border-collapse = "collapse", font-size = ".94rem" }
-    "th, td" { border-bottom = "1px solid light-dark(#ddd, #444)", text-align = "left", padding = ".45rem .65rem", vertical-align = "top" }
+    table {
+        width           = "100%"
+        border-collapse = "collapse"
+        font-size       = ".94rem"
+    }
+    "th, td" {
+        border-bottom  = "1px solid light-dark(#ddd, #444)"
+        text-align     = "left"
+        padding        = ".45rem .65rem"
+        vertical-align = "top"
+    }
     "#matches" { padding-left = "1.5rem" }
-    "#matches li" { margin-bottom = "1rem", overflow-wrap = "anywhere" }
+    "#matches li" {
+        margin-bottom = "1rem"
+        overflow-wrap = "anywhere"
+    }
     "#matches p" { margin = ".25rem 0 0" }
     media "(max-width: 48rem)" {
         ".layout" { display = "block" }
-        nav { position = "static", max-height = "12rem", border-bottom = "1px solid light-dark(#ddd, #444)" }
-        ".search" { order = 1, width = "100%", margin = 0 }
+        nav {
+            position      = "static"
+            max-height    = "12rem"
+            border-bottom = "1px solid light-dark(#ddd, #444)"
+        }
+        ".search" {
+            order  = 1
+            width  = "100%"
+            margin = 0
+        }
         ".theme-switch" { margin-left = "auto" }
     }
 }

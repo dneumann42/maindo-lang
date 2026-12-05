@@ -1,7 +1,7 @@
-name := "Ada"
+name  := "Ada"
 reply := cond {
     (== name "Ada") = "Hello, Ada!"
-    (== name "") = "Who are you?"
-    true = "Hello!"
+    (== name "")    = "Who are you?"
+    true            = "Hello!"
 }
 assert (== reply "Hello, Ada!")

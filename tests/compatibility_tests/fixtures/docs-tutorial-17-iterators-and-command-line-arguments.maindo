@@ -1,7 +1,8 @@
 for item (items ["first" "second"]) { echo item }
-next := range 0 4
-assert (== (next) 0)
+next := range 0 4, assert (== (next) 0)
 assert (== (into-list next) [1 2 3])
 assert (== (into-list next) [])
 assert (== (into-list (items [false 0 ""])) [false 0 ""])
-assert (== (try { [1 nothing] } catch error { error }) "a list cannot hold nothing")
+assert (
+    == (try { [1 nothing] } catch error { error }) "a list cannot hold nothing"
+)

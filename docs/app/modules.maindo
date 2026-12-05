@@ -4,16 +4,18 @@ use maindo.Html
 use handbook
 
 chapters := [
-    (Handbook.chapter "html-and-css" "Generate HTML and CSS" (Html.fragment {
-        p {
-            "The example renders a complete HTML document to standard output. Save it as "
-            code { "page.maindo" }
-            " and run "
-            code { "bin/maindo --run page.maindo > page.html" }
-            " to write the page to a file."
-        }
+    (
+        Handbook.chapter "html-and-css" "Generate HTML and CSS" (
+            Html.fragment {
+                p {
+                    "The example renders a complete HTML document to standard output. Save it as "
+                    code { "page.maindo" }, " and run "
+                    code { "bin/maindo --run page.maindo > page.html" }
+                    " to write the page to a file."
+                }
 
-        Handbook.example "use maindo.Html import [doctype]
+                Handbook.example \
+                    "use maindo.Html import [doctype]
 use maindo.Css
 
 stylesheet := Css.css {
@@ -30,85 +32,74 @@ echo (doctype) (Html.html {
         p { \"<Hello & welcome>\" }
     }
 })
-" "{\"stdout\": \"<!doctype html><html lang=\\\"en\\\"><head><title>Maindo example</title><style>p {\\n    color: navy;\\n}\\n</style></head><body><p>&lt;Hello &amp; welcome&gt;</p></body></html>\"}"
+" \
+                    "{\"stdout\": \"<!doctype html><html lang=\\\"en\\\"><head><title>Maindo example</title><style>p {\\n    color: navy;\\n}\\n</style></head><body><p>&lt;Hello &amp; welcome&gt;</p></body></html>\"}"
 
-        Handbook.subheading "html-and-css-elements-and-attributes" "Elements and attributes"
+                Handbook.subheading "html-and-css-elements-and-attributes" \
+                    "Elements and attributes"
 
-        p {
-            "Start a document with "
-            code { "Html.html" }
-            ", or use "
-            code { "Html.fragment" }
-            " for several elements without a shared root. Inside either block, a tag "
-            "name followed by braces creates a child element. Use "
-            code { "Html.tag" }
-            " to build a standalone element or to supply a tag name computed by your "
-            "program. Helpers such as "
-            code { "Html.p" }
-            ", "
-            code { "Html.div" }
-            ", and "
-            code { "Html.h1" }
-            " also build standalone elements."
-        }
+                p {
+                    "Start a document with ", code { "Html.html" }, ", or use "
+                    code { "Html.fragment" }
+                    " for several elements without a shared root. Inside either block, a tag "
+                    "name followed by braces creates a child element. Use "
+                    code { "Html.tag" }
+                    " to build a standalone element or to supply a tag name computed by your "
+                    "program. Helpers such as "
+                    code { "Html.p" }, ", ", code { "Html.div" }, ", and "
+                    code { "Html.h1" }
+                    " also build standalone elements."
+                }
 
-        p {
-            "Write attributes as "
-            code { "name = value" }
-            ". A value of "
-            code { "nothing" }
-            " leaves the attribute out. For a boolean attribute such as "
-            code { "disabled" }
-            ", use "
-            code { "true" }
-            " to include it or "
-            code { "false" }
-            " to leave it out. Other attribute values are converted to text."
-        }
+                p {
+                    "Write attributes as ", code { "name = value" }
+                    ". A value of ", code { "nothing" }
+                    " leaves the attribute out. For a boolean attribute such as "
+                    code { "disabled" }, ", use ", code { "true" }
+                    " to include it or ", code { "false" }
+                    " to leave it out. Other attribute values are converted to text."
+                }
 
-        p {
-            "You can pass lists of children, including nested lists. A child that returns "
-            code { "nothing" }
-            " contributes no markup. Elements such as "
-            code { "br" }
-            " and "
-            code { "img" }
-            " cannot have children."
-        }
+                p {
+                    "You can pass lists of children, including nested lists. A child that returns "
+                    code { "nothing" }
+                    " contributes no markup. Elements such as "
+                    code { "br" }, " and ", code { "img" }
+                    " cannot have children."
+                }
 
-        p {
-            "Text and attribute values are HTML-escaped. Existing HTML elements keep "
-            "their markup when nested. "
-            code { "Html.comment text" }
-            " creates an HTML comment and rejects ambiguous comment delimiters. "
-            code { "script" }
-            " and "
-            code { "style" }
-            " accept raw text and reject their own closing tag in that text. Supply "
-            "trusted code to these elements, and validate any user-controlled URL "
-            "before using it as an attribute."
-        }
+                p {
+                    "Text and attribute values are HTML-escaped. Existing HTML elements keep "
+                    "their markup when nested. "
+                    code { "Html.comment text" }
+                    " creates an HTML comment and rejects ambiguous comment delimiters. "
+                    code { "script" }, " and ", code { "style" }
+                    " accept raw text and reject their own closing tag in that text. Supply "
+                    "trusted code to these elements, and validate any user-controlled URL "
+                    "before using it as an attribute."
+                }
 
-        Handbook.subheading "html-and-css-selectors-declarations-and-media-queries" "Selectors, declarations, and media queries"
+                Handbook.subheading \
+                    "html-and-css-selectors-declarations-and-media-queries" \
+                    "Selectors, declarations, and media queries"
 
-        p {
-            code { "Css.css" }
-            " joins a block of rules into a stylesheet string. Write each declaration "
-            "as "
-            code { "property = value" }
-            ". Use a quoted selector for punctuation, spaces, or selector lists. "
-            code { "Css.rule selector { ... }" }
-            " emits a single rule and can compute its selector. A "
-            code { "media query { ... }" }
-            " entry in "
-            code { "Css.css" }
-            " nests rules. "
-            code { "Css.media query { ... }" }
-            " also works by itself. Values are emitted as CSS text, so use trusted "
-            "declaration values."
-        }
+                p {
+                    code { "Css.css" }
+                    " joins a block of rules into a stylesheet string. Write each declaration "
+                    "as "
+                    code { "property = value" }
+                    ". Use a quoted selector for punctuation, spaces, or selector lists. "
+                    code { "Css.rule selector { ... }" }
+                    " emits a single rule and can compute its selector. A "
+                    code { "media query { ... }" }
+                    " entry in ", code { "Css.css" }, " nests rules. "
+                    code { "Css.media query { ... }" }
+                    " also works by itself. Values are emitted as CSS text, so use trusted "
+                    "declaration values."
+                }
 
-        Handbook.example "use maindo.Css
+                Handbook.example \
+                    "use maindo.Css
 
 sheet := Css.css {
     \".layout > main\" { display = \"grid\" }
@@ -120,113 +111,105 @@ sheet := Css.css {
 assert (starts-with sheet \".layout > main\")
 assert (== (Css.rule \"p\" { margin = 0 }) \"p {\\n    margin: 0;\\n}\\n\")
 "
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "terminal" "Terminal styles and buffers" (Html.fragment {
-        p {
-            "Load the standard library with "
-            code { "require std" }
-            ", then use "
-            code { "std.Term" }
-            " for terminal output and input. "
-            code { "Term.ansi" }
-            " adds the ANSI control sequence introducer to a string. "
-            code { "Term.sgr" }
-            " builds a styling sequence from numeric parameters. "
-            code { "Term.style" }
-            " wraps those parameters in a composable style record."
-        }
+    (
+        Handbook.chapter "terminal" "Terminal styles and buffers" (
+            Html.fragment {
+                p {
+                    "Load the standard library with "
+                    code { "require std" }, ", then use ", code { "std.Term" }
+                    " for terminal output and input. "
+                    code { "Term.ansi" }
+                    " adds the ANSI control sequence introducer to a string. "
+                    code { "Term.sgr" }
+                    " builds a styling sequence from numeric parameters. "
+                    code { "Term.style" }
+                    " wraps those parameters in a composable style record."
+                }
 
-        p {
-            code { "Term.join-style" }
-            " combines styles. "
-            code { "Term.styled style text" }
-            " returns text with style and reset sequences, and "
-            code { "Term.print-styled" }
-            " or "
-            code { "Term.echo-styled" }
-            " writes it. "
-            code { "Term.paint" }
-            " combines style records and text in a single form. Use named colors such "
-            "as "
-            code { "Term.cyan" }
-            " and "
-            code { "Term.on-blue" }
-            ", effects such as "
-            code { "Term.bold" }
-            " or "
-            code { "Term.underline" }
-            ", indexed colors from "
-            code { "Term.color" }
-            ", or RGB colors from "
-            code { "Term.rgb" }
-            " and "
-            code { "Term.on-rgb" }
-            "."
-        }
+                p {
+                    code { "Term.join-style" }
+                    " combines styles. "
+                    code { "Term.styled style text" }
+                    " returns text with style and reset sequences, and "
+                    code { "Term.print-styled" }
+                    " or "
+                    code { "Term.echo-styled" }
+                    " writes it. ", code { "Term.paint" }
+                    " combines style records and text in a single form. Use named colors such "
+                    "as ", code { "Term.cyan" }, " and "
+                    code { "Term.on-blue" }, ", effects such as "
+                    code { "Term.bold" }, " or "
+                    code { "Term.underline" }
+                    ", indexed colors from ", code { "Term.color" }
+                    ", or RGB colors from ", code { "Term.rgb" }, " and "
+                    code { "Term.on-rgb" }, "."
+                }
 
-        Handbook.example "require std
+                Handbook.example \
+                    "require std
 use std.Term
 
 theme := Term.join-style Term.cyan Term.bold
 assert (starts-with (Term.styled theme \"Ready\") (byte 27))
 "
 
-        Handbook.subheading "terminal-cursor-control-and-input" "Cursor control and input"
+                Handbook.subheading "terminal-cursor-control-and-input" \
+                    "Cursor control and input"
 
-        p {
-            "Cursor movement and screen operations act on the terminal. "
-            code { "Term.move-cursor row column" }
-            " takes one-based coordinates. Use "
-            code { "cursor-up" }
-            ", "
-            code { "cursor-down" }
-            ", "
-            code { "cursor-forward" }
-            ", or "
-            code { "cursor-back" }
-            " for relative movement. The clear, erase, scroll, and alternate-screen "
-            "operations emit control sequences and depend on terminal support."
-        }
+                p {
+                    "Cursor movement and screen operations act on the terminal. "
+                    code { "Term.move-cursor row column" }
+                    " takes one-based coordinates. Use "
+                    code { "cursor-up" }, ", ", code { "cursor-down" }, ", "
+                    code { "cursor-forward" }
+                    ", or ", code { "cursor-back" }
+                    " for relative movement. The clear, erase, scroll, and alternate-screen "
+                    "operations emit control sequences and depend on terminal support."
+                }
 
-        p {
-            code { "Term.with-raw-mode action" }
-            " runs a callable and restores terminal mode after it exits. "
-            code { "Term.read-byte" }
-            " reads raw input, "
-            code { "Term.read-char" }
-            " collects a character, and "
-            code { "Term.read-key" }
-            " decodes key names and escape sequences. Use raw-mode input with an "
-            "interactive terminal."
-        }
+                p {
+                    code { "Term.with-raw-mode action" }
+                    " runs a callable and restores terminal mode after it exits. "
+                    code { "Term.read-byte" }
+                    " reads raw input, "
+                    code { "Term.read-char" }
+                    " collects a character, and "
+                    code { "Term.read-key" }
+                    " decodes key names and escape sequences. Use raw-mode input with an "
+                    "interactive terminal."
+                }
 
-        Handbook.subheading "terminal-native-and-virtual-buffers" "Native and virtual buffers"
+                Handbook.subheading "terminal-native-and-virtual-buffers" \
+                    "Native and virtual buffers"
 
-        p {
-            "Use a lowercase module alias for qualified buffer generics, as in the "
-            "example below. You can also selectively import their names."
-        }
+                p {
+                    "Use a lowercase module alias for qualified buffer generics, as in the "
+                    "example below. You can also selectively import their names."
+                }
 
-        p {
-            code { "Term.native-term-buffer" }
-            " targets the terminal. "
-            code { "Term.virtual-term-buffer width height" }
-            " maintains an in-memory grid, which is useful for testing terminal "
-            "drawing. The "
-            code { "TermBuffer" }
-            " operations include writing text or cells, moving the cursor, clearing, "
-            "resizing, scrolling, and reading keys. For a virtual buffer, inspect row "
-            "strings with "
-            code { "Term.virtual-lines" }
-            ", inspect cells with "
-            code { "Term.virtual-snapshot" }
-            ", or supply input with "
-            code { "Term.queue-virtual-key" }
-            "."
-        }
+                p {
+                    code { "Term.native-term-buffer" }
+                    " targets the terminal. "
+                    code { "Term.virtual-term-buffer width height" }
+                    " maintains an in-memory grid, which is useful for testing terminal "
+                    "drawing. The ", code { "TermBuffer" }
+                    " operations include writing text or cells, moving the cursor, clearing, "
+                    "resizing, scrolling, and reading keys. For a virtual buffer, inspect row "
+                    "strings with "
+                    code { "Term.virtual-lines" }
+                    ", inspect cells with "
+                    code { "Term.virtual-snapshot" }
+                    ", or supply input with "
+                    code { "Term.queue-virtual-key" }
+                    "."
+                }
 
-        Handbook.example "require std
+                Handbook.example \
+                    "require std
 use std.Term as term
 
 buffer := term.virtual-term-buffer 5 2
@@ -234,118 +217,144 @@ term.term-write buffer \"Hello\"
 lines := term.virtual-lines buffer
 assert (== lines.0 \"Hello\")
 "
-    }))
+            }
+        )
+    )
 
-    (Handbook.chapter "bundled-modules" "Bundled modules" (Html.fragment {
-        p {
-            "Maindo loads "
-            code { "maindo.Base" }
-            " automatically. It provides core functions and commands and re-exports the"
-            " main control, error, conversion, text, I/O, and iteration modules. Use the "
-            code { "maindo" }
-            " prefix for bundled implementation modules and "
-            code { "require std" }
-            " for the standard library."
-        }
+    (
+        Handbook.chapter "bundled-modules" "Bundled modules" (
+            Html.fragment {
+                p {
+                    "Maindo loads ", code { "maindo.Base" }
+                    " automatically. It provides core functions and commands and re-exports the"
+                    " main control, error, conversion, text, I/O, and iteration modules. Use the "
+                    code { "maindo" }
+                    " prefix for bundled implementation modules and "
+                    code { "require std" }
+                    " for the standard library."
+                }
 
-        div {
-            class = "table-scroll"
-            table {
-                thead {
-                    tr {
-                        th { "Module" }
-                        th { "What it provides" }
+                div {
+                    class = "table-scroll"
+                    table {
+                        thead {
+                            tr {
+                                th { "Module" }
+                                th { "What it provides" }
+                            }
+                        }
+                        tbody {
+                            tr {
+                                td { code { "maindo.Base" } }
+                                td {
+                                    "Default prelude, including "
+                                    code { "if" }, ", ", code { "echo" }, ", "
+                                    code { "range" }
+                                    ", and arithmetic assignment forms"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Core" } }
+                                td {
+                                    "Records with classes, methods, assertions, and core numeric operations"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Control" } }
+                                td {
+                                    code { "if" }, ", ", code { "cond" }, ", "
+                                    code { "and" }, ", and ", code { "or" }
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Errors" } }
+                                td {
+                                    code { "raise" }, " and "
+                                    code { "try … catch" }
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Io" } }
+                                td {
+                                    "Streams, interpolation, input, and output"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Iterators" } }
+                                td {
+                                    "Iteration over collections and arguments, ranges, and list helpers"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Tostring" } }
+                                td { "Value-to-text conversion" }
+                            }
+                            tr {
+                                td { code { "maindo.Text" } }
+                                td {
+                                    "Slicing, splitting, searching, trimming, and joining strings"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Html" } }
+                                td {
+                                    "HTML documents, fragments, and elements"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Css" } }
+                                td { "Stylesheets, rules, and media queries" }
+                            }
+                            tr {
+                                td { code { "maindo.Format" } }
+                                td {
+                                    "Source formatting with default or custom rules"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Repl" } }
+                                td {
+                                    code { "start-repl" }
+                                    ", the interactive REPL"
+                                }
+                            }
+                            tr {
+                                td { code { "std.Cligen" } }
+                                td {
+                                    "Declarative CLI grammar, argument parsing, and usage text"
+                                }
+                            }
+                            tr {
+                                td { code { "std.Term" } }
+                                td {
+                                    "Terminal styles, input, cursor operations, and buffers"
+                                }
+                            }
+                        }
                     }
                 }
-                tbody {
-                    tr {
-                        td { code { "maindo.Base" } }
-                        td {
-                            "Default prelude, including "
-                            code { "if" }
-                            ", "
-                            code { "echo" }
-                            ", "
-                            code { "range" }
-                            ", and arithmetic assignment forms"
-                        }
+
+                p {
+                    "For examples, see "
+                    a {
+                        href = "#modules-and-libraries"
+                        "modules and libraries"
                     }
-                    tr {
-                        td { code { "maindo.Core" } }
-                        td {
-                            "Records with classes, methods, assertions, and core numeric operations"
-                        }
+                    ", "
+                    a { href = "#html-and-css", "HTML and CSS" }
+                    ", "
+                    a {
+                        href = "#terminal"
+                        "terminal styles and buffers"
                     }
-                    tr {
-                        td { code { "maindo.Control" } }
-                        td {
-                            code { "if" }
-                            ", "
-                            code { "cond" }
-                            ", "
-                            code { "and" }
-                            ", and "
-                            code { "or" }
-                        }
+                    ", and "
+                    a {
+                        href = "#declare-a-command-line"
+                        "command-line declarations"
                     }
-                    tr {
-                        td { code { "maindo.Errors" } }
-                        td { code { "raise" }, " and ", code { "try … catch" } }
-                    }
-                    tr {
-                        td { code { "maindo.Io" } }
-                        td { "Streams, interpolation, input, and output" }
-                    }
-                    tr {
-                        td { code { "maindo.Iterators" } }
-                        td { "Iteration over collections and arguments, ranges, and list helpers" }
-                    }
-                    tr {
-                        td { code { "maindo.Tostring" } }
-                        td { "Value-to-text conversion" }
-                    }
-                    tr {
-                        td { code { "maindo.Text" } }
-                        td { "Slicing, splitting, searching, trimming, and joining strings" }
-                    }
-                    tr {
-                        td { code { "maindo.Html" } }
-                        td { "HTML documents, fragments, and elements" }
-                    }
-                    tr {
-                        td { code { "maindo.Css" } }
-                        td { "Stylesheets, rules, and media queries" }
-                    }
-                    tr {
-                        td { code { "maindo.Format" } }
-                        td { "Source formatting with default or custom rules" }
-                    }
-                    tr {
-                        td { code { "maindo.Repl" } }
-                        td { code { "start-repl" }, ", the interactive REPL" }
-                    }
-                    tr {
-                        td { code { "std.Cligen" } }
-                        td { "Declarative CLI grammar, argument parsing, and usage text" }
-                    }
-                    tr {
-                        td { code { "std.Term" } }
-                        td { "Terminal styles, input, cursor operations, and buffers" }
-                    }
+                    "."
                 }
             }
-        }
-
-        p {
-            "For examples, see "
-            a { href = "#modules-and-libraries", "modules and libraries" }
-            ", "
-            a { href = "#html-and-css", "HTML and CSS" }
-            ", "
-            a { href = "#terminal", "terminal styles and buffers" }
-            ", and "
-            a { href = "#declare-a-command-line", "command-line declarations" }
-            "."
-        }
-    }))
+        )
+    )
 ]

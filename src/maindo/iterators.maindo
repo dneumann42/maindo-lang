@@ -3,24 +3,18 @@ generic items Object -> Callable
 ; A list's items, in order. The iterator returns nothing once they are done.
 method items values List {
     index := &+ 0
-    end := length values
+    end   := length values
     #{
         current := @ index
         when (not (< current end)) { ^ nothing }
         value := values.(current)
-        when (== value nothing) {
-            index @= end
-            ^ nothing
-        }
-        index @= (+ current 1)
-        value
+        when (== value nothing) { index @= end, ^ nothing }
+        index @= + current 1, value
     }
 }
 
 ; A string's characters, decoded once up front.
-method items text String {
-    items (characters text)
-}
+method items text String { items (characters text) }
 
 fun range start Number end Number {
     cursor := &+ start
@@ -28,7 +22,7 @@ fun range start Number end Number {
         current := @ cursor
         when (not (< current end)) { ^ nothing }
         next := + current 1
-        cursor @= (if (< current next) next else end)
+        cursor @= if (< current next) next else end
         current
     }
 }
@@ -36,30 +30,24 @@ fun range start Number end Number {
 ; Each pass binds the loop name anew, so it shadows any outer binding.
 command for binding iterator body {
     cursor := fresh-name 'cursor
-    item := fresh-name 'item
+    item   := fresh-name 'item
     `{
         $bind ~(syntax-annotate cursor 'Callable) ~iterator
         $bind ~item (~cursor)
         $while (maindo.Control.not (maindo.Core.== ~item nothing)) {
-            $local ~binding ~item
-            ~body
-            $set ~item (~cursor)
+            $local ~binding ~item, ~body, $set ~item (~cursor)
         }
     }
 }
 
-fun args {
-    items (program-arguments)
-}
+fun args { items (program-arguments) }
 
 command into-list iterator {
-    next := fresh-name 'next
+    next   := fresh-name 'next
     values := fresh-name 'values
-    value := fresh-name 'value
+    value  := fresh-name 'value
     `{
-        $bind ~next ~iterator
-        $bind ~values []
-        $bind ~value (~next)
+        $bind ~next ~iterator, $bind ~values [], $bind ~value (~next)
         $while (maindo.Control.not (maindo.Core.== ~value nothing)) {
             $set ~values (maindo.Core.append (move ~values) (move ~value))
             $set ~value (~next)
@@ -70,7 +58,7 @@ command into-list iterator {
 
 fun tail values List {
     result := []
-    index := 1
+    index  := 1
     while (< index (length values)) {
         result @= append (move result) values.(index)
         index @= + index 1
@@ -80,8 +68,8 @@ fun tail values List {
 
 fun drop-last values List {
     result := []
-    index := 0
-    limit := - (length values) 1
+    index  := 0
+    limit  := - (length values) 1
     while (< index limit) {
         result @= append (move result) values.(index)
         index @= + index 1
@@ -90,13 +78,13 @@ fun drop-last values List {
 }
 
 fun replace-at values List index Number value {
-    when (or (< index 0) (not (< index (length values)))) { fail "replace-at index out of range" }
+    when (or (< index 0) (not (< index (length values)))) {
+        fail "replace-at index out of range"
+    }
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (== cursor index) {
-            result @= append (move result) value
-        } else {
+        if (== cursor index) { result @= append (move result) value } else {
             result @= append (move result) values.(cursor)
         }
         cursor @= + cursor 1
@@ -105,7 +93,9 @@ fun replace-at values List index Number value {
 }
 
 fun insert-at values List index Number value {
-    when (or (< index 0) (< (length values) index)) { fail "insert-at index out of range" }
+    when (or (< index 0) (< (length values) index)) {
+        fail "insert-at index out of range"
+    }
     result := []
     cursor := 0
     while (< cursor (length values)) {

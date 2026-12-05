@@ -2,85 +2,106 @@ include uiEditors
 
 use maindo.LayoutResolve
 
-struct NumberState [
-    draft &+String = (&+ "")
-    editing &+Boolean = (&+ false)
-]
+struct NumberState [draft &+String = (&+ ""), editing &+Boolean = (&+ false)]
 
-fun update-number delivery EventDelivery id String value &+Number proposed Number minimum Number maximum Number whole Boolean {
-    next := if whole (// proposed 1) else proposed
-    next @= LayoutResolve.clamp-size next minimum maximum
-    when (not (== next (@ value))) {
-        value @= next
-        notify-change delivery id next
+fun update-number delivery EventDelivery id String value &+Number proposed \
+    Number minimum Number maximum Number whole Boolean {
+        next := if whole (// proposed 1) else proposed
+        next @= LayoutResolve.clamp-size next minimum maximum
+        when (not (== next (@ value))) {
+            value @= next
+            notify-change delivery id next
+        }
+        nothing
     }
-    nothing
-}
 
 fun numeric-input input Input -> Boolean {
-    (and (== input.name input.text) (> (length input.text) 0)
-        (or (is-digit input.text.0) (one-of input.name ["-" "."])))
+    and (== input.name input.text) (> (length input.text) 0) \
+        (or (is-digit input.text.0) (one-of input.name ["-" "."]))
 }
 
-fun number-edit delivery EventDelivery id String value &+Number state NumberState step Number minimum Number maximum Number whole Boolean {
-    input := input-payload delivery
-    draft := @ state.draft
-    cond {
-        (one-of input.name ["up" "down" "right" "left"]) = {
-            state.editing @= false
-            delta := if (one-of input.name ["up" "right"]) step else (- 0 step)
-            update-number delivery id value (+ (@ value) delta) minimum maximum whole
+fun number-edit delivery EventDelivery id String value &+Number state \
+    NumberState step Number minimum Number maximum Number whole Boolean {
+        input := input-payload delivery
+        draft := @ state.draft
+        cond {
+            (one-of input.name ["up" "down" "right" "left"]) = {
+                state.editing @= false
+                delta := if (one-of input.name ["up" "right"]) step else \
+                    (- 0 step)
+                update-number delivery id value (+ (@ value) delta) minimum \
+                    maximum whole
+            }
+            (== input.name "escape")    = { state.editing @= false }
+            (== input.name "enter")     = {
+                state.editing @= false
+                emit-from delivery.app delivery.current committed (
+                    record [
+                        id    = id
+                        value = (@ value)
+                    ]
+                )
+            }
+            (numeric-input input)       = {
+                draft @= if (@ state.editing) (join-text draft input.text) \
+                    else input.text
+                state.editing @= true, state.draft @= draft
+                parsed := number draft
+                when (is parsed Number) {
+                    update-number delivery id value parsed minimum maximum \
+                        whole
+                }
+            }
+            (== input.name "backspace") = {
+                when (not (@ state.editing)) { draft @= tostring (@ value) }
+                state.editing @= true
+                draft @= drop-last-character draft
+                state.draft @= draft, parsed := number draft
+                when (is parsed Number) {
+                    update-number delivery id value parsed minimum maximum \
+                        whole
+                }
+            }
+            true                        = { reemit delivery }
         }
-        (== input.name "escape") = { state.editing @= false }
-        (== input.name "enter") = {
-            state.editing @= false
-            emit-from delivery.app delivery.current committed (record [id = id, value = (@ value)])
-        }
-        (numeric-input input) = {
-            draft @= if (@ state.editing) (join-text draft input.text) else input.text
-            state.editing @= true
-            state.draft @= draft
-            parsed := number draft
-            when (is parsed Number) { update-number delivery id value parsed minimum maximum whole }
-        }
-        (== input.name "backspace") = {
-            when (not (@ state.editing)) { draft @= tostring (@ value) }
-            state.editing @= true
-            draft @= drop-last-character draft
-            state.draft @= draft
-            parsed := number draft
-            when (is parsed Number) { update-number delivery id value parsed minimum maximum whole }
-        }
-        true = { reemit delivery }
+        nothing
     }
-    nothing
-}
 
-fun numeric-field id String value &+Number step Number minimum Number maximum Number width Number tab-index Number state (| NumberState Nothing) whole Boolean -> Widget {
-    model := if (== state nothing) (NumberState) else state
-    item "number-field" {
-        id = id
-        width = width
-        height = 1
-        text = (if (@ model.editing) (@ model.draft) else (tostring (@ value)))
-        wrap = false
-        role = field-role
-        focusable = true
-        tab-index = tab-index
-        emits changed
-        emits committed
-        event key-event delivery { number-edit delivery id value model step minimum maximum whole }
-        event lost-focus delivery {
-            model.editing @= false
-            reemit delivery
+fun numeric-field id String value &+Number step Number minimum Number maximum \
+    Number width Number tab-index Number state (| NumberState Nothing) whole \
+    Boolean -> Widget {
+        model := if (== state nothing) (NumberState) else state
+        item "number-field" {
+            id        = id
+            width     = width
+            height    = 1
+            text      = if (@ model.editing) (@ model.draft) else \
+                (tostring (@ value))
+            wrap      = false
+            role      = field-role
+            focusable = true
+            tab-index = tab-index
+            emits changed, emits committed
+            event key-event delivery {
+                number-edit delivery id value model step minimum maximum whole
+            }
+            event lost-focus delivery {
+                model.editing @= false, reemit delivery
+            }
         }
     }
-}
 
-fun number-field id String value &+Number (step Number = 1) (minimum Number = -1000000000) (maximum Number = 1000000000) (width Number = 16) (tab-index Number = 0) (state (| NumberState Nothing) = nothing) -> Widget {
-    numeric-field id value step minimum maximum width tab-index state false
-}
+fun number-field id String value &+Number (step Number = 1) \
+    (minimum Number = -1000000000) (maximum Number = 1000000000) \
+    (width Number = 16) (tab-index Number = 0) \
+    (state (| NumberState Nothing) = nothing) -> Widget {
+        numeric-field id value step minimum maximum width tab-index state false
+    }
 
-fun int-number-field id String value &+Number (step Number = 1) (minimum Number = -1000000000) (maximum Number = 1000000000) (width Number = 16) (tab-index Number = 0) (state (| NumberState Nothing) = nothing) -> Widget {
-    numeric-field id value (// step 1) (- 0 (// (- 0 minimum) 1)) (// maximum 1) width tab-index state true
-}
+fun int-number-field id String value &+Number (step Number = 1) \
+    (minimum Number = -1000000000) (maximum Number = 1000000000) \
+    (width Number = 16) (tab-index Number = 0) \
+    (state (| NumberState Nothing) = nothing) -> Widget {
+        numeric-field id value (// step 1) (- 0 (// (- 0 minimum) 1)) \
+            (// maximum 1) width tab-index state true
+    }
