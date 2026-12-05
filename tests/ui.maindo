@@ -435,7 +435,7 @@ when (== popup nothing) { fail "expected a mounted overlay" }
 assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
 assert \
     (starts-with (term.virtual-lines overlay-buffer).(popup.bounds.y) " › One")
-second @= popup.children.0.children.1
+second @= popup.children.0.children.0.children.1
 x := + second.bounds.x 0.5
 y := + second.bounds.y 0.5
 view-ui.dispatch-input overlay-app \

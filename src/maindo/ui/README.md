@@ -13,7 +13,7 @@
 | `uiDriver.maindo` | Defines the view interface and coordinates drawing, one-step updates, and the input loop. |
 | `uiControls.maindo` | Provides basic controls and text widgets such as buttons, labels, checkboxes, switches, and headings. |
 | `uiChoices.maindo` | Implements tabs, combo boxes, and multiselect controls, with shared keyboard and disclosure behavior. |
-| `uiScrolling.maindo` | Defines scroll panels, scroll areas, and scrollbars with clamped positions and track interaction. |
+| `uiScrolling.maindo` | Defines scroll panels, scroll areas, and scrollbars, all showing scrollbar tracks by default, with clamped positions and track interaction. |
 | `uiKeymaps.maindo` | Binds key sequences in Emacs notation to command names, with prefix keys and keymaps that inherit from parents. |
 | `uiEditing.maindo` | Defines editor state and the Emacs editing commands (motion, mark, kill ring, undo, search, arguments) and the default keymaps. |
 | `uiEditors.maindo` | Implements text fields, multiline fields, code editors, and rope editors, which run their keys through a keymap. |

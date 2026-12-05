@@ -22,15 +22,23 @@ fun scroll-by delivery EventDelivery offset &+Number delta Number count \
         nothing
     }
 
-fun scroll-track offset &+Number count Number rows Number -> Widget {
-    limit := scroll-limit count rows
-    thumb := // (+ 0.5 (/ (* (@ offset) (- rows 1)) limit)) 1
+; Glyphs for a scrollbar track: the thumb row over the rest of the track.
+; A track that fits its content shows a full-height thumb.
+fun scroll-face offset Number limit Number rows Number -> String {
+    thumb := if (== limit 0) 0 else \
+        (// (+ 0.5 (/ (* offset (- rows 1)) limit)) 1)
     parts := []
     for row (range 0 rows) {
         when (> row 0) { parts @= append (move parts) "\n" }
-        parts @= append (move parts) (if (== row thumb) "█" else "│")
+        parts @= append (move parts) \
+            (if (or (== limit 0) (== row thumb)) "█" else "│")
     }
-    face       := concat-text parts
+    concat-text parts
+}
+
+fun scroll-track offset &+Number count Number rows Number -> Widget {
+    limit := scroll-limit count rows
+    face  := scroll-face (@ offset) limit rows
     move-thumb := #delivery {
         entry    := current-entry delivery
         y        := - (input-payload delivery).y entry.bounds.y
@@ -56,14 +64,19 @@ fun scroll-track offset &+Number count Number rows Number -> Widget {
     }
 }
 
-fun scrollbar id String offset &+Number count Number rows Number -> Widget {
-    limit := scroll-limit count rows
-    when (or (<= rows 0) (== limit 0)) { ^ box { id = id } }
-    item (scroll-track offset count rows) { id = id }
-}
+; A scrollbar for a paged list. Scroll containers show it by default;
+; pass visible = false to hide the track when the content fits.
+fun scrollbar id String offset &+Number count Number rows Number \
+    (visible Boolean = true) -> Widget {
+        limit := scroll-limit count rows
+        when (or (<= rows 0) (and (not visible) (== limit 0))) {
+            ^ box { id = id }
+        }
+        item (scroll-track offset count rows) { id = id }
+    }
 
 fun scroll-panel id String count Number offset &+Number item \
-    (Number -> Object) (rows Number = 6) -> Widget {
+    (Number -> Object) (rows Number = 6) (visible Boolean = true) -> Widget {
         render-item := item
         rows        := LayoutResolve.larger 1 (// rows 1)
         start       := choice-index (@ offset) (+ 1 (scroll-limit count rows))
@@ -103,31 +116,93 @@ fun scroll-panel id String count Number offset &+Number item \
                     move children
                 }
             }
-            scrollbar "scrollbar" offset count rows
+            scrollbar "scrollbar" offset count rows visible
         }
     }
 
-; Scroll arbitrary widgets by visible cells. The same mounted coordinates
-; drive painting and pointer hit testing.
-fun scroll-area id String height Number offset &+Number body Callable -> Widget {
-    column {
-        id            = id
-        width         = (grow)
-        height        = height
-        scroll-offset = offset
-        event wheel-event delivery {
-            entry    := current-entry delivery
-            previous := @ offset
-            bottom   := + entry.bounds.y entry.bounds.height
-            for child (items entry.children) {
-                bottom @= LayoutResolve.larger bottom \
-                    (+ (+ child.bounds.y child.bounds.height) previous)
-            }
-            limit := - bottom (+ entry.bounds.y entry.bounds.height)
-            next  := LayoutResolve.clamp-size \
-                (+ previous (input-payload delivery).delta) 0 limit
-            if (== previous next) { reemit delivery } else { offset @= next }
+fun scroll-area-limit entry Mounted previous Number -> Number {
+    bottom := + entry.bounds.y entry.bounds.height
+    for child (items entry.children) {
+        bottom @= LayoutResolve.larger bottom \
+            (+ (+ child.bounds.y child.bounds.height) previous)
+    }
+    - bottom (+ entry.bounds.y entry.bounds.height)
+}
+
+; The scrolled column that sits next to an area scrollbar in the row.
+fun scroll-area-body app Ui entry Mounted -> (| Mounted Nothing) {
+    path := widget-path (scene app) entry.key
+    when (< (length path) 2) { ^ nothing }
+    when (< (length path.1.children) 1) { ^ nothing }
+    path.1.children.0
+}
+
+fun area-scrollbar id String height Number offset &+Number -> Widget {
+    move-thumb := #delivery {
+        node     := current-entry delivery
+        rows     := node.bounds.height
+        area     := scroll-area-body delivery.app node
+        y        := - (input-payload delivery).y node.bounds.y
+        limit    := 0
+        when (not (== area nothing)) {
+            limit @= scroll-area-limit area (@ offset)
         }
-        (body)
+        position := if (or (== rows 1) (== limit 0)) 0 else \
+            (// (+ 0.5 (/ (* (- y 0.5) limit) (- rows 1))) 1)
+        offset @= LayoutResolve.clamp-size position 0 limit
+    }
+    item "area-scrollbar" {
+        id        = id
+        width     = 1
+        height    = height
+        wrap      = false
+        focusable = true
+        tab-index = -1
+        face      = #app node {
+            rows  := node.bounds.height
+            area  := scroll-area-body app node
+            limit := 0
+            when (not (== area nothing)) {
+                limit @= scroll-area-limit area (@ offset)
+            }
+            scroll-face (@ offset) limit rows
+        }
+        event pointer-down delivery {
+            when (== (input-payload delivery).button 0) { move-thumb delivery }
+        }
+        event pointer-move delivery {
+            when (pressed delivery.app delivery.current) {
+                move-thumb delivery
+            }
+        }
     }
 }
+
+; Scroll arbitrary widgets by visible cells. The same mounted coordinates
+; drive painting and pointer hit testing. A scrollbar column follows the
+; area by default; pass visible = false to leave it out.
+fun scroll-area id String height Number offset &+Number body Callable \
+    (visible Boolean = true) -> Widget {
+        scrolled := column {
+            id            = id
+            width         = (grow)
+            height        = height
+            scroll-offset = offset
+            event wheel-event delivery {
+                entry    := current-entry delivery
+                previous := @ offset
+                limit    := scroll-area-limit entry previous
+                next  := LayoutResolve.clamp-size \
+                    (+ previous (input-payload delivery).delta) 0 limit
+                if (== previous next) { reemit delivery } else { offset @= next }
+            }
+            (body)
+        }
+        when (not visible) { ^ scrolled }
+        ^ row {
+            width  = (grow)
+            height = height
+            scrolled
+            area-scrollbar "scrollbar" height offset
+        }
+    }

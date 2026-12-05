@@ -138,7 +138,7 @@ fun disclosure title String id String state Disclosure options List option \
         width := text-column anchor.text 0
         for index (range 0 count) {
             width @= LayoutResolve.larger width \
-                (+ 4 (text-column (option index) 0))
+                (+ 5 (text-column (option index) 0))
         }
         popover anchor "options" width (LayoutResolve.smaller count 6) \
             #{ state.open @= false } #columns rows {
@@ -168,8 +168,56 @@ fun disclosure title String id String state Disclosure options List option \
                     }
                     choices @= append (move choices) row
                 }
-                column { width = (grow), move choices }
+                row {
+                    column { width = (grow), move choices }
+                    choice-scrollbar "scrollbar" state.cursor count rows
+                }
             }
+    }
+
+; A scrollbar showing the cursor in a scrolling option list. Dragging it
+; moves the cursor, like the arrow keys.
+fun choice-scrollbar id String cursor &+Number count Number rows Number \
+    (visible Boolean = true) -> Widget {
+        when (or (<= rows 0) (<= count 0) \
+            (and (not visible) (<= count rows))) { ^ box { id = id } }
+        span  := LayoutResolve.larger 1 (- count 1)
+        thumb := // (+ 0.5 (/ (* (choice-index (@ cursor) count) (- rows 1)) \
+            span)) 1
+        parts := []
+        for row (range 0 rows) {
+            when (> row 0) { parts @= append (move parts) "\n" }
+            parts @= append (move parts) (if (== row thumb) "█" else "│")
+        }
+        face := concat-text parts
+        move-thumb := #delivery {
+            entry    := current-entry delivery
+            y        := - (input-payload delivery).y entry.bounds.y
+            view     := entry.bounds.height
+            position := if (<= view 1) (@ cursor) else (
+                // (+ 0.5 (/ (* (- y 0.5) span) (- view 1))) 1
+            )
+            cursor @= choice-index position count
+        }
+        item "choice-scrollbar" {
+            id        = id
+            width     = 1
+            height    = rows
+            text      = face
+            wrap      = false
+            focusable = true
+            tab-index = -1
+            event pointer-down delivery {
+                when (== (input-payload delivery).button 0) {
+                    move-thumb delivery
+                }
+            }
+            event pointer-move delivery {
+                when (pressed delivery.app delivery.current) {
+                    move-thumb delivery
+                }
+            }
+        }
     }
 
 fun focus-within delivery EventDelivery -> Boolean {
