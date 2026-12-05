@@ -1,0 +1,81 @@
+name: Linux release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 curl zstd zlib1g libzstd1
+      - name: Build and test
+        run: make -j2 CXX=g++-14 test
+      - name: Package compiler and program linker inputs
+        run: |
+          package="maindo-${GITHUB_REF_NAME}-linux-x86_64"
+          mkdir -p dist
+          make CXX=g++-14 install PREFIX="/$package" DESTDIR="$RUNNER_TEMP/maindo-stage"
+          install -m 644 README.md "$RUNNER_TEMP/maindo-stage/$package/"
+          tar -C "$RUNNER_TEMP/maindo-stage" -czf "dist/$package.tar.gz" "$package"
+          (cd dist && sha256sum "$package.tar.gz" > "$package.tar.gz.sha256")
+      - name: Test the relocated package on Ubuntu and Debian
+        run: |
+          for image in ubuntu:24.04 debian:trixie-slim; do
+            docker run --rm -i --platform linux/amd64 \
+              --mount "type=bind,src=$PWD/dist,dst=/dist,readonly" \
+              "$image" sh -eu <<'SMOKE'
+          apt-get update
+          apt-get install -y --no-install-recommends libstdc++6 libzstd1 zlib1g
+          cd /dist
+          sha256sum -c ./*.sha256
+          mkdir -p /opt/relocated-maindo
+          tar -xzf ./*.tar.gz -C /opt/relocated-maindo --strip-components=1
+          maindo=/opt/relocated-maindo/bin/maindo
+          "$maindo" --help
+          apt-get install -y --no-install-recommends libstdc++-14-dev
+          mkdir /project
+          cd /project
+          cat > eval.maindo <<'PROGRAM'
+          fun add-two base Int { eval "+ base 2" }
+          echo (add-two 40)
+          PROGRAM
+          printf 'echo (+ 40 2)\n' > hello.maindo
+          test "$("$maindo" --run eval.maindo)" = 42
+          "$maindo" --build eval.maindo -o with-eval
+          test "$(./with-eval)" = 42
+          "$maindo" --build --no-eval hello.maindo -o without-eval
+          test "$(./without-eval)" = 42
+          SMOKE
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: dist/
+      - name: Publish GitHub release
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Maindo ${GITHUB_REF_NAME#v}" --generate-notes
