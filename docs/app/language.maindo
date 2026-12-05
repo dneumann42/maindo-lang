@@ -111,9 +111,10 @@ assert (not false)
                 p {
                     "Use square brackets or "
                     code { "list" }
-                    " to build a list. Inside brackets, commas and newlines only separate items, "
+                    " to build a list. Inside brackets, spaces and commas can separate items, "
                     "so ", code { "[1 2 3]" }, " and ", code { "[1, 2, 3]" }
-                    " are the same list, and a call inside a list needs parentheses. Indices "
+                    " are the same list. Calls ending in a brace block can stand on their own line, as in ",
+                    code { "[row {}]" }, ". Other calls need parentheses. Indices "
                     "start at zero: ", code { "values.0" }
                     " reads the first item, and "
                     code { "values.(i)" }

@@ -1513,8 +1513,12 @@ line_form           = [ \"^\", line_spacing ], term, line_spacing,
 block               = [ \"->\", line_spacing, type_term, line_spacing ],
                       \"{\", sequence, \"}\" ;
 list_literal        = \"[\", list_spacing, { list_item, list_spacing }, \"]\" ;
-list_item           = term, [ list_spacing, [ type_term, list_spacing ],
+list_item           = block_call | term, [ list_spacing, [ type_term, list_spacing ],
                       postfix_symbol, list_spacing, term ] ;
+block_call          = ? at the start of a list line or after a comma ?,
+                      symbol, line_spacing, { term, line_spacing },
+                      \"{\", sequence, \"}\", line_spacing,
+                      ? followed by newline, comma, or closing bracket ? ;
 list_spacing        = { line_spacing_item | newline | \",\" } ;
 postfix_symbol      = ? a symbol registered as a postfix command ? ;
 parenthesized       = \"(\", spacing, [ delimited_form ], \")\" ;
@@ -1588,9 +1592,10 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    term. A line with multiple terms produces a call. Parentheses always
    produce a call, so (f) calls f and ((f)) calls the result of (f). Only a
    parenthesized compound type, as in ((List Number)), stays that type.
-   A bracket literal produces (list ...) with one item per term. Commas and
-   newlines in it only separate terms. A postfix command between two terms
-   joins them into one item, as in [a = 1 b], which holds (= a 1) and b.
+   A bracket literal produces (list ...). A line or comma-delimited segment
+   beginning with a bare symbol and ending in a brace block is one call item,
+   as in [row {}]. Use separate lines for a symbol and block that are separate
+   items. A postfix command takes precedence, so [a = 1 b] holds (= a 1) and b.
    A Char is built
    with (char \"a\"), which the compiler turns into a constant.
 

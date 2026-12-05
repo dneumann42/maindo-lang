@@ -29,10 +29,29 @@ inventory-items := [
 categories      := ["Hardware" "Office" "Workshop"]
 
 ; Render the same widget expression whose source is displayed.
-command layout-example title expression {
-    raw    := to-source expression
-    source := slice-text raw 2 (- (length raw) 1)
+command layout-example title body {
+    expression := body.1
+    source := gallery-widget-source expression
     `(LayoutExample ~title (gallery-source ~source) #{ ~expression })
+}
+
+fun gallery-widget-source expression -> String {
+    raw := to-source expression
+    source := slice-text raw 1 (length raw)
+    when (not (== (syntax-kind expression) "list")) { ^ source }
+    when (== (length expression) 0) { ^ source }
+    when (not (== (syntax-kind expression.0) "symbol")) { ^ source }
+    head := syntax-atom-text expression.0
+    when (not (or (== head "row") (== head "column"))) { ^ source }
+    body := expression.1
+    parts := [head " {\n"]
+    index := 1
+    while (< index (length body)) {
+        parts @= append (move parts) (gallery-widget-source body.(index))
+        parts @= append (move parts) "\n"
+        index @= + index 1
+    }
+    concat-text (append (move parts) "}")
 }
 
 fun gallery-source source String -> String {
@@ -815,112 +834,98 @@ widget popup model Gallery kind String columns Number -> Widget {
 struct LayoutExample title String source String preview (-> Widget)
 
 layout-examples := [
-    (
-        layout-example "Uniform padding and a row gap" (
+    layout-example "Uniform padding and a row gap" {
+        row {
+            width   = (grow)
+            role    = panel-role
+            padding = 1
+            gap     = 2
+            badge "A", badge "B", badge "C"
+        }
+    }
+    layout-example "Per-edge padding and a column gap" {
+        column {
+            width   = (grow)
+            role    = panel-role
+            padding = Edges (px 1) (px 4) (px 2) (px 2)
+            gap     = 1
+            badge "Top", badge "Bottom"
+        }
+    }
+    layout-example "Fixed, fit, and weighted grow" {
+        row {
+            width   = (grow)
+            role    = panel-role
+            padding = 1
+            gap     = 1
+            item (badge "Fixed") { width = 9 }
+            item (badge "Fit") { width = fit }
+            item (badge "1×") { width = grow 1 }
+            item (badge "2×") { width = grow 2 }
+        }
+    }
+    layout-example "Viewport length and size limits" {
+        row {
+            width   = (grow)
+            role    = panel-role
+            padding = 1
+            gap     = 1
+            item (badge "20 vw") { width = fixed (vw 20) }
+            item (badge "8–20 cells") {
+                width = limits (grow) (px 8) (px 20)
+            }
+        }
+    }
+    layout-example "Alignment and child overrides" {
+        row {
+            width   = (grow)
+            height  = 7
+            role    = panel-role
+            padding = 1
+            gap     = 1
+            align   = center
+            justify = center
+            item (badge "Start") { align-self = start }
+            badge "Center"
+            item (badge "End") { align-self = end }
+        }
+    }
+    layout-example "Column justification and a child override" {
+        column {
+            width   = (grow)
+            height  = 8
+            role    = panel-role
+            padding = 1
+            align   = center
+            justify = end
+            item (badge "Left") { align-self = start }
+            item (badge "Higher") { justify-self = start }
+            badge "End"
+        }
+    }
+    layout-example "Between, around, and evenly" {
+        column {
+            width   = (grow)
+            role    = panel-role
+            padding = 1
+            gap     = 1
             row {
                 width   = (grow)
-                role    = panel-role
-                padding = 1
-                gap     = 2
+                justify = between
                 badge "A", badge "B", badge "C"
             }
-        )
-    )
-    (
-        layout-example "Per-edge padding and a column gap" (
-            column {
-                width   = (grow)
-                role    = panel-role
-                padding = Edges (px 1) (px 4) (px 2) (px 2)
-                gap     = 1
-                badge "Top", badge "Bottom"
-            }
-        )
-    )
-    (
-        layout-example "Fixed, fit, and weighted grow" (
             row {
                 width   = (grow)
-                role    = panel-role
-                padding = 1
-                gap     = 1
-                item (badge "Fixed") { width = 9 }
-                item (badge "Fit") { width = fit }
-                item (badge "1×") { width = grow 1 }
-                item (badge "2×") { width = grow 2 }
+                justify = around
+                badge "A", badge "B", badge "C"
             }
-        )
-    )
-    (
-        layout-example "Viewport length and size limits" (
             row {
                 width   = (grow)
-                role    = panel-role
-                padding = 1
-                gap     = 1
-                item (badge "20 vw") { width = fixed (vw 20) }
-                item (badge "8–20 cells") {
-                    width = limits (grow) (px 8) (px 20)
-                }
+                justify = evenly
+                badge "A", badge "B", badge "C"
             }
-        )
-    )
-    (
-        layout-example "Alignment and child overrides" (
-            row {
-                width   = (grow)
-                height  = 7
-                role    = panel-role
-                padding = 1
-                gap     = 1
-                align   = center
-                justify = center
-                item (badge "Start") { align-self = start }
-                badge "Center"
-                item (badge "End") { align-self = end }
-            }
-        )
-    )
-    (
-        layout-example "Column justification and a child override" (
-            column {
-                width   = (grow)
-                height  = 8
-                role    = panel-role
-                padding = 1
-                align   = center
-                justify = end
-                item (badge "Left") { align-self = start }
-                item (badge "Higher") { justify-self = start }
-                badge "End"
-            }
-        )
-    )
-    (
-        layout-example "Between, around, and evenly" (
-            column {
-                width   = (grow)
-                role    = panel-role
-                padding = 1
-                gap     = 1
-                row {
-                    width   = (grow)
-                    justify = between
-                    badge "A", badge "B", badge "C"
-                }
-                row {
-                    width   = (grow)
-                    justify = around
-                    badge "A", badge "B", badge "C"
-                }
-                row {
-                    width   = (grow)
-                    justify = evenly
-                    badge "A", badge "B", badge "C"
-                }
-            }
-        )
-    )
+        }
+    }
 ]
 
 widget source-code source String -> Widget {

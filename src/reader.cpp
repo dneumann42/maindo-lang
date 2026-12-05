@@ -498,9 +498,7 @@ Node ReadGroup(Reader &reader, std::size_t opener, bool parenthesized = false)
     return expression;
 }
 
-// A list literal holds terms. Commas and newlines only separate them, and a
-// postfix command between two terms joins them, so [a = 1 b] holds (= a 1)
-// and b. A type before the command annotates the left term: [x Int = 0].
+// Lists hold terms, postfix pairs, and line forms ending in a brace block.
 Node ReadListItems(Reader &reader, std::size_t opener)
 {
     std::vector<Node> items;
@@ -528,6 +526,30 @@ Node ReadListItems(Reader &reader, std::size_t opener)
             take(hasCommand ? op + 2 : 1);
         }
     };
+    std::vector<Node> line;
+    bool bareHead = false;
+    bool finalBlock = false;
+    const auto finish_line = [&] {
+        const auto op = PostfixPosition(pending);
+        const bool awaitingOperand = pending.size() == op + 1 && IsPostfix(reader, pending[op]);
+        if (!awaitingOperand && line.size() > 1 && bareHead && finalBlock &&
+            GroupTerms(reader, line) == Grouping::Plain && !IsPostfix(reader, line.front()))
+        {
+            pending.push_back(Combine(reader, std::move(line)));
+        }
+        else
+        {
+            for (auto &term : line)
+            {
+                pending.push_back(std::move(term));
+                settle(false);
+            }
+        }
+        line.clear();
+        bareHead = false;
+        finalBlock = false;
+        settle(false);
+    };
     // The terms of each source line stay one "form" part, so tools keep the
     // author's layout. The parts do not change what the list holds.
     std::optional<Capture> form;
@@ -542,6 +564,7 @@ Node ReadListItems(Reader &reader, std::size_t opener)
         const char chr = reader.chr();
         if (IsNewline(chr) || chr == ',')
         {
+            finish_line();
             close_form();
             reader.next();
             continue;
@@ -550,6 +573,7 @@ Node ReadListItems(Reader &reader, std::size_t opener)
             Fail(reader, opener, "expected ']'");
         if (chr == ']')
         {
+            finish_line();
             close_form();
             reader.next();
             break;
@@ -558,10 +582,19 @@ Node ReadListItems(Reader &reader, std::size_t opener)
             Fail(reader, "'" + std::string(1, chr) + "' belongs in a block, not a list");
         if (!form) form.emplace(reader, "form");
         if (const auto *command = TermsCommand(reader))
-            pending.push_back(ReadTermsCommand(reader, *command, ']', false));
+        {
+            line.push_back(ReadTermsCommand(reader, *command, ']', false));
+            finalBlock = false;
+        }
         else
-            pending.emplace_back(ReadTerm(reader));
-        settle(false);
+        {
+            auto term = ReadTerm(reader);
+            if (line.empty())
+                bareHead = IsSymbolChar(reader, chr) && term.type == Type::Symbol;
+            finalBlock = chr == '{' && term.type == Type::List && !term.children.empty() &&
+                         IsNamed(term.children.front(), "do");
+            line.push_back(std::move(term));
+        }
     }
     settle(true);
     return list_form(std::move(items), static_cast<std::uint32_t>(opener));

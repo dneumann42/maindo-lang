@@ -123,3 +123,23 @@ TEST_CASE("Generated sources do not keep stale offsets on the do head")
     CHECK(program.children[1].offset == 0);
     CHECK(source.text.starts_with("(:= x 1)\n"));
 }
+
+TEST_CASE("List lines ending in a brace block can be bare calls")
+{
+    CHECK(Read(R"(
+[
+    layout-example "One" {
+        row {}
+    }
+    layout-example "Two" { column {} }]
+)") == Read(R"([
+    (layout-example "One" { row {} })
+    (layout-example "Two" { column {} })
+])"));
+    CHECK(Read("[row {}, column {}]") == Read("[(row {}) (column {})]"));
+    CHECK(Read("[a b\nrow\n{}]") == Read("[a b, row, {}]"));
+    CHECK(Read("[a = {} b]") == Read("[(a = {}) b]"));
+    CHECK(Read("[a = {}]") == Read("[(a = {})]"));
+    CHECK(Read("[a\n=\n1 b]") == Read("[(a = 1) b]"));
+    CHECK(Read("[a =\nrow {}]") == Read("[(a = row) {}]"));
+}
