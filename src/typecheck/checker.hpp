@@ -46,7 +46,7 @@ inline bool pair_form(const Node &node)
     return node.type == Node::Type::List && node.lexeme == "=" && node.children.size() == 3;
 }
 
-// A closure type names one function value whose code the checker knows.
+// A closure type identifies a specific function body available to the checker.
 inline bool closure_type(const Type &type)
 {
     return type.name.starts_with("$fn");
@@ -90,7 +90,7 @@ struct Var
     std::map<const Node *, Type> guards{};
     // Whether a branch has found the value true (1) or false (-1).
     int truth = 0;
-    // What the value bound here says about other bindings while nothing changes.
+    // Type refinements implied by this binding while the relevant values are unchanged.
     std::shared_ptr<const Branches> facts{};
     std::uint64_t facts_version = 0;
 };
@@ -121,8 +121,8 @@ struct Branches
     Type type;
 };
 
-// A function value whose code the checker knows: a lambda with the types
-// of the bindings it captured, or a named function.
+// A function definition available for static checking, with the types
+// of its captured bindings if it is a closure.
 struct Closure
 {
     const Node *definition = nullptr;

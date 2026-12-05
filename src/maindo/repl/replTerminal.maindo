@@ -295,7 +295,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
         transcript @= interpolate (@ transcript) "Save\n" outcome.report "\n"
         selected @= -1, dirty @= true, nothing
     }
-    ; The exports of every module, which the search looks through.
+    ; Exports from all modules for the search index.
     search-exports := #-> (List ModuleExpansion) {
         when (
             and (== (length (@ found-exports)) 0) (> (length (@ modules)) 0)

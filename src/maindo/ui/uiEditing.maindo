@@ -4,10 +4,10 @@ include uiKeymaps
 
 use maindo.LayoutResolve
 
-; Editing works as named commands, the way Emacs does. Each command takes
-; the editor it acts on and a numeric argument, which C-u and M-<digit>
-; set. Keymaps bind keys to command names, so every key an editor knows is
-; bound here, in Maindo, and programs can rebind them or add commands.
+; Editor commands take an editor and a numeric argument, set with C-u
+; or M-<digit> as in Emacs. Keymaps bind sequences to command names.
+; The default bindings are defined here in Maindo. Programs can change
+; the bindings or add commands.
 
 ; An edit that undo or redo restores.
 class Edit [text String, caret Number, anchor Number]
@@ -47,11 +47,11 @@ struct EditorState [
     undo-run &+Number = (&+ 0)
     yank-start &+Number = (&+ -1)
     yank-end &+Number = (&+ -1)
-    ; What the editor reports, as Emacs does in its echo area.
+    ; Status message displayed in the echo area.
     message &+String = (&+ "")
 ]
 
-; What an editor command acts on.
+; Editor state and context passed to an editor command.
 struct EditorContext [
     delivery EventDelivery, id String, value &+String, state EditorState
     rows Number, read-only Boolean, input Input
@@ -64,8 +64,8 @@ struct EditorCommand [
         Boolean
 ]
 
-; A key's command that no editor command defines. The editor emits it, so
-; the enclosing widgets can run it.
+; If the key binds a name absent from the editor's command table, emit
+; it for the enclosing widgets to handle.
 struct EditorCommandRequest [name String argument Number context EditorContext]
 
 committed      := define-event "Committed"
@@ -572,7 +572,7 @@ fun set-mark-at state EditorState position Number active Boolean -> Nothing {
 ; Scrolling
 ; ---------------------------------------------------------------------------
 
-; The first visible line. It stays put until the caret leaves the rows.
+; Update the first visible line only when the caret moves outside the visible rows.
 fun editor-scroll text String state EditorState rows Number -> Number {
     caret := editor-caret state text
     line  := - (length (split-text (slice-text text 0 caret) "\n")) 1
@@ -782,8 +782,8 @@ fun search-status state EditorState -> Nothing {
     nothing
 }
 
-; Find the search text from position and select the match, or report the
-; failure and stay.
+; Select the first match from position. If there is no match, report
+; the failure and leave the caret in place.
 fun search-to ctx EditorContext from Number -> Nothing {
     state    := ctx.state
     text     := @ ctx.value

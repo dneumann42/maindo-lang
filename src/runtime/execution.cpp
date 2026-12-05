@@ -38,8 +38,8 @@ void pin_running_image() noexcept
         if (frame->image == running_image->image) frame->pinned = true;
 }
 
-// Forgets the caches keyed by addresses in generated code once any image has
-// been unmapped, before code that may live at those addresses runs here.
+// After an image is unmapped, clear the address-keyed caches before
+// executing any code that might reuse those addresses.
 void forget_released_addresses(ModuleState &state) noexcept
 {
     const auto released = released_images.load(std::memory_order_acquire);
@@ -86,9 +86,9 @@ Object maindo::program_arguments()
 
 namespace
 {
-// maindo --run --repl-port PORT asks the program, through MAINDO_REPL_PORT,
-// to serve an HTTP REPL before its own code runs. The variable is cleared
-// so programs this one starts do not try to take the same port.
+// With --run --repl-port PORT, MAINDO_REPL_PORT configures an HTTP REPL
+// before the entry point runs. Clear the variable before starting any
+// child processes.
 void serve_requested_repl()
 {
     const auto *requested = std::getenv("MAINDO_REPL_PORT");
@@ -123,8 +123,8 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
     Boxes values;
     Installed installed(modules ? modules : local_modules.get(), &values);
     forget_released_addresses(*modules);
-    // Only this run's own isolated image can go here: other images are linked
-    // to by later ones, or were already retained by an earlier run.
+    // Only the isolated image for this run can be unloaded here. Other images
+    // are retained by earlier runs or still linked by later images.
     struct Unload
     {
         RunningImage frame{nullptr, true, running_image};

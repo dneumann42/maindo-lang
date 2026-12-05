@@ -111,14 +111,14 @@ Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic)
 
 namespace
 {
-// A call site's memory of the method its generic last selected for arguments
-// of one scalar shape. Any change that could alter that choice bumps the
-// dispatch generation, which retires the cell until its next refill.
+// Cached method resolution for one scalar argument shape at a generic
+// call site. A change that could affect dispatch increments the generation
+// and invalidates the cached target.
 //
-// One image can run in several programs at once on different threads: the
-// executable's own code, shared command images, and the base library all
-// do. So a cell is a seqlock: readers retry the regular path when a refill
-// is in progress, and a refill that finds another one running skips caching.
+// Executable code, shared command images, and the base library can run
+// in several programs on different threads. The cell uses a seqlock.
+// Readers fall back to regular dispatch during a refill. Concurrent
+// refills skip updating a cell that already has a writer.
 struct ResolutionCell
 {
     std::atomic<std::uint32_t> sequence{0};
@@ -161,13 +161,13 @@ Resolution refill(ResolutionCell &cell, const GenericRef &generic, Box *const *a
     for (std::uint64_t i = 0; i < count; ++i)
         values.push_back(immediate(args[i]) ? unpack(args[i]) : args[i]->value);
     const auto generation = current_dispatch_generation();
-    // Errors such as an ambiguous or missing method surface on the
-    // regular path, which reports them with the call's own arguments.
+    // The regular dispatch path reports ambiguous or missing methods with
+    // the original call arguments.
     auto target = [&]() -> std::optional<DispatchTarget> {
         try { return prepare_dispatch(generic, values); }
         catch (const std::exception &) { return std::nullopt; }
     }();
-    // A null target remembers that this shape takes the regular path.
+    // A cached null target routes this argument shape through regular dispatch.
     const bool direct = target && target->implementation.native &&
                         can_call_native(target->implementation.program);
     const Resolution resolution{direct ? target->implementation.native : nullptr,
@@ -297,7 +297,7 @@ extern "C" bool md_native_int_check_begin(std::uint64_t *checked)
 }
 
 // Records the result of the checks md_native_int_check_begin started.
-// A result that assumed an unfinished outer check is not remembered.
+// Skip caching results that depend on an unfinished outer check.
 extern "C" bool md_native_int_check_end(std::uint64_t *checked, bool valid)
 {
     const auto generation = integer_checks.back().generation;

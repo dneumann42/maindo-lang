@@ -132,7 +132,7 @@ ClassRef Checker::static_class(const Node &binding) const
 {
     const auto [found, added] = classes.try_emplace(&binding);
     if (!added || !binding_form(binding)) return found->second;
-    // The names in a declaration mean what they mean where it is.
+    // Resolve names in the declaration's scope.
     const Switch in(*this, owner(binding));
     const auto &form = binding.children[2];
     const auto &parts = form.children;
@@ -236,7 +236,7 @@ void Checker::index_module(std::size_t m)
         }
         if (name.starts_with("$class-") && head(value) == "declare-class")
         {
-            // A type is known by its name, so a class cannot take a built-in one.
+            // Reject built-in class names because type identity uses the name.
             const auto class_name = name.substr(7);
             const auto *source = modules[m].source.source;
             if (builtin_type(class_name) ||

@@ -162,9 +162,9 @@ private:
     std::set<const SourceModule *> active;
 };
 
-// Postfix spelling follows imports, but imports are only known once every
-// module has been read. Read each module again if it can name another
-// module's postfix commands.
+// Resolve postfix command imports after the initial read of all modules.
+// Read a module again if its imports make additional postfix command
+// names available.
 void read_imported_postfix(SourceLibrary &library, bool search_builtins)
 {
     std::vector<std::vector<std::string>> extra(library.modules.size());

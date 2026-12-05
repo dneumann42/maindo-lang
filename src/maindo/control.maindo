@@ -1,6 +1,6 @@
-; These commands run while the program compiles. Each returns the syntax that
-; replaces its call, built from $if and $while, the compiler's one branch and
-; one loop.
+; These compile-time commands return replacement syntax built from
+; the compiler forms $if and $while. $if branches on a condition.
+; $while repeats its body while a condition is true.
 
 ; when runs body if condition is true. Its value is body's, or nothing.
 command when condition body { `($if ~condition ~body) }
@@ -41,7 +41,7 @@ command cond block {
             ^ fail "cond expects condition = body"
         }
         when (not (== clause.0 '=)) { ^ fail "cond expects condition = body" }
-        ; A true clause catches everything after it, so it ends the chain.
+        ; A true clause ends the chain because subsequent clauses are unreachable.
         result @= if (== clause.1 'true) clause.2 else \
             `($if ~(clause.1) ~(clause.2) ~result)
         index @= number-subtract index 1
@@ -53,8 +53,8 @@ command cond block {
 ; narrows the bindings its condition tests, like when and unless.
 command not value { `($if ~value false true) }
 
-; Word spellings of the reference operators. As commands, a reference they
-; make takes its declared type from the binding or parameter it is given to.
+; Word forms of the reference operators. The binding or parameter
+; annotation supplies the declared type of the reference.
 command shared value { `(maindo.Core.&+ ~value) }
 command unique value { `(&^ ~value) }
 command weak owner { `(maindo.Core.&! ~owner) }

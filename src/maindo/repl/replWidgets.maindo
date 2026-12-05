@@ -192,8 +192,8 @@ struct ReplScreen [
 ]
 
 struct ModuleExpansion [name String, exports (| (List (List String)) String)]
-; A tree row. Module headers name their module, and definition rows also
-; name their item.
+; A tree row stores the module name. A definition row also stores the
+; definition name.
 struct ModuleRow [
     text String role WidgetRole (module String = "") item String = ""
 ]
@@ -692,8 +692,8 @@ ui.widget inspected-card model ReplScreen -> Widget {
 }
 
 ui.widget repl-screen model ReplScreen -> Widget {
-    ; A multi-line editor also commits when it loses focus. Only a commit
-    ; from the focused prompt submits.
+    ; Multiline editors also commit on focus loss. Submit only commits
+    ; from the focused prompt.
     event ui.committed delivery {
         focused := ui.find-widget delivery.app (ui.focused-key delivery.app)
         when (and (not (== focused nothing)) (== focused.widget.id "input")) {

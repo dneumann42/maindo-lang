@@ -43,7 +43,7 @@ method driver-viewport driver TerminalDriver -> Viewport {
 
 fun screen-text text String -> String { $terminal-text text }
 
-; Words wider than the slot stay intact so measurement can use min-content.
+; Leave words wider than the available width intact for min-content measurement.
 fun wrap-lines text String limit Number { $terminal-lines text limit }
 
 method measure-text driver TerminalDriver text String width Number -> Extent {
@@ -140,8 +140,8 @@ fun face-style app entry inherited theme -> Style {
 
 fun unwrapped-lines text String { $terminal-lines text nothing }
 
-; The driver checks the scene at entry. The recursive walk uses mounted
-; children and the clips and styles constructed here.
+; Validate the scene at entry. Render mounted children recursively
+; using the clips and styles computed here.
 fun build-surface app entry parent viewport inherited theme origin-x Number \
     origin-y Number -> Surface {
         widget := entry.widget
@@ -210,8 +210,8 @@ fun inside bounds Rect x Number y Number -> Boolean {
         (>= y (edge bounds.y)) (< y (edge (+ bounds.y bounds.height)))
 }
 
-; The screen cell of the focused widget's caret, or nothing when it has none
-; or something hides it: an enclosing widget clips it or a popup covers it.
+; Screen cell of the focused widget's caret. Return nothing if it has
+; no caret, the caret is clipped, or a popup covers it.
 fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
     key  := @ app.focus
     path := view-ui.widget-path tree key

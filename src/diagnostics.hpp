@@ -34,8 +34,8 @@ std::string stack_trace();
 std::size_t trace_depth() noexcept;
 void trace_offset(std::uint32_t offset) noexcept;
 void restore_trace(std::size_t depth) noexcept;
-// The site recorded in the innermost frame. Code a caller runs can record its
-// own sites there, so a caller restores it before that code's text can go.
+// Source location in the innermost frame. Restore it before unloading
+// code that may have updated the frame's source location.
 struct TraceSite
 {
     const char *file = nullptr;

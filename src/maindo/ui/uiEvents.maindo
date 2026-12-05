@@ -33,7 +33,7 @@ fun change-payload delivery EventDelivery -> Change {
     check-type (payload delivery) Change
 }
 
-; The mounted widget the delivery is currently at.
+; The mounted widget currently handling the event.
 fun current-entry delivery EventDelivery -> Mounted {
     entry := find-widget delivery.app delivery.current
     when (== entry nothing) { fail "the current widget is not mounted" }

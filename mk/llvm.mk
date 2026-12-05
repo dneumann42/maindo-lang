@@ -15,9 +15,9 @@ LLVM_DEPENDENCY := $(filter $(LLVM_BUNDLED),$(LLVM_CONFIG))
 # The release names a distribution's static zstd and libxml2. Maindo needs
 # neither libxml2 nor development packages, only the runtime libraries.
 LLVM_SYSTEM_LIBS := -l:libzstd.so.1 -l:libz.so.1 -lrt -ldl -lm -lpthread
-# The compiler drives Clang and LLD in-process, and LLD's LTO initializes every
-# target. A static link takes only the objects these libraries need, so the
-# group names every Clang and LLVM library and leaves the choice to the linker.
+# The compiler runs Clang and LLD in-process. LLD's LTO initializes every
+# target, so list every Clang and LLVM library. The static linker includes
+# only the object files required by the link.
 CLANG_LIBS = $(wildcard $(shell $(LLVM_CONFIG) --libdir)/libclang[A-Z]*.a)
 LLVM_LIBS = $(shell $(LLVM_CONFIG) --link-static --ldflags --libs all) $(LLVM_SYSTEM_LIBS)
 TOOLCHAIN_LIBS = -rdynamic -Wl,--start-group $(CLANG_LIBS) -llldELF -llldCommon \

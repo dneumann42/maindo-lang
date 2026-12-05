@@ -1285,8 +1285,8 @@ echo (measure sample)
 meter := make-class \"Meter\" [] [
     (method-entry measure #self { (check-type self Record).value })
 ]
-; The compiler knows values of classes built at runtime only as Object, so
-; calls reach its methods through the generic as a value.
+; Instances of classes created at run time have static type Object.
+; To dispatch to these methods, call the generic as a value.
 fun send operation Generic value { operation value }
 sample := struct meter (record [value = 40])
 assert (== (send measure sample) 40)

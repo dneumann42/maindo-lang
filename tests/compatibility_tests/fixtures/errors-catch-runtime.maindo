@@ -4,7 +4,7 @@ assert (
     starts-with (check-type (error-details missing) String)
         (check-type missing String)
 )
-; Values whose types the program does not know fail while it runs.
+; Invalid values with unknown static types fail at run time.
 plain := check-type (record [a = 1]) Record
 echo (try { plain.b } catch error { error })
 generic speak Self -> String

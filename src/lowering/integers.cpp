@@ -35,8 +35,8 @@ std::optional<IntPlan> Lowering::plan_integer_function(const Scope &scope, const
         if (binding == IntegerBinding::Primitive) return !target;
         return core && target && target == own(*core, name);
     };
-    // The method a generic selects is only known at run time, so the call
-    // goes through a site that the region's entry check fills.
+    // Generic calls resolve at run time through sites initialized by the
+    // region's entry check.
     const auto resolve_generic = [&](std::string_view name, std::size_t arity) -> std::optional<unsigned> {
         const auto *target = resolve(scope, name);
         if (!native_call_name(name) || !target || !generic_entry(*target) || arity == 0 ||

@@ -96,8 +96,8 @@ void Lowering::version_nominal_types(Node *overlay)
                 visit(visit, form);
             };
             describe(describe, *space, *definition);
-            // The identity depends only on the declaration and those it
-            // refers to, so an unchanged declaration keeps its class.
+            // Class identity depends on the declaration and the declarations it
+            // references. Reloading unchanged declarations preserves that identity.
             names.emplace(std::pair{space, name}, name + "#maindo-" + stable_hash(shape));
         }
 

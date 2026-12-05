@@ -156,7 +156,7 @@ assert (is [] (List Never))
 
 echo "6. Structs, structural classes, and generic dispatch"
 
-; See type-system.maindo for a longer walkthrough of these declarations.
+; See type-system.maindo for more examples of these declarations.
 struct Reading label String amount Number
 class HasAmount [amount Number]
 class HasLabel [label String]

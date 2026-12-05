@@ -226,7 +226,7 @@ fun prepare-part rules Rules part SourcePart context String -> Prepared {
             (delimited "[" (flat-sequence rules kind children) "]")
     }
     when (or (== kind "lambda") (== kind "reader-command")) {
-        ; The marker leads the parameters and the block.
+        ; The lambda marker precedes its parameters and body.
         flat := joined children " "
         ^ prepared part children \
             (if flat (join-text (slice-text part.text 0 1) flat) else nothing)

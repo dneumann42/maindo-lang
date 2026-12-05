@@ -161,9 +161,9 @@ bool Checker::tests_signature(const Type &type) const
     return false;
 }
 
-// Whether a type includes functions. A function conforms to a function
-// type by what its body does with those arguments, while a runtime test
-// sees only its recorded signature.
+// Whether a type includes functions. Static conformance can use the
+// function body and argument types. Runtime checks use the recorded
+// signature.
 bool Checker::holds_functions(const Type &type) const
 {
     const auto plain = expand(type);
@@ -191,9 +191,9 @@ Type Checker::truthy(const Type &type) const { return minus(type, none); }
 
 Type Checker::falsy(const Type &type) const { return meet(type, falsy_values); }
 
-// The general type of a value: a reference made without a declared type
-// holds any value of it, as any number for a number and any list for an
-// empty list.
+// The inferred referent type when no type is declared. For example,
+// an integer or real gives Number and an empty list gives an
+// unparameterized List.
 Type Checker::general(const Type &type) const
 {
     if (type == integer || type == real) return number;

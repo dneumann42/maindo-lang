@@ -41,8 +41,8 @@ fun squeeze text String -> String {
     join-with words " "
 }
 
-; Definitions are known by name. Methods share their generic's name, so a
-; method is known by its signature.
+; Match definitions by name. Match methods by signature because methods
+; of the same generic share a name.
 fun definition-key kind String name String text String -> String {
     unless (== kind "method") { ^ name }
     brace := find-text text "{"
@@ -117,8 +117,8 @@ fun discard-module staged (List StagedChange) module String -> (List StagedChang
     move result
 }
 
-; The source of a module's definitions of name, as they run: the staged
-; source of a definition, or its text in the file.
+; Source for the named definitions in the module. Use staged text where
+; available and read the other definitions from the file.
 fun definition-text module String name String staged (List StagedChange) -> String {
     texts (List String) := []
     keys (List String) := []

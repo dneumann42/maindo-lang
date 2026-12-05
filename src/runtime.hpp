@@ -59,7 +59,7 @@ void declare_named_type(const Type &name, const Type &definition);
 const Type *named_type(std::string_view name);
 ClassRef declare_class(const ClassRef &klass);
 ClassRef declared_class(std::string_view name);
-// Whether name is one of the language's own type names.
+// Whether name is a built-in type name.
 bool builtin_type(std::string_view name);
 ClassRef builtin_class(std::string_view name);
 
@@ -78,8 +78,8 @@ struct TypeScope
         auto klass = declared_class(name);
         return klass ? klass : nominal_class(name);
     }
-    // Whether a function value only the type checker knows, named $fn...,
-    // has the expected type.
+    // Whether a compiler-only closure type ($fn...) is a subtype of the
+    // expected type.
     virtual bool closure_subtype(const Type &, const Type &) const { return false; }
 };
 const TypeScope &runtime_types();

@@ -3,9 +3,9 @@
 ; "C-M-f" holds both, and named keys are "RET", "TAB", "DEL", "ESC", "SPC",
 ; "<left>", "<prior>" (Page Up), "<next>" (Page Down), "<f1>" and so on.
 ;
-; A key bound to a keymap is a prefix: the keys after it are looked up in
-; that keymap. A keymap that does not bind a sequence asks its parents, in
-; order, so a keymap can add to or override the keys of the ones it extends.
+; A key bound to a keymap starts a prefix sequence. Look up subsequent
+; keys in that keymap. For an unbound sequence, check the parent keymaps
+; in order.
 
 ; A key and the command name, or prefix keymap, it is bound to.
 struct KeyBinding [key String target Object]
@@ -38,9 +38,9 @@ fun set-binding map Keymap key String target Object -> Nothing {
     nothing
 }
 
-; Bind sequence, such as "C-x C-s", to the command called name. Binding the
-; command "pass" hands the key on to the enclosing widgets, even when a
-; parent keymap binds it.
+; Bind sequence, such as "C-x C-s", to the command named name. Bind
+; "pass" to forward the key to enclosing widgets even if a parent
+; keymap has a binding for it.
 fun bind-key map Keymap sequence String name String -> Nothing {
     keys := key-sequence sequence
     when (== (length keys) 0) { fail "Expected a key sequence" }
@@ -135,7 +135,7 @@ fun emacs-key name String -> String {
         ctrl @= false
         base @= if (== base "i") "TAB" else "RET"
     }
-    ; A shifted letter is its capital, unless Ctrl also holds it.
+    ; Use the uppercase letter for Shift unless Ctrl is also pressed.
     when (and shift (not ctrl) (== (length base) 1)) {
         shift @= false, base @= uppercase base
     }

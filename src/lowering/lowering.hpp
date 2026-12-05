@@ -309,9 +309,9 @@ private:
     const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr,
                         bool preliminary = false) const;
 
-    // Core is where primitives live: maindo.Core.name reaches the primitive
-    // when Core defines nothing by that name. Commands spell primitives this
-    // way so that no definition at the call site can replace them.
+    // Resolve maindo.Core.name to a primitive when Core has no declaration
+    // for that name. The qualified spelling prevents bindings at the call
+    // site from shadowing the primitive in command expansions.
     std::string_view core_primitive(const Scope &scope, const Node &callee) const;
 
     // The names that declare name: the name itself and its class and type
@@ -412,7 +412,7 @@ private:
 
     Node expand_program(const Space &space, const Node &program, const SourceText *document);
 
-    // Syntax a command built has no location of its own; it reports at the call.
+    // Use the call location for diagnostics on generated syntax without a location.
     static void locate(Node &node, std::uint32_t offset);
 
     Node run_command(const Entry &entry, const Node &form, const SourceText *document, unsigned depth);

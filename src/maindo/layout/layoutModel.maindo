@@ -54,8 +54,8 @@ struct Viewport [width Number, height Number, text-size Number = 16]
 struct Extent width Number height Number
 struct Rect x Number y Number width Number height Number
 
-; The width is the available content width. Infinity requests natural size,
-; and zero requests the minimum unbreakable width.
+; Available content width. Use infinity to measure the natural width
+; and zero to measure the minimum unbreakable width.
 generic measure Self Number -> Extent
 class Measurable measure
 method measure callback (Number -> Extent) width Number -> Extent {

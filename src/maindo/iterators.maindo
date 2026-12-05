@@ -1,6 +1,6 @@
 generic items Object -> Callable
 
-; A list's items, in order. The iterator returns nothing once they are done.
+; Iterate over the list in order and return nothing at the end.
 method items values List {
     index := &+ 0
     end   := length values

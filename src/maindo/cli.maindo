@@ -84,7 +84,7 @@ fun dispatch parsed {
     }
 
     when (and options.run (not options.source)) { fail "--run expects PATH" }
-    ; With --run, the program serves an HTTP REPL on this port from its start.
+    ; With --run, start the program's HTTP REPL on this port.
     run-port := options.repl-port
     when (is run-port String) {
         port := number run-port

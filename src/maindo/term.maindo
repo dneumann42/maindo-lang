@@ -587,10 +587,10 @@ fun read-key -> Key {
 ; TermBuffer: one interface, two backends
 ; ---------------------------------------------------------------------------
 
-; TermBuffer is a capability class, not a concrete type. Any value whose
-; class implements the generics below satisfies it. TUI code takes a
-; TermBuffer and never needs to know whether it is drawing on the real
-; terminal or in an off-screen grid that can be painted onto a canvas.
+; TermBuffer is a capability class satisfied by implementations of the
+; generics below. TUI code uses this interface for both terminal output
+; and the off-screen cell grid. The grid can also be rendered on a
+; canvas.
 ;
 ;   native-term-buffer             writes ANSI sequences to stdout
 ;   virtual-term-buffer            keeps a grid of styled cells in memory
@@ -604,8 +604,8 @@ fun read-key -> Key {
 ;   (term-size buffer)             record [width height]
 ;   (term-resize buffer w h)       resize the drawing area
 ;   (term-flush buffer)            publish pending output
-;   (term-save-cursor buffer)      remember the cursor position
-;   (term-restore-cursor buffer)   return to the remembered position
+;   (term-save-cursor buffer)      save the cursor position
+;   (term-restore-cursor buffer)   restore the saved position
 ;   (term-scroll buffer lines)     positive scrolls content up
 ;   (term-raw-mode buffer flag)    enter or leave raw mode
 ;
@@ -652,9 +652,9 @@ struct NativeTermBuffer [
     frame &+List = (&+ [])
 ]
 
-; `term-resize` sends the xterm CSI 8;rows;cols t request and remembers it,
-; so `term-size` stays consistent even when `tput` cannot see the new size.
-; Not all terminals honor the request.
+; `term-resize` sends the xterm CSI 8;rows;cols t request and stores the
+; requested dimensions for `term-size`. Some terminals ignore the request
+; or fail to report the new size through `tput`.
 requested-width (| Number Nothing) := nothing
 requested-height (| Number Nothing) := nothing
 
@@ -1075,8 +1075,8 @@ method term-write self VirtualTermBuffer text String {
     virtual-write-text self text
 }
 
-; Bulk writes keep their placed-cell list so diffs can stay cheap. The
-; cell grid is rebuilt only if someone asks for `virtual-snapshot`.
+; Bulk writes retain the placed-cell list for diffing. Rebuild the grid
+; only when `virtual-snapshot` is called.
 method term-put-cells self VirtualTermBuffer cells (List PlacedCell) {
     buffer-state := @ self.state
     buffer-state.placed @= cells

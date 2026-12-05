@@ -290,7 +290,7 @@ def check_live_definitions(folder):
     """Definitions from a client replace a running program's own."""
     def check(process, port, token):
         expect(process, "", "n=1 d2 6")
-        # A redefinition reaches direct calls and saved function values.
+        # Direct calls and saved function values both use the replacement definition.
         assert http_eval(port, 'in-module Main\nfun label n Number -> String { interpolate "N" n }',
                          token) == (200, "nothing")
         expect(process, "", "N1 d2 6")
@@ -304,7 +304,7 @@ def check_live_definitions(folder):
         # The running entry module accepts definitions but not a reload.
         status, message = http_eval(port, "reload Main", token)
         assert status == 422 and "still running" in message, message
-        # An unchanged struct keeps its class across the reload.
+        # Reloading an unchanged struct preserves its class identity.
         assert http_eval(port, "in-module Main\nshape := Shape 4 5", token) == (200, "nothing")
         expect(process, "", "N1 D2 20")
         status, message = http_eval(port, "in-module Main\nfun label n Number -> String { missing }", token)

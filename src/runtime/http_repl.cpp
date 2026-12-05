@@ -378,7 +378,7 @@ struct HttpRepl::State
         }
     }
 
-    // Moves the offered request forward once the program takes it or answers.
+    // Advance the request after the program accepts it or returns a response.
     void settle(Connection *&active, Clock::time_point now)
     {
         std::unique_lock lock(mutex);

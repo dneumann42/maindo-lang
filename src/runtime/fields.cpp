@@ -43,9 +43,9 @@ bool write_reference(Object &target, Object &value)
     return true;
 }
 
-// The updated record, or nothing when the write went through a reference.
-// Such a write can replace the binding that owns target, so nothing on the
-// path may be touched after it and no record needs rebuilding.
+// Return the updated record, or no record for a write through a
+// reference. A reference write can replace the binding containing target.
+// Do not access the original path after that write.
 std::optional<Object> update_field(const Object &target, std::span<const Object> path, Object value,
                                    FieldAssignment mode)
 {
@@ -89,8 +89,8 @@ std::optional<Object> update_field(const Object &target, std::span<const Object>
 
 }
 
-// Native integer code remembers the generics its sites name until the
-// dispatch generation changes, so replacing a generic value changes it.
+// Native integer call sites cache generic resolutions until the dispatch
+// generation changes. Replacing a generic value invalidates those resolutions.
 static void forget_generic(const Box &slot)
 {
     if (slot.value.get_if<GenericRef>()) invalidate_dispatch_cache();

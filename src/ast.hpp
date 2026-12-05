@@ -142,10 +142,10 @@ inline bool is_command_declaration(std::string_view name)
     return name == "command" || name == "postfix-command";
 }
 
-// The name a call reaches through maindo.Core.name, or nothing. Core holds the
-// primitives and core generics; commands spell them this way so that no
-// definition where the command is used can replace them. Module names read
-// as type literals, and generated code may spell them as symbols.
+// Return name for a qualified maindo.Core.name call, or an empty view.
+// Commands use this spelling for primitives and core generics to avoid
+// shadowing by call-site bindings. Parsed module names are type literals.
+// Generated module names can also be symbols.
 inline std::string_view core_member(const Node &call)
 {
     const auto named = [](const Node &node, std::string_view name) {

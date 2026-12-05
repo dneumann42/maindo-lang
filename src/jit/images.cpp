@@ -103,7 +103,7 @@ EvalCache::Image compile_eval_image(const std::string &text)
     NativeJit jit;
     auto native = jit.compile(text, "maindo_entry", true);
     EvalCache::Image image{std::move(native.storage), reinterpret_cast<void *(*)(void *)>(native.entry)};
-    // Nothing links to an isolated image, so it can go once nothing uses its code.
+    // An isolated image can be unloaded when its code is no longer in use.
     image.releasable = true;
     return image;
 }

@@ -372,7 +372,7 @@ grep -q '^>> nothing$' "$repl" &&
     grep -q '^>> 41$' "$repl" ||
     { echo "repl environment test failed"; cat "$repl"; exit 1; }
 
-# Procedures and reader commands survive separate submissions.
+# Procedures and reader commands remain defined across REPL submissions.
 "$maindo" --repl > "$repl" 2>&1 <<'MAINDO'
 fun answer { ^ 100 }
 (answer)

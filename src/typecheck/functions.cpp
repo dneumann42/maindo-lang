@@ -103,7 +103,7 @@ Type Checker::lambda(const Node &node, Scope &scope)
     return named("$fn" + std::to_string(id));
 }
 
-// Whether a closure can stand where a function of type expected goes.
+// Whether a closure matches the expected function type.
 // Code may call a Callable with any arguments, so a closure is one when
 // its body accepts any its declared parameters admit.
 bool Checker::closure_conforms(const Type &actual, const Type &expected)
@@ -378,8 +378,8 @@ Type Checker::call_definition(const Node &definition, std::size_t first, std::si
     return specialize(definition, first, module, closure, std::move(bound), node);
 }
 
-// Calls a value: a function the checker knows, a function type, a
-// generic, or a union of them.
+// Check a call to a known closure, a function type, a generic, or a
+// union of these types.
 Type Checker::call_value(const Type &type, const std::vector<Argument> &args, const Node &node)
 {
     if (type == never || std::ranges::any_of(args, [](const Argument &arg) { return arg.type == never; }))

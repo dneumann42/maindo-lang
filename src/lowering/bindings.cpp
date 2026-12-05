@@ -133,7 +133,7 @@ Function &Lowering::live_trampoline(const Entry &entry)
     auto &function = module.declare("maindo.live." + key, ptr(), {ptr(), ptr()});
     function.inline_locally();
     found = &function;
-    // Each image finds the program's cell once and caches its address.
+    // Each image resolves and caches the address of the program's cell.
     const llvm_ir::Address cache(ptr(), module.pointer_global("maindo.cell." + key));
     auto &start = function.add_block();
     auto &bind = function.add_block();

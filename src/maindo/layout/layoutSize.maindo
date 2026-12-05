@@ -78,8 +78,8 @@ fun shares children (List Work) axis Axis expanding Boolean -> (List Share) {
     move result
 }
 
-; Freeze bounded children and redistribute the remaining space. Shrinking uses
-; each child's fitted size as its factor, since unfrozen sizes scale together.
+; When a child reaches a size limit, redistribute the remaining space.
+; When shrinking, weight each child by its fitted size.
 fun distribute children (List Work) axis Axis space Number {
     when (== space 0) { ^ nothing }
     expanding := > space 0
@@ -102,7 +102,7 @@ fun distribute children (List Work) axis Axis space Number {
                     (Share data share.factor (- share.room applied))
             }
         }
-        ; With no new freezes, all shares have received their allotment.
+        ; Stop when no additional sizes reach a bound.
         when (== (length pending) (length active)) { ^ nothing }
         remaining -= used, active @= move pending
     }

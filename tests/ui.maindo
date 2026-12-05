@@ -633,7 +633,7 @@ press := lambda name String {
     view-ui.dispatch-input emacs-app (view-ui.key-input name text)
     nothing
 }
-; The file binds items to a list above, so walk the characters by index.
+; Iterate by character index because the items binding above is a list.
 type-text := lambda text String {
     all := characters text
     for index (range 0 (length all)) {

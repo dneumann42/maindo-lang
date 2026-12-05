@@ -8,8 +8,8 @@ void Checker::note(const Node &node, const Type &type)
     if (!added) found->second = join(found->second, type);
 }
 
-// The type of an expression's value. A declared type bounds it; the
-// expression has that type unless the caller wants the precise one.
+// Check the expression against its declared type, if any. With precise
+// set, return the inferred type even when a declared type is available.
 Type Checker::expression(const Node &node, Scope &scope, const Type *expected, bool precise)
 {
     if (scope.dead) return never;

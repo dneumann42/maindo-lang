@@ -23,8 +23,8 @@ fun editor-face text String state EditorState width Number rows Number active \
         concat-text result
     }
 
-; The caret's cell in the editor face. The face scrolls each line so that the
-; caret's cell stays inside the editor.
+; Caret position in the editor face after horizontal scrolling. The
+; scroll offset keeps the caret within the visible columns.
 fun editor-caret-cell text String state EditorState width Number rows Number \
     read-only Boolean -> Caret {
         caret  := editor-caret state text

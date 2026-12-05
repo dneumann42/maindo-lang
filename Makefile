@@ -1,5 +1,5 @@
-# Build Maindo. Each part of the build lives in mk/; this file holds the
-# shared paths and the everyday targets.
+# Maindo build paths and common targets. The rules for compilation,
+# installation, documentation, and tests are in mk/.
 
 PREFIX ?= /usr/local
 DESTDIR ?=

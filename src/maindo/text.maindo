@@ -1,9 +1,9 @@
-; Text: strings as sequences of Unicode characters. Positions count
-; characters, not bytes. Two primitives do the native work, each in one pass:
-; (characters text) lists a string's characters, and (concat-text parts) joins
-; a list of strings and characters into one string. Everything here is built
-; on them, so each function takes time proportional to its text. text.[i]
-; scans from the start of the string; loops walk (characters text) instead.
+; Text positions count Unicode characters. (characters text) decodes
+; a string in one pass. (concat-text parts) joins strings and characters
+; in one pass.
+;
+; Indexing with text.[i] scans from the start each time. Use
+; (characters text) to iterate over the string in one pass.
 
 export [
     join-text join-with repeat-text slice-text split-text find-text \

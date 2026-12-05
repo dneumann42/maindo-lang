@@ -185,10 +185,10 @@ Object Lowering::command_closure(const Entry &entry)
         list.children.push_back(std::move(lambda));
     }
     const Node overlay{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}, std::move(list)}};
-    // A command library compiles in its module and the modules that module
-    // and the commands reach; eval code can define commands no module
-    // text contains. The key names everything the compiled code depends
-    // on, so a cached library can be reused without compiling it again.
+    // A command library compiles the defining module and the command
+    // dependencies. Eval may add commands absent from the module source.
+    // The cache key includes these inputs so an existing library can be
+    // reused without compilation.
     const bool builtin = builtin_library(space.source->library);
     std::optional<SourceModule> overlay_context;
     if (eval_overlay && &space == &spaces[source->entry] && !compile_time)
@@ -225,8 +225,8 @@ Object Lowering::command_closure(const Entry &entry)
             description << module.library << ':' << module.name << '\n' << module.source.text << '\n';
     if (overlay_context) encode(description, pack_library(SourceLibrary{{*overlay_context}, 0}));
     encode(description, overlay);
-    // Compiling a batch must never need the same batch again; stop instead of recursing.
-    // The file name starts with what the batch is, so a new build replaces an outdated one.
+    // Reject recursive compilation of the same batch. Use a batch-specific
+    // file name prefix so recompilation can replace the old file.
     std::string commands = space.key;
     for (const auto *command : batch) commands += ' ' + command->name;
     const auto key = stable_hash(commands) + '.' + stable_hash(description.str());

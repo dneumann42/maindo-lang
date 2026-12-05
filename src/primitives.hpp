@@ -12,7 +12,7 @@ struct Object;
 namespace maindo
 {
 void with_captured_output(std::ostream &stream, const std::function<void()> &action);
-// Writes text where the program's output currently goes, as write does.
+// Writes text to the current program output stream, as write does.
 void write_output(std::string_view text);
 
 struct Primitive

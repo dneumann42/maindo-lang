@@ -113,7 +113,7 @@ inline std::optional<std::string> read_private_file(const std::filesystem::path 
         if (!directory) return std::nullopt;
     }
     shown /= file_name;
-    // O_NONBLOCK keeps a planted FIFO from blocking the open.
+    // Use O_NONBLOCK to avoid blocking on a FIFO at the cache path.
     FileDescriptor file(openat(directory.get(), file_name.c_str(),
                                O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
     if (!file)
@@ -214,11 +214,11 @@ inline bool usable_cache(const std::filesystem::path &cache)
 
 // Projects outside a Git repository each get a directory in the user's
 // cache, with a `<entry>.project` file naming the project it belongs to.
-// Once a day, when a new project arrives, entries are removed whose project
-// no longer exists (temporary projects never come back for theirs), that
-// went unused for 30 days, or that were left empty. A directory is renamed
-// before removal so a build that starts meanwhile gets a fresh directory
-// instead of a half-deleted one.
+// At most once a day, when a build has no cache directory, remove
+// caches for missing projects, caches unused for 30 days, and empty
+// caches older than an hour. Rename each directory before deleting it
+// so a concurrent build can use the original path without accessing
+// partially deleted contents.
 inline void prune_projects(const std::filesystem::path &projects)
 {
     namespace fs = std::filesystem;

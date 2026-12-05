@@ -23,7 +23,7 @@ void Checker::trace(Scope &scope, const std::string &name, const Type &type) con
     if (!added) found->second = join(found->second, type);
 }
 
-// Forms whose value can tell more about other bindings when it is true or false.
+// Forms whose truth value can narrow the types of other bindings.
 bool Checker::conditional(const Node &node)
 {
     const auto op = head(node);

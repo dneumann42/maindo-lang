@@ -13,8 +13,8 @@ void Lowering::program_body(Function &function, const Space &space, const Node &
     code.function_name = space.source && !space.source->name.empty()
         ? std::string_view(space.source->name) : "<program>";
     trace_enter(code, code.function_name, document);
-    // The eval environment sits at the top of the generated code: every
-    // environment binding is imported before the program itself runs.
+    // Import eval environment bindings before executing the generated
+    // program body.
     if (environment) scope.environment = runtime(code, "md_eval_env");
     for (std::size_t i = 0; i < bindings.size(); ++i)
     {

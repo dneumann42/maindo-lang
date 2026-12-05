@@ -44,9 +44,9 @@ struct Overlay [
     dismiss (-> Object), modal Boolean = false
 ]
 
-; Where a focused widget's text cursor sits, in cells from the top left of its
-; content. A bar cursor marks an insertion point between characters, and a
-; block cursor covers one, as in Vim's insert and normal modes.
+; Text cursor position in cells relative to the focused widget's content
+; origin. A bar marks the gap between characters. A block covers one
+; character, as in Vim normal mode.
 struct Caret [column Number row Number bar Boolean = true]
 
 struct Widget [

@@ -72,8 +72,8 @@ When nil, look next to this mode, then on `exec-path'."
                             (insert-file-contents errors)
                             (string-trim (buffer-string)))))
             (atomic-change-group
-              ;; Emacs 30 wants a function returning the replacement; later
-              ;; versions also take one, so pass that rather than the buffer.
+              ;; Pass a function returning the replacement buffer for
+              ;; compatibility with Emacs 30.
               (if (fboundp 'replace-region-contents)
                   (replace-region-contents (point-min) (point-max) (lambda () output))
                 (with-suppressed-warnings ((obsolete replace-buffer-contents))

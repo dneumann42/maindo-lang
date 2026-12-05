@@ -73,8 +73,8 @@ extern "C" Box *md_global(const char *name)
 extern "C" void md_global_set(const char *name, Box *value)
 {
     auto &slot = modules->slots[name];
-    // Native integer code remembers the generics its sites name until the
-    // dispatch generation changes.
+    // Native integer call sites cache generic resolutions until the dispatch
+    // generation changes.
     if (slot.value.get_if<GenericRef>()) invalidate_dispatch_cache();
     assign(slot, value);
     if (!modules->registration_owner.empty())
