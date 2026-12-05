@@ -199,11 +199,11 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     {
         // A new binding in this block, even when an outer one has the name.
         arity(2);
-        const auto name = symbol(p[1]);
+        const std::string name(symbol(p[1]));
         check(!name.empty(), "$local requires a name");
         check_bindable(name);
         auto value = runtime(code, "md_slot", {expression(code, scope, p[2])});
-        scope.slots.insert_or_assign(std::string(name), value);
+        scope.slots.insert_or_assign(name, value);
         scope.annotations.erase(name);
         scope.imported_types.erase(name);
         code.locals.push_back(value);
@@ -252,19 +252,19 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     if (op == "$bind")
     {
         arity(2);
-        auto name = symbol(p[1]);
+        const std::string name(symbol(p[1]));
         check(!name.empty(), "assignment requires a name");
         check_bindable(name);
-        check(scope.definitions.emplace(name).second, "duplicate definition: " + std::string(name));
+        check(scope.definitions.emplace(name).second, "duplicate definition: " + name);
         auto value = expression(code, scope, p[2]);
         scope.annotations.erase(name);
-        if (p[1].annotation) scope.annotations.emplace(std::string(name), *p[1].annotation);
+        if (p[1].annotation) scope.annotations.emplace(name, *p[1].annotation);
         if (const auto *entry = scope.top_level ? module_binding(scope, name) : nullptr)
             effect(code, "md_global_set", {literal_bytes(entry->space->storage_key + "." + entry->name), value});
         else
         {
             value = runtime(code, "md_slot", {value});
-            scope.slots.insert_or_assign(std::string(name), value);
+            scope.slots.insert_or_assign(name, value);
             scope.imported_types.erase(name);
             code.locals.push_back(value);
             if (scope.environment && scope.top_level)
@@ -274,7 +274,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
                 scope.environment_names.emplace(name);
             }
             else if (!scope.top_level)
-                scope.environment_names.erase(std::string(name));
+                scope.environment_names.erase(name);
         }
         return constant(code, Nothing{});
     }
