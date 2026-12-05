@@ -15,8 +15,6 @@ NATIVE_RUNTIME := program_entry.o reader.o builtin_base.o diagnostics.o primitiv
   $(patsubst src/%.cpp,%.o,$(filter src/classes/% src/runtime/% src/typecheck/% src/ui/%,$(SOURCES)))
 NATIVE_EVAL := compiler.o native_int.o libraries.o builtin_modules.o \
   $(patsubst src/%.cpp,%.o,$(filter src/jit/% src/lowering/%,$(SOURCES)))
-NATIVE_OBJECTS := $(NATIVE_RUNTIME) $(NATIVE_EVAL)
-RUNTIME_OBJECTS := $(addprefix $(BUILD_DIR)/,$(NATIVE_OBJECTS))
 CLI_OBJECTS := $(OBJECTS) $(CLI_DIR)/entry.o
 DEPS := $(OBJECTS:.o=.d) $(PROGRAM_ENTRY:.o=.d)
 

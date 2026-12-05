@@ -43,10 +43,10 @@ jobs:
           package="maindo-${RELEASE_TAG}-linux-x86_64"
           mkdir -p dist
           make CXX=g++-14 install PREFIX="/$package" DESTDIR="$RUNNER_TEMP/maindo-stage"
-          install -m 644 README.md "$RUNNER_TEMP/maindo-stage/$package/"
+          install -m 755 tools/install.sh "$RUNNER_TEMP/maindo-stage/$package/install.sh"
           tar -C "$RUNNER_TEMP/maindo-stage" -czf "dist/$package.tar.gz" "$package"
           (cd dist && sha256sum "$package.tar.gz" > "$package.tar.gz.sha256")
-      - name: Test the relocated package on Ubuntu and Debian
+      - name: Test the release installer on Ubuntu and Debian
         run: |
           for image in ubuntu:24.04 debian:trixie-slim; do
             docker run --rm -i --platform linux/amd64 \
@@ -56,9 +56,14 @@ jobs:
           apt-get install -y --no-install-recommends libstdc++6 libzstd1 zlib1g
           cd /dist
           sha256sum -c ./*.sha256
-          mkdir -p /opt/relocated-maindo
-          tar -xzf ./*.tar.gz -C /opt/relocated-maindo --strip-components=1
-          maindo=/opt/relocated-maindo/bin/maindo
+          mkdir -p /tmp/maindo-package
+          tar -xzf ./*.tar.gz -C /tmp/maindo-package --strip-components=1
+          /tmp/maindo-package/install.sh
+          maindo=/usr/local/bin/maindo
+          test -f /usr/local/lib/maindo/runtime.a
+          test -f /usr/local/lib/maindo/stdlib/base.maindo
+          test -f /usr/local/include/maindo/value_abi.hpp
+          test -f /usr/local/share/maindo/README.md
           "$maindo" --help
           apt-get install -y --no-install-recommends libstdc++-14-dev
           mkdir /project
@@ -96,6 +101,10 @@ jobs:
           path: dist/
       - name: Publish GitHub release
         run: |
-          gh release create "$RELEASE_TAG" dist/* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Maindo ${RELEASE_TAG#v}" --generate-notes
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release upload "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Maindo ${RELEASE_TAG#v}" --generate-notes
+          fi

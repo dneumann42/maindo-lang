@@ -112,22 +112,42 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     const auto executable = fs::read_symlink("/proc/self/exe", error);
     auto objects = fs::path(MAINDO_BUILD_DIR);
     auto llvm = fs::path(MAINDO_LLVM_DIR);
+    fs::path archives;
     if (!error)
     {
-        const auto installed = executable.parent_path().parent_path() / "libexec" / "maindo";
-        if (fs::is_regular_file(installed / "program_entry.o", error))
+        const auto prefix = executable.parent_path().parent_path();
+        const auto installed = prefix / "lib" / "maindo";
+        const auto legacy = prefix / "libexec" / "maindo";
+        if (fs::is_regular_file(installed / "runtime.a", error))
         {
-            objects = installed;
+            archives = installed;
             llvm = installed / "llvm";
+        }
+        else if (fs::is_regular_file(legacy / "program_entry.o", error))
+        {
+            objects = legacy;
+            llvm = legacy / "llvm";
         }
     }
     const auto object = output.parent_path() / "program.o";
     emit_native_object(ir, object, optimize);
     std::vector<std::string> command{object.string()};
-    for (const auto *name : {MAINDO_RUNTIME_OBJECTS}) command.push_back((objects / name).string());
+    if (archives.empty())
+    {
+        for (const auto *name : {MAINDO_RUNTIME_OBJECTS}) command.push_back((objects / name).string());
+        if (enable_eval)
+            for (const auto *name : {MAINDO_EVAL_OBJECTS}) command.push_back((objects / name).string());
+    }
+    else
+    {
+        // Include the same objects as the source build, even when reached only through the JIT.
+        command.push_back("-Wl,--whole-archive");
+        command.push_back((archives / "runtime.a").string());
+        if (enable_eval) command.push_back((archives / "eval.a").string());
+        command.push_back("-Wl,--no-whole-archive");
+    }
     if (enable_eval)
     {
-        for (const auto *name : {MAINDO_EVAL_OBJECTS}) command.push_back((objects / name).string());
         // LLVM links statically, so the program runs without an LLVM installation.
         command.push_back("-Wl,--start-group");
         for (const auto *name : {MAINDO_LLVM_LIBRARIES}) command.push_back((llvm / name).string());

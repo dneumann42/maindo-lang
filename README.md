@@ -11,9 +11,13 @@ written in Maindo.
 
 ## Install and run
 
-Download the [Linux x86-64 release](https://github.com/dneumann42/maindo-lang/releases)
-and extract it. Add its `bin/` directory to your `PATH` and keep the adjacent
-`libexec/` directory with it. The release targets glibc-based Linux. The release workflow checks it on
+Download and extract the [Linux x86-64 release](https://github.com/dneumann42/maindo-lang/releases).
+From the extracted directory, run `sudo ./install.sh` to install under `/usr/local`.
+For a user installation, run `./install.sh "$HOME/.local"` and add
+`$HOME/.local/bin` to your `PATH`. You can also run `bin/maindo` directly from
+the extracted directory.
+
+The release targets glibc-based Linux. The release workflow checks it on
 Ubuntu 24.04 and Debian 13. It uses the system C++ runtime, zlib,
 and zstd. Building programs also requires the system C and C++ development
 libraries (for example, `libstdc++-14-dev` on Ubuntu and Debian).
