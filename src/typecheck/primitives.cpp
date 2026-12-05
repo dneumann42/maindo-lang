@@ -1,5 +1,7 @@
 #include "checker.hpp"
 
+#include "../ffi.hpp"
+
 namespace maindo::typecheck_detail
 {
 namespace
@@ -182,6 +184,28 @@ Type Checker::primitive_call(const Primitive &primitive, const Node &node, Scope
     const std::string_view op = primitive.name;
     if (primitive.arity >= 0 && p.size() != static_cast<std::size_t>(primitive.arity) + 1)
         fail(node, "wrong argument count for " + std::string(op));
+    if (op == "ffi-call")
+    {
+        if (p.size() < 4) fail(node, "ffi-call expects a library, a symbol, a signature and arguments");
+        for (std::size_t i = 1; i <= 3; ++i)
+            if (p[i].type != Node::Type::String)
+                fail(node, "ffi-call needs its library, symbol and signature as literal text");
+        const auto signature = ffi::parse(p[3].lexeme);
+        if (!signature) fail(node, "invalid foreign signature: " + p[3].lexeme);
+        if (p.size() - 4 != signature->arguments.size())
+            fail(node, "wrong argument count for foreign signature " + p[3].lexeme);
+        for (std::size_t i = 0; i < signature->arguments.size(); ++i)
+        {
+            const auto kind = signature->arguments[i];
+            const auto argument = expression(p[4 + i], scope);
+            if (scope.dead) return never;
+            require(argument, ffi::accepts_text(kind) ? text : number, p[4 + i]);
+        }
+        if (signature->result == ffi::Kind::Void) return none;
+        if (signature->result == ffi::Kind::Borrowed || signature->result == ffi::Kind::Owned)
+            return named("Union", {text, none});
+        return number;
+    }
     if (op == "class-of")
     {
         auto probe = scope;

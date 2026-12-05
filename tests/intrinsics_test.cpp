@@ -68,6 +68,13 @@ TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
         CAPTURE(name);
         if (arity < 0)
         {
+            // ffi-call is variadic only as syntax: the lowering replaces it
+            // with a direct foreign call, and a dynamic use must report.
+            if (name == "ffi-call")
+            {
+                CHECK_THROWS_WITH(maindo::builtin(name, {}), doctest::Contains("literal"));
+                continue;
+            }
             CHECK(maindo::builtin(name, {}) == Object{List{}});
             CHECK(maindo::builtin(name, {Number{1}, Number{2}}) == Object{List{{Number{1}, Number{2}}}});
             continue;

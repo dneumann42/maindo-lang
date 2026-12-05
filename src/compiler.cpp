@@ -372,20 +372,32 @@ std::string Block::indirect_operands(const Value &callee, Type result, const std
 {
   require(callee.type() == Type::pointer(), "indirect callee must be a pointer");
   require(!result.is_void(), "indirect call requires a result");
-  std::string instruction = result.str() + ' ' + operand(callee) + '(';
+  return result.str() + ' ' + operand(callee) + indirect_arguments(args) + ')';
+}
+
+std::string Block::indirect_arguments(const std::vector<Value> &args) const
+{
+  std::string instruction = "(";
   for (std::size_t i = 0; i < args.size(); ++i)
   {
     if (i != 0)
       instruction += ", ";
     instruction += typed(args[i]);
   }
-  return instruction + ')';
+  return instruction;
 }
 
 Value Block::call_pointer(const Value &callee, Type result, const std::vector<Value> &args)
 {
   require_open();
   return emit_value(result, "call " + indirect_operands(callee, result, args));
+}
+
+void Block::call_pointer_void(const Value &callee, const std::vector<Value> &args)
+{
+  require_open();
+  require(callee.type() == Type::pointer(), "indirect callee must be a pointer");
+  emit("call void " + operand(callee) + indirect_arguments(args) + ')');
 }
 
 Value Block::invoke_pointer(const Value &callee, Type result, const std::vector<Value> &args,

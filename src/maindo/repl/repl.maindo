@@ -4,8 +4,10 @@ use maindo.ReplTerminal import [terminal-repl repl-theme]
 
 export [start-repl]
 
+bind c-isatty "isatty" (descriptor int) -> int
+
 fun start-repl {
-    if ($interactive-terminal) {
+    if (and (== (c-isatty 0) 1) (== (c-isatty 1) 1)) {
         tui.with-terminal-driver terminal-repl repl-theme
     } else { (line-repl) }
 }

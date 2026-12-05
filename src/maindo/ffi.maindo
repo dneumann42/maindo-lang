@@ -1,0 +1,206 @@
+; The Ffi module gives programs access to C libraries. A bind declaration
+; names a Maindo function for one C function:
+;
+;     bind c-mkdir "mkdir" (path cstr mode uint) -> int
+;
+; The Maindo function takes and returns ordinary values; the conversion to
+; and from the C ABI is generated at the call. A symbol of the process's
+; default scope needs no library. To call a shared library the program does
+; not already link, give both:
+;
+;     bind deflate ["libz.so.1" "deflate"] (stream ptr level int) -> int
+;
+; The call is resolved on first use and its address is cached, so binding
+; costs nothing until the function runs and a missing symbol reports as a
+; Maindo error rather than a link failure.
+;
+; Bindings describe fixed-arity functions on 64-bit Linux.
+; Argument kinds: int (32-bit), uint, long, size, ptr, double, cstr and
+; bytes. A cstr argument converts a String to a null-terminated char*; a
+; bytes argument supplies the string's data pointer and its byte size as
+; two C arguments, which matches the buffer-and-length pairs C APIs use.
+; Both cross as a temporary that the call itself releases, so foreign code
+; must finish using the buffer before returning. A cstr rejects embedded
+; null bytes; use bytes to pass binary data.
+;
+; Result kinds: none (void), int, uint, long, size, ptr, double, text and
+; owned. A text result copies a char* into a String, with nothing for NULL;
+; owned copies and then frees the pointer, which is how calls that return
+; malloc'd memory are taken without leaking it. ptr returns an address as a
+; number; with the pointer helpers below, C buffers can be read without any
+; further machinery.
+
+export [
+    bind with-buffer c-alloc c-free c-text c-bytes c-errno c-error
+    pointer-offset c-load-pointer
+]
+
+bind c-malloc "malloc" (size size) -> ptr
+bind c-free-raw "free" (address ptr) -> none
+bind c-strerror "strerror" (code int) -> text
+
+; One argument kind: the type values of that kind carry in Maindo, or
+; nothing when the word names no kind.
+fun foreign-argument kind String {
+    if (
+        one-of kind [
+            "int" "i32" "uint" "u32" "mode" "flag"
+            "long" "i64" "off" "ssize" "time"
+            "size" "u64" "ulong" "ptr" "pointer" "double"
+        ]
+    ) { make-type "Number" [] } else {
+        if (one-of kind ["cstr" "string" "bytes"]) { make-type "String" [] } \
+            else { nothing }
+    }
+}
+
+fun foreign-result kind String {
+    if (one-of kind ["none" "void"]) { make-type "Nothing" [] } else {
+        if (one-of kind ["text" "cstr" "owned" "owned-string"]) {
+            make-type "Union" [
+                (make-type "String" []) (make-type "Nothing" [])
+            ]
+        } else {
+            if (
+                one-of kind [
+                    "int" "i32" "uint" "u32" "mode" "flag" "long" "i64" "off" "ssize" "time"
+                    "size" "u64" "ulong" "ptr" "pointer" "double"
+                ]
+            ) { make-type "Number" [] } else { nothing }
+        }
+    }
+}
+; bind name spec (parameter kind ...) -> result
+; Declares the Maindo function. The spec is the C symbol, or a list of the
+; shared library and the symbol.
+command bind forms... {
+    when (not (== (length forms) 5)) {
+        ^ fail \
+            "bind expects a name, a symbol, (parameter kind ...), -> and a result kind"
+    }
+    name := forms.0
+    when (not (== (syntax-kind name) "symbol")) {
+        ^ fail "bind names a function symbol"
+    }
+    spec    := forms.1
+    library := ""
+    symbol  := ""
+    when (== (syntax-kind spec) "string") { symbol @= syntax-atom-text spec }
+    when (== (syntax-kind spec) "list") {
+        when (not (== (length spec) 3)) {
+            ^ fail "bind's symbol is text or (library symbol)"
+        }
+        when (not (and (== (syntax-kind spec.1) "string") (== (syntax-kind spec.2) "string"))) {
+            ^ fail "bind expects literal library and symbol text"
+        }
+        library @= syntax-atom-text spec.1
+        symbol @= syntax-atom-text spec.2
+    }
+    when (== symbol "") { ^ fail "bind needs the C symbol" }
+    declared := forms.2
+    when (not (== (syntax-kind declared) "list")) {
+        ^ fail "bind expects its parameters as (name kind ...)"
+    }
+    when (not (== (number-remainder (length declared) 2) 0)) {
+        ^ fail "bind expects a kind after each parameter name"
+    }
+    result := syntax-atom-text forms.4
+    when (not (== (syntax-atom-text forms.3) "->")) {
+        ^ fail "bind expects -> before the result kind"
+    }
+    when (== (foreign-result result) nothing) {
+        ^ fail (concat-text ["unknown foreign result kind: " result])
+    }
+
+    parameters := []
+    arguments  := []
+    kinds      := []
+    index      := 0
+    while (< index (length declared)) {
+        parameter := declared.(index)
+        when (not (== (syntax-kind parameter) "symbol")) {
+            ^ fail "bind parameters are bare symbols"
+        }
+        kind := syntax-atom-text declared.(number-add index 1)
+        when (== (foreign-argument kind) nothing) {
+            ^ fail (concat-text ["unknown foreign argument kind: " kind])
+        }
+        parameters @= append (move parameters) \
+            (syntax-annotate parameter (foreign-argument kind))
+        arguments @= append (move arguments) parameter
+        kinds @= append (move kinds) kind
+        index @= number-add index 2
+    }
+    signature := concat-text [(join-with (move kinds) ",") "->" result]
+    body      := syntax-annotate \
+        `(maindo.Core.ffi-call ~library ~symbol ~signature ~@arguments) \
+        (foreign-result result)
+    `(fun ~name ~@parameters ~body)
+}
+
+; (with-buffer name size block) gives the block a C buffer of size bytes,
+; named by the binding, and frees the buffer when the block ends, including
+; when it raises. The block runs as a function and supplies the result.
+command with-buffer name size block {
+    when (not (== (syntax-kind name) "symbol")) {
+        ^ fail "with-buffer expects a name"
+    }
+    when (not (== (syntax-kind block) "list")) {
+        ^ fail "with-buffer expects a block"
+    }
+    when (not (== (syntax-atom-text block.0) "do")) {
+        ^ fail "with-buffer expects a block"
+    }
+    buffer  := fresh-name `buffer
+    result  := fresh-name `result
+    failure := fresh-name `failure
+    `(
+        do ($bind ~buffer (maindo.Ffi.c-alloc ~size)) (
+            $bind ~result (
+                maindo.Errors.try ((lambda ~name ~block) ~buffer) catch ~failure (
+                    do (maindo.Ffi.c-free ~buffer) (maindo.Errors.raise ~failure)
+                )
+            )
+        ) (maindo.Ffi.c-free ~buffer) ~result
+    )
+}
+
+; C buffers are numbers: addresses the program passes back to foreign calls.
+; The Ffi layer keeps their lifetime in the with-buffer form, so no raw
+; address outlives the call that needs it.
+
+fun c-alloc size Number -> Number {
+    bytes := c-malloc (if (< size 1) 1 else size)
+    when (== bytes 0) { ^ fail "out of memory" }
+    bytes
+}
+
+fun c-free address Number { c-free-raw address }
+
+; The text a C string holds, or nothing for a null pointer.
+fun c-text address Number -> (| String Nothing) { ffi-text address }
+
+; The text held by the first size bytes at an address, exactly those bytes.
+fun c-bytes address Number size Number -> (| String Nothing) {
+    when (< size 0) { ^ fail "c-bytes expects a non-negative length" }
+    ffi-bytes address size
+}
+
+; The offset of a C buffer as an address the calls accept.
+fun pointer-offset address Number offset Number -> Number {
+    number-add address offset
+}
+
+; Read a pointer written through a C output parameter.
+fun c-load-pointer address Int -> Int { ffi-load-pointer address }
+
+; The error of the most recent C call on this thread.
+fun c-errno -> Int { (ffi-errno) }
+
+; A message for an error code: the C description, or a plain one when the
+; library offers none.
+fun c-error code Int -> String {
+    described := c-strerror code
+    if described described else \
+        (concat-text ["foreign error " (tostring code)])
+}

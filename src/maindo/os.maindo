@@ -1,0 +1,385 @@
+; Os: directories and files through the C library, bound with maindo.Ffi.
+;
+; The module offers whole-file operations, predicates over paths, and
+; stream records shaped like maindo.Io's streams (read yields a line, write
+; appends text) with close and flush added. Every binding goes through the
+; bind declaration; no intrinsic here knows about files.
+;
+; Streams buffer inside the C library, so reads and writes are batched by
+; the system, and errors on text written late surface at close or flush.
+; The with-input-file and with-output-file forms close their stream on
+; normal and raised exits from the block. An explicit return ends the
+; block and supplies the value of the scoped operation.
+;
+; The flag values below are the Linux ones, matching the platform this
+; library targets.
+
+export [
+    path-exists directory-exists file-exists
+    create-directory create-directories remove-directory
+    delete-file move-path file-size
+    read-file write-file append-file
+    open-input-file open-output-file open-append-file
+    close-file flush-file
+    with-input-file with-output-file with-append-file
+    directory-entries
+]
+
+bind c-access "access" (pathname cstr mode int) -> int
+bind c-mkdir "mkdir" (pathname cstr mode uint) -> int
+bind c-rmdir "rmdir" (pathname cstr) -> int
+bind c-unlink "unlink" (pathname cstr) -> int
+bind c-rename "rename" (from cstr to cstr) -> int
+bind c-fopen "fopen" (pathname cstr mode cstr) -> ptr
+bind c-fclose "fclose" (file ptr) -> int
+bind c-fseek "fseek" (file ptr offset long whence int) -> int
+bind c-ftell "ftell" (file ptr) -> long
+bind c-fread "fread" (buffer ptr item size count size file ptr) -> size
+bind c-fwrite "fwrite" (data bytes count size file ptr) -> size
+bind c-getline "getline" (line ptr capacity ptr file ptr) -> long
+bind c-memset "memset" (address ptr byte int count size) -> ptr
+bind c-fflush "fflush" (file ptr) -> int
+bind c-ferror "ferror" (file ptr) -> int
+bind c-feof "feof" (file ptr) -> int
+bind c-opendir "opendir" (pathname cstr) -> ptr
+bind c-readdir "readdir" (directory ptr) -> ptr
+bind c-closedir "closedir" (directory ptr) -> int
+
+; access(2) tests.
+exists-test := 0
+
+; fseek(3) position.
+seek-end := 2
+
+; The errno(3) values the wrappers answer differently.
+error-exists := 17
+error-entry  := 2
+
+; The mode mkdir(2) requests; the process umask still applies.
+directory-mode := 511
+
+; struct dirent's d_name on this platform: eight-byte d_ino and d_off, a
+; two-byte d_reclen and one d_type byte precede the name.
+directory-name-offset := 19
+
+; Buffer size for whole-file reads and the width of getline's output slots.
+read-size := 16384
+slot-size := 8
+
+; A failed C call reports with the reason the library gave.
+fun report-error operation String code Int -> Never {
+    fail (concat-text [operation ": " (c-error code)])
+}
+
+fun report-failure operation String -> Never {
+    report-error operation (c-errno)
+}
+
+fun path-exists path String -> Boolean { == (c-access path exists-test) 0 }
+
+; A trailing slash requires the final path component to be a directory.
+fun directory-exists path String -> Boolean {
+    and (not (== path "")) (path-exists (concat-text [path "/"]))
+}
+
+fun file-exists path String -> Boolean {
+    and (path-exists path) (not (directory-exists path))
+}
+
+; Create one directory: true when created, false when one already stood
+; there, and a raised error with the library's reason for anything else.
+fun create-directory path String -> Boolean {
+    when (== (c-mkdir path directory-mode) 0) { ^ true }
+    code := (c-errno)
+    when (and (== code error-exists) (directory-exists path)) { ^ false }
+    report-error (concat-text ["create directory " path]) code
+}
+
+; Create the directory and every missing parent, like mkdir -p. False when
+; the whole path already existed; a raised error when a parent is not a
+; directory.
+fun create-directories path String -> Boolean {
+    parts   := split-text path "/"
+    current := if (starts-with path "/") "/" else ""
+    created := false
+    index   := 0
+    while (< index (length parts)) {
+        part := parts.(index)
+        index @= number-add index 1
+        when (not (== part "")) {
+            current @= if (== current "/") (concat-text [current part]) else \
+                (if (== current "") part else (concat-text [current "/" part]))
+            status := c-mkdir current directory-mode
+            if (== status 0) { created @= true } else {
+                when (not (== (c-errno) error-exists)) {
+                    report-failure (concat-text ["create directory " current])
+                }
+                when (not (directory-exists current)) {
+                    fail (concat-text ["not a directory: " current])
+                }
+            }
+        }
+    }
+    created
+}
+
+; Remove an empty directory: false when it is already gone.
+fun remove-directory path String -> Boolean {
+    when (== (c-rmdir path) 0) { ^ true }
+    when (== (c-errno) error-entry) { ^ false }
+    report-failure (concat-text ["remove directory " path])
+}
+
+; Remove a file: false when it is already gone.
+fun delete-file path String -> Boolean {
+    when (== (c-unlink path) 0) { ^ true }
+    when (== (c-errno) error-entry) { ^ false }
+    report-failure (concat-text ["delete file " path])
+}
+
+fun move-path from-path String to-path String -> Boolean {
+    when (== (c-rename from-path to-path) 0) { ^ true }
+    report-failure (concat-text ["move " from-path " to " to-path])
+}
+
+; The byte size of a file, or nothing when it cannot be opened or measured.
+fun file-size path String -> (| Number Nothing) {
+    file := c-fopen path "re"
+    when (== file 0) { ^ nothing }
+    status := c-fseek file 0 seek-end
+    size := if (== status 0) (c-ftell file) else -1
+    c-fclose file
+    if (< size 0) nothing else size
+}
+
+; The whole file as bytes, read through the C library's own buffering.
+fun slurp file Number -> String {
+    with-buffer buffer read-size {
+        pieces := []
+        while true {
+            taken := c-fread buffer 1 read-size file
+            code  := (c-errno)
+            when (< 0 taken) {
+                pieces @= append (move pieces) (check-type (c-bytes buffer taken) String)
+            }
+            when (not (== (c-ferror file) 0)) { report-error "file read" code }
+            when (not (== (c-feof file) 0)) { ^ join-with (move pieces) "" }
+        }
+        ""
+    }
+}
+
+; The whole file: nothing when it cannot be opened. Any error after the
+; open closes the file before the report leaves.
+fun read-file path String -> (| String Nothing) {
+    file := c-fopen path "re"
+    when (== file 0) { ^ nothing }
+    contents := try { slurp file } catch failure {
+        c-fclose file, raise failure
+    }
+    when (== (c-fclose file) -1) { ^ nothing }
+    contents
+}
+
+fun write-chunk file Number path String text String -> Nothing {
+    when (and (not (== text "")) (not (== (c-fwrite text 1 file) 1))) {
+        report-failure (concat-text ["write " path])
+    }
+}
+
+; Replace the file's contents, or append to it. fclose reports what the
+; library's buffer could not deliver, so a full disk cannot go unnoticed.
+fun spill path String text String mode String -> Boolean {
+    file := c-fopen path mode
+    when (== file 0) { report-failure (concat-text ["open " path]) }
+    try { write-chunk file path text } catch failure {
+        c-fclose file, raise failure
+    }
+    when (== (c-fclose file) -1) {
+        report-failure (concat-text ["close " path])
+    }
+    true
+}
+
+fun write-file path String text String -> Boolean { spill path text "we" }
+fun append-file path String text String -> Boolean { spill path text "ae" }
+
+; getline owns the capacity calculation. Copy exactly its returned byte count
+; (including embedded nulls), then release its allocation on every path.
+fun stream-line file Number -> (| String Nothing) {
+    with-buffer slots (* 2 slot-size) {
+        c-memset slots 0 (* 2 slot-size)
+        taken   := c-getline slots (pointer-offset slots slot-size) file
+        code    := (c-errno)
+        address := c-load-pointer (check-type slots Int)
+        line    := try {
+            if (< taken 0) {
+                when (== (c-feof file) 0) {
+                    report-error "file stream read" code
+                }
+                nothing
+            } else {
+                bytes := if (== (c-bytes (pointer-offset address (- taken 1)) 1) "\n") \
+                    (- taken 1) else taken
+                c-bytes address bytes
+            }
+        } catch failure {
+            c-free address, raise failure
+        }
+        c-free address, line
+    }
+}
+
+; A readable file as a stream record: (read) gives the next line,
+; (close) releases the descriptor, and the record
+; carries the shape maindo.Io streams do.
+fun open-input-file path String {
+    file := c-fopen path "re"
+    when (== file 0) { report-failure (concat-text ["open " path]) }
+    live   := &+ true
+    record [
+        read  = (
+            check-type (
+                lambda {
+                    when (not (@ live)) { ^ fail "file stream is closed" }
+                    stream-line file
+                }
+            ) (-> (| String Nothing))
+        )
+        write = (
+            check-type
+                (lambda text String { fail "input file stream is read-only" })
+                (String -> Nothing)
+        )
+        flush = (check-type (lambda { nothing }) (-> Nothing))
+        close = (
+            check-type (
+                lambda {
+                    when (@ live) {
+                        live @= false
+                        when (== (c-fclose file) -1) {
+                            report-failure (concat-text ["close " path])
+                        }
+                    }
+                }
+            ) (-> Nothing)
+        )
+    ]
+}
+
+; A writable file as a stream record, created or appended as the mode says.
+fun open-writable path String mode String {
+    file := c-fopen path mode
+    when (== file 0) { report-failure (concat-text ["open " path]) }
+    live := &+ true
+    record [
+        read  = (
+            check-type (lambda { fail "output file stream is write-only" })
+                (-> (| String Nothing))
+        )
+        write = (
+            check-type (
+                lambda text String {
+                    when (not (@ live)) { ^ fail "file stream is closed" }
+                    write-chunk file path text
+                }
+            ) (String -> Nothing)
+        )
+        flush = (
+            check-type (
+                lambda {
+                    when (not (@ live)) { ^ fail "file stream is closed" }
+                    when (== (c-fflush file) -1) {
+                        report-failure (concat-text ["flush " path])
+                    }
+                }
+            ) (-> Nothing)
+        )
+        close = (
+            check-type (
+                lambda {
+                    when (@ live) {
+                        live @= false
+                        when (== (c-fclose file) -1) {
+                            report-failure (concat-text ["close " path])
+                        }
+                    }
+                }
+            ) (-> Nothing)
+        )
+    ]
+}
+
+fun open-output-file path String { open-writable path "we" }
+fun open-append-file path String { open-writable path "ae" }
+
+fun close-file file { (file.close) }
+fun flush-file file { (file.flush) }
+
+; (with-input-file name path block) reads the file through the named
+; stream and closes it however the block ends.
+command with-input-file name path block {
+    with-file-declaration name path block 'maindo.Os.open-input-file
+}
+
+command with-output-file name path block {
+    with-file-declaration name path block 'maindo.Os.open-output-file
+}
+
+command with-append-file name path block {
+    with-file-declaration name path block 'maindo.Os.open-append-file
+}
+
+; The declaration the with-...-file commands expand to.
+fun with-file-declaration name path block opener {
+    when (not (== (syntax-kind name) "symbol")) {
+        ^ fail "with-input-file expects a binding name"
+    }
+    when (not (== (syntax-kind block) "list")) {
+        ^ fail "with-input-file expects a block"
+    }
+    when (not (== (syntax-atom-text block.0) "do")) {
+        ^ fail "with-input-file expects a block"
+    }
+    file    := fresh-name `file
+    result  := fresh-name `result
+    failure := fresh-name `failure
+    closing := fresh-name `closing
+    `(
+        do ($bind ~file (~opener ~path)) (
+            $bind ~result (
+                maindo.Errors.try ((lambda ~name ~block) ~file) catch ~failure (
+                    do (
+                        maindo.Errors.try (do (maindo.Os.close-file ~file)) catch ~closing
+                            (do nothing)
+                    ) (maindo.Errors.raise ~failure)
+                )
+            )
+        ) (maindo.Os.close-file ~file) ~result
+    )
+}
+
+fun read-directory directory Number -> (List String) {
+    names := []
+    entry := c-readdir directory
+    while (not (== entry 0)) {
+        name := c-text (pointer-offset entry directory-name-offset)
+        when name {
+            when (not (or (== name ".") (== name ".."))) {
+                names @= append (move names) name
+            }
+        }
+        entry @= c-readdir directory
+    }
+    move names
+}
+
+; Leave out . and .., and return nothing when the directory cannot be opened.
+fun directory-entries path String -> (| (List String) Nothing) {
+    directory := c-opendir path
+    when (== directory 0) { ^ nothing }
+    names := try { read-directory directory } catch failure {
+        c-closedir directory, raise failure
+    }
+    c-closedir directory, move names
+}

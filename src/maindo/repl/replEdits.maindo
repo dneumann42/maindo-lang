@@ -1,3 +1,4 @@
+use maindo.Os as os
 use maindo.ReplEval import [remote-port]
 
 export [
@@ -24,10 +25,15 @@ fun module-path name String -> String {
     trim-line-ending reply.text
 }
 
+fun read-module-file path String -> String {
+    text := os.read-file path
+    if (is text String) text else (fail (concat-text ["cannot open source: " path]))
+}
+
 fun module-text path String -> String {
     when (== path "") { ^ "" }
     text := ""
-    try { text @= read-source-file path } catch error { nothing }
+    try { text @= read-module-file path } catch error { nothing }
     text
 }
 
@@ -163,7 +169,7 @@ fun save-changes staged (List StagedChange) -> SaveResult {
             report @= append report (interpolate "No file for module " module)
         } else {
             try {
-                text     := read-source-file path
+                text     := read-module-file path
                 existing := definitions text
                 ; Each change replaces the first definition with its key.
                 targets (List String) := []
@@ -214,6 +220,5 @@ fun save-changes staged (List StagedChange) -> SaveResult {
 }
 
 fun write-text path String text String -> Nothing {
-    output := open-file-stream path "w"
-    stream-write output text, nothing
+    os.write-file path text, nothing
 }

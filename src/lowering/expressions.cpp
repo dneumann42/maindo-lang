@@ -395,6 +395,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     }
     if (const auto *primitive = find_primitive(op))
     {
+        if (op == "ffi-call") return ffi_call(code, scope, p);
         if (primitive->arity < 0)
         {
             // Only list is variadic: its arguments are the list's items.

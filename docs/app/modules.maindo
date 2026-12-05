@@ -222,6 +222,150 @@ assert (== lines.0 \"Hello\")
     )
 
     (
+        Handbook.chapter "foreign-bindings" "Foreign bindings and the file system" (
+            Html.fragment {
+                p {
+                    "The ", code { "maindo.Ffi" }, " module, in the default prelude, "
+                    "declares C functions with ", code { "bind" }, ":"
+                }
+
+                Handbook.example \
+                    "require maindo
+
+bind c-getpid \"getpid\" () -> int
+assert (< 0 (c-getpid))
+"
+
+                p {
+                    code { "bind" }
+                    " names a Maindo function, the C symbol, the parameter kinds, and "
+                    "the result kind. Bindings use the 64-bit Linux ABI and require fixed-arity "
+                    "C functions. Maindo checks the arguments and emits a direct C-ABI call. "
+                    "Symbols resolve on first use; a function of a library the program does not "
+                    "link is bound with "
+                    code { "(library symbol)" }
+                    " and loaded on demand."
+                }
+
+                p {
+                    "Argument kinds: ", code { "int" }, ", ", code { "uint" }, ", "
+                    code { "long" }, ", ", code { "size" }, " for C integers; "
+                    code { "ptr" }
+                    " for a pointer as a number; ", code { "double" }
+                    " for floating point; ", code { "cstr" }, " converts a String to a "
+                    "null-terminated buffer and rejects embedded null bytes. The buffer is temporary. "
+                    code { "bytes" }
+                    " supplies that buffer together with its size, matching C's "
+                    "data-and-length pairs. Result kinds: ", code { "none" }, ", "
+                    code { "int" }, ", ", code { "uint" }, ", ", code { "long" }, ", "
+                    code { "size" }, ", ", code { "ptr" }, ", ", code { "double" }, ", "
+                    code { "text" }
+                    " which copies a returned char* into a String, and ", code { "owned" }
+                    " which copies it and then frees the original."
+                }
+
+                p {
+                    "Strings passed to C are temporary copies, and string results are copied "
+                    "into Maindo values. A pointer result follows the C function's ownership rules. "
+                    code { "c-alloc" }, ", ", code { "c-free" }, ", and "
+                    code { "with-buffer name size block" }
+                    " provide explicit buffers; the block form frees the buffer even when the "
+                    "block raises or returns early. ", code { "c-text" }, " and ", code { "c-bytes" }
+                    " read strings out of a buffer. ", code { "c-load-pointer" }
+                    " reads a pointer written through a C output parameter. ", code { "c-errno" }
+                    " returns the errno captured after the most recent foreign call on this thread, and "
+                    code { "c-error code" }
+                    " turns that number into the message the library gives."
+                }
+
+                Handbook.example \
+                    "require maindo
+
+bind pow [\"libm.so.6\" \"pow\"] (base double exponent double) -> double
+assert (== (pow 2 10) 1024)
+
+bind c-getcwd \"getcwd\" (buffer ptr size size) -> text
+cwd := with-buffer space 4096 { c-getcwd space 4096 }
+assert cwd
+"
+
+                Handbook.subheading "os-directories-and-files" \
+                    "Os: directories and files"
+
+                p {
+                    code { "maindo.Os" }
+                    " is written entirely with ", code { "bind" }, ": its directories, "
+                    "whole-file operations, and streams are C library calls through the same "
+                    "mechanism. Predicates such as ", code { "path-exists" }, ", "
+                    code { "directory-exists" }, ", and ", code { "file-exists" }
+                    " answer questions about paths. "
+                    code { "create-directory path" }
+                    " answers whether it made a new one and raises with the library's reason "
+                    "for other failures; ", code { "create-directories path" }
+                    " also makes the parents. Whole files move with "
+                    code { "read-file" }, ", ", code { "write-file" }, ", "
+                    code { "append-file" }, ", and ", code { "file-size" }, " over "
+                    "descriptors from ", code { "open" }, " and "
+                    code { "lseek" }, " calls."
+                }
+
+                Handbook.example \
+                    "require maindo
+use maindo.Os import [create-directory delete-file file-size
+                      path-exists read-file remove-directory
+                      write-file append-file]
+
+create-directory \"handbook-ffi\"
+write-file \"handbook-ffi/notes.txt\" \"bound\\n\"
+append-file \"handbook-ffi/notes.txt\" \"to libc\\n\"
+assert (== (file-size \"handbook-ffi/notes.txt\") 14)
+assert (== (read-file \"handbook-ffi/notes.txt\") \"bound\\nto libc\\n\")
+delete-file \"handbook-ffi/notes.txt\"
+remove-directory \"handbook-ffi\"
+assert (not (path-exists \"handbook-ffi\"))
+"
+
+                p {
+                    "File streams are ", code { "maindo.Io" }, " records with two "
+                    "operations added: ", code { "read" }, " yields the next line, "
+                    code { "write" }, " appends text, ", code { "flush" }, " pushes the "
+                    "buffer, and ", code { "close-file" }
+                    " releases the descriptor. Because writes live in the C library's buffer "
+                    "until they are flushed, ", code { "close-file" }, " reports what could "
+                    "not be delivered. The commands ", code { "with-input-file" }, ", "
+                    code { "with-output-file" }, ", and ", code { "with-append-file" }
+                    " close the stream however their block exits, so an error inside the "
+                    "block cannot leak the descriptor."
+                }
+
+                Handbook.example \
+                    "require maindo
+use maindo.Os import [with-output-file with-input-file
+                      delete-file remove-directory create-directory]
+
+create-directory \"handbook-ffi2\"
+with-output-file out \"handbook-ffi2/log.txt\" {
+    out.write \"alpha\\n\"
+    out.write \"beta\\n\"
+}
+lines := with-input-file input \"handbook-ffi2/log.txt\" {
+    collected := []
+    line := (input.read)
+    while line {
+        collected @= append (move collected) line
+        line @= (input.read)
+    }
+    collected
+}
+assert (== lines [\"alpha\" \"beta\"])
+delete-file \"handbook-ffi2/log.txt\"
+remove-directory \"handbook-ffi2\"
+"
+            }
+        )
+    )
+
+    (
         Handbook.chapter "bundled-modules" "Bundled modules" (
             Html.fragment {
                 p {
@@ -277,6 +421,19 @@ assert (== lines.0 \"Hello\")
                                 td { code { "maindo.Io" } }
                                 td {
                                     "Streams, interpolation, input, and output"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Ffi" } }
+                                td {
+                                    code { "bind" }, ", ", code { "with-buffer" },
+                                    ", and C calls and buffers"
+                                }
+                            }
+                            tr {
+                                td { code { "maindo.Os" } }
+                                td {
+                                    "Directories, whole files, and file streams"
                                 }
                             }
                             tr {
@@ -346,6 +503,11 @@ assert (== lines.0 \"Hello\")
                     a {
                         href = "#terminal"
                         "terminal styles and buffers"
+                    }
+                    ", "
+                    a {
+                        href = "#foreign-bindings"
+                        "foreign bindings and the file system"
                     }
                     ", and "
                     a {

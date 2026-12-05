@@ -372,6 +372,10 @@ private:
 
     Value primitive_call(Code &code, const Primitive &primitive, const std::vector<Value> &operands);
 
+    // Lowers (ffi-call library symbol signature arguments...) to a direct
+    // call with the C ABI the signature describes.
+    Value ffi_call(Code &code, Scope &scope, const std::vector<Node> &parts);
+
     void cleanup(Code &code, std::size_t depth);
 
     Value sequence(Code &code, Scope scope, const std::vector<Node> &parts, bool top,

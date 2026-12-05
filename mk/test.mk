@@ -15,6 +15,7 @@ test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	sh tests/ir_cli_test.sh "$(abspath $(TARGET))"
 	sh tests/cache_cli_test.sh "$(abspath $(TARGET))"
 	sh tests/runtime_memory_cli_test.sh "$(abspath $(TARGET))"
+	sh tests/ffi_cli_test.sh "$(abspath $(TARGET))"
 	python3 tests/repl_reload_test.py "$(abspath $(TARGET))"
 	./$(TARGET) -r tests/layout.maindo
 	./$(TARGET) -r tests/ui.maindo

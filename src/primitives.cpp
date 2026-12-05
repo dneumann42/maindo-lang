@@ -2,6 +2,7 @@
 #include "ui/layout.hpp"
 #include "diagnostics.hpp"
 #include "envs.hpp"
+#include "ffi.hpp"
 #include "eval_internal.hpp"
 #include "primitives.hpp"
 #include "runtime/http_repl.hpp"
@@ -9,6 +10,7 @@
 #include "utf8.hpp"
 
 #include <atomic>
+#include <cstring>
 #include <cwchar>
 #include <filesystem>
 #include <fstream>
@@ -17,7 +19,6 @@
 #include <set>
 #include <span>
 #include <sstream>
-#include <unistd.h>
 #include <unordered_set>
 
 namespace maindo
@@ -339,7 +340,6 @@ namespace
     X(RealPower, "real-power", 2, "Number Number -> Real") \
     X(Less, "<", 2, "Number Number -> Boolean") \
     X(NumberLessOrEqual, "number-less-or-equal", 2, "Number Number -> Boolean") \
-    X(InteractiveTerminal, "$interactive-terminal", 0, "-> Boolean") \
     X(CaptureOutput, "$capture-output", 2, "(-> Nothing) (String String -> (| String Nothing)) -> String") \
     X(TerminalSize, "terminal-size", 0, "-> (| (Record .height Int .width Int) Nothing)") \
     X(TerminalWait, "terminal-wait", 2, "Number Number -> Boolean") \
@@ -372,7 +372,12 @@ namespace
     X(UnsafeAs, "unsafe-as", 2, "") \
     X(PollHttpRepl, "repl-poll", 0, "-> Boolean") \
     X(ServeHttpRepl, "$serve-http-repl", 2, "Int (String -> Boolean) -> Int") \
-    X(RemoteHttpRepl, "$repl-remote-eval", 2, "Int String -> (Record .ok Boolean .text String)")
+    X(RemoteHttpRepl, "$repl-remote-eval", 2, "Int String -> (Record .ok Boolean .text String)") \
+    X(FfiCall, "ffi-call", -1, "") \
+    X(FfiText, "ffi-text", 1, "Number -> (| String Nothing)") \
+    X(FfiBytes, "ffi-bytes", 2, "Number Number -> (| String Nothing)") \
+    X(FfiErrno, "ffi-errno", 0, "-> Int") \
+    X(FfiLoadPointer, "ffi-load-pointer", 1, "Int -> Int")
 
 enum class Opcode : std::uint32_t
 {
@@ -961,7 +966,9 @@ void write_output(std::string_view text)
 Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
 {
     if (id >= std::size(primitive_table)) throw std::runtime_error("unknown primitive");
-    if (operands.size() != static_cast<std::size_t>(primitive_table[id].arity))
+    // A negative arity is reserved for forms that lower to their own code;
+    // list is intercepted earlier by both callers.
+    if (primitive_table[id].arity >= 0 && operands.size() != static_cast<std::size_t>(primitive_table[id].arity))
         throw std::runtime_error("wrong argument count for " + std::string(primitive_table[id].name));
     const PrimitiveArguments args{operands};
     const auto op = static_cast<Opcode>(id);
@@ -1516,8 +1523,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (op == Opcode::RealPower) return Real{std::pow(lhs, rhs)};
         throw std::runtime_error("unknown primitive");
     }
-    case Opcode::InteractiveTerminal:
-        return Boolean{isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)};
     case Opcode::CaptureOutput:
     {
         CapturedConsole console{{}, args[1], captured_output};
@@ -1686,6 +1691,41 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         node.offset = as<Node>(args[1]).offset;
         return node;
     }
+    case Opcode::FfiCall:
+        throw std::runtime_error("ffi-call needs literal library, symbol and signature text at the call");
+    case Opcode::FfiText:
+    {
+        const auto *address = args[0].get_if<Int>();
+        if (!address) throw std::runtime_error("ffi-text expects an address");
+        if (!address->value) return Nothing{};
+        return String{std::string(reinterpret_cast<const char *>(
+            static_cast<std::uintptr_t>(address->value)))};
+    }
+    case Opcode::FfiBytes:
+    {
+        const auto *address = args[0].get_if<Int>();
+        const auto *length = args[1].get_if<Int>();
+        if (!address || !length) throw std::runtime_error("ffi-bytes expects an address and a length");
+        if (length->value < 0) throw std::runtime_error("ffi-bytes expects a non-negative length");
+        if (!address->value)
+        {
+            if (length->value) throw std::runtime_error("ffi-bytes has no data at that address");
+            return String{""};
+        }
+        return String{std::string(reinterpret_cast<const char *>(
+            static_cast<std::uintptr_t>(address->value)), static_cast<std::size_t>(length->value))};
+    }
+    case Opcode::FfiLoadPointer:
+    {
+        const auto *address = args[0].get_if<Int>();
+        if (!address || !address->value) throw std::runtime_error("ffi-load-pointer needs a non-null address");
+        std::int64_t bits;
+        std::memcpy(&bits, reinterpret_cast<const void *>(static_cast<std::uintptr_t>(address->value)),
+                    sizeof(bits));
+        return Int{bits};
+    }
+    case Opcode::FfiErrno:
+        return Int{ffi_errno()};
     case Opcode::List:
         break;
     }
