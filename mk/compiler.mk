@@ -5,14 +5,15 @@ CLI_DIR := $(BUILD_DIR)/cli
 COMMANDS_DIR := $(BUILD_DIR)/commands
 
 SOURCES := $(sort $(shell find src -type f -name '*.cpp'))
-OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES))
+BUILTIN_OBJECTS := $(addprefix $(BUILD_DIR)/,builtin_base.o builtin_modules.o)
+OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES)) $(BUILTIN_OBJECTS)
 CLI_DRIVER_OBJECTS := $(addprefix $(BUILD_DIR)/,main.o cli_request.o)
 CORE_OBJECTS := $(filter-out $(CLI_DRIVER_OBJECTS),$(OBJECTS))
 PROGRAM_ENTRY := $(BUILD_DIR)/program_entry.o
 # Keep the native link and install lists in sync.
-NATIVE_RUNTIME := program_entry.o reader.o diagnostics.o primitives.o serialization.o \
+NATIVE_RUNTIME := program_entry.o reader.o builtin_base.o diagnostics.o primitives.o serialization.o \
   $(patsubst src/%.cpp,%.o,$(filter src/classes/% src/runtime/% src/typecheck/% src/ui/%,$(SOURCES)))
-NATIVE_EVAL := compiler.o native_int.o libraries.o \
+NATIVE_EVAL := compiler.o native_int.o libraries.o builtin_modules.o \
   $(patsubst src/%.cpp,%.o,$(filter src/jit/% src/lowering/%,$(SOURCES)))
 NATIVE_OBJECTS := $(NATIVE_RUNTIME) $(NATIVE_EVAL)
 RUNTIME_OBJECTS := $(addprefix $(BUILD_DIR)/,$(NATIVE_OBJECTS))
@@ -41,7 +42,9 @@ $(CLI_DIR)/entry.o: src/maindo/cli.maindo $(CLI_DIR)/compile
 	mv "$@.tmp" "$@"
 
 $(PROGRAM_ENTRY): tools/program_entry.cpp $(BUILD_FILES)
-$(OBJECTS): $(BUILD_DIR)/%.o: src/%.cpp $(BUILD_FILES)
+$(filter-out $(BUILTIN_OBJECTS),$(OBJECTS)): $(BUILD_DIR)/%.o: src/%.cpp $(BUILD_FILES)
+$(BUILTIN_OBJECTS): $(BUILD_DIR)/%.o: $(GENERATED_DIR)/%.cpp $(BUILD_FILES)
+$(BUILTIN_OBJECTS): CPPFLAGS += -Isrc
 
 $(PROGRAM_ENTRY) $(OBJECTS): | $(LLVM_DEPENDENCY)
 
@@ -64,23 +67,31 @@ $(BUILD_DIR)/jit/commands.o: CPPFLAGS += -DMAINDO_COMMAND_DIR='"$(abspath $(COMM
 $(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_JIT_OBJECT_ABI='"$(shell $(LLVM_CONFIG) --version)-$(shell $(LLVM_CONFIG) --host-target)"'
 $(BUILD_DIR)/lowering/commands.o: CPPFLAGS += -DMAINDO_SOURCE_HASH='"$(SOURCE_HASH)"'
 $(BUILD_DIR)/lowering/commands.o: $(SOURCE_FILES)
-$(BUILD_DIR)/libraries.o $(BUILD_DIR)/reader.o: CPPFLAGS += -I"$(abspath $(BUILD_DIR))"
-$(BUILD_DIR)/libraries.o: $(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc
-$(BUILD_DIR)/reader.o: $(BUILD_DIR)/builtin_base.inc
 
 STD_MODULES := src/maindo/cligen.maindo src/maindo/term.maindo
 BASE_MODULES := $(filter-out $(STD_MODULES) src/maindo/cli.maindo src/maindo/base.maindo,$(wildcard src/maindo/*.maindo))
 MODULE_DIRS := $(addprefix src/maindo/,layout ui repl)
 NESTED_MODULES := $(wildcard $(addsuffix /*.maindo,$(MODULE_DIRS)))
 
-$(BUILD_DIR)/builtin_modules.inc: $(BASE_MODULES) $(STD_MODULES) $(NESTED_MODULES) src/maindo $(MODULE_DIRS) $(BUILD_FILES)
-$(BUILD_DIR)/builtin_base.inc: src/maindo/base.maindo $(BUILD_FILES)
+$(GENERATED_DIR)/builtin_modules.cpp: $(BASE_MODULES) $(STD_MODULES) $(NESTED_MODULES) src/maindo $(MODULE_DIRS) $(BUILD_FILES)
+$(GENERATED_DIR)/builtin_base.cpp: src/maindo/base.maindo $(BUILD_FILES)
 
-$(BUILD_DIR)/builtin_modules.inc $(BUILD_DIR)/builtin_base.inc:
+# Translate the on-disk bytes into C++ string literals, retaining embedded NULs.
+$(GENERATED_DIR)/builtin_modules.cpp $(GENERATED_DIR)/builtin_base.cpp:
 	@mkdir -p "$(@D)"
-	@set -e; for file in $(filter %.maindo,$^); do \
-	  case ' $(STD_MODULES) ' in *" $$file "*) library=std;; *) library=maindo;; esac; \
-	  printf 'add_builtin("%s", "%s", {' "$$library" "$$file"; \
-	  od -An -v -tu1 "$$file" | awk '{ for (i = 1; i <= NF; i++) printf "%s,", $$i; print "" }'; \
-	  printf '});\n'; \
-	done > "$@"
+	@set -e; { \
+	  printf '%s\n' '#include "builtin_sources.hpp"' 'namespace maindo {' 'using namespace std::string_view_literals;'; \
+	  case '$(@F)' in \
+	    builtin_base.cpp) printf '%s\n' 'const BuiltinSource &builtin_base_source() {' 'static constexpr BuiltinSource sources[] = {';; \
+	    *) printf '%s\n' 'std::span<const BuiltinSource> builtin_module_sources() {' 'static constexpr BuiltinSource sources[] = {';; \
+	  esac; \
+	  for file in $(filter %.maindo,$^); do \
+	    case ' $(STD_MODULES) ' in *" $$file "*) library=std;; *) library=maindo;; esac; \
+	    printf '{"%s", "%s",\n""\n' "$$library" "$$file"; \
+	    od -An -v -to1 "$$file" | awk '{ printf "\""; for (i = 1; i <= NF; i++) printf "\\%s", $$i; print "\"" }'; \
+	    printf '""sv},\n'; \
+	  done; \
+	  printf '};\n'; \
+	  case '$(@F)' in builtin_base.cpp) printf 'return sources[0];\n';; *) printf 'return sources;\n';; esac; \
+	  printf '}\n}\n'; \
+	} > "$@.tmp"; mv "$@.tmp" "$@"

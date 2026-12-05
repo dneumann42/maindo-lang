@@ -6,6 +6,7 @@ DESTDIR ?=
 
 CACHE_DIR := .maindocache
 BUILD_DIR := $(CACHE_DIR)/build
+GENERATED_DIR := bin/generated
 TARGET := bin/maindo
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 # Standalone programs link these objects as a position-independent executable,
@@ -29,7 +30,7 @@ include mk/docs.mk
 all: $(TARGET) $(COMMANDS_DIR)/.ready
 
 clean:
-	$(RM) -r -- "$(BUILD_DIR)" "$(TARGET)" "$(DOCS_DIR)"
+	$(RM) -r -- "$(BUILD_DIR)" "$(GENERATED_DIR)" "$(TARGET)" "$(DOCS_DIR)"
 
 run: all
 	./$(TARGET)

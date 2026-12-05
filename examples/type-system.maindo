@@ -1,0 +1,185 @@
+; Run from the repository root with bin/maindo -r examples/type-system.maindo.
+; Read from top to bottom. Each assert checks the behavior described above it.
+
+echo "1. Inference and annotations"
+
+; The inferred classes of 40 and 2.0 are Int and Real, respectively.
+; Int and Real are both subtypes of Number.
+count := 40
+offset := 2.0
+assert (is count Int)
+assert (is offset Real)
+assert (is count Number)
+assert (is offset Number)
+assert (is count Object)
+
+; Write a class after a binding or parameter name, and after -> for a result.
+; Values must match the annotation. A (List Number) contains numeric elements.
+readings (List Number) := [40 42]
+fun first-reading values (List Number) -> Number {
+    values.0
+}
+first Number := first-reading readings
+assert (== first 40)
+; Uncomment this line to produce a compile-time type error.
+; invalid Number := "forty"
+
+echo "2. Unions and narrowing"
+
+; ReadingInput is an alias for the union of Number, String, and Nothing.
+; A value of any of these three classes is valid as input.
+class ReadingInput (| Number String Nothing)
+fun reading-label input ReadingInput -> String {
+    when (== input nothing) { ^ "missing" }
+    ; This branch narrows input to Number. The remaining case is String.
+    if (is input Number) (tostring input) else input
+}
+assert (== (reading-label 40) "40")
+assert (== (reading-label "pending") "pending")
+assert (== (reading-label nothing) "missing")
+
+; check-type returns the original value on a match and raises an error otherwise.
+fun require-reading input Object -> Number {
+    check-type input Number
+}
+assert (== (require-reading 40) 40)
+
+echo "3. Record fields and dot access"
+
+; Build a record from key = value entries. Bare keys here are symbols.
+; Fields may have different types. Use dot notation to access a field.
+raw := record [label = "outdoors", amount = 40]
+assert (is raw Record)
+assert (== raw.label "outdoors")
+assert (== raw.amount 40)
+
+; A parameterized Record gives the key class first and the value class second.
+units (Record String String) := record ["temperature" = "degrees"]
+assert (== units.("temperature") "degrees")
+
+echo "4. Struct declarations and constructors"
+
+; This declaration defines the Reading type and its constructor.
+; Constructor arguments must match the field annotations. Pass them by position or name.
+struct Reading label String amount Number
+outdoors := Reading "outdoors" 40
+indoors := Reading (amount = 42) (label = "indoors")
+assert (== outdoors.amount 40)
+assert (== indoors.label "indoors")
+assert (is outdoors Reading)
+assert (== (class-name (value-class outdoors)) "Reading")
+
+; Uncomment this line to produce a type error for the amount argument.
+; invalid-reading := Reading "outdoors" "cold"
+
+echo "5. Structural classes and field requirements"
+
+; HasAmount matches any value with a numeric amount field. Other fields are allowed.
+; Use record or Reading to build the value, then pass it to the same function.
+class HasAmount [amount Number]
+fun amount-of reading HasAmount -> Number {
+    reading.amount
+}
+assert (== (amount-of raw) 40)
+assert (== (amount-of indoors) 42)
+assert (is raw HasAmount)
+assert (is Reading HasAmount)
+assert (not (is (record [label = "pending"]) HasAmount))
+assert (not (is (record [amount = "cold"]) HasAmount))
+
+; Testing a value checks its fields. Testing Reading itself checks its declared fields.
+; A value matches an intersection (& A B) if it matches both A and B.
+class HasLabel [label String]
+class LabeledAmount (& HasLabel HasAmount)
+assert (is raw LabeledAmount)
+assert (is Reading LabeledAmount)
+assert (not (is (record [amount = 40]) LabeledAmount))
+
+echo "6. Generic methods and operation requirements"
+
+; A generic declaration specifies an operation name and signature. A method
+; defines the implementation for a given set of argument classes. Call the generic
+; as a function to dispatch to the most specific applicable method.
+; Self in this signature stands for the receiver type when checking a requirement.
+generic reading-text Self -> String
+method reading-text reading Reading -> String {
+    join-text (join-text reading.label " = ") (tostring reading.amount)
+}
+
+; Membership in DisplayableReading requires a numeric amount field and an
+; applicable reading-text method. The method above applies to Reading.
+class DisplayableReading [amount Number] reading-text
+fun display-reading reading DisplayableReading -> String {
+    reading-text reading
+}
+assert (supports indoors reading-text)
+assert (is Reading DisplayableReading)
+assert (== (display-reading indoors) "indoors = 42")
+; The fields of raw match Reading, so the same reading-text method applies.
+assert (is raw Reading)
+assert (is raw DisplayableReading)
+assert (== (display-reading raw) "outdoors = 40")
+assert (not (is (record [amount = 40]) DisplayableReading))
+
+; Methods can specialize more than one argument. Use the same syntax to extend
+; an existing generic such as +. The selected method depends on both arguments.
+method + reading Reading adjustment Number -> Reading {
+    Reading reading.label (+ reading.amount adjustment)
+}
+adjusted := + outdoors 2
+assert (== adjusted.amount 42)
+assert (== (+ 40 2) 42)
+
+echo "7. Explicit class values and inheritance"
+
+; This form builds class values and stores them in bindings. The square brackets
+; list base classes. The braces declare fields added by this class.
+base-reading := class BaseReading [] { amount Number }
+calibrated-reading := class CalibratedReading [base-reading] { correction Number }
+inherited-reading := class InheritedReading [base-reading] {}
+
+; Supply the fields in a record to construct a struct with the chosen class.
+; For a derived class, supply inherited fields alongside its own fields.
+baseline := struct base-reading (record [amount = 40])
+inherited := struct inherited-reading (record [amount = 40])
+calibrated := struct calibrated-reading (record [amount = 40, correction = 2])
+
+generic measure Object -> Object
+method measure base-reading self { self.amount }
+method measure calibrated-reading self { + self.amount self.correction }
+
+; Dispatch uses the base method for inherited and the override for calibrated.
+assert (== (measure baseline) 40)
+assert (== (measure inherited) 40)
+assert (== (measure calibrated) 42)
+assert (is calibrated HasAmount)
+
+; class-of returns the inferred class without evaluating the expression.
+; value-class evaluates the expression and returns the runtime class of its value.
+assert (== (class-name (class-of 42)) "Int")
+assert (== (value-class calibrated) calibrated-reading)
+assert (== (class-name calibrated-reading) "CalibratedReading")
+assert (== (class-capabilities calibrated-reading) [base-reading])
+
+echo "8. Runtime class creation and method registration"
+
+; make-class takes a name, a list of base classes, and a list of method entries.
+; A method-entry consists of a generic and its implementation function.
+; DynamicReading has no declared fields. check-type verifies the presence and
+; type of amount before the call to amount-of.
+dynamic-reading := make-class "DynamicReading" [] [
+    (method-entry measure #self { amount-of (check-type self HasAmount) })
+]
+dynamic-sample := struct dynamic-reading (record [amount = 40])
+
+; Pass the generic as a value to invoke the current runtime implementation.
+fun send-measure operation Generic reading {
+    operation reading
+}
+assert (== (send-measure measure dynamic-sample) 40)
+register-method dynamic-reading measure #self {
+    + (amount-of (check-type self HasAmount)) 2
+}
+assert (== (send-measure measure dynamic-sample) 42)
+
+echo "All type-system examples passed."

@@ -1,7 +1,377 @@
-fun factorial n Int -> Int {
-    if (< n 2) { 1 } else { ^ * n (factorial (- n 1)) }
+; Maindo language demo
+; Run with bin/maindo -r examples/demo.maindo
+; Optional stdin example:
+;   printf 'first\nsecond\n' | bin/maindo -r examples/demo.maindo -- --stdin
+; The assertions are executable examples. Each section prints its name.
+
+require std
+use maindo.Text as text
+use maindo.Text import [trim-text]
+import std.Cligen as cli
+import std.Cligen
+include a
+export [factorial typed-factorial version]
+
+echo "1. Forms, values, and bindings"
+
+; Newlines and commas separate forms. Parentheses delimit calls, including
+; zero-argument calls. A block evaluates to its final expression.
+amount := 40, amount @= + amount 2
+assert (== amount 42)
+assert (== { local := 40, + local 2 } 42)
+assert (== (do 40 41 42) 42)
+
+; Integer, real, Boolean, Nothing, Char, String, Symbol, and Tuple values.
+assert (is -40 Int)
+assert (is +2.5 Real)
+assert (is false Boolean)
+assert (is nothing Nothing)
+assert (is (char "é") Char)
+assert (is "é" String)
+assert (is (symbol "amount") Symbol)
+entry := ('amount = 42)
+assert (is entry Tuple)
+assert (== entry.1 42)
+assert (== "Answer: \(+ 40 2)\n" "Answer: 42\n")
+
+; Prefix arithmetic and comparisons. $ enables infix precedence and grouping.
+assert (== (- 50 8) (* 6 7))
+assert (== (/ 84 2) 42)
+assert (and (< 41 42) (> 43 42) (not false))
+assert (== ($ 2 + 5 * 8) 42)
+assert (== ($ (2 + 5) * 6) 42)
+assert \
+    (== (% 86 44) 42)
+
+echo "2. Lists, records, and text"
+
+values := [20, 21 22]
+assert (== values (list 20 21 22))
+assert (== (append values 23) [20 21 22 23])
+assert (== (length values) 3)
+index := 1
+assert (== values.(+ index 1) 22)
+
+sample := record [label = "Maindo", data = (record [amount = 40])]
+key := symbol "amount"
+sample.data.amount += 2
+assert (== sample.data.(key) 42)
+assert (== (eval (to-source sample)) sample)
+labels (Record String String) := record ["language" = "Maindo"]
+assert (== labels.("language") "Maindo")
+
+; String operations include Unicode character iteration and source serialization.
+assert (== (characters "aé") [(char "a") (char "é")])
+assert (== (number "42") 42)
+assert (== (number "invalid") nothing)
+assert (== (byte 65) "A")
+assert (== (join-text "Ma" "indo") "Maindo")
+assert (== (interpolate "Value: " 42) "Value: 42")
+assert (== (to-text "Maindo") "Maindo")
+assert (== (to-source "Maindo") "\"Maindo\"")
+
+echo "3. Control flow and errors"
+
+counter := 0
+while (< counter 3) { counter += 1 }
+when (== counter 3) { counter *= 14 }
+unless (== counter 42) { fail "unexpected counter" }
+assert (== (if false "first" else if true "second" else "third") "second")
+assert (== (if false "skipped") nothing)
+category := cond {
+    (< counter 0) = "negative"
+    (== counter 42) = "answer"
+    true = "other"
+}
+assert (== category "answer")
+assert (== (and false (fail "unreachable")) false)
+assert (== (or nothing "fallback" (fail "unreachable")) "fallback")
+counter -= 2
+counter /= 2
+assert (== counter 20)
+
+; raise accepts an arbitrary value. fail produces a runtime error with details.
+caught := try { raise ('invalid = 42) } catch error { error }
+assert (is caught Tuple)
+assert (== (check-type caught Tuple).1 42)
+message := try { fail "missing input" } catch error { error }
+assert (== message "missing input")
+assert (error-details message)
+bounds := try { [1 2].5 } catch error { error }
+assert (== bounds "list index 5 out of range (size 2)")
+
+echo "4. Functions, closures, and argument binding"
+
+fun typed-factorial n Int -> Int {
+    if (< n 2) 1 else { ^ * n (typed-factorial (- n 1)) }
+}
+assert (== (typed-factorial 5) 120)
+
+; Defaults can reference earlier parameters. Named arguments can be reordered.
+fun price base Number (fee = 2) (total = (+ base fee)) {
+    when (< base 0) { return nothing }
+    total
+}
+assert (== (price 40) 42)
+assert (== (price (fee = 3) (base = 39)) 42)
+assert (== (price -1) nothing)
+
+fun sum values... Int -> Int {
+    total := 0
+    for value (items values) { total += value }
+    total
+}
+assert (== (sum 10 12 20) 42)
+
+; lambda and # both create functions. The returned closure retains its scope.
+fun make-adder amount { lambda value { + amount value } }
+add-two := make-adder 2
+fun apply operation (Number -> Number) value Number -> Number { operation value }
+assert (== (apply add-two 40) 42)
+add := #a { #b { + a b } }
+assert (== ((add 40) 2) 42)
+zero-arguments := #{ 42 }
+assert (== (zero-arguments) 42)
+
+echo "5. Type expressions, checks, and casts"
+
+class Input (| Number String Nothing)
+fun display input Input -> String {
+    when (== input nothing) { ^ "missing" }
+    if (is input Number) (tostring input) else input
+}
+assert (== (display 42) "42")
+assert (== (display "text") "text")
+assert (== (display nothing) "missing")
+
+fun first-reading readings (List Number) -> Number { readings.0 }
+readings (List Number) := [42 43]
+assert (== (first-reading readings) 42)
+assert (== (class-name (class-of 42)) "Int")
+assert (== (as 42.0 Int) 42)
+assert (== (unsafe-as "42" Number) 42)
+assert (== (check-type 42 Number) 42)
+assert (is 42 Object)
+assert (is [] (List Never))
+
+echo "6. Structs, structural classes, and generic dispatch"
+
+; See type-system.maindo for a longer walkthrough of these declarations.
+struct Reading label String amount Number
+class HasAmount [amount Number]
+class HasLabel [label String]
+class LabeledAmount (& HasLabel HasAmount)
+
+reading := Reading "sensor" (amount = 40)
+raw := record [label = "sensor", amount = 42]
+assert (is reading Reading)
+assert (is raw LabeledAmount)
+assert (is Reading HasAmount)
+assert (== (class-name (value-class reading)) "Reading")
+
+generic reading-text Self -> String
+method reading-text reading Reading { "\(reading.label) = \(reading.amount)" }
+class DisplayableReading [amount Number] reading-text
+fun describe reading DisplayableReading -> String { reading-text reading }
+assert (supports reading reading-text)
+assert (== (describe raw) "sensor = 42")
+
+; Dispatch can specialize on multiple arguments, including parameterized classes.
+generic combine Object Object -> Object
+method combine left Object right Object { nothing }
+method combine left Number right Number { + left right }
+method combine left (List Number) right Number { + left.0 right }
+assert (== (combine true false) nothing)
+assert (== (combine 40 2) 42)
+assert (== (combine [40] 2) 42)
+method + reading Reading delta Number -> Reading {
+    Reading reading.label (+ reading.amount delta)
+}
+assert (== (+ reading 2).amount 42)
+
+; Explicit class values provide base classes, inherited fields, and overrides.
+base-reading := class BaseReading [] { amount Number }
+adjusted-reading := class AdjustedReading [base-reading] { offset Number }
+generic measure Object -> Object
+method measure base-reading self { self.amount }
+method measure adjusted-reading self { + self.amount self.offset }
+basic := struct base-reading (record [amount = 40])
+adjusted := struct adjusted-reading (record [amount = 40, offset = 2])
+assert (== (measure basic) 40)
+assert (== (measure adjusted) 42)
+assert (== (value-class adjusted) adjusted-reading)
+assert (== (class-capabilities adjusted-reading) [base-reading])
+inherited-reading := class InheritedReading [base-reading] {}
+inherited := struct inherited-reading (record [amount = 42])
+assert (== (measure inherited) 42)
+
+dynamic-class := make-class "DynamicReading" [] [(method-entry measure #self { 40 })]
+dynamic-reading := struct dynamic-class (record [])
+fun send operation Generic argument { operation argument }
+assert (== (send measure dynamic-reading) 40)
+register-method dynamic-class measure #self { 42 }
+assert (== (send measure dynamic-reading) 42)
+
+echo "7. Iterators and program arguments"
+
+; An iterator is a callable that returns nothing at exhaustion.
+next := range 0 4
+assert (== (next) 0)
+assert (== (into-list next) [1 2 3])
+assert (== (into-list next) [])
+assert (== (into-list (items [false 0 ""])) [false 0 ""])
+collected := []
+for value (range 40 43) { collected @= append collected value }
+assert (== collected [40 41 42])
+fun one-shot value {
+    pending := shared true
+    #{
+        unless (@ pending) { ^ nothing }
+        pending @= false
+        value
+    }
+}
+assert (== (into-list (one-shot 42)) [42])
+assert (== (into-list (args)) (program-arguments))
+
+echo "8. Borrowed, shared, weak, and unique references"
+
+number-cell Number := 40
+borrow := & number-cell
+borrow @= 41
+number-cell @= 42
+assert (== (@ borrow) 42)
+
+owner := &+ 40
+alias := owner
+observer &!Number := &! owner
+alias @= 42
+assert (== (@ owner) 42)
+owner @@= nothing
+held := lock observer
+unless held { fail "expected a live shared reference" }
+assert (== (@ held) 42)
+held @@= nothing
+alias @@= nothing
+assert (== (lock observer) nothing)
+
+original := &^ 42
+transferred := move original
+assert (== original nothing)
+assert (== (@ transferred) 42)
+transferred @@= nothing
+
+echo "9. Commands, reader extensions, and evaluation"
+
+; Commands run at compile time. Quasiquotation inserts syntax with ~ and ~@.
+command when-not condition body { `(when (not ~condition) ~body) }
+command add-forms forms... { `(+ ~@forms) }
+command replace-head form { `(+ ~@(block-forms form)) }
+command define-here name value { `(~name := ~value) }
+command doubled-once expression {
+    temporary := fresh-name 'temporary
+    `{ ~temporary := ~expression, + ~temporary ~temporary }
 }
 
-add := #a { #b { + a b } }
+define-here answer 40
+when-not false { answer @= add-forms answer 2 }
+assert (== answer 42)
+assert (== (replace-head (- 40 2)) 42)
+visits := 0
+assert (== (doubled-once { visits += 1, 21 }) 42)
+assert (== visits 1)
 
-echo $ 1 + 3
+postfix-command plus-by left right { `(+ ~left ~right) }
+assert (== (40 plus-by + 1 1) 42)
+reader-command "!" expression doubled-once
+assert (== (! + 20 1) 42)
+fun decimal-join left Number right Number { + (* left 10) right }
+register-binary-operator "++" 35 decimal-join
+assert (== ($ 1 + 2 ++ 3 * 4) 33)
+
+; Quote preserves syntax. read parses source. eval executes syntax or source.
+base := 40
+quoted := '(+ base 2)
+assert (== quoted (quote (+ base 2)))
+assert (== (eval quoted) 42)
+assert (== (eval (read "(+ base 2)")) 42)
+assert (== (eval "(+ base 2)") 42)
+assert (== (eval (list '+ base 2)) 42)
+environment := (make-environment)
+environment-define environment "base" 41
+assert (== (eval "+ base 1" environment) 42)
+eval "base @= + base 1" environment
+assert (== (eval "base" environment) 42)
+assert (== base 40)
+fun local-eval base Number { eval "+ base 2" }
+assert (== (local-eval 40) 42)
+callback := check-type (eval "#value { + value 2 }") (Number -> Object)
+assert (== (callback 40) 42)
+
+echo "10. Modules and library imports"
+
+; require loads a library. use supports qualification, aliases, and selected
+; imports. import also makes the module's exported names available unqualified.
+assert (== (text.trim-text "  Maindo  ") "Maindo")
+assert (== (trim-text "  Maindo  ") "Maindo")
+
+; A module expression produces a record of its current exports.
+module-value := check-type (eval "text") Record
+trim-export := check-type module-value.trim-text (String -> Object)
+assert (== (trim-export "  Maindo  ") "Maindo")
+
+; include a imports the public factorial and version bindings from a.maindo.
+; The export list re-exports both bindings alongside the local typed-factorial.
+assert (== (factorial 5) (typed-factorial 5))
+assert (is version String)
+
+echo "11. Streams, command lines, and subprocesses"
+
+; Use a string stream for deterministic reads, writes, and end-of-input.
+buffer := open-string-stream "first\n"
+stream-write buffer "second\n"
+assert (== (stream-read buffer) "first")
+assert (== (buffer.read) "second")
+assert (== (stream-read buffer) nothing)
+
+custom := stream #{ "ready" } #line { write line }
+assert (== (stream-read custom) "ready")
+operations := string-stream-operations "raw\n"
+read-string := operations.0
+assert (== (read-string) "raw")
+
+; The optional stdin example reads two lines and checks end-of-input.
+arguments := (program-arguments)
+when (and (> (length arguments) 0) (== arguments.0 "--stdin")) {
+    first-line := (read-line)
+    second-line := stream-read stdin
+    assert (== first-line "first")
+    assert (== second-line "second")
+    assert (== (read-line) nothing)
+    stream-write stdout "Standard input example passed.\n"
+}
+
+; File streams accept "r", "w", or "a". Use the system null device on Linux.
+file-output := open-file-stream "/dev/null" "w"
+file-output.write "discarded\n"
+file-output @= nothing
+file-input := open-file-stream "/dev/null" "r"
+assert (== (stream-read file-input) nothing)
+file-input @= nothing
+
+parser := command-line {
+    flag "verbose" ["--verbose" "-v"] "Print progress"
+    option "output" ["--output" "-o"] "FILE" "Output file"
+    operand "input" "PATH" "Input file"
+}
+parsed := cli.parse-args parser ["-v" "-o" "result.txt" "input.txt" "--" "--extra"]
+assert parsed.values.verbose
+assert (== parsed.values.output "result.txt")
+assert (== parsed.values.input "input.txt")
+assert (== parsed.rest ["--extra"])
+assert (cli.parse-args parser ["--help"]).values.help
+
+; exec runs a program with separate arguments and captures its stdout.
+assert (== (exec { printf "%s" "Maindo" }) "Maindo")
+assert (== (exec-words ["printf" "%s" "42"]) "42")
+write "All ", print "language demo sections", echo " passed."

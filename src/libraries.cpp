@@ -1,5 +1,6 @@
 #include "libraries.hpp"
 
+#include "builtin_sources.hpp"
 #include "reader.hpp"
 #include "runtime.hpp"
 
@@ -393,16 +394,17 @@ const std::vector<SourceModule> &builtin_modules()
 {
     static const auto modules = [] {
         SourceLibrary library;
-        auto add_builtin = [&](const char *name, const char *filename, std::initializer_list<unsigned char> bytes)
+        const auto add_builtin = [&](const BuiltinSource &source)
         {
-            const fs::path path(filename);
-            std::string text(bytes.begin(), bytes.end());
-            const auto document = std::string("<builtin>/") + name + "/" + path.filename().string();
+            const fs::path path(source.filename);
+            const std::string name(source.library);
+            const auto document = "<builtin>/" + name + "/" + path.filename().string();
             library.modules.push_back({name, capital_name(path.stem().string()),
-                                       Read(text, document), {document, std::move(text)}});
+                                       Read(source.text, document), {document, std::string(source.text)}});
         };
-#include "builtin_base.inc"
-#include "builtin_modules.inc"
+        add_builtin(builtin_base_source());
+        for (const auto &source : builtin_module_sources())
+            add_builtin(source);
         read_imported_postfix(library, false);
         return std::move(library.modules);
     }();
