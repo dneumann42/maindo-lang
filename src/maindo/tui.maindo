@@ -6,7 +6,7 @@ use maindo.Term import [
 use maindo.Ui as view-ui
 use maindo.Ui import [
     ui Ui Mounted Input Caret driver-viewport measure-text present next-input \
-        UiDriver WidgetLike View
+        UiDriver WidgetLike Widget View
 ]
 use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
@@ -14,7 +14,7 @@ use maindo.LayoutResolve import [smaller larger]
 
 export [
     TerminalTheme default-terminal-theme TerminalDriver terminal-driver \
-        draw step run run-terminal \
+        app view AppState draw step run run-terminal \
         with-terminal-driver decode-input present-row
 ]
 
@@ -455,6 +455,19 @@ fun run-terminal view View (quit-key String = "ctrl-c") \
             #driver { view-ui.run driver (ui) view quit-key reuse-hover } \
             base-style
     }
+
+generic view Self -> Widget
+class AppState view
+
+; Construct the state once and dispatch its view method on every redraw.
+; Additional arguments are passed to run-terminal.
+command app state-class options... {
+    state := fresh-name 'app-state
+    `{
+        $bind ~(syntax-annotate state AppState) (~state-class)
+        maindo.Tui.run-terminal #{ maindo.Tui.view ~state } ~@options
+    }
+}
 
 ; Compatibility with callers that used the terminal module's driver loop.
 fun draw driver UiDriver app Ui view WidgetLike -> Mounted {
