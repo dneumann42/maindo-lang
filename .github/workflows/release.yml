@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,8 +17,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
+      - name: Select release tag
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -20,8 +37,10 @@ jobs:
       - name: Build and test
         run: make -j2 CXX=g++-14 test
       - name: Package compiler and program linker inputs
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          package="maindo-${GITHUB_REF_NAME}-linux-x86_64"
+          package="maindo-${RELEASE_TAG}-linux-x86_64"
           mkdir -p dist
           make CXX=g++-14 install PREFIX="/$package" DESTDIR="$RUNNER_TEMP/maindo-stage"
           install -m 644 README.md "$RUNNER_TEMP/maindo-stage/$package/"
@@ -69,6 +88,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.build.outputs.tag }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -76,6 +96,6 @@ jobs:
           path: dist/
       - name: Publish GitHub release
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          gh release create "$RELEASE_TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Maindo ${GITHUB_REF_NAME#v}" --generate-notes
+            --title "Maindo ${RELEASE_TAG#v}" --generate-notes
