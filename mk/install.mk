@@ -20,7 +20,7 @@ install: $(TARGET) $(runtime_archive) $(eval_archive)
 	install -m 644 "$(runtime_archive)" "$(eval_archive)" "$(DESTDIR)$(PREFIX)/lib/maindo/"
 	install -m 644 $(PROGRAM_LLVM_LIBRARIES) "$(DESTDIR)$(PREFIX)/lib/maindo/llvm"
 	@set -e; for source in src/maindo/base.maindo $(BASE_MODULES) $(STD_MODULES) $(NESTED_MODULES); do \
-	  install -D -m 644 "$$source" "$(DESTDIR)$(PREFIX)/lib/maindo/stdlib/${source#src/maindo/}"; \
+	  install -D -m 644 "$$source" "$(DESTDIR)$(PREFIX)/lib/maindo/stdlib/$${source#src/maindo/}"; \
 	done
 	install -D -m 644 src/value_abi.hpp "$(DESTDIR)$(PREFIX)/include/maindo/value_abi.hpp"
 	install -D -m 644 README.md "$(DESTDIR)$(PREFIX)/share/maindo/README.md"
