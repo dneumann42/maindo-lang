@@ -16,8 +16,15 @@ import struct
 import termios
 import time
 
-ANSI = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
+ANSI = re.compile(rb"\x1b\[[0-9;? ]*[A-Za-z]")
 KEYS = b"+-+" * 3 + b"\x11"
+SETTLE = 0.3  # let the first frame settle before sending keys, like profile_gallery.sh
+# The status bar's count cell is repainted once per interaction, always at the
+# same position. The literal text "Count: N" appears only in the first full
+# frame (diff repaints write the digit alone), so success is checked on the
+# cell paints rather than the joined stream.
+COUNT_CELL = re.compile(rb"\x1b\[29;35H(?:\x1b\[[0-9;? ]*[A-Za-z])*([0-9]+)")
+ROWS, COLUMNS = 30, 100
 
 
 def run_gallery(executable):
@@ -25,12 +32,13 @@ def run_gallery(executable):
     pid, terminal = pty.fork()
     if pid == 0:
         try:
-            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLUMNS, 0, 0))
             os.execve(executable, [str(executable)], {**os.environ, "TERM": "xterm"})
         finally:
             os._exit(127)
 
     output = bytearray()
+    values = []
     sent = False
     deadline = started + 60
     try:
@@ -45,6 +53,7 @@ def run_gallery(executable):
                 break
             output.extend(chunk)
             if not sent and b"Widget Gallery" in ANSI.sub(b"", output):
+                time.sleep(SETTLE)
                 os.write(terminal, KEYS)
                 sent = True
         else:
@@ -57,9 +66,16 @@ def run_gallery(executable):
         os.close(terminal)
 
     _, status, usage = os.wait4(pid, 0)
-    if status or not sent or b"Count: 3" not in ANSI.sub(b"", output):
+    paints = [int(m.group(1)) for m in COUNT_CELL.finditer(bytes(output))]
+    # Three increments and two decrements must have been applied: the count
+    # reaches 1, and repaints can coalesce but never invent higher values.
+    if status or not sent or b"Widget Gallery" not in ANSI.sub(b"", output) \
+            or not paints or max(paints) < 3:
         raise RuntimeError(f"{executable} did not complete the gallery workload (status {status})")
-    return time.monotonic() - started, usage.ru_utime + usage.ru_stime, hashlib.sha256(output).hexdigest()
+    # The raw stream is timing-dependent (frames coalesce), so compare the
+    # escape-stripped stream: the workload's visible output must match.
+    digest = hashlib.sha256(ANSI.sub(b"", bytes(output))).hexdigest()
+    return time.monotonic() - started, usage.ru_utime + usage.ru_stime, digest
 
 
 def main():

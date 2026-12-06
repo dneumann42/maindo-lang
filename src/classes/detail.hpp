@@ -25,5 +25,11 @@ inline bool field_record(const Type &type)
 bool conforms(const Type &actual, const GenericRef &generic, const TypeScope &scope,
               const Object *value = nullptr);
 
+// Whether a generic's method choice depends only on the runtime classes of
+// its arguments, never on the values inside them. Structural classes with
+// annotated fields, borrows, and value-inspecting checks make a generic
+// unstable, so its dispatch result cannot be cached by class identity.
+bool generic_class_stable(const GenericRef &generic);
+
 extern thread_local std::uint64_t unstable_checks;
 }

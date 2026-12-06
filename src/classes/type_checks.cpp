@@ -1,4 +1,5 @@
 #include "detail.hpp"
+#include "methods.hpp"
 
 namespace maindo
 {
@@ -22,6 +23,70 @@ struct FieldProof
     std::uint64_t generation = 0;
 };
 thread_local std::array<FieldProof, 4096> field_proofs;
+}
+
+namespace
+{
+// Whether has_type(value, type) depends only on the runtime class of value.
+// Mirrors the branches of has_type above; anything that inspects a value's
+// contents (structural fields, elements, borrows, callable signatures) or
+// resolves a name through a mutable alias chain is not class-determined.
+bool class_determined(const Type &type, std::vector<std::string_view> &resolving)
+{
+    if (type.name == "Object") return type.subclass.empty();
+    if (type.name == "Never") return true;
+    if (!type.subclass.empty())
+    {
+        if (type.name == "Union" || type.name == "Intersection")
+            return std::ranges::all_of(type.subclass, [&](const auto &member) {
+                return class_determined(member, resolving);
+            });
+        return false;
+    }
+    // A bare built-in value kind, decided by the value's object kind alone.
+    // Type and Symbol match on their contents, so they keep their branches.
+    for (const auto &[name, kind] : builtin_types)
+        if (type.name == name)
+            return !kind.empty() && type.name != "Type" && type.name != "Symbol";
+    const auto check = builtin_check(type.name);
+    if (check == BuiltinCheck::Int || check == BuiltinCheck::Real || check == BuiltinCheck::Number ||
+        check == BuiltinCheck::Char || check == BuiltinCheck::Boolean || check == BuiltinCheck::Nothing)
+        return builtin_check_unshadowed(check);
+    if (type.name == "List" || type.name == "Record" || type.name == "Function" ||
+        type.name == "Callable" || type.name == "Type" || type.name == "Symbol" ||
+        is_reference_type(type.name))
+        return true;  // Parameterless containers accept by value kind only.
+    // A parameterized structural requirement is decided by the checker, not
+    // by the value's class.
+    if (type.name.starts_with('$') || type.name.starts_with('.')) return false;
+    if (std::ranges::find(resolving, type.name) != resolving.end()) return false;
+    if (const auto *definition = named_type(type.name))
+    {
+        resolving.push_back(type.name);
+        const bool stable = class_determined(*definition, resolving);
+        resolving.pop_back();
+        return stable;
+    }
+    const auto klass = declared_class(type.name);
+    if (!klass) return false;
+    // Struct values match their own classes by identity; plain records never
+    // reach the class fast path (the call site excludes them) and every other
+    // value kind fails on its kind. Capability requirements instead resolve
+    // other generics' methods, whose checks can inspect a struct's fields.
+    if (!klass->requirements.empty()) return false;
+    for (const auto &capability : klass->capabilities)
+    {
+        if (is_symbol_type({capability->name, {}}, runtime_types())) return false;
+        if (std::ranges::find(resolving, capability->name) == resolving.end())
+        {
+            resolving.push_back(capability->name);
+            const bool stable = class_determined({capability->name, {}}, resolving);
+            resolving.pop_back();
+            if (!stable) return false;
+        }
+    }
+    return true;
+}
 }
 
 bool has_type(const Object &value, const Type &type)
@@ -129,6 +194,11 @@ bool has_type(const Object &value, const Type &type)
             })));
     }
     if (!type.subclass.empty()) return false;
+    if (const auto *instance = value.get_if<Struct>(); instance && named_ancestor(*instance->klass, type.name))
+        // A struct is an instance of its own class and its declared
+        // capabilities by identity; its field annotations were established
+        // when it was constructed.
+        return true;
     if (is_number(value) && named_ancestor(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {
@@ -187,5 +257,32 @@ bool has_type(const Object &value, const Type &type)
     for (const auto &[name, kind] : builtin_types)
         if (type.name == name) return object_type(value) == kind;
     return named_ancestor(*class_of(value), type.name);
+}
+
+bool class_detail::generic_class_stable(const GenericRef &generic)
+{
+    const auto generation = current_dispatch_generation();
+    auto &cache = generic->class_stability;
+    const auto flags = cache.flags.load(std::memory_order_relaxed);
+    if (cache.generation.load(std::memory_order_relaxed) == generation && (flags & 1u))
+        return (flags & 2u) != 0;
+    bool stable = true;
+    {
+        const MethodReadLock lock;
+        for (const auto &method : generic->methods)
+            for (const auto &type : method.types)
+            {
+                std::vector<std::string_view> resolving;
+                // A Self specializer is replaced by the value's own type and
+                // Object accepts by class, so neither inspects the value.
+                if (type.name != "Self" && !class_determined(type, resolving)) stable = false;
+                if (!stable) break;
+            }
+    }
+    if (getenv("MAINDO_DISPATCH_DEBUG"))
+        fprintf(stderr, "[dispatch] %s: %s\n", generic->name.c_str(), stable ? "stable" : "unstable");
+    cache.generation.store(generation, std::memory_order_relaxed);
+    cache.flags.store(1u | (stable ? 2u : 0u), std::memory_order_relaxed);
+    return stable;
 }
 }

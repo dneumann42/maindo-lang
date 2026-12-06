@@ -24,6 +24,14 @@ inline const Type *self_parameter(const Type &type)
     return nullptr;
 }
 
+// Whether substituting Self would change the type. Substituting otherwise
+// still builds a full copy of the type tree, which dispatch does per argument.
+inline bool contains_self(const Type &type)
+{
+    if (type.name == "Self") return true;
+    return std::any_of(type.subclass.begin(), type.subclass.end(), contains_self);
+}
+
 inline bool is_reference_type(std::string_view name)
 {
     return name == "Ref" || name == "SharedRef" || name == "UniqueRef" || name == "WeakRef";

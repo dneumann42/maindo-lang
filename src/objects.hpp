@@ -209,6 +209,27 @@ struct Generic
     // Never reused, unlike an address, so caches shared between threads can
     // recognize a generic without holding a reference to it.
     std::uint64_t identity = next_generic_identity();
+    // Whether method choice depends only on argument classes, memoized with
+    // the dispatch generation it was computed under. Written under the
+    // method lock, read lock-free by the call-site resolution fast path.
+    // Flags: 1 = computed for `generation`, 2 = class-determined, 4 = a
+    // parameter matches a record's fields, so plain records need a value check.
+    struct ClassStability
+    {
+        std::atomic<unsigned> flags{0};
+        std::atomic<std::uint64_t> generation{0};
+        ClassStability() = default;
+        ClassStability(const ClassStability &other)
+            : flags(other.flags.load(std::memory_order_relaxed)),
+              generation(other.generation.load(std::memory_order_relaxed)) {}
+        ClassStability &operator=(const ClassStability &other)
+        {
+            flags.store(other.flags.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            generation.store(other.generation.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            return *this;
+        }
+    };
+    mutable ClassStability class_stability;
 };
 
 struct Object

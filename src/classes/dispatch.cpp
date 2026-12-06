@@ -2,6 +2,8 @@
 #include "methods.hpp"
 
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 
 namespace maindo
 {
@@ -16,6 +18,8 @@ struct DispatchCacheEntry
     std::weak_ptr<const Generic> generic;
     std::uint64_t generation = 0;
     std::uint32_t shape = 0;
+    // Classes behind a class-shaped entry; all null for a scalar shape.
+    std::array<const Class *, max_scalar_shape_arguments> classes{};
     std::weak_ptr<const std::function<Object(std::vector<Object>)>> implementation;
     NativeProcedure native = nullptr;
     std::weak_ptr<runtime_detail::ModuleState> program;
@@ -30,6 +34,29 @@ std::uint32_t scalar_shape(const std::vector<Object> &args)
         const auto kind = scalar_kind(arg);
         if (!kind) return 0;
         shape = add_scalar_kind(shape, *kind);
+    }
+    return shape;
+}
+
+// The shape of an argument tuple by runtime class, for generics whose method
+// choice is class-stable. Plain records decide by their fields, so they keep
+// a call out of the cache.
+std::uint32_t class_shape(const std::vector<Object> &args,
+                          std::array<const Class *, max_scalar_shape_arguments> &classes)
+{
+    if (args.size() > max_scalar_shape_arguments) return 0;
+    std::uint32_t shape = 1;
+    classes.fill(nullptr);
+    for (std::size_t i = 0; i < args.size(); ++i)
+    {
+        if (const auto kind = scalar_kind(args[i]))
+        {
+            shape = add_scalar_kind(shape, *kind);
+            continue;
+        }
+        if (args[i].get_if<Record>()) return 0;
+        shape = add_scalar_kind(shape, 7);
+        classes[i] = class_of(args[i]).get();
     }
     return shape;
 }
@@ -88,7 +115,9 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     if (args.size() != generic->arity)
         throw std::runtime_error("wrong argument count for " + generic->name);
 
-    const auto shape = scalar_shape(args);
+    auto shape = scalar_shape(args);
+    std::array<const Class *, max_scalar_shape_arguments> classes{};
+    if (!shape && class_detail::generic_class_stable(generic)) shape = class_shape(args, classes);
     // Invalidation publishes registrations before cached readers can use a
     // choice from the new generation. The weak callable keeps no eval code alive.
     const auto generation = current_dispatch_generation();
@@ -96,6 +125,7 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
     auto &cached = cache[(std::hash<const Generic *>{}(generic.get()) / alignof(Generic) +
                           shape * 17) % cache.size()];
     if (cached.generation == generation && cached.shape == shape &&
+        cached.classes == classes &&
         !cached.generic.owner_before(generic) && !generic.owner_before(cached.generic))
     {
         if (candidate && cached.native == candidate && can_call_native(cached.program)) return {{}, true};
@@ -135,7 +165,9 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
             // A sole unconditional method is also independent of value shape.
             const bool universal = !shape && methods.size() == 1 &&
                 std::ranges::all_of(winner->types, [](const Type &type) { return type == Type{"Object", {}}; });
-            if (shape || universal) cached = {generic, generation, shape, selected->value, selected->native, selected->program};
+            if (shape || universal)
+                cached = {generic, generation, shape, classes, selected->value, selected->native,
+                          selected->program};
         }
     }
     if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);

@@ -1,6 +1,8 @@
 #include "state.hpp"
+#include "../classes/detail.hpp"
 #include "../primitives.hpp"
 
+#include <array>
 #include <atomic>
 #include <deque>
 #include <mutex>
@@ -128,6 +130,8 @@ struct ResolutionCell
     std::atomic<std::uint32_t> shape{0};
     std::atomic<NativeProcedure> target{nullptr};
     std::atomic<void *> int_target{nullptr};
+    // Class identities behind a class-shaped entry; unused for scalar shapes.
+    std::array<std::atomic<const Class *>, max_scalar_shape_arguments> classes{};
 };
 
 struct Resolution
@@ -153,8 +157,43 @@ std::uint32_t argument_shape(Box *const *args, std::uint64_t count)
     return shape;
 }
 
+// The shape of an argument tuple by runtime class: scalar arguments keep
+// their kind, everything else contributes its class pointer. Call sites may
+// cache a resolution under this shape only when the generic's method choice
+// is class-stable, that is, no type check looks inside a value.
+std::uint32_t class_argument_shape(Box *const *args, std::uint64_t count,
+                                   std::array<const Class *, max_scalar_shape_arguments> &classes)
+{
+    if (count > max_scalar_shape_arguments) return 0;
+    std::uint32_t shape = 1;
+    classes.fill(nullptr);
+    for (std::uint64_t i = 0; i < count; ++i)
+    {
+        if (immediate(args[i]) || (reinterpret_cast<std::uintptr_t>(args[i]) & value_abi::tag_mask) ==
+                                      value_abi::integer_tag)
+        {
+            const auto kind = (reinterpret_cast<std::uintptr_t>(args[i]) & value_abi::tag_mask) ==
+                    value_abi::integer_tag
+                ? std::optional{0u} : scalar_kind(unpack(args[i]));
+            if (kind) shape = add_scalar_kind(shape, *kind);
+            else shape = add_scalar_kind(shape, 7), classes[i] = class_of(unpack(args[i])).get();
+            continue;
+        }
+        if (const auto kind = scalar_kind(args[i]->value))
+        {
+            shape = add_scalar_kind(shape, *kind);
+            continue;
+        }
+        if (args[i]->value.get_if<Record>()) return 0;  // Record membership inspects the fields.
+        shape = add_scalar_kind(shape, 7);
+        classes[i] = class_of(args[i]->value).get();
+    }
+    return shape;
+}
+
 Resolution refill(ResolutionCell &cell, const GenericRef &generic, Box *const *args,
-                  std::uint64_t count, std::uint32_t shape)
+                  std::uint64_t count, std::uint32_t shape, bool cacheable = true,
+                  const std::array<const Class *, max_scalar_shape_arguments> &classes = {})
 {
     std::vector<Object> values;
     values.reserve(count);
@@ -168,7 +207,7 @@ Resolution refill(ResolutionCell &cell, const GenericRef &generic, Box *const *a
         catch (const std::exception &) { return std::nullopt; }
     }();
     // A cached null target routes this argument shape through regular dispatch.
-    const bool direct = target && target->implementation.native &&
+    const bool direct = cacheable && target && target->implementation.native &&
                         can_call_native(target->implementation.program);
     const Resolution resolution{direct ? target->implementation.native : nullptr,
                                 direct ? target->implementation.native_int : nullptr};
@@ -182,6 +221,8 @@ Resolution refill(ResolutionCell &cell, const GenericRef &generic, Box *const *a
     cell.shape.store(shape, std::memory_order_relaxed);
     cell.target.store(resolution.target, std::memory_order_relaxed);
     cell.int_target.store(resolution.int_target, std::memory_order_relaxed);
+    for (std::size_t i = 0; i < max_scalar_shape_arguments; ++i)
+        cell.classes[i].store(classes[i], std::memory_order_relaxed);
     cell.sequence.store(sequence + 2, std::memory_order_release);
     return resolution;
 }
@@ -204,14 +245,22 @@ ResolutionCell &cell_at(ResolutionCell **slot)
 }
 
 // The cell's choice when it still applies to this call.
-std::optional<Resolution> current(const ResolutionCell &cell, const GenericRef &generic, std::uint32_t shape)
+std::optional<Resolution> current(const ResolutionCell &cell, const GenericRef &generic, std::uint32_t shape,
+                                  const std::array<const Class *, max_scalar_shape_arguments> &classes = {})
 {
     const auto sequence = cell.sequence.load(std::memory_order_acquire);
     if (sequence & 1) return std::nullopt;
-    const bool same = cell.shape.load(std::memory_order_relaxed) == shape &&
-                      cell.generic.load(std::memory_order_relaxed) == generic->identity &&
-                      cell.program.load(std::memory_order_relaxed) == modules &&
-                      cell.generation.load(std::memory_order_relaxed) == current_dispatch_generation();
+    bool same = cell.shape.load(std::memory_order_relaxed) == shape &&
+                cell.generic.load(std::memory_order_relaxed) == generic->identity &&
+                cell.program.load(std::memory_order_relaxed) == modules &&
+                cell.generation.load(std::memory_order_relaxed) == current_dispatch_generation();
+    if (same)
+        for (std::size_t i = 0; i < classes.size(); ++i)
+            if (cell.classes[i].load(std::memory_order_relaxed) != classes[i])
+            {
+                same = false;
+                break;
+            }
     const Resolution resolution{cell.target.load(std::memory_order_relaxed),
                                 cell.int_target.load(std::memory_order_relaxed)};
     std::atomic_thread_fence(std::memory_order_acquire);
@@ -227,11 +276,19 @@ extern "C" NativeProcedure md_resolution_target(ResolutionCell **slot, Box *call
 {
     const auto *generic = immediate(callable) ? nullptr : callable->value.get_if<GenericRef>();
     if (!generic || count != (*generic)->arity) return nullptr;
-    const auto shape = argument_shape(args, count);
-    if (!shape) return nullptr;
     auto &cell = cell_at(slot);
-    if (const auto cached = current(cell, *generic, shape)) return cached->target;
-    return refill(cell, *generic, args, count, shape).target;
+    std::array<const Class *, max_scalar_shape_arguments> classes{};
+    auto shape = argument_shape(args, count);
+    if (!shape)
+    {
+        // Reference arguments: fall back to the class identities, and only
+        // when the generic's checks cannot look inside a value.
+        if (!class_detail::generic_class_stable(*generic)) return nullptr;
+        shape = class_argument_shape(args, count, classes);
+        if (!shape) return nullptr;
+    }
+    if (const auto cached = current(cell, *generic, shape, classes)) return cached->target;
+    return refill(cell, *generic, args, count, shape, true, classes).target;
 }
 
 // Whether a native integer region may call the generic in module slot name

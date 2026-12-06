@@ -44,10 +44,15 @@ bool class_detail::conforms(const Type &actual, const GenericRef &generic, const
             {
                 if (!is_subtype(actual, method.types[i].subclass.front(), scope)) return false;
             }
+            else if (parameter && parameter->name != "Object" && contains_self(*parameter))
+            {
+                const Type domain = replace_self(*parameter, actual);
+                if (!is_subtype(domain, method.types[i], scope)) return false;
+            }
             else
             {
-                const Type domain = parameter && parameter->name != "Object"
-                    ? replace_self(*parameter, actual) : actual;
+                // Substituting a Self-free parameter would only copy the type tree.
+                const Type &domain = parameter && parameter->name != "Object" ? *parameter : actual;
                 if (!is_subtype(domain, method.types[i], scope)) return false;
             }
         }
