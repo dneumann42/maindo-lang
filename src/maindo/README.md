@@ -18,8 +18,16 @@ This directory contains the language-level libraries that ship with Maindo. The 
 | `term.maindo` | Provides terminal escape sequences, styles, raw-mode and key handling, and screen buffers. |
 | `text.maindo` | Implements Unicode-aware text operations such as joining, slicing, splitting, and searching on top of character primitives. |
 | `tostring.maindo` | Defines string conversion capabilities and renders built-in and compound values. |
+| `sdl3.maindo` | Uses FFI to run the UI in an SDL3 window. Its `native-library "SDL3"` declaration adds the SDL3 link dependency to programs that import it. |
 | `tui.maindo` | Implements the terminal driver for UI, connecting text measurement, raster output, and terminal input to the widget loop. |
 | `types.maindo` | Defines shared type vocabulary such as `Text`, `Scalar`, and the reference categories. |
+
+A module that loads a shared library through FFI can declare `native-library
+"SDL3"` at file scope to add `-lSDL3` when a program reaches that module. Maindo
+carries the declaration through emitted LLVM IR, so `--link-ir` applies the
+same dependency. Programs that use `maindo.Sdl3` need the linker-visible SDL3
+library at build time. The compiler's `--gui` mode loads the shared library at
+runtime.
 
 ## Subsystems
 
@@ -27,6 +35,6 @@ This directory contains the language-level libraries that ship with Maindo. The 
 | --- | --- |
 | `layout/` | Defines layout nodes and a portable layout engine that produces rectangles. [Guide](layout/README.md) |
 | `ui/` | Defines widgets, events, input routing, scene assembly, and reusable controls. [Guide](ui/README.md) |
-| `repl/` | Presents run-time compilation as a line-oriented or terminal REPL. [Guide](repl/README.md) |
+| `repl/` | Presents run-time compilation as a line-oriented, terminal, or SDL3 REPL. [Guide](repl/README.md) |
 
 Commands in these modules run during expansion. Their generated forms then go through the same checking and lowering as the surrounding program. Ordinary library functions run as compiled code and call C++ primitives when they need host services. See the [compiler and runtime guide](../README.md).

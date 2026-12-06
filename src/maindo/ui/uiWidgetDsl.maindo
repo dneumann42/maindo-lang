@@ -15,7 +15,8 @@ fun widget-property-code target name String value {
         one-of name [
             "id" "layout" "text" "tooltip" "scroll-offset" "wrap" "face" \
                 "caret" "role" "focusable"
-            "captures-tab" "tab-index" "enabled"
+            "captures-tab" "tab-index" "enabled" "font" "border-thickness"
+            "rounding" "box-shadow" "visual-text" "indicator"
         ]
     ) { ^ layout-property-code layout name value }
     `($set-field ~(member-code target (symbol name)) ~value)

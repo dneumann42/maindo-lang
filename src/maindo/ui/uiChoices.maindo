@@ -93,6 +93,8 @@ fun disclosure title String id String state Disclosure options List option \
             id        = id
             text      = interpolate title (if (@ state.open) " ▴" else " ▾")
             role      = field-role
+            visual-text = title
+            indicator = (@ state.open)
             wrap      = false
             focusable = true
             tab-index = tab-index

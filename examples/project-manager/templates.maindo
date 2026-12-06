@@ -22,9 +22,9 @@ templates := [
     (
         record [
             name    = "tui"
-            summary = "A terminal UI"
+            summary = "A widget app for the terminal or SDL"
             source  = \
-                "use maindo.Ui as ui\nuse maindo.Tui as tui\n\ntui.run-terminal #{ ui.heading \"NAME\" } \"ctrl-q\"\n"
+                "use maindo.Ui as ui\nuse maindo.UiLaunch import [run-app]\n\nrun-app #viewport { ui.heading \"NAME\" } (quit-key = \"ctrl-q\")\n"
         ]
     )
 ]

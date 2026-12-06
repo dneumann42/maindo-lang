@@ -162,12 +162,18 @@ fun menu-control id String title String state Disclosure content \
                     state.cursor @= -1
                 }
             }
-            button "toggle" \
-                (interpolate title (if (@ state.open) " ▴" else " ▾")) \
-                #delivery {
-                    state.open @= not (@ state.open)
-                    state.cursor @= -1
-                }
+            item (
+                button "toggle" \
+                    (interpolate title (if (@ state.open) " ▴" else " ▾")) \
+                    #delivery {
+                        state.open @= not (@ state.open)
+                        state.cursor @= -1
+                    }
+            ) {
+                wrap = false
+                visual-text = title
+                indicator = (@ state.open)
+            }
         }
         when (or (== content nothing) (== (length content.children) 0)) {
             ^ anchor

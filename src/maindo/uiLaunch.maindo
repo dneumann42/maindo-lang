@@ -1,0 +1,35 @@
+use maindo.Ui as ui
+use maindo.Ui import [UiDriver WidgetLike driver-viewport]
+use maindo.Layout import [Viewport]
+use maindo.Tui as tui
+use maindo.Sdl3 as sdl
+use maindo.UiPaint import [TerminalTheme]
+use maindo.Term import [Style]
+
+export [with-app-driver run-app]
+
+fun with-app-driver title String action (UiDriver -> Nothing) \
+    (theme (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
+    (gui-theme (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> Nothing {
+        args     := (argv)
+        gui      := one-of "--gui" args
+        terminal := one-of "--tui" args
+        when (and gui terminal) { fail "Choose either --gui or --tui" }
+        if gui {
+            look := if (== gui-theme nothing) theme else gui-theme
+            sdl.with-sdl-driver title #driver { action driver } look
+        } else { tui.with-terminal-driver #driver { action driver } theme }
+        nothing
+    }
+
+fun run-app view (Viewport -> WidgetLike) (title String = "Maindo") \
+    (quit-key String = "ctrl-c") \
+    (theme (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
+    (reuse-hover Boolean = false) \
+    (gui-theme (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> Nothing {
+        with-app-driver title #driver {
+            ui.run driver (ui.ui) #{ view (driver-viewport driver) } quit-key \
+                reuse-hover
+            nothing
+        } theme gui-theme
+    }

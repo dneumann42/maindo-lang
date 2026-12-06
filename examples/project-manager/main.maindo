@@ -4,7 +4,7 @@
 
 use maindo.Ui as ui
 use maindo.Ui import [Disclosure EditorState]
-use maindo.Tui as tui
+use maindo.UiLaunch import [run-app]
 use maindo.Layout import [grow]
 use maindo.ReplEval import [start-http-repl]
 use Templates import [templates template-source]
@@ -158,11 +158,18 @@ fun view -> Object {
     }
 }
 
-arguments := (argv)
-requested := if (> (length arguments) 0) (number arguments.0) else 8787
-port      := start-http-repl (check-type requested Int) (make-environment)
+fun requested-port arguments (List String) -> Int {
+    for argument (items arguments) {
+        unless (one-of argument ["--gui" "--tui"]) {
+            ^ check-type (number argument) Int
+        }
+    }
+    8787
+}
+
+port := start-http-repl (requested-port (argv)) (make-environment)
 status @= interpolate "REPL on 127.0.0.1:" port ". Ctrl+Q quits."
 (refresh-projects)
 ; The view is a function value, so a new definition of view takes effect
 ; on the next frame.
-tui.run-terminal view "ctrl-q"
+run-app #viewport { (view) } (title = "Project Manager") (quit-key = "ctrl-q")

@@ -35,8 +35,9 @@ fun checkbox id String text String value &+Boolean (tab-index Number = 0) -> Wid
         nothing
     }
     Widget "checkbox" (id = id) (text = (join-text face text)) \
-        (role = checkbox-role) (focusable = true) (tab-index = tab-index) \
-        (emits = [changed]) (handlers = [(on activated toggle)])
+        (role = checkbox-role) (toggle-face = (ToggleFace text (@ value))) \
+        (focusable = true) (tab-index = tab-index) (emits = [changed]) \
+        (handlers = [(on activated toggle)])
 }
 
 fun text-link id String text String action EventAction (tab-index Number = 0) -> Widget {
@@ -47,20 +48,27 @@ fun text-link id String text String action EventAction (tab-index Number = 0) ->
 }
 
 fun switch id String text String value &+Boolean (tab-index Number = 0) -> Widget {
-    item (checkbox id text value tab-index) {
-        text = interpolate (if (@ value) "On  " else "Off ") text
-    }
+    widget := checkbox id text value tab-index
+    widget.text @= interpolate (if (@ value) "On  " else "Off ") text
+    widget.toggle-face @= ToggleFace text (@ value) true
+    widget
 }
 
 fun heading text String (level Number = 1) -> Widget {
-    item (label text) { role = if (< level 4) heading-role else muted-role }
+    item (label text) {
+        role = if (< level 4) heading-role else muted-role
+        font = Font (heading = level)
+    }
 }
 
 fun body-text text String -> Widget { label text }
 fun caption text String -> Widget { item (label text) { role = muted-role } }
 fun overline text String -> Widget { caption text }
 fun badge text String -> Widget {
-    item (label (interpolate " [" text "] ")) { role = badge-role }
+    item (label (interpolate " [" text "] ")) {
+        role = badge-role
+        visual-text = text
+    }
 }
 fun spacer (width Number = 1) (height Number = 1) -> Widget {
     box {

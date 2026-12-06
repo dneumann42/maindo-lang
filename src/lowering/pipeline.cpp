@@ -1,4 +1,5 @@
 #include "lowering.hpp"
+#include "../ffi.hpp"
 #include "../runtime/state.hpp"
 
 namespace maindo::lowering_detail
@@ -71,6 +72,29 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
                 procedure(*entry->function, *entry->definition, {}, name);
     lower_reachable_definitions();
     finish_integer_functions();
-    return module.str();
+    std::string ir;
+    if (!compile_time && !native_emission)
+    {
+        std::set<std::string_view> libraries;
+        for (const auto *space : pending_modules)
+            for (const auto &form : space->program.children)
+            {
+                if (head(form) != "native-library") continue;
+                at_form(&space->source->source, form, "native linkage", [&] {
+                    const auto &parts = form.children;
+                    check(parts.size() == 2 && parts[1].type == Node::Type::String &&
+                          ffi::valid_library_name(parts[1].lexeme),
+                          "native-library expects one literal library name, such as \"SDL3\"");
+                    libraries.insert(parts[1].lexeme);
+                });
+            }
+        for (const auto library : libraries)
+        {
+            ir += ffi::native_library_prefix;
+            ir += library;
+            ir += '\n';
+        }
+    }
+    return ir + module.str();
 }
 }

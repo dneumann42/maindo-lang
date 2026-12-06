@@ -791,3 +791,52 @@ plain-tree   := view-ui.draw plain-driver plain-app (
 )
 assert (== plain-tree.widget.name "code-editor")
 assert (starts-with (term.virtual-lines plain-buffer).0 "abc")
+
+; The same queue carries geometry and font data to both display backends.
+paint-app := (ui)
+paint-buffer := term.virtual-term-buffer 18 9
+paint-driver := tui.terminal-driver paint-buffer
+paint-tree := view-ui.draw paint-driver paint-app (
+    view-ui.column {
+        padding = 1
+        view-ui.item "asymmetric" {
+            width = 8
+            height = 4
+            border-thickness = 2
+            rounding = view-ui.Corners 1 0 0.8 0
+            box-shadow = view-ui.BoxShadow 1 1 0
+        }
+        view-ui.item "large" {
+            text = "Large"
+            font = view-ui.Font (size = 24)
+        }
+    }
+)
+paint-lines := term.virtual-lines paint-buffer
+assert (starts-with paint-lines.1 " ╭━━━━━━┓")
+assert (starts-with paint-lines.4 " ┗━━━━━━╯▒")
+assert (contains-text paint-lines.5 "▒")
+assert (>= paint-tree.children.1.bounds.height 1.5)
+
+; GUI decoration uses geometry and plain labels. Terminal snapshots retain
+; their box-drawing glyphs and text indicators.
+use maindo.Ui import [DrawIndicator DrawText]
+chooser := (Disclosure)
+paint-widgets := view-ui.column {
+    view-ui.badge "Ready"
+    view-ui.combo-box "choice" ["One" "Two"] (&+ 0) chooser
+}
+visual-tree := view-ui.draw paint-driver paint-app paint-widgets
+terminal-lines := term.virtual-lines paint-buffer
+assert (contains-text terminal-lines.0 "[Ready]")
+queue := view-ui.draw-queue paint-app visual-tree (tui.default-terminal-theme) (term.style []) nothing true
+badge-text := ""
+indicator-count := 0
+for command (maindo.Iterators.items queue.commands) {
+    when (is command DrawIndicator) { indicator-count += 1 }
+    when (is command DrawText) {
+        when (contains-text command.text "Ready") { badge-text @= command.text }
+    }
+}
+assert (== badge-text "Ready")
+assert (== indicator-count 1)

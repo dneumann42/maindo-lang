@@ -136,6 +136,7 @@ struct Work
     const Object &content;
     const Object *widget = nullptr;
     const Object *text = nullptr;
+    double text_scale = 1;
     bool hooks = false;
     std::vector<Work> children{};
 };
@@ -209,7 +210,11 @@ struct Resolve
             if (!str || !field(source, "name").get_if<String>() || !field(source, "id").get_if<String>())
                 throw Unsupported{};
             if (result.content.get_if<Nothing>() && children->items.empty() && !str->text.empty())
+            {
                 result.text = &text;
+                const auto &font = field(source, "font");
+                result.text_scale = larger(1, std::min(192.0, number(field(font, "size"))) / 16);
+            }
             const auto &scroll = field(source, "scroll-offset");
             if (!scroll.get_if<Nothing>())
             {
@@ -248,9 +253,9 @@ double measured(const Object &extent, std::string_view field_name, std::string_v
     return value;
 }
 
-void fit(Work &node, int axis, const Object &measure, const Object *metrics)
+void fit(Work &node, int axis, const Object &measure, const Object *metrics, const Object *styled)
 {
-    for (auto &child : node.children) fit(child, axis, measure, metrics);
+    for (auto &child : node.children) fit(child, axis, measure, metrics, styled);
     double natural = 0, minimum = 0;
     if (!node.text && node.content.get_if<Nothing>())
     {
@@ -270,18 +275,20 @@ void fit(Work &node, int axis, const Object &measure, const Object *metrics)
     {
         const auto extent = [&](double width) {
             if (!node.text) return invoke(measure, {node.content, Real{width}});
-            return invoke(*metrics, {*node.text, Real{width}});
+            if (styled) return invoke(*styled, {*node.widget, Real{width}});
+            return invoke(*metrics, {*node.text, Real{width / node.text_scale}});
         };
+        const double scale = styled ? 1 : node.text_scale;
         if (axis == 0)
         {
             auto unwrapped = extent(infinity);
             auto unbreakable = extent(0);
-            natural = measured(unwrapped, "width", "Measured width");
-            minimum = measured(unbreakable, "width", "Measured minimum width");
+            natural = measured(unwrapped, "width", "Measured width") * scale;
+            minimum = measured(unbreakable, "width", "Measured minimum width") * scale;
         }
         else
         {
-            natural = measured(extent(larger(0, node.axes[0].inner())), "height", "Measured height");
+            natural = measured(extent(larger(0, node.axes[0].inner())), "height", "Measured height") * scale;
             minimum = natural;
         }
     }
@@ -506,7 +513,8 @@ Object native_layout(const Object &root, const Object &viewport, const List &bin
 {
     // Select the fallback before invoking any user measurement callback.
     std::optional<Work> tree;
-    const auto *metrics = bindings.items.size() == 4 ? &bindings.items[3] : nullptr;
+    const auto *metrics = bindings.items.size() >= 4 ? &bindings.items[3] : nullptr;
+    const auto *styled = bindings.items.size() == 5 ? &bindings.items[4] : nullptr;
     const auto &measure = bindings.items.at(0);
     try
     {
@@ -525,7 +533,7 @@ Object native_layout(const Object &root, const Object &viewport, const List &bin
     std::vector<Share> shares;
     for (int axis = 0; axis < 2; ++axis)
     {
-        fit(*tree, axis, measure, metrics);
+        fit(*tree, axis, measure, metrics, styled);
         grow(*tree, axis, shares);
     }
     if (!metrics) return place(*tree, rect, placement);

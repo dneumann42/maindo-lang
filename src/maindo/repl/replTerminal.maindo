@@ -21,7 +21,7 @@ use maindo.ReplWidgets import [
     ModuleSearched event-ModuleSearched event-SaveRequested
 ]
 
-export [terminal-repl]
+export [terminal-repl driver-repl]
 
 fun exit-key name String -> Boolean {
     one-of name ["ctrl-c" "ctrl-d" "ctrl-q"]
@@ -48,7 +48,8 @@ bind-keys prompt-keymap [
     "C-d" "repl-delete-or-quit"
 ]
 
-fun read-terminal-line driver TerminalDriver prompt String output String -> (| String Nothing) {
+fun read-driver-line driver UiDriver repaint-row (Ui Mounted Number -> Nothing) \
+    prompt String output String -> (| String Nothing) {
     app       := (ui)
     input     := &+ ""
     editor    := (EditorState)
@@ -62,17 +63,17 @@ fun read-terminal-line driver TerminalDriver prompt String output String -> (| S
         read-screen prompt (transcript-text lines start rows) width \
             viewport.height input editor #delivery { submitted @= true }
     }
-    tree      := tui.draw driver app (view)
+    tree      := draw driver app (view)
     focus-next app, present driver app tree
     while (not (@ submitted)) {
         event := next-input driver
         when (or (== event nothing) (exit-key event.name)) { ^ nothing }
-        if (== event.name "resize") { tree @= tui.draw driver app (view) } \
+        if (== event.name "resize") { tree @= draw driver app (view) } \
             else {
                 dispatch-input app event
                 when (== (focused-key app) "") { focus-next app }
                 when (not (@ submitted)) {
-                    tui.present-row driver app tree (- tree.bounds.height 1)
+                    repaint-row app tree (- tree.bounds.height 1)
                 }
             }
     }
@@ -95,6 +96,15 @@ fun wrap-results results (List ReplResult) width Number -> (List ReplCard) {
 }
 
 fun terminal-repl driver TerminalDriver -> Nothing {
+    driver-repl driver term.copy-to-clipboard \
+        #app Ui tree Mounted row Number -> Nothing { tui.present-row driver app tree row }
+}
+
+fun driver-repl driver UiDriver copy-text (String -> Nothing) \
+    (row-presenter (| (Ui Mounted Number -> Nothing) Nothing) = nothing) -> Nothing {
+    repaint-row := if (== row-presenter nothing) \
+        #app Ui tree Mounted row Number -> Nothing { present driver app tree } \
+        else row-presenter
     app           := (ui)
     input         := &+ ""
     editor        := (EditorState)
@@ -202,7 +212,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
         target  := input-module line
         printed := $capture-output #{ ok @= evaluate line, nothing } \
             #prompt String output String -> (| String Nothing) {
-                read-terminal-line driver prompt \
+                read-driver-line driver repaint-row prompt \
                     (repl-read-transcript (@ results) index shown line output)
             }
         ir    := if (== (remote-port) nothing) ($repl-ir) else ""
@@ -292,7 +302,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
         blur app, nothing
     }
     copy-result := #index Number -> Nothing {
-        term.copy-to-clipboard (@ results).(index).source
+        copy-text (@ results).(index).source
     }
     load-ir       := #{
         entry := (@ results).(@ selected)
@@ -656,7 +666,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
 
     }
 
-    tree := tui.draw driver app (view)
+    tree := draw driver app (view)
     focus-next app, present driver app tree
     while (not (@ done)) {
         event := next-input driver
@@ -691,7 +701,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
                         )
                     )
             ) {
-                tree @= tui.draw driver app (view)
+                tree @= draw driver app (view)
                 dirty @= false
                 when (== (focused-key app) "") {
                     focus-next app, present driver app tree
@@ -706,7 +716,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
                     ; frame when it spans rows. Input that changed nothing,
                     ; such as the mouse moving, repaints nothing.
                     when (or handled (== event.kind.name key-event.name)) {
-                        if (> lines 1) { tree @= tui.draw driver app (view) } \
+                        if (> lines 1) { tree @= draw driver app (view) } \
                             else {
                                 footer := if (
                                     show-footer tree.bounds.width
@@ -716,7 +726,7 @@ fun terminal-repl driver TerminalDriver -> Nothing {
                                     frame-input tree.bounds.width
                                         tree.bounds.height
                                 ) 1 else 0
-                                tui.present-row driver app tree (
+                                repaint-row app tree (
                                     - tree.bounds.height (+ (+ 1 footer) frame)
                                 )
                             }

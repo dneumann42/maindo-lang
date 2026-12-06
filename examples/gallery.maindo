@@ -1,18 +1,18 @@
-; Run with bin/maindo -r examples/gallery.maindo.
+; Run with bin/maindo -r examples/gallery.maindo --gui or --tui.
 use maindo.Term as term
 use maindo.Term import [Style]
 import maindo.Ui
 use maindo.Format import [format-source]
-use maindo.Tui as tui
-use maindo.Tui import [TerminalTheme]
+use maindo.UiLaunch import [run-app]
+use maindo.Sdl3 import [chicago-theme]
 use maindo.Layout
 use maindo.Layout import [
-    grow fit fixed limits px vw Edges start center end between around evenly
+    grow fit fixed limits px vw Edges Viewport start center end between around evenly
 ]
 use maindo.LayoutResolve import [larger smaller]
 
 theme-names     := [
-    "Terminal default" "Light" "High contrast" "Warm sepia" "Dark"
+    "Default" "Light" "High contrast" "Warm sepia" "Dark"
 ]
 module-names    := ["Render" "Audio" "Input" "Networking" "Logging"]
 roles           := [
@@ -149,31 +149,28 @@ inline-draft  := &+ (MemberDraft)
 active-dialog := &+ ""
 prompt        := &+ "Untitled"
 prompt-edit   := &+ (EditorState)
+gallery-viewport := &+ (Viewport 80 24 1)
 
 widget gallery-section title String content Callable -> Widget {
     column {
         width   = (grow)
         padding = 1
-        gap     = 1
+        gap     = 0.55
         role    = panel-role
+        box-shadow = BoxShadow 0.35 0.45 0.7 0 0.17
         item "section-title" {
             width = (grow)
-            role  = bar-role
-            heading (interpolate " " title)
+            role  = heading-role
+            item (heading title) {
+                font = Font (size = 20) (bold = true)
+            }
         }
         (content)
     }
 }
 
-fun gallery-width -> Number {
-    size := (terminal-size)
-    if (== size nothing) 80 else size.width
-}
-
-fun gallery-height -> Number {
-    size := (terminal-size)
-    if (== size nothing) 24 else size.height
-}
+fun gallery-width -> Number { (@ gallery-viewport).width }
+fun gallery-height -> Number { (@ gallery-viewport).height }
 
 fun gallery-field-width preferred Number -> Number {
     room := - (gallery-width) 6
@@ -210,10 +207,14 @@ fun surface foreground (List Number) background (List Number) -> Style {
 
 fun gallery-style -> TerminalTheme {
     model := @ gallery
-    when (== (@ model.theme) 0) { ^ (tui.default-terminal-theme) }
     ; Background, panel, button, field, selected, hover, pressed, title,
     ; text, muted text, accent, title text.
     palette := cond {
+        (== (@ model.theme) 0) = [
+            [32 35 42] [47 51 61] [58 63 75] [27 30 38]
+            [47 70 104] [71 79 95] [39 44 56] [41 49 71]
+            [242 243 247] [176 184 199] [155 193 249] [242 243 247]
+        ]
         (== (@ model.theme) 1) = [
             [244 245 248] [255 255 255] [226 230 238] [255 255 255]
             [206 221 248] [203 210 224] [178 187 206] [46 92 190]
@@ -236,7 +237,7 @@ fun gallery-style -> TerminalTheme {
         ]
     }
     text    := palette.8
-    tui.TerminalTheme (surface text palette.0) (surface text palette.1) \
+    TerminalTheme (surface text palette.0) (surface text palette.1) \
         (surface text palette.2) (surface palette.11 palette.7) \
         (surface text palette.2) (surface text palette.3) \
         (surface text palette.4) (surface text palette.5) \
@@ -976,6 +977,19 @@ widget gallery-page model Gallery -> Widget {
     preview model
 }
 
+fun gallery-content model Gallery -> Widget {
+    viewport := @ gallery-viewport
+    width := smaller viewport.width 70
+    gallery-viewport @= Viewport width viewport.height viewport.text-size
+    page := gallery-page model
+    gallery-viewport @= viewport
+    row {
+        width = (grow)
+        justify = center
+        item page { width = limits (grow) (px 0) (px width) }
+    }
+}
+
 widget main-page model Gallery -> Widget {
     width         := (gallery-width)
     tabs          := cond {
@@ -1032,7 +1046,7 @@ widget main-page model Gallery -> Widget {
         }
         tab-strip "gallery" tabs model.page
         scroll-area "gallery-page" body-height model.page-scroll \
-            #{ gallery-page model }
+            #{ gallery-content model }
         item "status" {
             width = (grow)
             role  = bar-role
@@ -1065,7 +1079,9 @@ widget gallery-view model Gallery -> Widget {
             width = (grow)
             role  = title-role
             gap   = 2
-            heading " Widget Gallery"
+            item (label " Widget Gallery") {
+                font = Font (size = 23) (bold = true)
+            }
             when (> (gallery-width) 55) {
                 item "help" {
                     text         = "Tab · arrows · Ctrl+Q exits "
@@ -1089,5 +1105,19 @@ widget gallery-view model Gallery -> Widget {
     }
 }
 
-tui.run-terminal #{ gallery-view (@ gallery) } "ctrl-q" gallery-style \
-    (reuse-hover = true)
+run-app #viewport {
+    gallery-viewport @= viewport
+    gallery-view (@ gallery)
+} (title = "Widget Gallery") (quit-key = "ctrl-q") (theme = gallery-style) \
+    (reuse-hover = true) (gui-theme = #{
+        model := @ gallery
+        choice := @ model.theme
+        accent := cond {
+            (== choice 1) = [0 76 153]
+            (== choice 2) = [35 35 35]
+            (== choice 3) = [118 66 29]
+            (== choice 4) = [56 46 120]
+            true = [0 0 128]
+        }
+        chicago-theme accent
+    })

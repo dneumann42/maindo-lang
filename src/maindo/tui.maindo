@@ -1,45 +1,22 @@
 use maindo.Term as term
+include uiPaint
 use maindo.Term import [
     TermBuffer native-term-buffer enter-alternate-screen exit-alternate-screen
-    hide-cursor show-cursor reset-style Style Key NativeTermBuffer
+    hide-cursor show-cursor reset-style Style Key NativeTermBuffer Cell
 ]
 use maindo.Ui as view-ui
 use maindo.Ui import [
     ui Ui Mounted Input Caret driver-viewport measure-text present next-input \
         UiDriver WidgetLike Widget View
 ]
-use maindo.Layout
 use maindo.Layout import [Rect Extent Viewport]
 use maindo.LayoutResolve import [smaller larger]
 
 export [
     TerminalTheme default-terminal-theme TerminalDriver terminal-driver \
         app view AppState draw step run run-terminal \
-        with-terminal-driver decode-input present-row
+        with-terminal-driver decode-input present-row terminal-grid caret-cell
 ]
-
-; Complete styles for surfaces, with foreground-only accents for inherited text.
-struct TerminalTheme [
-    background Style, panel Style, bar Style, title Style, control Style
-    field Style, selection Style, hover Style, press Style, accent Style
-    muted Style
-    ; Style of a focused widget's surface. No underline by default: a focused
-    ; editor paints its whole box, so an underline would mark every line, the
-    ; blank ones too. Join in term.underline where you want that.
-    focus Style = accent
-]
-
-; Use the terminal's default background so its opacity applies to every surface.
-fun default-terminal-theme -> TerminalTheme {
-    plain := term.style []
-    title := term.join-style term.bold term.cyan
-    control := term.cyan
-    selection := term.join-style title term.underline
-    hover := term.join-style term.cyan term.underline
-    press := term.join-style term.bold term.underline
-    TerminalTheme plain plain plain title control plain selection hover press \
-        term.cyan term.dim
-}
 
 ; A driver's base style is a function of no arguments returning a style or a theme.
 struct TerminalDriver [
@@ -71,171 +48,120 @@ method measure-text driver TerminalDriver text String width Number -> Extent {
     Extent widest (length lines)
 }
 
-; Round boundaries so that the raster and hit testing agree at cell centers.
-fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
-
 struct Clip left Number right Number top Number bottom Number
 class Line [text String]
 struct Surface clip Clip start Number top Number style Style solid Boolean \
     lines (List Line) children (List Surface)
 
-fun visible-clip bounds parent -> Clip {
-    Clip (larger parent.left (edge bounds.x)) \
-        (smaller parent.right (edge (+ bounds.x bounds.width))) \
-        (larger parent.top (edge bounds.y)) \
-        (smaller parent.bottom (edge (+ bounds.y bounds.height)))
+fun cell-clip bounds Rect screen Clip -> Clip {
+    Clip (larger screen.left (edge bounds.x)) \
+        (smaller screen.right (edge (+ bounds.x bounds.width))) \
+        (larger screen.top (edge bounds.y)) \
+        (smaller screen.bottom (edge (+ bounds.y bounds.height)))
 }
 
-fun surface-active key ref -> Boolean {
-    and (not (== key "")) (== key (@ ref))
+fun border-corner radius Number rounded String square String heavy String thickness Number -> String {
+    if (> radius 0) rounded else (if (>= thickness 2) heavy else square)
 }
 
-; A field taller than one line paints its whole box. An underline would
-; mark every line, the blank ones too. Cancel the underline and keep the
-; other attributes; joining no-underline is safe, unlike filtering the
-; parameter list, which could hit color components.
-fun boxed-field entry Mounted -> Boolean {
-    and (== entry.widget.role view-ui.field-role) (
-        > (- (edge (+ entry.bounds.y entry.bounds.height)) (edge entry.bounds.y))
-            1
-    )
-}
-
-fun keep-box style Style entry Mounted -> Style {
-    if (boxed-field entry) (term.join-style style term.no-underline) else style
-}
-
-fun face-style app entry inherited theme -> Style {
-    widget := entry.widget
-    key    := entry.key
-    role   := widget.role
-    when (== theme nothing) {
-        when (not widget.enabled) { ^ term.join-style inherited term.dim }
-        when (surface-active key app.pressed) {
-            ^ term.join-style inherited term.reverse
-        }
-        when (surface-active key app.focus) {
-            ^ term.join-style inherited \
-                (term.join-style term.bold term.reverse)
-        }
-        ; Only controls show hover. A container under the pointer would
-        ; otherwise pass the underline to everything inside it.
-        when (
-            and (surface-active key app.hover) (
-                or widget.focusable
-                    (one-of role [view-ui.button-role view-ui.tab-role])
-            )
-        ) { ^ keep-box (term.join-style inherited term.underline) entry }
-        ^ cond {
-            (
-                one-of role [
-                    view-ui.button-role view-ui.heading-role view-ui.title-role
-                ]
-            ) = term.join-style inherited term.bold
-            (
-                one-of role [
-                    view-ui.field-role view-ui.panel-role view-ui.bar-role
-                ]
-            ) = term.join-style inherited term.on-bright-black
-            (== role view-ui.muted-role) = term.join-style inherited term.dim
-            (one-of role [view-ui.badge-role view-ui.selected-role]) = \
-                term.join-style inherited term.reverse
-            true = inherited
-        }
+fun border-surfaces box DrawBox clip Clip row Number -> (List Surface) {
+    bounds := box.bounds
+    left := edge bounds.x
+    right := edge (+ bounds.x bounds.width)
+    top := - (edge bounds.y) row
+    bottom := - (edge (+ bounds.y bounds.height)) row
+    width := - right left
+    when (or (< width 2) (< (- bottom top) 2) (<= box.thickness 0)) { ^ [] }
+    radius := box.rounding
+    size := box.thickness
+    style := term.join-style box.style term.dim
+    horizontal := repeat-text (if (>= size 2) "━" else "─") (- width 2)
+    vertical := if (>= size 2) "┃" else "│"
+    first := interpolate (border-corner radius.top-left "╭" "┌" "┏" size) horizontal \
+        (border-corner radius.top-right "╮" "┐" "┓" size)
+    last := interpolate (border-corner radius.bottom-left "╰" "└" "┗" size) horizontal \
+        (border-corner radius.bottom-right "╯" "┘" "┛" size)
+    sides := []
+    for y (range (larger (+ top 1) clip.top) (smaller (- bottom 1) clip.bottom)) {
+        sides @= append (move sides) (record [text = vertical])
     }
-    style := cond {
-        (== role view-ui.title-role) = theme.title
-        (== role view-ui.bar-role)   = theme.bar
-        (== role view-ui.panel-role) = theme.panel
-        (== role view-ui.field-role) = theme.field
-        (one-of role [view-ui.button-role view-ui.tab-role]) = theme.control
-        (one-of role [view-ui.selected-role view-ui.badge-role]) = \
-            theme.selection
-        (== role view-ui.heading-role) = term.join-style inherited term.bold
-        (== role view-ui.muted-role) = term.join-style inherited theme.muted
-        true                         = inherited
-    }
-    when (not widget.enabled) { ^ term.join-style style term.dim }
-    when (surface-active key app.pressed) { ^ keep-box theme.press entry }
-    when (surface-active key app.focus) { ^ term.join-style style theme.focus }
-    when (
-        and (surface-active key app.hover) (
-            or widget.focusable
-                (one-of role [view-ui.button-role view-ui.tab-role])
-        )
-    ) { ^ keep-box theme.hover entry }
-    style
+    y := larger (+ top 1) clip.top
+    [
+        (Surface clip left top style false [(record [text = first])] [])
+        (Surface clip left (- bottom 1) style false [(record [text = last])] [])
+        (Surface clip left y style false sides [])
+        (Surface clip (- right 1) y style false sides [])
+    ]
 }
 
-fun unwrapped-lines text String { $terminal-lines text nothing }
+fun shadow-surface bounds Rect parent Clip spread Number row Number style Style glyph String -> Surface {
+    area := Rect (- bounds.x spread) (- bounds.y spread) \
+        (+ bounds.width (* spread 2)) (+ bounds.height (* spread 2))
+    clip := cell-clip area parent
+    clip.top -= row, clip.bottom -= row
+    width := larger 0 (- clip.right clip.left)
+    line := record [text = (repeat-text glyph width)]
+    lines := []
+    for y (range clip.top clip.bottom) {
+        lines @= append (move lines) line
+    }
+    Surface clip clip.left clip.top style false lines []
+}
 
-; Validate the scene at entry. Render mounted children recursively
-; using the clips and styles computed here.
-fun build-surface app entry parent viewport inherited theme origin-x Number \
-    origin-y Number -> Surface {
-        widget := entry.widget
-        bounds := entry.bounds
-        bounds.x -= origin-x, bounds.y -= origin-y
-        clip := visible-clip bounds parent
-        when (or (>= clip.left clip.right) (>= clip.top clip.bottom)) {
-            ^ Surface clip 0 0 inherited false [] []
-        }
-        style    := face-style app entry inherited theme
-        solid    := or (
-            one-of widget.role [
-                view-ui.button-role view-ui.checkbox-role view-ui.field-role
-                view-ui.panel-role view-ui.bar-role view-ui.title-role \
-                    view-ui.tab-role view-ui.selected-role view-ui.badge-role
-            ]
-        ) (and widget.focusable (surface-active entry.key app.focus))
-        children := []
-        for child (items entry.children) {
-            when (not (view-ui.is-overlay app child.key)) {
-                children @= append (move children) (
-                    build-surface app child clip viewport style theme origin-x
-                        origin-y
+fun terminal-surfaces queue DrawQueue row Number height Number -> (List Surface) {
+    screen := Clip 0 queue.viewport.width row (+ row height)
+    out (List Surface) := []
+    for command (items queue.commands) {
+        cond {
+            (is command DrawBox) = {
+                clip := cell-clip command.clip screen
+                clip.top -= row, clip.bottom -= row
+                when command.solid {
+                    out @= append (move out) (Surface clip 0 0 command.style true [] [])
+                }
+                for surface (items (border-surfaces command clip row)) {
+                    out @= append (move out) surface
+                }
+            }
+            (is command DrawShadow) = {
+                shadow := command.shadow
+                when (> shadow.opacity 0) {
+                    bounds := command.bounds
+                    bounds.x += shadow.x, bounds.y += shadow.y
+                    parent := cell-clip command.clip screen
+                    style := term.join-style queue.background term.dim
+                    when (> shadow.blur 0) {
+                        out @= append (move out) (
+                            shadow-surface bounds parent (+ shadow.spread shadow.blur) row style "░"
+                        )
+                    }
+                    glyph := if (> shadow.opacity 0.65) "▓" else (if (> shadow.opacity 0.35) "▒" else "░")
+                    out @= append (move out) (
+                        shadow-surface bounds parent shadow.spread row style glyph
+                    )
+                }
+            }
+            (is command DrawText) = {
+                clip := cell-clip command.clip screen
+                clip.top -= row, clip.bottom -= row
+                style := command.style
+                when command.font.bold { style @= term.join-style style term.bold }
+                when command.font.italic { style @= term.join-style style term.italic }
+                out @= append (move out) (
+                    Surface clip (edge command.x) (- (edge command.y) row) style false \
+                        [(record [text = command.text])] []
                 )
             }
         }
-        padding := widget.layout.padding
-        left    := Layout.to-px padding.left viewport
-        right   := Layout.to-px padding.right viewport
-        top     := Layout.to-px padding.top viewport
-        width   := larger 0 (- (- bounds.width left) right)
-        text    := if (== widget.face nothing) widget.text else \
-            (view-ui.widget-face app entry)
-        lines   := cond {
-            (== text "") = []
-            widget.wrap  = wrap-lines text width
-            true         = unwrapped-lines text
-        }
-        x := edge bounds.x
-        y := edge bounds.y
-        columns := - (edge (+ bounds.x bounds.width)) x
-        rows := - (edge (+ bounds.y bounds.height)) y
-        when (
-            and (== widget.role view-ui.panel-role) (== text "")
-                (>= columns 3) (>= rows 3) (>= left 1) (>= right 1) (>= top 1)
-                (>= (Layout.to-px padding.bottom viewport) 1)
-        ) {
-            border := term.join-style style term.dim
-            frame := Surface clip x y border false (frame-lines columns rows) []
-            ^ Surface clip x y style solid [] (insert-at children 0 frame)
-        }
-        Surface clip (edge (+ bounds.x left)) (edge (+ bounds.y top)) style \
-            solid (move lines) (move children)
     }
+    move out
+}
 
-fun frame-lines width Number height Number -> (List Line) {
-    horizontal := repeat-text "─" (- width 2)
-    top        := interpolate "╭" horizontal "╮"
-    middle     := interpolate "│" (repeat-text " " (- width 2)) "│"
-    bottom     := interpolate "╰" horizontal "╯"
-    lines      := [(record [text = top])]
-    for row (range 1 (- height 1)) {
-        lines @= append (move lines) (record [text = middle])
-    }
-    append (move lines) (record [text = bottom])
+fun raster-queue queue DrawQueue row Number height Number -> (List (List Cell)) {
+    width := queue.viewport.width
+    surface := Surface (Clip 0 width 0 height) 0 0 queue.background false [] \
+        (terminal-surfaces queue row height)
+    $terminal-raster (move surface) (Viewport width height 1) [queue.background]
 }
 
 struct TerminalLook [style Style, theme (| TerminalTheme Nothing)]
@@ -245,42 +171,6 @@ fun terminal-look driver TerminalDriver -> TerminalLook {
     look := if (== base nothing) (default-terminal-theme) else (base)
     if (is look TerminalTheme) (TerminalLook look.background look) else \
         (TerminalLook look nothing)
-}
-
-fun inside bounds Rect x Number y Number -> Boolean {
-    and (>= x (edge bounds.x)) (< x (edge (+ bounds.x bounds.width))) \
-        (>= y (edge bounds.y)) (< y (edge (+ bounds.y bounds.height)))
-}
-
-; Screen cell of the focused widget's caret. Return nothing if it has
-; no caret, the caret is clipped, or a popup covers it.
-fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
-    key  := @ app.focus
-    path := view-ui.widget-path tree key
-    when (== (length path) 0) { ^ nothing }
-    entry := path.0
-    cell  := view-ui.widget-caret app entry
-    when (== cell nothing) { ^ nothing }
-    viewport := Viewport tree.bounds.width tree.bounds.height 1
-    padding  := entry.widget.layout.padding
-    x        := + \
-        (edge (+ entry.bounds.x (Layout.to-px padding.left viewport))) \
-        cell.column
-    y        := + \
-        (edge (+ entry.bounds.y (Layout.to-px padding.top viewport))) cell.row
-    for ancestor (items path) {
-        unless (inside ancestor.bounds x y) { ^ nothing }
-    }
-    owners := []
-    for ancestor (items path) { owners @= append (move owners) ancestor.key }
-    for overlay (items (view-ui.overlays app)) {
-        popup := view-ui.find-widget app overlay.key
-        when (
-            and (not (== popup nothing)) (not (one-of overlay.key owners))
-                (inside popup.bounds x y)
-        ) { ^ nothing }
-    }
-    Caret x y cell.bar
 }
 
 ; Like Vim, show the terminal's own cursor at the caret instead of drawing
@@ -300,61 +190,15 @@ fun place-cursor driver TerminalDriver app Ui tree Mounted -> Nothing {
     nothing
 }
 
+fun terminal-grid app Ui tree Mounted theme (| TerminalTheme Nothing) \
+    style Style -> (List (List Cell)) {
+    queue := draw-queue app tree theme style
+    raster-queue queue 0 queue.viewport.height
+}
+
 method present driver TerminalDriver app Ui tree Mounted -> Nothing {
-    viewport := Viewport tree.bounds.width tree.bounds.height 1
-    screen   := Clip 0 viewport.width 0 viewport.height
-    look     := terminal-look driver
-    style    := look.style
-    theme    := look.theme
-    display  := build-surface app tree screen viewport style theme 0 0
-    tooltip  := view-ui.hovered-tooltip app
-    styles   := [style]
-    when (
-        and (== (length (view-ui.overlays app)) 0) (> viewport.height 0)
-            (not (== tooltip ""))
-    ) {
-        tooltip-style := if (== theme nothing) \
-            (term.join-style style term.reverse) else theme.selection
-        text          := (unwrapped-lines tooltip).0.text
-        styles @= [style tooltip-style text]
-    }
-    grid   := $terminal-raster (move display) viewport (move styles)
-    layers := []
-    for overlay (items (view-ui.overlays app)) {
-        popup := view-ui.find-widget app overlay.key
-        when (== popup nothing) { fail "an overlay is not mounted" }
-        bounds := popup.bounds
-        x      := edge bounds.x
-        y      := edge bounds.y
-        width  := - (edge (+ bounds.x bounds.width)) x
-        height := - (edge (+ bounds.y bounds.height)) y
-        when (and (> width 0) (> height 0)) {
-            local   := Viewport width height 1
-            clip    := Clip 0 width 0 height
-            surface := build-surface app popup clip local style theme x y
-            when (
-                and overlay.spec.modal (> width 2) (> height 2)
-                    (> popup.widget.layout.padding.top.value 0)
-            ) {
-                surface.start @= 0, surface.top @= 0
-                surface.lines @= frame-lines width height
-            }
-            buffer := term.virtual-term-buffer width height
-            term.term-put-grid buffer \
-                ($terminal-raster (move surface) local [style])
-            layers @= append (move layers) (
-                record [
-                    x    = x
-                    y    = y
-                    grid = (term.virtual-snapshot buffer)
-                ]
-            )
-        }
-    }
-    when (> (length layers) 0) {
-        grid @= $terminal-composite (move grid) (move layers)
-    }
-    term.term-put-grid driver.buffer (move grid)
+    look := terminal-look driver
+    term.term-put-grid driver.buffer (terminal-grid app tree look.theme look.style)
     place-cursor driver app tree
     term.term-flush driver.buffer
     nothing
@@ -368,13 +212,9 @@ fun present-row driver TerminalDriver app Ui tree Mounted row Number -> Nothing 
         and (is buffer NativeTermBuffer) (== (length (view-ui.overlays app)) 0)
             (== (view-ui.hovered-tooltip app) "")
     ) {
-        viewport := Viewport tree.bounds.width tree.bounds.height 1
-        look     := terminal-look driver
-        clip     := Clip 0 viewport.width 0 1
-        surface  := build-surface app tree clip viewport look.style \
-            look.theme 0 row
-        grid     := $terminal-raster (move surface) \
-            (Viewport viewport.width 1 1) [look.style]
+        look := terminal-look driver
+        queue := draw-queue app tree look.theme look.style
+        grid := raster-queue queue row 1
         when (term.term-put-row buffer row grid.0) {
             place-cursor driver app tree
             ^ nothing

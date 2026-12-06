@@ -1,5 +1,6 @@
 #include "jit/native.hpp"
 #include "build_cache.hpp"
+#include "ffi.hpp"
 #include "jit/jit.hpp"
 #include "runtime.hpp"
 
@@ -150,10 +151,28 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     {
         // LLVM links statically, so the program runs without an LLVM installation.
         command.push_back("-Wl,--start-group");
-        for (const auto *name : {MAINDO_LLVM_LIBRARIES}) command.push_back((llvm / name).string());
+        for (const auto *name : {MAINDO_LLVM_LIBRARIES})
+        {
+            command.push_back((llvm / name).string());
+            command.push_back(std::string("-Wl,--exclude-libs=") + name);
+        }
         command.push_back("-Wl,--end-group");
         for (const auto *name : {MAINDO_LLVM_SYSTEM_LIBRARIES}) command.push_back(name);
         command.push_back("-rdynamic");
+    }
+    while (ir.starts_with(ffi::native_library_prefix))
+    {
+        ir.remove_prefix(ffi::native_library_prefix.size());
+        const auto newline = ir.find('\n');
+        const auto library = ir.substr(0, newline);
+        if (newline == std::string_view::npos || !ffi::valid_library_name(library))
+            throw std::runtime_error("invalid native library declaration in LLVM IR");
+        // FFI resolves these symbols at run time, so there are no relocations
+        // that would keep a dependency with the linker's as-needed setting.
+        command.push_back("-Wl,--push-state,--no-as-needed");
+        command.push_back("-l" + std::string(library));
+        command.push_back("-Wl,--pop-state");
+        ir.remove_prefix(newline + 1);
     }
     command.insert(command.end(), {"-o", output.string()});
     link_native_executable(command);

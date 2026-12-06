@@ -87,6 +87,10 @@ extern "C" double md_ffi_real(Box *value)
     throw std::runtime_error("a foreign call expects a number for this argument");
 }
 
+extern "C" float md_ffi_float(Box *value) { return static_cast<float>(md_ffi_real(value)); }
+
+extern "C" Box *md_ffi_box_float(float value) { return temporary(Real{value}); }
+
 // A String copy with a trailing null byte. The box owns it until the
 // lowering drops it after the call. It also gives an immediate (short)
 // string, which has no storage of its own, a backing buffer.

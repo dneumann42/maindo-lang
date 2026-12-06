@@ -15,7 +15,7 @@
 ; Maindo error rather than a link failure.
 ;
 ; Bindings describe fixed-arity functions on 64-bit Linux.
-; Argument kinds: int (32-bit), uint, long, size, ptr, double, cstr and
+; Argument kinds: int (32-bit), uint, long, size, ptr, float, double, cstr and
 ; bytes. A cstr argument converts a String to a null-terminated char*; a
 ; bytes argument supplies the string's data pointer and its byte size as
 ; two C arguments, which matches the buffer-and-length pairs C APIs use.
@@ -23,10 +23,10 @@
 ; must finish using the buffer before returning. A cstr rejects embedded
 ; null bytes; use bytes to pass binary data.
 ;
-; Result kinds: none (void), int, uint, long, size, ptr, double, text and
+; Result kinds: none (void), int, uint, long, size, ptr, float, double, bool, text and
 ; owned. A text result copies a char* into a String, with nothing for NULL;
 ; owned copies and then frees the pointer, which is how calls that return
-; malloc'd memory are taken without leaking it. ptr returns an address as a
+; malloc'd memory are taken without leaking it. A bool result is 0 or 1. ptr returns an address as a
 ; number; with the pointer helpers below, C buffers can be read without any
 ; further machinery.
 
@@ -46,7 +46,7 @@ fun foreign-argument kind String {
         one-of kind [
             "int" "i32" "uint" "u32" "mode" "flag"
             "long" "i64" "off" "ssize" "time"
-            "size" "u64" "ulong" "ptr" "pointer" "double"
+            "size" "u64" "ulong" "ptr" "pointer" "float" "double"
         ]
     ) { make-type "Number" [] } else {
         if (one-of kind ["cstr" "string" "bytes"]) { make-type "String" [] } \
@@ -64,7 +64,7 @@ fun foreign-result kind String {
             if (
                 one-of kind [
                     "int" "i32" "uint" "u32" "mode" "flag" "long" "i64" "off" "ssize" "time"
-                    "size" "u64" "ulong" "ptr" "pointer" "double"
+                    "size" "u64" "ulong" "ptr" "pointer" "float" "double" "bool"
                 ]
             ) { make-type "Number" [] } else { nothing }
         }

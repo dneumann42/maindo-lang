@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "ui/layout.hpp"
+#include "ui/paint.hpp"
 #include "diagnostics.hpp"
 #include "envs.hpp"
 #include "ffi.hpp"
@@ -378,7 +379,12 @@ namespace
     X(FfiBytes, "ffi-bytes", 2, "Number Number -> (| String Nothing)") \
     X(FfiErrno, "ffi-errno", 0, "-> Int") \
     X(FfiLoadPointer, "ffi-load-pointer", 1, "Int -> Int") \
-    X(TerminalClipboardSequence, "$terminal-clipboard-sequence", 1, "String -> String")
+    X(TerminalClipboardSequence, "$terminal-clipboard-sequence", 1, "String -> String") \
+    X(FfiLoadUInt32, "ffi-load-u32", 1, "Number -> Int") \
+    X(FfiLoadFloat, "ffi-load-float", 1, "Number -> Real") \
+    X(FfiStoreFloat, "ffi-store-float", 2, "Number Number -> Nothing") \
+    X(FfiStoreInt32, "ffi-store-i32", 2, "Number Number -> Nothing") \
+    X(RoundedRectangleMesh, "$rounded-rectangle-mesh", 3, "Number (List Number) (List Number) -> Int")
 
 enum class Opcode : std::uint32_t
 {
@@ -1128,6 +1134,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::ReadInputLine:
         if (const auto *console = captured_console)
         {
+            runtime_detail::require_local_terminal_input();
             RedirectOutput restore{console->previous_output};
             return invoke(console->reader, {args[0], String{console->output.str()}});
         }
@@ -1573,6 +1580,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::TerminalPaste:
         return read_terminal_paste();
+    case Opcode::RoundedRectangleMesh:
+        return rounded_rectangle_mesh(args[0], as<List>(args[1]), as<List>(args[2]));
     case Opcode::TerminalRaster:
         return terminal_raster(args[0], args[1], as<List>(args[2]));
     case Opcode::TerminalClipboardSequence:
@@ -1739,6 +1748,40 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         }
         return String{std::string(reinterpret_cast<const char *>(
             static_cast<std::uintptr_t>(address->value)), static_cast<std::size_t>(length->value))};
+    }
+    case Opcode::FfiLoadUInt32:
+    case Opcode::FfiLoadFloat:
+    case Opcode::FfiStoreFloat:
+    case Opcode::FfiStoreInt32:
+    {
+        const auto *address = args[0].get_if<Int>();
+        if (!address || !address->value) throw std::runtime_error("FFI scalar access needs a non-null address");
+        auto *memory = reinterpret_cast<void *>(static_cast<std::uintptr_t>(address->value));
+        if (op == Opcode::FfiLoadUInt32)
+        {
+            std::uint32_t value;
+            std::memcpy(&value, memory, sizeof(value));
+            return Int{value};
+        }
+        if (op == Opcode::FfiStoreInt32)
+        {
+            const auto number = as_real(args[1]);
+            if (!(number >= std::numeric_limits<std::int32_t>::min() &&
+                  number <= std::numeric_limits<std::int32_t>::max()))
+                throw std::runtime_error("ffi-store-i32 expects a signed 32-bit value");
+            const auto value = static_cast<std::int32_t>(number);
+            std::memcpy(memory, &value, sizeof(value));
+            return Nothing{};
+        }
+        if (op == Opcode::FfiStoreFloat)
+        {
+            const float value = static_cast<float>(as_real(args[1]));
+            std::memcpy(memory, &value, sizeof(value));
+            return Nothing{};
+        }
+        float value;
+        std::memcpy(&value, memory, sizeof(value));
+        return Real{value};
     }
     case Opcode::FfiLoadPointer:
     {

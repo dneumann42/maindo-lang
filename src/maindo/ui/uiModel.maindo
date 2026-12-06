@@ -49,6 +49,27 @@ struct Overlay [
 ; character, as in Vim normal mode.
 struct Caret [column Number row Number bar Boolean = true]
 
+struct Font [
+    file String = "", size Number = 16, bold Boolean = false
+    italic Boolean = false
+    monospace Boolean = false
+    heading Number = 0
+]
+struct Corners [
+    top-left Number = 0, top-right Number = 0, bottom-right Number = 0
+    bottom-left Number = 0
+]
+struct BoxShadow [
+    x Number = 0.5, y Number = 0.5, blur Number = 0.35, spread Number = 0
+    opacity Number = 0.45
+]
+
+fun font-scale font Font -> Number {
+    if (> font.size 192) 12 else (if (> font.size 16) (/ font.size 16) else 1)
+}
+
+struct ToggleFace [label String checked Boolean sliding Boolean = false]
+
 struct Widget [
     name String, id String = "", layout Node = (Node), text String = ""
     role WidgetRole = plain-role
@@ -65,6 +86,13 @@ struct Widget [
     wrap Boolean = true, tooltip String = ""
     scroll-offset (| &+Number Nothing) = nothing
     overlay (| Overlay Nothing) = nothing
+    font Font = (Font)
+    border-thickness Number = -1
+    rounding (| Corners Nothing) = nothing
+    box-shadow (| BoxShadow Nothing) = nothing
+    toggle-face (| ToggleFace Nothing) = nothing
+    visual-text (| String Nothing) = nothing
+    indicator (| Boolean Nothing) = nothing
 ]
 
 struct Mounted [
@@ -99,3 +127,8 @@ generic measure-text Self String Number -> Extent
 generic present Self Ui Mounted -> Nothing
 generic next-input Self -> (| Input Nothing)
 class UiDriver driver-viewport measure-text present next-input
+
+generic driver-font-metrics Self -> (| (Font String -> Extent) Nothing)
+method driver-font-metrics driver Object -> (| (Font String -> Extent) Nothing) {
+    nothing
+}

@@ -3,8 +3,11 @@ include uiTables
 include uiCharts
 include uiDriver
 include uiDates
+include uiPaint
 
 export [
+    Font Corners BoxShadow DrawQueue DrawBox DrawText DrawShadow DrawCaret DrawToggle DrawScrollbar DrawIndicator draw-queue
+    TerminalTheme default-terminal-theme
     Widget Mounted Ui EventKind EventState EventHandler EventDelivery \
         EventRecord Input
     WidgetLike to-widget UiDriver driver-viewport measure-text present \

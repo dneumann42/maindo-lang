@@ -2,6 +2,8 @@ import maindo.Cligen
 use maindo.Format import [format-source]
 
 parser := command-line {
+    flag "tui" ["--tui"] "Use the terminal widget driver"
+    flag "gui" ["--gui"] "Use the SDL3 widget driver"
     flag "repl" ["--repl" "-i"] "Start an interactive REPL"
     option "repl-port" ["--repl-port"] "PORT" \
         "Serve the REPL, or with --run the program's REPL, over HTTP on loopback"
@@ -31,7 +33,9 @@ fun dispatch parsed {
         print (usage parser "maindo [OPTIONS] [PATH] [-- ARGS...]")
         ^ nothing
     }
-    repl-mode := or options.repl options.connect
+    when (and options.gui options.tui) { fail "Choose either --gui or --tui" }
+    display-mode := or options.gui options.tui
+    repl-mode := or options.repl options.connect (and display-mode (not options.run))
     actions   := 0
     when repl-mode { actions @= + actions 1 }
     when options.run { actions @= + actions 1 }
@@ -39,7 +43,7 @@ fun dispatch parsed {
     when options.ast { actions @= + actions 1 }
     when options.format { actions @= + actions 1 }
     when (> actions 1) {
-        fail "choose one of --repl, --run, --build, --ast, or --format"
+        fail "choose one of --repl or --gui, --run, --build, --ast, or --format"
     }
     when (and (not options.run) (> (length parsed.rest) 0)) {
         fail "program arguments require --run"
@@ -56,7 +60,7 @@ fun dispatch parsed {
         ^ nothing
     }
     when (and options.repl-port (not (or repl-mode options.run))) {
-        fail "--repl-port requires --repl, --connect, or --run"
+        fail "--repl-port requires --repl, --gui, --connect, or --run"
     }
     when repl-mode {
         when (
@@ -79,6 +83,12 @@ fun dispatch parsed {
                 echo "HTTP REPL listening on 127.0.0.1:" listening
             } else { fail "--repl-port requires an integer" }
         }
+        when options.gui {
+            ^ maindo.Sdl3.with-sdl-driver "Maindo REPL" #driver {
+                maindo.ReplTerminal.driver-repl driver maindo.Sdl3.copy-to-clipboard
+            }
+        }
+        when options.tui { ^ (maindo.Repl.start-terminal-repl) }
         ^ (launch-repl)
     }
 
@@ -112,6 +122,10 @@ fun dispatch parsed {
         fail \
             "--link-ir expects an LLVM IR input and an executable output or --run"
     }
+    program-args := parsed.rest
+    when display-mode {
+        program-args @= append (move program-args) (if options.gui "--gui" else "--tui")
+    }
     record [
         source       = (or options.source "-")
         ast          = options.ast
@@ -121,7 +135,7 @@ fun dispatch parsed {
         ir           = (or options.ir "")
         keep-ir      = options.keep-ir
         link-ir      = options.link-ir
-        arguments    = parsed.rest
+        arguments    = program-args
         repl-port    = (if (is run-port String) run-port else "")
     ]
 }

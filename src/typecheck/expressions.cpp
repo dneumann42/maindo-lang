@@ -72,7 +72,7 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
             return syntax;
         }
         if (is_command_declaration(op) || op == "fun" || op == "require" || op == "include" ||
-            op == "import" || op == "use" || op == "export" || op == "declare-type" ||
+            op == "native-library" || op == "import" || op == "use" || op == "export" || op == "declare-type" ||
             op == "register-typed-method" || op == "register-method")
             return none;
         if (op == "declare-class") return named("Class");

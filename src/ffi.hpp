@@ -9,6 +9,16 @@ namespace maindo { int ffi_errno() noexcept; }
 
 namespace maindo::ffi
 {
+// Kept at the start of emitted IR so --link-ir uses the same dependencies.
+inline constexpr std::string_view native_library_prefix = "; maindo native-library: ";
+inline bool valid_library_name(std::string_view name)
+{
+    constexpr std::string_view letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+    return !name.empty() && letters.find(name.front()) != std::string_view::npos &&
+        name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_+.-") ==
+            std::string_view::npos;
+}
+
 // The C types a foreign signature can name.
 enum class Kind
 {
@@ -20,6 +30,8 @@ enum class Kind
     Pointer,    // void*
     Text,       // const char*, from a Maindo String
     Bytes,      // a const void* and its size_t length, from one Maindo String
+    Bool,       // C bool, returned as 0 or 1
+    Float,      // float
     Real,       // double
     Borrowed,   // char*, copied into a String; the caller keeps ownership
     Owned,      // malloc'd char*, copied into a String and then freed
@@ -45,6 +57,7 @@ inline std::optional<Kind> argument_kind(std::string_view word)
     if (word == "ptr" || word == "pointer") return Kind::Pointer;
     if (word == "cstr" || word == "string") return Kind::Text;
     if (word == "bytes") return Kind::Bytes;
+    if (word == "float") return Kind::Float;
     if (word == "double") return Kind::Real;
     return {};
 }
@@ -57,7 +70,7 @@ inline std::optional<Kind> result_kind(std::string_view word)
     if (word == "void" || word == "none") return Kind::Void;
     if (word == "cstr" || word == "text") return Kind::Borrowed;
     if (word == "owned" || word == "owned-string") return Kind::Owned;
-    if (word == "double") return Kind::Real;
+    if (word == "bool") return Kind::Bool;
     const auto numeric = argument_kind(word);
     // The borrowed cstr result is handled above.
     if (!numeric || *numeric == Kind::Text || *numeric == Kind::Bytes) return {};

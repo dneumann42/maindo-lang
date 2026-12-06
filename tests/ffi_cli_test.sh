@@ -185,4 +185,14 @@ if after - before > 40 * 1024:
     sys.exit(f"ffi grew the resident peak by {after - before} KB")
 EOF
 
+# Importing the module adds its native dependency even when no SDL call runs.
+printf 'use maindo.Sdl3 as sdl\nnothing\n' |
+    "$maindo" --no-eval --emit-ir "$work/sdl.ll" -
+grep -q '^; maindo native-library: SDL3$' "$work/sdl.ll"
+printf 'nothing\n' | "$maindo" --no-eval --emit-ir "$work/plain.ll" -
+if grep -q '^; maindo native-library: SDL3$' "$work/plain.ll"; then
+    echo "SDL3 dependency leaked into a program that does not import it" >&2
+    exit 1
+fi
+
 echo "ffi CLI tests passed"

@@ -24,4 +24,6 @@ install: $(TARGET) $(runtime_archive) $(eval_archive)
 	done
 	install -D -m 644 src/value_abi.hpp "$(DESTDIR)$(PREFIX)/include/maindo/value_abi.hpp"
 	install -D -m 644 README.md "$(DESTDIR)$(PREFIX)/share/maindo/README.md"
+	install -d "$(DESTDIR)$(PREFIX)/share/maindo/fonts/inter"
+	install -m 644 assets/fonts/inter/* "$(DESTDIR)$(PREFIX)/share/maindo/fonts/inter/"
 	install -m 755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/maindo"

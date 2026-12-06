@@ -1,7 +1,7 @@
 include uiInput
 
 use maindo.Layout
-use maindo.Layout import [Node Placement Viewport Rect]
+use maindo.Layout import [Node Placement Viewport Rect Extent]
 use maindo.LayoutResolve import [larger smaller clamp-size]
 
 fun child-key parent String widget Widget index Number -> String {
@@ -10,27 +10,126 @@ fun child-key parent String widget Widget index Number -> String {
     interpolate parent "/" (length widget.name) ":" widget.name part
 }
 
+struct TextLine [text String width Number height Number]
+
+fun widget-font widget Widget -> Font {
+    font := widget.font
+    when (
+        or (and (== widget.role field-role) (!= widget.name "disclosure"))
+            (one-of widget.name ["scroll-track" "line-chart"])
+    ) { font.monospace @= true }
+    when (== widget.role heading-role) { font.bold @= true }
+    font
+}
+
+fun widget-lines widget Widget text String width (| Number Nothing) \
+    (measure-font (| (Font String -> Extent) Nothing) = nothing) -> (List TextLine) {
+        font  := widget-font widget
+        scale := font-scale font
+        lines (List TextLine) := []
+        if (or (== measure-font nothing) font.monospace) {
+            limit := if (is width Number) (/ width scale) else nothing
+            for line (items ($terminal-lines text limit)) {
+                lines @= append (move lines) \
+                    (TextLine line.text (* line.width scale) scale)
+            }
+        } else {
+            measure := check-type measure-font (Font String -> Extent)
+            for source (items ($terminal-lines text nothing)) {
+                line    := source.text
+                natural := measure font line
+                if (
+                    or (== width nothing) (<= natural.width (+ width 0.01))
+                        (== line "")
+                ) {
+                    lines @= append (move lines) \
+                        (TextLine line natural.width natural.height)
+                } else {
+                    current   := ""
+                    separator := ""
+                    size      := measure font ""
+                    for word (items (split-text line " ")) {
+                        if (== word "") {
+                            separator @= join-text separator " "
+                        } else {
+                            next     := concat-text [current separator word]
+                            measured := measure font next
+                            if (
+                                and (!= current "")
+                                    (> measured.width (+ width 0.01))
+                            ) {
+                                lines @= append (move lines) \
+                                    (TextLine current size.width size.height)
+                                current @= word
+                                size @= measure font word
+                            } else { current @= next, size @= measured }
+                            separator @= " "
+                        }
+                    }
+                    lines @= append (move lines) \
+                        (TextLine current size.width size.height)
+                }
+            }
+        }
+        move lines
+    }
+
+fun toggle-inset visual ToggleFace -> Number {
+    if visual.sliding 4.25 else 2.5
+}
+
+fun widget-text-metrics widget Widget width Number measure-font \
+    (Font String -> Extent) -> Extent {
+        visual := widget.toggle-face
+        text   := widget.text
+        inset  := 0
+        when (is visual ToggleFace) {
+            text @= visual.label
+            inset @= toggle-inset visual
+        }
+        label := widget.visual-text
+        when (is label String) { text @= label }
+        when (is widget.indicator Boolean) { inset += 1.45 }
+        when (== widget.role badge-role) { inset += 1.25 }
+        widest := 0
+        height := 0
+        limit  := if widget.wrap (larger 0 (- width inset)) else nothing
+        for line (items (widget-lines widget text limit measure-font)) {
+            widest @= larger widest line.width
+            height += line.height
+        }
+        Extent (+ widest inset) height
+    }
+
 ; Drivers supply intrinsic measurement. A widget can also provide its own
 ; Measurable through its layout template.
-fun widget-node widget Widget metrics (String Number -> Extent) -> Node {
-    node := widget.layout
-    when (> (length node.children) 0) {
-        ^ fail "Declare children in the widget block"
+fun widget-node widget Widget metrics (String Number -> Extent) \
+    (measure-font (| (Font String -> Extent) Nothing) = nothing) -> Node {
+        node := widget.layout
+        when (> (length node.children) 0) {
+            ^ fail "Declare children in the widget block"
+        }
+        children := []
+        for child (items widget.children) {
+            children @= append (move children) \
+                (widget-node child metrics measure-font)
+        }
+        node.children @= move children
+        when (
+            and (== node.content nothing) (== (length node.children) 0)
+                (not (== widget.text ""))
+        ) {
+            text  := widget.text
+            scale := font-scale widget.font
+            node.content @= #width Number -> Extent {
+                if (== measure-font nothing) {
+                    size := metrics text (/ width scale)
+                    Layout.Extent (* size.width scale) (* size.height scale)
+                } else { widget-text-metrics widget width measure-font }
+            }
+        }
+        node
     }
-    children := []
-    for child (items widget.children) {
-        children @= append (move children) (widget-node child metrics)
-    }
-    node.children @= move children
-    when (
-        and (== node.content nothing) (== (length node.children) 0)
-            (not (== widget.text ""))
-    ) {
-        text := widget.text
-        node.content @= #width { metrics text width }
-    }
-    node
-}
 
 fun mount widget Widget placed Placement key String (shift Number = 0) -> Mounted {
     bounds := placed.bounds, bounds.y += shift
@@ -138,7 +237,8 @@ fun clipped-anchor bounds Rect clip Rect -> Rect {
 }
 
 fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
-    (String Number -> Extent) previous (List OverlayEntry) -> (| Mounted Nothing) {
+    (String Number -> Extent) previous (List OverlayEntry) measure-font \
+    (| (Font String -> Extent) Nothing) -> (| Mounted Nothing) {
         anchor := clipped-anchor node.bounds clip
         when (
             or (not node.widget.enabled) (<= anchor.width 0)
@@ -149,7 +249,7 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
         index    := 0
         for child (items node.children) {
             updated := mount-overlays app child anchor viewport metrics \
-                previous
+                previous measure-font
             when (not (== updated nothing)) {
                 children @= replace-at (move children) index updated
                 attached @= true
@@ -179,10 +279,12 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
                 surface := Widget "overlay" spec.id (
                     Node (direction = Layout.layout-y)
                         (padding = (Layout.inset (Layout.px border)))
-                ) (role = panel-role) (children = [body])
+                ) (role = panel-role) (children = [body]) \
+                    (box-shadow = (BoxShadow 0.25 0.3 0.5 0 0.34))
                 key     := interpolate node.key "/overlay:" (length spec.id) \
                     ":" spec.id
-                placed  := Layout.layout (widget-node surface metrics) local
+                placed  := Layout.layout \
+                    (widget-node surface metrics measure-font) local
                 popup   := translate-overlay (mount surface placed key) \
                     bounds.x bounds.y
                 saved   := @ app.focus
@@ -192,7 +294,7 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
                 $append-list-ref app.overlays \
                     (OverlayEntry key node.key spec saved)
                 nested := mount-overlays app popup popup.bounds viewport \
-                    metrics previous
+                    metrics previous measure-font
                 children @= append (move children) \
                     (if (== nested nothing) popup else nested)
                 attached @= true
@@ -253,19 +355,27 @@ fun update-overlay-focus app Ui previous (List OverlayEntry) {
 }
 
 fun frame app Ui root Widget viewport Viewport metrics \
-    (String Number -> Extent) -> Mounted {
-        native := $native-layout root viewport [
+    (String Number -> Extent) \
+    (measure-font (| (Font String -> Extent) Nothing) = nothing) -> Mounted {
+        bindings := [
             Layout.measure frame-rect-class frame-mounted-class metrics
         ]
+        when (not (== measure-font nothing)) {
+            bindings @= append (move bindings) #widget Widget width Number -> Extent {
+                widget-text-metrics widget width measure-font
+            }
+        }
+        native := $native-layout root viewport bindings
         tree   := nothing
         hooks  := true
         if (== native nothing) {
-            placed := Layout.layout (widget-node root metrics) viewport
+            placed := Layout.layout (widget-node root metrics measure-font) \
+                viewport
             tree @= mount root placed (child-key "" root 0)
         } else { tree @= native.tree, hooks @= native.hooks }
         previous := overlays app, app.overlays @= []
         layered := mount-overlays app tree tree.bounds viewport metrics \
-            previous
+            previous measure-font
         when (not (== layered nothing)) { tree @= layered }
         app.mounted @= tree, app.events @= [], order-overlays app
         when (not (== (overlay-key previous) (overlay-key (overlays app)))) {
@@ -283,7 +393,8 @@ fun frame app Ui root Widget viewport Viewport metrics \
 
 fun render-checked driver UiDriver app Ui view WidgetLike -> Mounted {
     metrics := #text width { measure-text driver text width }
-    tree    := frame app (to-widget view) (driver-viewport driver) metrics
+    tree    := frame app (to-widget view) (driver-viewport driver) metrics \
+        (driver-font-metrics driver)
     present driver app tree, tree
 }
 

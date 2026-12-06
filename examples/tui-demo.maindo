@@ -4,7 +4,7 @@ use maindo.Ui as ui
 use maindo.Ui import [
     Disclosure EditorState NumberState CalendarSchedule DurationValue
 ]
-use maindo.Tui as tui
+use maindo.UiLaunch import [run-app]
 use maindo.Layout import [grow end]
 
 ; Define a typed component with a body slot and compose existing widgets.
@@ -161,4 +161,4 @@ view := #{
     }
 }
 
-tui.run-terminal view "ctrl-q"
+run-app #viewport { (view) } (title = "Maindo UI Demo") (quit-key = "ctrl-q")

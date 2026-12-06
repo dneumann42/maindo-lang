@@ -20,7 +20,10 @@ LLVM_SYSTEM_LIBS := -l:libzstd.so.1 -l:libz.so.1 -lrt -ldl -lm -lpthread
 # only the object files required by the link.
 CLANG_LIBS = $(wildcard $(shell $(LLVM_CONFIG) --libdir)/libclang[A-Z]*.a)
 LLVM_LIBS = $(shell $(LLVM_CONFIG) --link-static --ldflags --libs all) $(LLVM_SYSTEM_LIBS)
-TOOLCHAIN_LIBS = -rdynamic -Wl,--start-group $(CLANG_LIBS) -llldELF -llldCommon \
+# SDL video drivers can load Mesa with its own LLVM. Keep the compiler's
+# private LLVM symbols out of the dynamic namespace used by those drivers.
+LLVM_PRIVATE_LIBS = $(foreach lib,$(shell $(LLVM_CONFIG) --link-static --libnames all),-Wl,--exclude-libs=$(lib))
+TOOLCHAIN_LIBS = -rdynamic $(LLVM_PRIVATE_LIBS) -Wl,--start-group $(CLANG_LIBS) -llldELF -llldCommon \
   $(LLVM_LIBS) -Wl,--end-group
 # A program that evaluates code links the LLVM libraries its JIT needs.
 PROGRAM_LLVM_LIBRARIES = $(shell $(LLVM_CONFIG) --link-static --libfiles orcjit native)

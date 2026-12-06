@@ -15,6 +15,8 @@ IRType foreign_type(ffi::Kind kind)
     case ffi::Kind::Int64: case ffi::Kind::UInt64: return IRType::integer(64);
     case ffi::Kind::Pointer: case ffi::Kind::Borrowed: case ffi::Kind::Owned:
         return IRType::pointer();
+    case ffi::Kind::Bool: return IRType::integer(1);
+    case ffi::Kind::Float: return IRType::f32();
     case ffi::Kind::Real: return IRType::f64();
     case ffi::Kind::Void: return IRType::void_type();
     case ffi::Kind::Text: case ffi::Kind::Bytes: break;
@@ -64,6 +66,8 @@ Value Lowering::ffi_call(Code &code, Scope &scope, const std::vector<Node> &part
                 arguments.push_back(*call(code, "md_ffi_text_size", i64(), {text}));
             temps.push_back(text);
         }
+        else if (kind == ffi::Kind::Float)
+            arguments.push_back(*call(code, "md_ffi_float", IRType::f32(), {value}));
         else if (kind == ffi::Kind::Real)
             arguments.push_back(*call(code, "md_ffi_real", IRType::f64(), {value}));
         else
@@ -97,13 +101,15 @@ Value Lowering::ffi_call(Code &code, Scope &scope, const std::vector<Node> &part
     case ffi::Kind::Int32:
         raw = code.block->integer_cast(llvm_ir::IntCast::SignExtend, raw, i64());
         return runtime(code, "md_integer", {raw});
-    case ffi::Kind::UInt32:
+    case ffi::Kind::Bool: case ffi::Kind::UInt32:
         raw = code.block->integer_cast(llvm_ir::IntCast::ZeroExtend, raw, i64());
         return runtime(code, "md_integer", {raw});
     case ffi::Kind::Int64: case ffi::Kind::UInt64:
         return runtime(code, "md_integer", {raw});
     case ffi::Kind::Pointer:
         return runtime(code, "md_integer", {code.block->pointer_cast(raw, i64())});
+    case ffi::Kind::Float:
+        return runtime(code, "md_ffi_box_float", {raw});
     case ffi::Kind::Real:
         return runtime(code, "md_real", {raw});
     case ffi::Kind::Borrowed:

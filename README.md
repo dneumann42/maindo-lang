@@ -80,9 +80,26 @@ in the module state, so existing callers and saved function values use the new
 definition. Build with `--no-eval` to omit the runtime compiler and call project
 functions directly.
 
+## Run widget apps
+
+The widget gallery uses the same views, layout, and event handlers with both
+drivers. Pick the display when you launch it.
+
+```sh
+bin/maindo --run examples/gallery.maindo --gui
+bin/maindo --run examples/gallery.maindo --tui
+```
+
+Applications use `maindo.UiLaunch.run-app` to select a driver at launch. An
+already-built application accepts the same flags. See the [widget guide](src/maindo/ui/README.md)
+for fonts, borders, and shadows.
+
 ## Work in the REPL
 
-Run `bin/maindo --repl` from the directory containing your source files.
+Run `bin/maindo --repl` from the directory containing your source files, or
+use `bin/maindo --gui` to open the same workspace in an SDL3 window. GUI mode
+requires the SDL3 shared library and a graphical session. Use **Ctrl+Shift+V**
+to paste into the GUI prompt.
 **Alt+Return** evaluates the input. Enter `use Reading` to load
 `reading.maindo` or `reload Reading` to recompile it after an edit. In the
 module sidebar, click a definition to edit it. Evaluate the change to try it,

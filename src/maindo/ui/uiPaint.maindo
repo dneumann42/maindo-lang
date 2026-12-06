@@ -1,0 +1,358 @@
+include uiScene
+
+use maindo.Term as term
+use maindo.Term import [Style]
+use maindo.Layout
+use maindo.Layout import [Rect Viewport Extent]
+use maindo.LayoutResolve import [larger smaller]
+
+struct Relief [
+    light (List Number), highlight (List Number), shadow (List Number)
+    dark (List Number), title-end (List Number)
+]
+
+; Complete styles for surfaces, with foreground-only accents for inherited text.
+struct TerminalTheme [
+    background Style, panel Style, bar Style, title Style, control Style
+    field Style, selection Style, hover Style, press Style, accent Style
+    muted Style
+    ; Style of a focused widget's surface. No underline by default: a focused
+    ; editor paints its whole box, so an underline would mark every line, the
+    ; blank ones too. Join in term.underline where you want that.
+    focus Style = accent
+    relief (| Relief Nothing) = nothing
+]
+
+; Use the terminal's default background so its opacity applies to every surface.
+fun default-terminal-theme -> TerminalTheme {
+    plain     := term.style []
+    title     := term.join-style term.bold term.cyan
+    control   := term.cyan
+    selection := term.join-style title term.underline
+    hover     := term.join-style term.cyan term.underline
+    press     := term.join-style term.bold term.underline
+    TerminalTheme plain plain plain title control plain selection hover press \
+        term.cyan term.dim
+}
+
+fun edge coordinate Number -> Number { - 0 (// (- 0.5 coordinate) 1) }
+
+fun surface-active key ref -> Boolean {
+    and (not (== key "")) (== key (@ ref))
+}
+
+; A field taller than one line paints its whole box. An underline would
+; mark every line, the blank ones too. Cancel the underline and keep the
+; other attributes; joining no-underline is safe, unlike filtering the
+; parameter list, which could hit color components.
+fun boxed-field entry Mounted -> Boolean {
+    and (== entry.widget.role field-role) (
+        > (
+            - (edge (+ entry.bounds.y entry.bounds.height))
+                (edge entry.bounds.y)
+        ) 1
+    )
+}
+
+fun keep-box style Style entry Mounted -> Style {
+    if (boxed-field entry) (term.join-style style term.no-underline) else style
+}
+
+fun face-style app entry inherited theme -> Style {
+    widget := entry.widget
+    key    := entry.key
+    role   := widget.role
+    when (== theme nothing) {
+        when (not widget.enabled) { ^ term.join-style inherited term.dim }
+        when (surface-active key app.pressed) {
+            ^ term.join-style inherited term.reverse
+        }
+        when (surface-active key app.focus) {
+            ^ term.join-style inherited \
+                (term.join-style term.bold term.reverse)
+        }
+        ; Only controls show hover. A container under the pointer would
+        ; otherwise pass the underline to everything inside it.
+        when (
+            and (surface-active key app.hover)
+                (or widget.focusable (one-of role [button-role tab-role]))
+        ) { ^ keep-box (term.join-style inherited term.underline) entry }
+        ^ cond {
+            (one-of role [button-role heading-role title-role]) = \
+                term.join-style inherited term.bold
+            (one-of role [field-role panel-role bar-role]) = term.join-style \
+                inherited term.on-bright-black
+            (== role muted-role) = term.join-style inherited term.dim
+            (one-of role [badge-role selected-role]) = term.join-style \
+                inherited term.reverse
+            true = inherited
+        }
+    }
+    style := cond {
+        (== role title-role) = theme.title
+        (== role bar-role)   = theme.bar
+        (== role panel-role) = theme.panel
+        (== role field-role) = theme.field
+        (one-of role [button-role tab-role]) = theme.control
+        (one-of role [selected-role badge-role]) = theme.selection
+        (== role heading-role) = term.join-style inherited term.bold
+        (== role muted-role)   = term.join-style inherited theme.muted
+        true                   = inherited
+    }
+    when (not widget.enabled) { ^ term.join-style style term.dim }
+    when (surface-active key app.pressed) { ^ keep-box theme.press entry }
+    when (surface-active key app.focus) { ^ term.join-style style theme.focus }
+    when (
+        and (surface-active key app.hover)
+            (or widget.focusable (one-of role [button-role tab-role]))
+    ) { ^ keep-box theme.hover entry }
+    style
+}
+
+fun inside bounds Rect x Number y Number -> Boolean {
+    and (>= x (edge bounds.x)) (< x (edge (+ bounds.x bounds.width))) \
+        (>= y (edge bounds.y)) (< y (edge (+ bounds.y bounds.height)))
+}
+
+; Screen cell of the focused widget's caret. Return nothing if it has
+; no caret, the caret is clipped, or a popup covers it.
+fun caret-cell app Ui tree Mounted -> (| Caret Nothing) {
+    key  := @ app.focus
+    path := widget-path tree key
+    when (== (length path) 0) { ^ nothing }
+    entry := path.0
+    cell  := widget-caret app entry
+    when (== cell nothing) { ^ nothing }
+    viewport := Viewport tree.bounds.width tree.bounds.height 1
+    padding  := entry.widget.layout.padding
+    x        := + \
+        (edge (+ entry.bounds.x (Layout.to-px padding.left viewport))) \
+        (* cell.column (font-scale entry.widget.font))
+    y        := + \
+        (edge (+ entry.bounds.y (Layout.to-px padding.top viewport))) \
+        (* cell.row (font-scale entry.widget.font))
+    for ancestor (items path) {
+        unless (inside ancestor.bounds x y) { ^ nothing }
+    }
+    owners := []
+    for ancestor (items path) { owners @= append (move owners) ancestor.key }
+    for overlay (items (overlays app)) {
+        popup := find-widget app overlay.key
+        when (
+            and (not (== popup nothing)) (not (one-of overlay.key owners))
+                (inside popup.bounds x y)
+        ) { ^ nothing }
+    }
+    Caret x y cell.bar
+}
+
+; The order of these commands is the compositing order, including overlays.
+struct DrawBox [
+    bounds Rect clip Rect style Style solid Boolean thickness Number rounding \
+        Corners
+    role WidgetRole = plain-role
+    popup Boolean = false
+    auto-round Boolean = false
+    focused Boolean = false
+    automatic-border Boolean = false
+    pressed Boolean = false
+]
+struct DrawText [
+    x Number y Number clip Rect style Style font Font text String width Number
+]
+struct DrawShadow [
+    bounds Rect clip Rect rounding Corners shadow BoxShadow auto-round \
+        Boolean = false
+    popup Boolean = false
+]
+struct DrawCaret [cell Caret]
+struct DrawToggle [bounds Rect clip Rect style Style visual ToggleFace]
+struct DrawIndicator [bounds Rect clip Rect style Style opened Boolean role WidgetRole]
+struct DrawScrollbar [bounds Rect clip Rect fraction Number full Boolean]
+struct DrawQueue [
+    viewport Viewport background Style commands (
+        List (
+            | DrawBox DrawText DrawShadow DrawCaret DrawToggle DrawScrollbar
+                DrawIndicator
+        )
+    )
+]
+
+fun intersects rect Rect -> Boolean { and (> rect.width 0) (> rect.height 0) }
+
+fun queue-widget app Ui entry Mounted parent Rect inherited Style theme \
+    (| TerminalTheme Nothing) viewport Viewport commands (
+        &+ (
+            List (
+                | DrawBox DrawText DrawShadow DrawCaret DrawToggle
+                    DrawScrollbar DrawIndicator
+            )
+        )
+    ) (overlay Boolean = false) (modal Boolean = false) \
+    (measure-font (| (Font String -> Extent) Nothing) = nothing) \
+    (graphical Boolean = false) (effects Rect = parent) -> Nothing {
+        widget := entry.widget
+        bounds := entry.bounds
+        clip   := clipped-anchor bounds parent
+        unless (intersects clip) { ^ nothing }
+        style     := face-style app entry inherited theme
+        solid     := or overlay (
+            one-of widget.role [
+                button-role checkbox-role field-role panel-role bar-role \
+                    title-role
+                tab-role selected-role badge-role
+            ]
+        ) (and widget.focusable (surface-active entry.key app.focus))
+        padding   := widget.layout.padding
+        left      := Layout.to-px padding.left viewport
+        right     := Layout.to-px padding.right viewport
+        top       := Layout.to-px padding.top viewport
+        bottom    := Layout.to-px padding.bottom viewport
+        text      := if (== widget.face nothing) widget.text else \
+            (widget-face app entry)
+        framed    := and (>= bounds.width 3) (>= bounds.height 3) (
+            or (and modal (> top 0)) (
+                and (== widget.role panel-role) (== text "") (>= left 1)
+                    (>= right 1) (>= top 1) (>= bottom 1)
+            )
+        )
+        corners   := widget.rounding
+        rounding  := if (is corners Corners) corners else \
+            (if framed (Corners 0.6 0.6 0.6 0.6) else (Corners))
+        thickness := if (>= widget.border-thickness 0) \
+            widget.border-thickness else (if framed 1 else 0)
+        shadow    := widget.box-shadow
+        when (is shadow BoxShadow) {
+            shadow-clip := if graphical effects else parent
+            $append-list-ref commands \
+                (DrawShadow bounds shadow-clip rounding shadow (== corners nothing) overlay)
+        }
+        when (
+            or (> thickness 0) (
+                and solid (
+                    or (not graphical) (not (is widget.toggle-face ToggleFace))
+                )
+            )
+        ) {
+            $append-list-ref commands (
+                DrawBox bounds clip style (or solid (> thickness 0)) thickness
+                    rounding widget.role overlay (== corners nothing)
+                    (surface-active entry.key app.focus)
+                    (< widget.border-thickness 0) (surface-active entry.key app.pressed)
+            )
+        }
+        when (
+            and graphical (
+                one-of widget.name [
+                    "scroll-track" "area-scrollbar" "choice-scrollbar"
+                ]
+            )
+        ) {
+            rows   := split-text text "\n"
+            index  := 0
+            thumb  := 0
+            filled := 0
+            for row (items rows) {
+                when (== row "█") { thumb @= index, filled += 1 }
+                index += 1
+            }
+            fraction := / thumb (larger 1 (- (length rows) 1))
+            $append-list-ref commands \
+                (DrawScrollbar bounds clip fraction (== filled (length rows)))
+            text @= ""
+        }
+        visual := widget.toggle-face
+        x      := + bounds.x left
+        inset  := 0
+        when (and graphical (is visual ToggleFace)) {
+            inset @= toggle-inset visual
+            text @= visual.label
+            $append-list-ref commands (
+                DrawToggle (Rect x bounds.y inset bounds.height) clip style
+                    visual
+            )
+        }
+        label     := widget.visual-text
+        indicator := widget.indicator
+        when (and graphical (is label String)) { text @= label }
+        trailing := 0
+        when (and graphical (is indicator Boolean)) {
+            trailing @= 1.45
+            right-edge := - (+ bounds.x bounds.width) right
+            $append-list-ref commands (
+                DrawIndicator (
+                    Rect (- right-edge trailing) bounds.y trailing
+                        bounds.height
+                ) clip style indicator widget.role
+            )
+        }
+        when (and graphical (== widget.role badge-role)) {
+            inset += 0.625, trailing += 0.625
+        }
+        when (!= text "") {
+            width := larger 0 \
+                (- (- (- (- bounds.width left) right) inset) trailing)
+            font  := widget-font widget
+            lines := widget-lines widget text \
+                (if widget.wrap width else nothing) measure-font
+            y     := + bounds.y top
+            for line (items lines) {
+                $append-list-ref commands (
+                    DrawText (+ x inset) y clip style font line.text line.width
+                )
+                y += line.height
+            }
+        }
+        ; Visual effects can extend outside a layout wrapper, while a scroll
+        ; viewport or a popup still clips the effects of its children.
+        child-effects := if (or overlay (!= widget.scroll-offset nothing)) clip else effects
+        for child (items entry.children) {
+            unless (is-overlay app child.key) {
+                queue-widget app child clip style theme viewport commands \
+                    false false measure-font graphical child-effects
+            }
+        }
+        nothing
+    }
+
+fun draw-queue app Ui tree Mounted theme (| TerminalTheme Nothing) background \
+    Style (measure-font (| (Font String -> Extent) Nothing) = nothing) \
+    (graphical Boolean = false) -> DrawQueue {
+        viewport := Viewport tree.bounds.width tree.bounds.height 1
+        screen   := Rect 0 0 viewport.width viewport.height
+        commands (
+            &+ (
+                List (
+                    | DrawBox DrawText DrawShadow DrawCaret DrawToggle
+                        DrawScrollbar DrawIndicator
+                )
+            )
+        ) := &+ []
+        queue-widget app tree screen background theme viewport commands false \
+            false measure-font graphical
+        layers := overlays app
+        for overlay (items layers) {
+            popup := find-widget app overlay.key
+            when (is popup Mounted) {
+                queue-widget app popup screen background theme viewport \
+                    commands true overlay.spec.modal measure-font graphical
+            }
+        }
+        tooltip := hovered-tooltip app
+        when (
+            and (== (length layers) 0) (> viewport.height 0) (!= tooltip "")
+        ) {
+            style  := if (== theme nothing) \
+                (term.join-style background term.reverse) else theme.selection
+            y      := - viewport.height 1
+            bounds := Rect 0 y viewport.width 1
+            $append-list-ref commands \
+                (DrawBox bounds screen style true 0 (Corners))
+            line := ($terminal-lines tooltip nothing).0
+            $append-list-ref commands \
+                (DrawText 0 y screen style (Font) line.text line.width)
+        }
+        cell := caret-cell app tree
+        when (is cell Caret) { $append-list-ref commands (DrawCaret cell) }
+        DrawQueue viewport background (@ commands)
+    }

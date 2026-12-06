@@ -4,7 +4,8 @@ namespace maindo::lowering_detail
 {
 bool Lowering::directive(std::string_view name)
 {
-    return name == "include" || name == "export" || name == "use" || name == "import" || name == "require";
+    return name == "include" || name == "export" || name == "use" || name == "import" || name == "require" ||
+           name == "native-library";
 }
 
 void Lowering::register_definitions(Space &space, const Node &program, bool overlay)
