@@ -90,6 +90,21 @@ fun surface-active key ref -> Boolean {
     and (not (== key "")) (== key (@ ref))
 }
 
+; A field taller than one line paints its whole box. An underline would
+; mark every line, the blank ones too. Cancel the underline and keep the
+; other attributes; joining no-underline is safe, unlike filtering the
+; parameter list, which could hit color components.
+fun boxed-field entry Mounted -> Boolean {
+    and (== entry.widget.role view-ui.field-role) (
+        > (- (edge (+ entry.bounds.y entry.bounds.height)) (edge entry.bounds.y))
+            1
+    )
+}
+
+fun keep-box style Style entry Mounted -> Style {
+    if (boxed-field entry) (term.join-style style term.no-underline) else style
+}
+
 fun face-style app entry inherited theme -> Style {
     widget := entry.widget
     key    := entry.key
@@ -110,7 +125,7 @@ fun face-style app entry inherited theme -> Style {
                 or widget.focusable
                     (one-of role [view-ui.button-role view-ui.tab-role])
             )
-        ) { ^ term.join-style inherited term.underline }
+        ) { ^ keep-box (term.join-style inherited term.underline) entry }
         ^ cond {
             (
                 one-of role [
@@ -141,14 +156,14 @@ fun face-style app entry inherited theme -> Style {
         true                         = inherited
     }
     when (not widget.enabled) { ^ term.join-style style term.dim }
-    when (surface-active key app.pressed) { ^ theme.press }
+    when (surface-active key app.pressed) { ^ keep-box theme.press entry }
     when (surface-active key app.focus) { ^ term.join-style style theme.focus }
     when (
         and (surface-active key app.hover) (
             or widget.focusable
                 (one-of role [view-ui.button-role view-ui.tab-role])
         )
-    ) { ^ theme.hover }
+    ) { ^ keep-box theme.hover entry }
     style
 }
 
