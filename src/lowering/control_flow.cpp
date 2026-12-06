@@ -15,17 +15,18 @@ Value Lowering::sequence(Code &code, Scope scope, const std::vector<Node> &parts
     scope.definitions.clear();
     scope.top_level = top;
     auto depth = code.locals.size();
-    auto result = constant(code, Nothing{});
+    std::optional<Value> result;
     for (std::size_t i = 1; i < parts.size() && !code.returned; ++i)
     {
         if (top && (is_command_declaration(head(parts[i])) || head(parts[i]) == "fun" || directive(head(parts[i])))) continue;
-        effect(code, "md_drop", {result});
+        if (!top && discarded_statements.contains(&parts[i])) continue;
+        if (result) effect(code, "md_drop", {*result});
         if (result_form) *result_form = &parts[i];
         result = expression(code, scope, parts[i]);
     }
     cleanup(code, depth);
     code.locals.resize(depth, null());
-    return result;
+    return result ? *result : constant(code, Nothing{});
 }
 
 std::optional<Object> Lowering::literal(const Node &node)
@@ -70,6 +71,15 @@ Value Lowering::scoped(Code &code, Scope scope, const Node &node)
 Value Lowering::branch(Code &code, const Scope &scope, const Node &condition, const Node &then,
                        const Node *otherwise)
 {
+    if (const auto folded = constant_conditions.find(&condition); folded != constant_conditions.end())
+    {
+        const auto name = symbol(condition);
+        if (!scope.slots.contains(name) && !(scope.defining_environment && environment_types.contains(name)))
+        {
+            const auto *body = folded->second ? &then : otherwise;
+            return body ? scoped(code, scope, *body) : constant(code, Nothing{});
+        }
+    }
     auto result = runtime(code, "md_empty_slot");
     auto &yes = code.function.add_block();
     auto *no = otherwise ? &code.function.add_block() : nullptr;

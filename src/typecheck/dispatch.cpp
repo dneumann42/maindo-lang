@@ -53,7 +53,13 @@ Type Checker::dispatch(StaticGeneric &operation, const std::vector<Argument> &ar
     }
     else if (types.size() != generic.arity) fail(node, "wrong argument count for " + generic.name);
     Type result = never;
-    for (const auto &tuple : cases(types)) result = join(result, dispatch_case(operation, tuple, node));
+    for (const auto &tuple : cases(types))
+    {
+        const Node *candidate = nullptr;
+        result = join(result, dispatch_case(operation, tuple, node, candidate));
+        auto [entry, inserted] = method_candidates.try_emplace(&node, candidate);
+        if (!inserted && entry->second != candidate) entry->second = nullptr;
+    }
     return result;
 }
 
@@ -67,7 +73,8 @@ bool Checker::applies(const StaticMethod &method, const std::vector<Type> &args)
 // The methods that run for arguments of these types: the most specific
 // method that certainly applies, and any narrower one the values may
 // reach instead.
-Type Checker::dispatch_case(StaticGeneric &operation, const std::vector<Type> &args, const Node &node)
+Type Checker::dispatch_case(StaticGeneric &operation, const std::vector<Type> &args, const Node &node,
+                            const Node *&candidate)
 {
     const StaticMethod *winner = nullptr;
     for (const bool class_methods : {false, true})
@@ -93,6 +100,7 @@ Type Checker::dispatch_case(StaticGeneric &operation, const std::vector<Type> &a
         if (const auto result = required(operation, args)) return *result;
         fail(node, "no applicable method for " + operation.generic->name + " on " + arguments_text(args));
     }
+    candidate = winner->lambda;
     auto result = method_result(*winner, args, node);
     if (!winner->class_method)
         for (const auto &method : operation.methods)
@@ -105,7 +113,11 @@ Type Checker::dispatch_case(StaticGeneric &operation, const std::vector<Type> &a
                 narrowed.push_back(meet(args[i], method.types[i]));
                 reachable = subtype(method.types[i], winner->types[i]) && narrowed.back() != never;
             }
-            if (reachable) result = join(result, method_result(method, narrowed, node));
+            if (reachable)
+            {
+                candidate = nullptr;
+                result = join(result, method_result(method, narrowed, node));
+            }
         }
     return result;
 }

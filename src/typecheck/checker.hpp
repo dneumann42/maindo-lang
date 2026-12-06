@@ -188,6 +188,8 @@ public:
 
 private:
     RecordExpressionType record_type;
+    std::map<const Node *, const Node *> method_candidates;
+    friend void maindo::check_types(const std::vector<TypeModule> &, RecordExpressionType, RecordMethodCandidate);
     std::vector<Module> modules;
     mutable std::size_t current = 0;
     const EvalTypeScope *procedure_scope = nullptr;
@@ -387,7 +389,8 @@ private:
     std::string arguments_text(const std::vector<Type> &args) const;
     Type dispatch(StaticGeneric &operation, const std::vector<Argument> &args, const Node &node);
     bool applies(const StaticMethod &method, const std::vector<Type> &args) const;
-    Type dispatch_case(StaticGeneric &operation, const std::vector<Type> &args, const Node &node);
+    Type dispatch_case(StaticGeneric &operation, const std::vector<Type> &args, const Node &node,
+                       const Node *&candidate);
     std::optional<Type> required(const StaticGeneric &operation, const std::vector<Type> &args) const;
     Type method_result(const StaticMethod &method, const std::vector<Type> &args, const Node &node);
 

@@ -1,5 +1,6 @@
 #include "lowering.hpp"
 #include "../ui/layout.hpp"
+#include "../profile.hpp"
 
 namespace maindo::lowering_detail
 {
@@ -23,14 +24,11 @@ std::optional<GenericBinding> Lowering::generic_binding(const Scope &scope, cons
     return {};
 }
 
-Value Lowering::cached_generic_call(Code &code, Scope &scope, const std::vector<Node> &parts, Value callable)
+Value Lowering::cached_generic_call(Code &code, Scope &scope, const Node &node, Value callable)
 {
+    const auto &parts = node.children;
     const auto count = parts.size() - 1;
-    const auto args = direct_arguments(code, scope, parts, count);
-    // The arguments' stack slots, without the tag that marks them as arguments.
-    const auto tagged = code.block->pointer_cast(args, i64());
-    const auto storage = llvm_ir::Address(ptr(), code.block->pointer_cast(
-        code.block->binary(llvm_ir::IntOp::And, tagged, size(~value_abi::arguments_tag)), ptr()));
+    const auto storage = stack_arguments(code, scope, parts);
     const auto cell = module.pointer_global("maindo.resolution." + std::to_string(next_resolution_cell++));
     const auto target = runtime(code, "md_resolution_target", {cell, callable, storage.pointer(), size(count)});
 
@@ -41,8 +39,17 @@ Value Lowering::cached_generic_call(Code &code, Scope &scope, const std::vector<
 
     // The method receives the arguments in place, as a direct function call does.
     code.block = &direct;
+    const auto args = tag_arguments(code, storage);
     effect(code, "md_drop", {callable});
     trace_site(code);
+    Block *choose_target = nullptr;
+    const auto candidate = method_candidates.find(&node);
+    if (candidate != method_candidates.end())
+    {
+        choose_target = code.block;
+        code.block = &code.function.add_block();
+    }
+    auto &indirect = *code.block;
     const auto direct_result = emit_call_pointer(code, target, {args, null()});
     auto &direct_end = *code.block;
     direct_end.jump(done);
@@ -58,6 +65,30 @@ Value Lowering::cached_generic_call(Code &code, Scope &scope, const std::vector<
     code.block = &done;
     const auto result = done.phi(direct_result, direct_end);
     done.add_incoming(result, regular_result, regular_end);
+    if (choose_target)
+    {
+        // The method body may be emitted later by the module worklist.
+        pending_method_calls.emplace_back(
+            [this, method = candidate->second, choose_target, &indirect, &done,
+             &function = code.function, unwind = code.unwind, target, args, result] {
+                const auto expected = native_methods.find(method);
+                if (expected == native_methods.end())
+                {
+                    choose_target->jump(indirect);
+                    return;
+                }
+                profile::Stage stage("lower: named method call");
+                auto &known = function.add_block();
+                choose_target->branch(
+                    choose_target->compare(llvm_ir::IntPredicate::Eq, target, expected->second->address()),
+                    known, indirect);
+                Code direct{function, &known, {}};
+                direct.unwind = unwind;
+                const auto value = *emit_call(direct, *expected->second, {args, null()});
+                direct.block->jump(done);
+                done.add_incoming(result, value, *direct.block);
+            });
+    }
     return result;
 }
 

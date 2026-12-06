@@ -1,6 +1,7 @@
 #include "internal.hpp"
 
 #include "../reader.hpp"
+#include "../profile.hpp"
 #include "../runtime.hpp"
 #include "../runtime/state.hpp"
 
@@ -14,6 +15,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
                       const Bindings *environment, Environment &scope,
                       std::shared_ptr<const std::string> &inspection, std::string_view filename)
 {
+    profile::Stage stage("repl: input");
     const auto saved = scope.declaration_snapshot();
     EvalCache::ReplSession::Input cache_key{input.text, {}, saved, session.revision};
     cache_key.bindings.reserve(bindings.size());
@@ -25,6 +27,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
     {
         session.inputs.splice(session.inputs.begin(), session.inputs, known);
         inspection = known->second.ir;
+        profile::Stage cached("repl: cached input");
         return run_eval(known->second, bindings);
     }
 
@@ -76,6 +79,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
                               path.string());
     }
     const bool reload = head == "reload";
+    profile::Stage operation(reload ? "repl: reload" : "repl: compile and run");
     std::optional<NativeEmission::ModuleKey> target;
     // Modules that use a reloaded module are read again and rerun too.
     std::vector<std::string> dependents;

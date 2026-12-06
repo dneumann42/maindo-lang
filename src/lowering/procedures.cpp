@@ -191,6 +191,7 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
     const auto &body = native_method ? method_definitions.emplace_back(std::move(local)) : local;
     if (native_method)
     {
+        native_methods.emplace(&lambda, &function);
         record_numeric_method(code, *method, scope, definition, function);
         plan_integer_method(scope, body, function);
     }

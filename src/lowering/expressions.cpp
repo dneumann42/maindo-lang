@@ -53,6 +53,12 @@ Value Lowering::direct_arguments(Code &code, Scope &scope, const std::vector<Nod
         return args;
     }
 
+    return tag_arguments(code, stack_arguments(code, scope, parts));
+}
+
+llvm_ir::Address Lowering::stack_arguments(Code &code, Scope &scope, const std::vector<Node> &parts)
+{
+    const auto arity = parts.size() - 1;
     const auto storage = code.block->entry_slots(ptr(), std::max<std::size_t>(arity, 1));
     for (std::size_t i = 0; i < arity; ++i)
     {
@@ -60,6 +66,11 @@ Value Lowering::direct_arguments(Code &code, Scope &scope, const std::vector<Nod
         auto value = expression(code, scope, parts[i + 1]);
         code.block->store(value, code.block->offset(storage, size(i)));
     }
+    return storage;
+}
+
+Value Lowering::tag_arguments(Code &code, const llvm_ir::Address &storage)
+{
     auto address = code.block->pointer_cast(storage.pointer(), i64());
     return code.block->pointer_cast(
         code.block->binary(llvm_ir::IntOp::Or, address, size(value_abi::arguments_tag)), ptr());
@@ -457,7 +468,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     {
         check(!named, "a generic takes no named arguments");
         if (p.size() > 1 && p.size() - 1 <= max_scalar_shape_arguments)
-            return cached_generic_call(code, scope, p, callable);
+            return cached_generic_call(code, scope, node, callable);
     }
     auto args = runtime(code, "md_args");
     push_arguments(code, scope, args, p);

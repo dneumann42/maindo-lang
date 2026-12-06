@@ -465,7 +465,7 @@ private:
 
     // Calls a generic through a resolution cell: the method the cell holds
     // runs directly, and any other call takes md_invoke.
-    Value cached_generic_call(Code &code, Scope &scope, const std::vector<Node> &parts, Value callable);
+    Value cached_generic_call(Code &code, Scope &scope, const Node &node, Value callable);
 
     void record_numeric_method(Code &code, const GenericBinding &binding, const Scope &scope,
                                const Definition &definition, Function &function);
@@ -510,6 +510,8 @@ private:
 
     void push_arguments(Code &code, Scope &scope, Value args, const std::vector<Node> &parts);
 
+    llvm_ir::Address stack_arguments(Code &code, Scope &scope, const std::vector<Node> &parts);
+    Value tag_arguments(Code &code, const llvm_ir::Address &storage);
     Value direct_arguments(Code &code, Scope &scope, const std::vector<Node> &parts,
                            std::size_t arity);
 
@@ -518,6 +520,12 @@ private:
     Value lower_expression(Code &code, Scope &scope, const Node &node);
 
     std::map<std::string, Value, std::less<>> literal_data;
+    std::map<const Node *, const Node *> method_candidates;
+    std::map<const Node *, Function *> native_methods;
+    std::vector<std::function<void()>> pending_method_calls;
+    void optimize_ast(const Node *overlay);
+    std::set<const Node *> discarded_statements;
+    std::map<const Node *, bool> constant_conditions;
     std::map<const Node *, Type> inferred_types;
     std::map<std::uint32_t, Function *> integer_primitives;
     std::set<GenericBinding> generic_bindings;

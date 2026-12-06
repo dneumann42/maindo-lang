@@ -9,6 +9,10 @@
 //   frontend    compile_file(): load library, lower, typecheck, render LLVM IR text
 //   object      frontend + emit_native_object() at -O0 (LLVM parse, verify, codegen)
 //   object-opt  frontend + emit_native_object() at default<O1>
+//   link        frontend + native object and executable link
+//   eval        compile and execute the file as eval source
+//   repl        repeat one input using a retained REPL session
+//   reload      reload a project module by its source filename
 //   jit         frontend + NativeJit: parse, verify, add module, resolve entry
 //
 // Options:
@@ -24,8 +28,9 @@
 // With perf, the same runs profile the compiled code itself, including LLVM:
 //   perf record -g -- bin/maindo-bench object-opt examples/gallery.maindo
 
+#include "../src/build_cache.hpp"
 #include "../src/eval_internal.hpp"
-#include "../src/jit/native.hpp"
+#include "../src/jit/internal.hpp"
 #include "../src/libraries.hpp"
 #include "../src/profile.hpp"
 #include "../src/reader.hpp"
@@ -56,7 +61,7 @@ struct Options
     std::vector<std::string> files;
 };
 
-double median(std::vector<double> samples)
+double median(std::vector<double> &samples)
 {
     std::sort(samples.begin(), samples.end());
     const auto middle = samples.size() / 2;
@@ -78,10 +83,23 @@ std::size_t run_once(const Options &options, const std::string &path, const std:
 {
     if (options.mode == "parse")
     {
+        maindo::profile::Stage stage("benchmark: parse");
         const Node program = Read(source, path);
         return program.children.size();
     }
+    if (options.mode == "eval")
+    {
+        maindo::eval(std::string_view(source));
+        return source.size();
+    }
     const auto ir = maindo::compile_file(path, options.enable_eval);
+    if (options.mode == "link")
+    {
+        maindo::build_cache::BuildDirectory scratch(maindo::build_cache::project_cache(path));
+        const auto output = scratch.path / "program";
+        maindo::finish_build(ir, path, {}, output, options.enable_eval, false, false, {});
+        return std::filesystem::file_size(output);
+    }
     if (options.mode == "frontend") return ir.size();
 
     if (options.mode == "jit")
@@ -104,12 +122,12 @@ void usage()
 {
     std::fprintf(stderr,
         "usage: maindo-bench [options] mode FILE...\n"
-        "  modes: parse frontend object object-opt jit\n"
+        "  modes: parse frontend object object-opt link jit eval repl reload\n"
         "  -n N  runs per file (default 5)   -e  enable eval   -o FILE  JSON lines   -s  quiet\n");
 }
 }
 
-int main(int argc, char **argv)
+int main(int argc, char **argv) try
 {
     Options options;
     for (int i = 1; i < argc; ++i)
@@ -121,7 +139,7 @@ int main(int argc, char **argv)
         else if (argument == "-s") options.summary_only = true;
         else if (argument == "-h" || argument == "--help") { usage(); return 0; }
         else if (argument == "parse" || argument == "frontend" || argument == "object" ||
-                 argument == "object-opt" || argument == "jit") options.mode = argument;
+                 argument == "object-opt" || argument == "link" || argument == "jit" || argument == "eval" || argument == "repl" || argument == "reload") options.mode = argument;
         else if (argument.starts_with('-')) { usage(); return 2; }
         else options.files.push_back(argument);
     }
@@ -141,13 +159,43 @@ int main(int argc, char **argv)
     double total = 0;
     for (const auto &path : options.files)
     {
-        const std::string source = options.mode == "parse" ? slurp(path) : std::string{};
+        const bool repl = options.mode == "repl" || options.mode == "reload";
+        const bool reload = options.mode == "reload";
+        const std::string source = options.mode == "parse" || options.mode == "eval" || repl
+            ? slurp(path) : std::string{};
+        std::optional<maindo::ProgramScope> program;
+        std::optional<maindo::EvalCache::ReplSession> session;
+        Environment environment;
+        maindo::Bindings bindings;
+        std::shared_ptr<const std::string> inspection;
+        const auto evaluate = [&](const std::string &input) {
+            maindo::jit_detail::run_repl_input(*session, String{input}, bindings, nullptr,
+                                               environment, inspection, "<repl>");
+        };
+        const auto module = std::filesystem::path(path).stem().string();
+        if (repl)
+        {
+            program.emplace();
+            session.emplace();
+            session->root = std::filesystem::absolute(path).parent_path();
+            if (reload) evaluate("use " + module);
+        }
+        const std::string input = reload ? "reload " + module : source;
         std::vector<double> samples;
         std::size_t bytes = 0;
         for (int run = 0; run < options.runs; ++run)
         {
             const auto start = Clock::now();
-            bytes = run_once(options, path, source);
+            {
+                const auto *stage = run == 0 ? "benchmark: first run" : "benchmark: repeated run";
+                maindo::profile::Stage sample(stage);
+                if (repl)
+                {
+                    evaluate(input);
+                    bytes = inspection ? inspection->size() : 0;
+                }
+                else bytes = run_once(options, path, source);
+            }
             const auto end = Clock::now();
             const auto ms = std::chrono::duration<double, std::milli>(end - start).count();
             samples.push_back(ms);
@@ -168,4 +216,9 @@ int main(int argc, char **argv)
     // the counters are drained.
     maindo::profile::dump();
     return 0;
+}
+catch (const std::exception &error)
+{
+    std::fprintf(stderr, "maindo-bench: %s\n", error.what());
+    return 1;
 }

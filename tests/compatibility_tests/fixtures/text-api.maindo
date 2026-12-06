@@ -75,3 +75,9 @@ show "record order" (
 show "interpolate" (interpolate "x" 1 (char "c") "é")
 try { split-text "a" "" } catch error { echo "split: " error }
 try { replace-text "a" "" "b" } catch error { echo "replace: " error }
+
+
+assert (== (slice-text "aé界🙂" 1 3) "é界")
+assert (== (slice-text (concat-text ["a" (byte 255) "b"]) 1) "�b")
+assert (== (split-text "\né\n界\n" "\n") ["" "é" "界" ""])
+assert (== (split-text (concat-text [(byte 255) "\n"]) "\n") ["�" ""])

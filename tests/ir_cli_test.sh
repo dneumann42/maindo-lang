@@ -526,6 +526,27 @@ assert (== (score 1) 20)
 echo "dispatch checked"
 MAINDO
 [ "$("$maindo" --run --no-eval --emit-ir "$dispatch_ir" "$dispatch_source")" = 'dispatch checked' ]
+# A checked method can be called by name, while an already compiled caller
+# still sees a later implementation.
+optimized_source="$fixture/project/src/optimized.maindo"
+optimized_ir="$fixture/optimized.ll"
+cat > "$optimized_source" <<'MAINDO'
+generic choose-value Object -> Int
+method choose-value value Int -> Int { 10 }
+fun selected value Int -> Int {
+    "unused optimizer probe"
+    if true (choose-value value) else 88
+}
+assert (== (selected 1) 10)
+register-typed-method choose-value [Int] (lambda value Int -> Int { 20 })
+assert (== (selected 1) 20)
+echo (selected 1)
+MAINDO
+[ "$("$maindo" --run --no-eval --emit-ir "$optimized_ir" "$optimized_source")" = 20 ]
+# Focus on this call's body so a direct call elsewhere cannot satisfy the test.
+sed -n '/^define .*selected/,/^}/p' "$optimized_ir" > "$fixture/selected.ll"
+grep -q 'call ptr @"maindo.lambda\.' "$fixture/selected.ll"
+
 
 native_source="$fixture/project/src/native-scalars.maindo"
 native_ir="$fixture/native-scalars.ll"

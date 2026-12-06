@@ -58,6 +58,8 @@ fun text-between characters (List Text) start Number end Number -> String {
 ; The characters of text from start up to end, or to its end. Both
 ; positions are clamped to the text.
 fun slice-text text String start Number (end (| Number Nothing) = nothing) -> String {
+    sliced := $slice-native-text text start end
+    when (is sliced NativeString) { ^ sliced }
     all   := characters text
     count := length all
     last  := if (== end nothing) count else (clamp end 0 count)
@@ -106,6 +108,8 @@ fun ends-with text String suffix String -> Boolean {
 ; The pieces of text between occurrences of separator, from left to right.
 ; There is one more piece than there are separators.
 fun split-text text String separator String -> (List String) {
+    lines := $split-native-lines text separator
+    when (not (== lines nothing)) { ^ lines }
     all     := characters text
     pattern := characters separator
     width   := length pattern

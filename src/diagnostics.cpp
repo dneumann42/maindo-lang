@@ -1,10 +1,13 @@
 #include "diagnostics.hpp"
 #include "eval_internal.hpp"
+#include "profile.hpp"
 #include "utf8.hpp"
 
 #include <pthread.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <deque>
 #include <ostream>
 #include <sstream>
 #include <utility>
@@ -62,6 +65,26 @@ struct Frame
 };
 
 thread_local std::vector<Frame> frames;
+
+struct UiStage
+{
+    std::size_t depth;
+    profile::Stage stage;
+    UiStage(std::size_t depth, const char *name) : depth(depth), stage(name) {}
+};
+
+thread_local std::deque<UiStage> ui_stages;
+const bool profile_ui = std::getenv("MAINDO_PROFILE_UI") != nullptr;
+
+const char *ui_stage_name(std::string_view name)
+{
+    if (name == "gallery-view" || name == "duck-view") return "ui: build view";
+    if (name == "dispatch-input") return "ui: dispatch input";
+    if (name == "frame") return "ui: layout and mount";
+    if (name == "draw-queue") return "ui: build draw queue";
+    if (name == "render-checked") return "ui: render frame";
+    return nullptr;
+}
 thread_local std::size_t trace_floor = 0;
 // One past the index of the frame whose replay disables native regions.
 thread_local std::size_t replay_frame = 0;
@@ -209,6 +232,9 @@ void trace_offset(std::uint32_t offset) noexcept
 
 void restore_trace(std::size_t depth) noexcept
 {
+    if (profile_ui)
+        while (!ui_stages.empty() && ui_stages.back().depth > depth)
+            ui_stages.pop_back();
     if (frames.size() > depth) frames.resize(depth);
 }
 
@@ -232,6 +258,8 @@ void restore_trace(std::size_t depth, const TraceSite &site) noexcept
 extern "C" void md_trace_enter(const char *name, const char *file, const char *text, std::uint64_t length)
 {
     frames.push_back({name, file, {text, length}, no_offset});
+    if (profile_ui)
+        if (const auto *stage = ui_stage_name(name)) ui_stages.emplace_back(frames.size(), stage);
     if (reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0)) - current_stack_end() < stack_reserve) [[unlikely]]
         throw Fault("stack overflow");
 }
@@ -246,7 +274,12 @@ extern "C" void md_trace_site(const char *file, const char *text, std::uint64_t 
     frame.offset = offset;
 }
 
-extern "C" void md_trace_leave() { frames.pop_back(); }
+extern "C" void md_trace_leave()
+{
+    if (profile_ui && !ui_stages.empty() && ui_stages.back().depth == frames.size())
+        ui_stages.pop_back();
+    frames.pop_back();
+}
 
 // Whether native integer regions may run: not while a frame below replays a
 // failed region on the boxed path to report its fault. Nested regions would

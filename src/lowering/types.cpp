@@ -281,6 +281,8 @@ void Lowering::check_program(const Space &active, const Node *overlay, const Bin
     }
     check_types(modules, [&](const Node &expression, const Type &type) {
         inferred_types.insert_or_assign(&expression, type);
+    }, [&](const Node &expression, const Node &method) {
+        method_candidates.emplace(&expression, &method);
     });
     if (environment && overlay)
         for (const auto &form : overlay->children)

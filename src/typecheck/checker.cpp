@@ -27,6 +27,7 @@ void Checker::run()
         memo.clear();
         subtypes.clear();
         recorded.clear();
+        method_candidates.clear();
         for (auto &module : modules)
         {
             module.state = Module::Unchecked;
@@ -149,10 +150,14 @@ namespace maindo
 {
 using typecheck_detail::Checker;
 
-void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record)
+void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record, RecordMethodCandidate method)
 {
     profile::Stage stage("check types");
-    Checker(modules, std::move(record)).run();
+    Checker checker(modules, std::move(record));
+    checker.run();
+    if (method)
+        for (const auto &[call, candidate] : checker.method_candidates)
+            if (candidate) method(*call, *candidate);
 }
 std::vector<std::string> describe_definition_types(const std::vector<TypeModule> &modules,
                                                    std::span<const Node *const> definitions)

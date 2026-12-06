@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""Compare prebuilt gallery executables under the same terminal workload."""
+"""Benchmark prebuilt gallery executables with paired inputs and presentation samples."""
 
 import argparse
 import errno
 import fcntl
-import hashlib
 import os
+import json
 from pathlib import Path
 import pty
 import re
 import select
 import signal
+import subprocess
+import resource
+import tempfile
 import statistics
 import struct
 import termios
 import time
 
 ANSI = re.compile(rb"\x1b\[[0-9;? ]*[A-Za-z]")
-KEYS = b"+-+" * 3 + b"\x11"
-SETTLE = 0.3  # let the first frame settle before sending keys, like profile_gallery.sh
+KEYS = b"+-+" * 3
+EXPECTED = (1, 0, 1, 2, 1, 2, 3, 2, 3)
 # The status bar's count cell is repainted once per interaction, always at the
 # same position. The literal text "Count: N" appears only in the first full
 # frame (diff repaints write the digit alone), so success is checked on the
@@ -27,19 +30,23 @@ COUNT_CELL = re.compile(rb"\x1b\[29;35H(?:\x1b\[[0-9;? ]*[A-Za-z])*([0-9]+)")
 ROWS, COLUMNS = 30, 100
 
 
-def run_gallery(executable):
+def run_gallery(executable, environment):
     started = time.monotonic()
     pid, terminal = pty.fork()
     if pid == 0:
         try:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLUMNS, 0, 0))
-            os.execve(executable, [str(executable)], {**os.environ, "TERM": "xterm"})
+            os.execve(executable, [str(executable)], {**environment, "TERM": "xterm"})
         finally:
             os._exit(127)
 
     output = bytearray()
-    values = []
-    sent = False
+    paints = []
+    latencies = []
+    ready = None
+    sent_at = None
+    last_match = 0
+    quitting = False
     deadline = started + 60
     try:
         while select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
@@ -52,10 +59,24 @@ def run_gallery(executable):
             if not chunk:
                 break
             output.extend(chunk)
-            if not sent and b"Widget Gallery" in ANSI.sub(b"", output):
-                time.sleep(SETTLE)
-                os.write(terminal, KEYS)
-                sent = True
+            now = time.monotonic()
+            if ready is None and b"Widget Gallery" in ANSI.sub(b"", output):
+                ready = now
+            for match in COUNT_CELL.finditer(output, last_match):
+                last_match = match.end()
+                count = int(match.group(1))
+                if sent_at is None or len(paints) == len(EXPECTED):
+                    continue
+                if count != EXPECTED[len(paints)]:
+                    raise RuntimeError(f"{executable}: unexpected count {count}")
+                paints.append(count)
+                latencies.append(now - sent_at)
+                sent_at = None
+            if ready is not None and sent_at is None and not quitting:
+                index = len(paints)
+                sent_at = time.monotonic()
+                quitting = index == len(KEYS)
+                os.write(terminal, b"\x11" if quitting else KEYS[index:index + 1])
         else:
             raise TimeoutError(f"{executable} did not finish the gallery workload in 60 seconds")
     except BaseException:
@@ -66,41 +87,86 @@ def run_gallery(executable):
         os.close(terminal)
 
     _, status, usage = os.wait4(pid, 0)
-    paints = [int(m.group(1)) for m in COUNT_CELL.finditer(bytes(output))]
-    # Three increments and two decrements must have been applied: the count
-    # reaches 1, and repaints can coalesce but never invent higher values.
-    if status or not sent or b"Widget Gallery" not in ANSI.sub(b"", output) \
-            or not paints or max(paints) < 3:
-        raise RuntimeError(f"{executable} did not complete the gallery workload (status {status})")
-    # The raw stream is timing-dependent (frames coalesce), so compare the
-    # escape-stripped stream: the workload's visible output must match.
-    digest = hashlib.sha256(ANSI.sub(b"", bytes(output))).hexdigest()
-    return time.monotonic() - started, usage.ru_utime + usage.ru_stime, digest
+    if status or ready is None or tuple(paints) != EXPECTED:
+        raise RuntimeError(f"{executable}: gallery workload failed (status {status}, paints {paints})")
+    return ready - started, usage.ru_utime + usage.ru_stime, latencies
+
+
+def run_sdl(executable, probe, video_driver, duck, duck_lines, environment):
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    started = time.monotonic_ns()
+    env = {**environment, "LD_PRELOAD": str(probe), "SDL_VIDEODRIVER": video_driver}
+    if duck:
+        env["MAINDO_BENCH_DUCK"] = "1"
+        if duck_lines:
+            env["MAINDO_BENCH_DUCK_TEXT"] = "Duck benchmark document.\n" * duck_lines
+    process = subprocess.run([executable, "--gui"], env=env, capture_output=True, timeout=60)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    records = re.findall(rb"^gallery-bench (ready|input|frame) ([0-9]+)$",
+                         process.stderr, re.MULTILINE)
+    expected = [b"ready"] + [b"input", b"frame"] * (3 if duck else len(KEYS))
+    menu_opened = not duck or b"gallery-bench menu " in process.stderr
+    if process.returncode or [kind for kind, _ in records] != expected or not menu_opened:
+        raise RuntimeError(f"{executable}: SDL workload failed\n{process.stderr.decode(errors='replace')}")
+    stamps = [int(stamp) for _, stamp in records]
+    latency = [(frame - event) / 1e9 for event, frame in zip(stamps[1::2], stamps[2::2])]
+    cpu = after.ru_utime - before.ru_utime + after.ru_stime - before.ru_stime
+    return (stamps[0] - started) / 1e9, cpu, latency[:1] if duck else latency
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executables", type=Path, nargs="+")
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--sdl", action="store_true", help="exercise SDL on Linux/glibc")
+    parser.add_argument("--duck", action="store_true", help="drive editor-to-File hover and click (requires --sdl)")
+    parser.add_argument("--duck-lines", type=int, default=0, help="insert this many lines before timing Duck")
+    parser.add_argument("--video-driver", default="dummy", help="SDL video driver for --sdl")
+    parser.add_argument("--json", type=Path, help="write raw timings in milliseconds")
+    parser.add_argument("--trace-directory", type=Path, help="write one UI stage trace per sample")
     args = parser.parse_args()
+    if args.duck and not args.sdl:
+        parser.error("--duck requires --sdl")
+    if not 0 <= args.duck_lines <= 4000 or (args.duck_lines and not args.duck):
+        parser.error("--duck-lines requires --duck and a line count between 0 and 4000")
     if args.runs < 1:
         parser.error("--runs must be positive")
 
+    if args.trace_directory:
+        args.trace_directory.mkdir(parents=True, exist_ok=True)
     paths = [path.resolve(strict=True) for path in args.executables]
     results = [[] for _ in paths]
-    for _ in range(args.runs):
-        for path, samples in zip(paths, results):
-            samples.append(run_gallery(path))
+    with tempfile.TemporaryDirectory(prefix="gallery-bench-") as directory:
+        probe = Path(directory) / "probe.so"
+        if args.sdl:
+            source = Path(__file__).with_name("gallery_sdl_probe.c")
+            subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-o", probe, source, "-ldl"],
+                           check=True)
+        for run in range(args.runs):
+            for index, (path, samples) in enumerate(zip(paths, results)):
+                environment = os.environ.copy()
+                if args.trace_directory:
+                    trace = args.trace_directory / f"{index}-{path.name}-{run}.json"
+                    environment.update(MAINDO_PROFILE_UI="1", MAINDO_PROFILE_JSON=str(trace.resolve()))
+                samples.append(run_sdl(path, probe, args.video_driver, args.duck, args.duck_lines, environment)
+                               if args.sdl else run_gallery(path, environment))
+    if args.json:
+        data = [
+            {"executable": str(path), "startup_ms": startup * 1000, "cpu_ms": cpu * 1000,
+             "input_ms": [time * 1000 for time in latency]}
+            for path, samples in zip(paths, results)
+            for startup, cpu, latency in samples
+        ]
+        args.json.write_text(json.dumps(data, indent=2) + "\n")
 
-    hashes = set()
     for path, samples in zip(paths, results):
-        wall, cpu, digests = zip(*samples)
-        hashes.update(digests)
-        print(f"{path}  {statistics.median(wall) * 1000:.1f} ms wall  "
-              f"{statistics.median(cpu) * 1000:.1f} ms CPU")
-    if len(hashes) != 1:
-        parser.exit(1, "Gallery terminal output differed across runs\n")
-    print(f"Identical terminal output (SHA-256 {hashes.pop()})")
+        startup, cpu, interactions = zip(*samples)
+        latency = sorted(time for run in interactions for time in run)
+        p95 = latency[(95 * len(latency) + 99) // 100 - 1]
+        print(f"{path}  {statistics.median(startup) * 1000:.1f} ms startup  "
+              f"{statistics.median(cpu) * 1000:.1f} ms CPU  "
+              f"{statistics.median(latency) * 1000:.1f} ms input median  "
+              f"{p95 * 1000:.1f} ms input p95")
 
 
 if __name__ == "__main__":

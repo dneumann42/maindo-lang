@@ -387,7 +387,9 @@ namespace
     X(FfiLoadFloat, "ffi-load-float", 1, "Number -> Real") \
     X(FfiStoreFloat, "ffi-store-float", 2, "Number Number -> Nothing") \
     X(FfiStoreInt32, "ffi-store-i32", 2, "Number Number -> Nothing") \
-    X(RoundedRectangleMesh, "$rounded-rectangle-mesh", 3, "Number (List Number) (List Number) -> Int")
+    X(RoundedRectangleMesh, "$rounded-rectangle-mesh", 3, "Number (List Number) (List Number) -> Int") \
+    X(SliceNativeText, "$slice-native-text", 3, "Object Object Object -> (| NativeString Nothing)") \
+    X(SplitNativeLines, "$split-native-lines", 2, "Object Object -> (| (List String) Nothing)")
 
 enum class Opcode : std::uint32_t
 {
@@ -1087,6 +1089,49 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             text.remove_prefix(rune.size);
         }
         return characters;
+    }
+    case Opcode::SliceNativeText:
+    {
+        const auto *source = args[0].get_if<String>();
+        const auto *first = args[1].get_if<Int>();
+        const auto *finish = args[2].get_if<Int>();
+        if (!source || !first || (!finish && !args[2].get_if<Nothing>())) return Nothing{};
+        std::string_view text = source->text;
+        const auto start = std::max<std::int64_t>(0, first->value);
+        std::string result;
+        for (std::int64_t index = 0; !text.empty() && (!finish || index < finish->value); ++index)
+        {
+            const auto rune = utf8::decode(text);
+            if (index >= start)
+            {
+                if (rune.valid) result.append(text.substr(0, rune.size));
+                else result.append(utf8::encode(rune.value));
+            }
+            text.remove_prefix(rune.size);
+        }
+        return String{std::move(result)};
+    }
+    case Opcode::SplitNativeLines:
+    {
+        const auto *source = args[0].get_if<String>();
+        const auto *separator = args[1].get_if<String>();
+        if (!source || !separator || separator->text != "\n") return Nothing{};
+        std::string_view text = source->text;
+        List lines;
+        std::string line;
+        while (!text.empty())
+        {
+            const auto rune = utf8::decode(text);
+            if (rune.value == U'\n')
+            {
+                lines.items.emplace_back(String{std::exchange(line, {})});
+            }
+            else if (rune.valid) line.append(text.substr(0, rune.size));
+            else line.append(utf8::encode(rune.value));
+            text.remove_prefix(rune.size);
+        }
+        lines.items.emplace_back(String{std::move(line)});
+        return lines;
     }
     case Opcode::OpaqueText:
     {

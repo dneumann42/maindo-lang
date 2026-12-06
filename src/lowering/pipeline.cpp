@@ -81,6 +81,12 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
     }
     if (eval_overlay && declarations) stage_eval_declarations(active, *declarations);
 
+    if (!compile_time)
+    {
+        profile::Stage stage("optimize AST");
+        optimize_ast(eval_overlay);
+    }
+
     {
         profile::Stage stage("lower");
         collect_generic_bindings(active, eval_overlay);
@@ -97,6 +103,7 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
                 if (const auto *entry = own(active, name); entry && entry->function)
                     procedure(*entry->function, *entry->definition, {}, name);
         lower_reachable_definitions();
+        for (const auto &finish_call : pending_method_calls) finish_call();
         finish_integer_functions();
     }
     std::string ir;

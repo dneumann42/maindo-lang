@@ -18,13 +18,13 @@ $(BENCH): tools/bench.cpp $(CORE_OBJECTS) $(BUILD_FILES)
 
 # Wall time per pipeline stage across the corpus.
 bench: $(BENCH)
-	@set -e; for mode in parse frontend object object-opt jit; do \
+	@set -e; for mode in parse frontend object object-opt link jit; do \
 	  ./$(BENCH) -n $(BENCH_RUNS) $$mode $(BENCH_FILES); echo; \
 	done
 
-# Where the frontend spends its time: one run of each file, compiler's own stage table.
+# Compiler stage totals for the selected mode across the corpus.
 bench-stages: $(BENCH)
-	MAINDO_PROFILE=1 ./$(BENCH) -n 1 -s frontend $(BENCH_FILES)
+	MAINDO_PROFILE=1 ./$(BENCH) -n $(BENCH_RUNS) -s $(MODE) $(BENCH_FILES)
 
 # Chrome traces (open in https://ui.perfetto.dev) per mode for one file, or
 # make bench-trace FILE=... MODE=... for a specific combination.

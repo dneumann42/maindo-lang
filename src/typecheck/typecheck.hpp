@@ -14,6 +14,7 @@ namespace maindo
 struct SourceText;
 struct EvalTypeScope;
 using ResolveTypeCall = std::function<const Node *(const Node &callee)>;
+using RecordMethodCandidate = std::function<void(const Node &, const Node &)>;
 using RecordExpressionType = std::function<void(const Node &, const Type &)>;
 
 // A module of the program: its expanded top level, the document its
@@ -57,7 +58,8 @@ struct TypeModule
 // Checks the whole program statically. modules.front() is the entry; the
 // others are every module the entry reaches. Every expression the checker
 // types is reported to record.
-void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record = {});
+void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record = {},
+                 RecordMethodCandidate method = {});
 std::vector<std::string> describe_definition_types(const std::vector<TypeModule> &modules,
                                                    std::span<const Node *const> definitions);
 }
