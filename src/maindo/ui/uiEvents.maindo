@@ -116,17 +116,22 @@ fun current-widget-key app Ui -> String {
 
 fun event-depth app Ui -> Number { length (@ app.route) }
 
+active-event-app (&+ (| Ui Nothing)) := &+ nothing
+
 fun with-route app Ui entries (List Mounted) dispatching Boolean action \
     Callable {
         saved           := @ app.route
         was-dispatching := @ app.dispatching
+        previous-app    := @ active-event-app
         app.route @= move entries
         app.dispatching @= dispatching
+        active-event-app @= app
         failure := nothing
         failed  := false
         try { (action) } catch error { failure @= error, failed @= true }
         app.route @= move saved
         app.dispatching @= was-dispatching
+        active-event-app @= previous-app
         when failed { raise failure }
         nothing
     }
@@ -184,18 +189,51 @@ fun send-to app Ui key String kind EventKind value -> Boolean {
     dispatch-route app (widget-path (scene app) key) key kind value
 }
 
-fun emit app Ui key String kind EventKind value -> Boolean {
+fun emit-at app Ui key String kind EventKind value -> Boolean {
     when (not (@ app.dispatching)) { ^ send-to app key kind value }
     route  := tail (@ app.route)
     source := if (> (length route) 0) route.0.key else key
     dispatch-route app route source kind value
 }
 
+fun declares-event widget Widget kind EventKind -> Boolean {
+    for declared (items widget.emits) {
+        when (== declared.identity kind.identity) { ^ true }
+    }
+    false
+}
+
+fun emit-current kind EventKind value -> Boolean {
+    app := @ active-event-app
+    when (== app nothing) { ^ fail "Cannot emit outside a widget callback" }
+    route := @ app.route
+    for index (range 0 (length route)) {
+        entry := route.(index)
+        when (declares-event entry.widget kind) {
+            ; A descendant callback starts at the declaring widget. An event
+            ; handler on that widget sends its new event to the parent.
+            start   := if (and (== index 0) (@ app.dispatching)) 1 else index
+            targets := []
+            for at (range start (length route)) {
+                targets @= append (move targets) route.(at)
+            }
+            ^ dispatch-route app (move targets) entry.key kind value
+        }
+    }
+    fail (interpolate "No widget in the active route emits " kind.name)
+}
+
+fun emit target (| EventKind Ui) key-or-value \
+    (kind (| EventKind Nothing) = nothing) \
+    (value Object = nothing) -> Boolean {
+        when (is target EventKind) { ^ emit-current target key-or-value }
+        emit-at target (check-type key-or-value String) \
+            (check-type kind EventKind) value
+    }
+
 fun emit-from app Ui key String kind EventKind value -> Boolean {
     entry := find-widget app key
     when (== entry nothing) { ^ fail "Cannot emit from an unmounted widget" }
-    for declared (items entry.widget.emits) {
-        when (== declared.identity kind.identity) { ^ emit app key kind value }
-    }
+    when (declares-event entry.widget kind) { ^ emit-at app key kind value }
     fail (interpolate entry.widget.name " does not emit " kind.name)
 }

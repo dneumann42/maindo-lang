@@ -60,10 +60,7 @@ tree           := view-ui.handle-events {
         emits translated
         event report delivery {
             view-ui.set-payload delivery 42
-            assert (
-                view-ui.emit-from delivery.app delivery.current translated
-                    "nested"
-            )
+            assert (view-ui.emit translated "nested")
             view-ui.reemit delivery
         }
         view-ui.label "positional"
@@ -79,6 +76,7 @@ assert (== (view-ui.event-depth app) 0)
 log := view-ui.event-log app
 assert (== (length log) 2)
 assert (== log.0.kind.name translated.name)
+assert (== log.0.source mounted.children.0.key)
 assert (== log.1.source mounted.children.0.children.1.key)
 assert (== (length log.1.handled-by) 3)
 assert (== (length log.1.path) 3)
@@ -397,22 +395,13 @@ overlay-view    := lambda {
         view-ui.dialog page "confirm" 16 5 (lambda { modal @= false }) (
             lambda columns rows {
                 view-ui.column {
+                    emits modal-event
                     event modal-event delivery {
                         modal-delivered @= true, view-ui.reemit delivery
                     }
-                    view-ui.item (
-                        view-ui.button "first" "Confirm" (
-                            lambda delivery {
-                                assert (
-                                    not (
-                                        view-ui.emit-from delivery.app
-                                            delivery.current modal-event
-                                            nothing
-                                    )
-                                )
-                            }
-                        )
-                    ) { emits modal-event }
+                    view-ui.button "first" "Confirm" #_ {
+                        assert (not (view-ui.emit modal-event nothing))
+                    }
                     view-ui.button "last" "Cancel" \
                         (lambda delivery { modal @= false })
                     view-ui.label "UnbreakableAndWiderThanDialog"
@@ -485,8 +474,7 @@ view-ui.widget report-source amount Number -> Widget {
         id = "report-source"
         after-layout model entry {
             assert (
-                view-ui.emit-from model entry.key event-WidgetReport
-                    (WidgetReport amount)
+                view-ui.emit event-WidgetReport (WidgetReport amount)
             )
         }
     }
@@ -521,6 +509,7 @@ report-tree := view-ui.render-frame (Headless shows) app \
 assert (== (@ received) 7)
 assert (== (@ delivered) 8)
 source-key := report-tree.children.0.children.0.key
+assert (== (view-ui.event-log app).0.source source-key)
 assert (
     not (
         view-ui.emit app source-key (view-ui.define-event "WidgetReport")

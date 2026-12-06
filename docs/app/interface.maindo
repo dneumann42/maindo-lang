@@ -292,11 +292,9 @@ assert (== (@ query) \"\")
                     " to reuse a kind. Export the generated type and kind alongside the component if callers in another module need to handle the event."
                 }
                 p {
-                    "From a control callback, pass "
-                    code { "delivery.app" }, " and "
-                    code { "delivery.current" }
-                    " to ", code { "ui.emit-from" }
-                    ". The source must be mounted and must declare the kind. Read a custom payload with "
+                    "From a control callback or layout hook, call "
+                    code { "ui.emit kind value" }
+                    ". The nearest mounted widget on the active route that declares the kind becomes the event source. Read a custom payload with "
                     code { "ui.payload" }, " and narrow it with "
                     code { "check-type" }, "."
                 }
@@ -310,7 +308,7 @@ assert (== (@ query) \"\")
                     code { "ui.reemit delivery" }
                     " to continue up that path. If you call "
                     code { "ui.set-payload" }
-                    " first, the next handler sees the replacement. A new event emitted inside a handler starts at that handler’s parent. In the example, Enter activates the button, the middle component adds one to the event payload, and the page records the result."
+                    " first, the next handler sees the replacement. If the current event handler belongs to the source widget, the new event starts at its parent. In the example, Enter activates the button, the middle component adds one to the event payload, and the page records the result."
                 }
                 Handbook.example \
                     "use maindo.Term as term
@@ -320,8 +318,8 @@ use maindo.Ui import [Widget]
 
 ui.widget ticket-button number Number -> Widget {
     emits TicketChosen [number Number]
-    ui.button \"choose\" \"Choose ticket\" #delivery {
-        ui.emit-from delivery.app delivery.current event-TicketChosen (TicketChosen number)
+    ui.button \"choose\" \"Choose ticket\" #_ {
+        ui.emit event-TicketChosen (TicketChosen number)
     }
 }
 
