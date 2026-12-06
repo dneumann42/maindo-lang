@@ -422,6 +422,8 @@ entry := (view-ui.overlays overlay-app).0
 popup := view-ui.find-widget overlay-app entry.key
 when (== popup nothing) { fail "expected a mounted overlay" }
 assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
+assert (== popup.children.0.children.1.bounds.width 0)
+assert (== popup.children.0.children.0.bounds.width popup.bounds.width)
 assert \
     (starts-with (term.virtual-lines overlay-buffer).(popup.bounds.y) " › One")
 second @= popup.children.0.children.0.children.1
@@ -840,3 +842,45 @@ for command (maindo.Iterators.items queue.commands) {
 }
 assert (== badge-text "Ready")
 assert (== indicator-count 1)
+
+; Graphical popup widths include the rendered glyphs, row padding and scrollbar.
+use maindo.UiScene import [frame]
+use maindo.UiModel import [Font]
+
+wide-font := #font Font text String -> Extent { Extent (* 1.6 (length text)) 1 }
+cell-text := #text String width Number -> Extent { Extent (length text) 1 }
+wide-label := "WWWWWWWWWWWW"
+choice-state := Disclosure (open = (&+ true))
+choice-app := (ui)
+choice-view := view-ui.column {
+    view-ui.combo-box "wide"         ["A" wide-label "C" "D" "E" "F" "G"] (&+ 0) choice-state
+}
+choice-tree := frame choice-app choice-view (Viewport 40 12 1) cell-text     wide-font
+choice-popup := choice-tree.children.0.children.0
+assert (>= choice-popup.bounds.width 26)
+assert (== choice-popup.bounds.height 6)
+assert (== choice-popup.children.0.children.1.bounds.width 1)
+
+list-state := Disclosure (open = (&+ true))
+list-view := view-ui.column {
+    view-ui.menu "items" "File" list-state {
+        view-ui.menu-item "first" wide-label list-state #delivery { nothing } "Ctrl+W"
+        view-ui.menu-item "second" "Second" list-state #delivery { nothing }
+        view-ui.menu-item "third" "Third" list-state #delivery { nothing }
+    }
+}
+for rows (range 3 9) {
+    list-app := (ui)
+    list-tree := frame list-app list-view (Viewport 45 rows 1) cell-text wide-font
+    list-menu := list-tree.children.0
+    list-popup := list-menu.children.1
+    assert (>= list-popup.bounds.width 35)
+    list-area := list-popup.children.0
+    when (< rows 4) { list-area @= list-area.children.0 }
+    first-row := list-area.children.0.children.0
+    assert (== first-row.bounds.width (- list-popup.bounds.width (if (< rows 4) 1 else 0)))
+    assert (== first-row.bounds.height 1)
+    view-ui.set-focus list-app list-menu.children.0.key
+    view-ui.dispatch-input list-app (view-ui.key-input "down")
+    assert (== (view-ui.focused-key list-app) first-row.key)
+}

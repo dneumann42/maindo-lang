@@ -71,8 +71,9 @@ The terminal
 uses its configured typeface and applies bold and italic attributes. Larger
 font sizes reserve additional layout space on both drivers.
 
-The gallery selects `maindo.Sdl3.chicago-theme` for its SDL presentation.
-Pass an RGB accent to that theme to change the title gradient, selection,
-and focus colors. The SDL painter draws its classic controls with
-pixel-aligned raised and sunken bevels. Applications can select it with
+SDL uses Chicago by default when no theme is supplied. Chicago combines a
+translucent window background with rounded surfaces and raised and sunken
+bevels. Compositors such as Sway can show the desktop through the window
+background. The gallery's theme picker changes the accent. Apps can also pass
+an RGB accent to change the title gradient, selection, and focus colors with
 `(gui-theme = #{ maindo.Sdl3.chicago-theme [0 72 128] })`.

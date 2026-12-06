@@ -93,6 +93,8 @@ fun disclosure title String id String state Disclosure options List option \
             id        = id
             text      = interpolate title (if (@ state.open) " ▴" else " ▾")
             role      = field-role
+            padding   = (Layout.Edges (Layout.px 0) (Layout.px 0.35) \
+                (Layout.px 0) (Layout.px 0.5))
             visual-text = title
             indicator = (@ state.open)
             wrap      = false
@@ -137,12 +139,24 @@ fun disclosure title String id String state Disclosure options List option \
             }
         }
         when (or (not (@ state.open)) (== count 0)) { ^ anchor }
-        width := text-column anchor.text 0
-        for index (range 0 count) {
-            width @= LayoutResolve.larger width \
-                (+ 5 (text-column (option index) 0))
+        option-face := #index selected {
+            interpolate (if selected "› " else "  ") (option index)
         }
-        popover anchor "options" width (LayoutResolve.smaller count 6) \
+        width-for := #text-width {
+            width := text-width anchor.text
+            for index (range 0 count) {
+                width @= LayoutResolve.larger width \
+                    (+ 3 (LayoutResolve.larger \
+                        (text-width (option-face index true)) \
+                        (text-width (option-face index false))))
+            }
+            width
+        }
+        measured-width := #measure (Font String -> Extent) -> Number {
+            width-for #text { (measure (Font) text).width }
+        }
+        popover anchor "options" (width-for #text { text-column text 0 }) \
+            (LayoutResolve.smaller count 6) \
             #{ state.open @= false } #columns rows {
                 cursor  := choice-index (@ state.cursor) count
                 first   := LayoutResolve.clamp-size (- cursor (- rows 1)) 0 \
@@ -151,8 +165,7 @@ fun disclosure title String id String state Disclosure options List option \
                 for index (
                     range first (LayoutResolve.smaller count (+ first rows))
                 ) {
-                    face := interpolate (if (== index cursor) "› " else "  ") \
-                        (option index)
+                    face := option-face index (== index cursor)
                     item := button (tostring index) face #delivery {
                         state.cursor @= index, choose delivery index
                         owner := top-overlay delivery.app
@@ -171,10 +184,11 @@ fun disclosure title String id String state Disclosure options List option \
                     choices @= append (move choices) row
                 }
                 row {
+                    width = (grow)
                     column { width = (grow), move choices }
-                    choice-scrollbar "scrollbar" state.cursor count rows
+                    choice-scrollbar "scrollbar" state.cursor count rows false
                 }
-            }
+            } measured-width
     }
 
 ; A scrollbar showing the cursor in a scrolling option list. Dragging it

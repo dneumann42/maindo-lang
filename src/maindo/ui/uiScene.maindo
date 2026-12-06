@@ -188,8 +188,11 @@ fun clear-stale-key tree state {
 
 ; A body receives the actual available width and height after placement.
 fun popover anchor Widget id String width Number height Number dismiss \
-    (-> Object) body (Number Number -> WidgetLike) -> Widget {
-        anchor.overlay @= Overlay id width height body dismiss
+    (-> Object) body (Number Number -> WidgetLike) \
+    (measure-width (| ((Font String -> Extent) -> Number) Nothing) = nothing) \
+    -> Widget {
+        anchor.overlay @= Overlay id width height body dismiss \
+            (measure-width = measure-width)
         anchor
     }
 
@@ -258,6 +261,12 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
         }
         spec := node.widget.overlay
         when (not (== spec nothing)) {
+            measure-width := spec.measure-width
+            when (and (is measure-width ((Font String -> Extent) -> Number)) \
+                (is measure-font (Font String -> Extent))) {
+                ; Round up so the rightmost glyph stays inside the clip.
+                spec.width @= - 0 (// (- 0 (measure-width measure-font)) 1)
+            }
             bounds := overlay-bounds spec anchor viewport
             when (and (> bounds.width 0) (> bounds.height 0)) {
                 local   := Viewport bounds.width bounds.height \

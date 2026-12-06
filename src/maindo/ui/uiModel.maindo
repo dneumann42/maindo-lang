@@ -42,6 +42,7 @@ struct Overlay [
     id String, width Number, height Number
     body (Number Number -> WidgetLike)
     dismiss (-> Object), modal Boolean = false
+    measure-width (| ((Font String -> Extent) -> Number) Nothing) = nothing
 ]
 
 ; Text cursor position in cells relative to the focused widget's content

@@ -9,6 +9,7 @@ use maindo.LayoutResolve import [larger smaller]
 struct Relief [
     light (List Number), highlight (List Number), shadow (List Number)
     dark (List Number), title-end (List Number)
+    background-opacity Number = 0.86
 ]
 
 ; Complete styles for surfaces, with foreground-only accents for inherited text.

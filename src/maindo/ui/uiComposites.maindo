@@ -104,7 +104,9 @@ command widget-list block {
 fun menu-targets app Ui menu Mounted -> (List Mounted) {
     when (< (length menu.children) 2) { ^ [] }
     candidates := []
-    for child (items menu.children.1.children.0.children.0.children.0.children) {
+    area := menu.children.1.children.0
+    when (== area.widget.scroll-offset nothing) { area @= area.children.0 }
+    for child (items area.children.0.children) {
         entries := focusables app child
         when (> (length entries) 0) {
             candidates @= append (move candidates) entries.0
@@ -144,7 +146,7 @@ fun menu-key delivery EventDelivery state Disclosure {
 }
 
 fun menu-control id String title String state Disclosure content \
-    (| Widget Nothing) -> Widget {
+    (| Widget Nothing) (nested Boolean = false) -> Widget {
         when (not (@ state.open)) { state.offset @= 0 }
         anchor := item "menu" {
             id        = id
@@ -175,20 +177,36 @@ fun menu-control id String title String state Disclosure content \
                 indicator = (@ state.open)
             }
         }
+        when nested {
+            anchor.layout.width @= (Layout.grow)
+            toggle := anchor.children.0
+            toggle.layout.width @= (Layout.grow)
+            anchor.children @= [toggle]
+        }
         when (or (== content nothing) (== (length content.children) 0)) {
             ^ anchor
         }
-        width := + 4 (text-column title 0)
-        for item (items content.children) {
-            width @= larger width (+ 2 (text-column item.text 0))
-        }
-        popover anchor "items" width (length content.children) \
-            #{ state.open @= false, state.offset @= 0 } #columns rows {
-                scroll-area "items" rows state.offset #{ content }
+        width-for := #text-width {
+            width := + 4 (text-column title 0)
+            for child (items content.children) {
+                face := if (== child.name "menu") child.children.0 else child
+                width @= larger width (+ 3 (text-width face))
             }
+            width
+        }
+        measured-width := #measure (Font String -> Extent) -> Number {
+            width-for #face { (widget-text-metrics face 0 measure).width }
+        }
+        items-panel := item content { width = (grow) }
+        count := length content.children
+        popover anchor "items" \
+            (width-for #face { text-column face.text 0 }) count \
+            #{ state.open @= false, state.offset @= 0 } #columns rows {
+                scroll-area "items" rows state.offset #{ items-panel } (< rows count)
+            } measured-width
     }
 
-fun menu-code id title state body {
+fun menu-code id title state body nested {
     model   := fresh-name 'model
     content := fresh-name 'content
     `{
@@ -197,12 +215,12 @@ fun menu-code id title state body {
             $if (@ ~model.open)
                 ~(maindo.UiWidgetDsl.widget-code "menu-items" 'maindo.LayoutModel.layout-y body)
         )
-        maindo.UiComposites.menu-control ~id ~title ~model ~content
+        maindo.UiComposites.menu-control ~id ~title ~model ~content ~nested
     }
 }
 
-command menu id title state body { menu-code id title state body }
-command sub-menu id title state body { menu-code id title state body }
+command menu id title state body { menu-code id title state body 'false }
+command sub-menu id title state body { menu-code id title state body 'true }
 
 command tool-bar block {
     result := fresh-name 'bar
@@ -220,7 +238,7 @@ fun menu-item id String title String state Disclosure action \
     (EventDelivery -> Object) (shortcut String = "") -> Widget {
         face := if (== shortcut "") title else \
             (interpolate title "  " shortcut)
-        button id face #delivery {
+        entry := button id face #delivery {
             state.open @= false
             for ancestor \
                 (items (widget-path (scene delivery.app) delivery.current)) {
@@ -231,6 +249,7 @@ fun menu-item id String title String state Disclosure action \
                 }
             action delivery
         }
+        item entry { width = (grow), wrap = false }
     }
 
 fun menu-separator -> Widget { caption "──────" }

@@ -4,7 +4,7 @@ use maindo.Term import [Style]
 import maindo.Ui
 use maindo.Format import [format-source]
 use maindo.UiLaunch import [run-app]
-use maindo.Sdl3 import [chicago-theme]
+use maindo.Sdl3 import [chicago-theme chicago-dark-theme default-sdl-theme]
 use maindo.Layout
 use maindo.Layout import [
     grow fit fixed limits px vw Edges Viewport start center end between around evenly
@@ -157,7 +157,7 @@ widget gallery-section title String content Callable -> Widget {
         padding = 1
         gap     = 0.55
         role    = panel-role
-        box-shadow = BoxShadow 0.35 0.45 0.7 0 0.17
+        box-shadow = BoxShadow 0.12 0.22 0.45 0 0.11
         item "section-title" {
             width = (grow)
             role  = heading-role
@@ -1086,6 +1086,7 @@ widget gallery-view model Gallery -> Widget {
                 item "help" {
                     text         = "Tab · arrows · Ctrl+Q exits "
                     justify-self = end
+                    align-self   = center
                     wrap         = false
                 }
             }
@@ -1112,12 +1113,11 @@ run-app #viewport {
     (reuse-hover = true) (gui-theme = #{
         model := @ gallery
         choice := @ model.theme
-        accent := cond {
-            (== choice 1) = [0 76 153]
-            (== choice 2) = [35 35 35]
-            (== choice 3) = [118 66 29]
-            (== choice 4) = [56 46 120]
-            true = [0 0 128]
+        cond {
+            (== choice 1) = chicago-theme [0 76 153]
+            (== choice 2) = chicago-theme [35 35 35]
+            (== choice 3) = chicago-theme [118 66 29]
+            (== choice 4) = (chicago-dark-theme)
+            true          = (default-sdl-theme)
         }
-        chicago-theme accent
     })

@@ -8,7 +8,7 @@ use maindo.Layout import [Viewport Extent Rect]
 use maindo.LayoutResolve import [larger smaller]
 use maindo.UiPaint import [TerminalTheme Relief]
 use maindo.UiModel import [
-    driver-font-metrics panel-role title-role button-role field-role \
+    driver-font-metrics WidgetRole panel-role title-role button-role field-role \
         checkbox-role tab-role badge-role selected-role
 ]
 use maindo.UiModel import [font-scale]
@@ -20,6 +20,7 @@ native-library "SDL3"
 
 export [
     SdlDriver with-sdl-driver copy-to-clipboard default-sdl-theme chicago-theme
+    chicago-dark-theme
 ]
 
 ; SDL is opened on first use, including when running in Maindo's JIT.
@@ -153,7 +154,8 @@ fun with-sdl-driver title String action (SdlDriver -> Nothing) \
             ; SDL_FRect and the window size outputs between events. The rest
             ; of the allocation holds the rounded rectangle mesh.
             with-buffer buffer 16512 {
-                checked (sdl-create title 1280 800 32 buffer (+ buffer 8))
+                ; SDL_WINDOW_RESIZABLE | SDL_WINDOW_TRANSPARENT
+                checked (sdl-create title 1280 800 1073741856 buffer (+ buffer 8))
                 window @= c-load-pointer (check-type buffer Int)
                 renderer @= c-load-pointer (check-type (+ buffer 8) Int)
                 checked (sdl-scale renderer 1 1)
@@ -215,35 +217,41 @@ fun rgb-style ink (List Number) paper (List Number) -> Style {
         (term.on-rgb paper.0 paper.1 paper.2)
 }
 
-fun default-sdl-theme -> TerminalTheme {
-    ink := [28 30 50]
-    TerminalTheme (rgb-style ink [243 244 251]) (rgb-style ink [255 255 255]) \
-        (rgb-style ink [243 244 251]) (rgb-style ink [243 244 251]) \
-        (rgb-style [60 48 135] [235 232 255]) (rgb-style ink [247 248 253]) \
-        (rgb-style [255 255 255] [80 65 208]) \
-        (rgb-style [49 37 130] [223 218 255]) \
-        (rgb-style [255 255 255] [65 48 185]) (term.rgb 80 65 208) \
-        (term.rgb 87 93 120) (term.rgb 80 65 208)
-}
-
-fun chicago-theme (accent (List Number) = [0 0 128]) -> TerminalTheme {
-    black     := [0 0 0]
-    gray      := [192 192 192]
+fun chicago-theme (accent (List Number) = [35 52 124]) -> TerminalTheme {
+    ink       := [32 40 54]
     white     := [255 255 255]
     end-color := [
-        (/ (+ accent.0 72) 255) (/ (+ accent.1 88) 255)
-        (/ (smaller 255 (+ accent.2 96)) 255)
+        (/ (smaller 160 (+ accent.0 43)) 255)
+        (/ (smaller 160 (+ accent.1 45)) 255)
+        (/ (smaller 192 (+ accent.2 48)) 255)
     ]
-    bevel     := Relief [2 2 2] [0.87 0.87 0.87] [0.5 0.5 0.5] [
-        0.25 0.25 0.25
-    ] end-color
-    TerminalTheme (rgb-style black [178 178 178]) (rgb-style black gray) \
-        (rgb-style black gray) (rgb-style white accent) \
-        (rgb-style black gray) (rgb-style black white) \
-        (rgb-style white accent) (rgb-style black [211 211 211]) \
-        (rgb-style black gray) (term.rgb accent.0 accent.1 accent.2) \
-        (term.rgb 81 81 81) (term.rgb accent.0 accent.1 accent.2) bevel
+    bevel := Relief [0.99 1 1] [0.92 0.95 0.99] [0.71 0.75 0.81] \
+        [0.54 0.59 0.67] end-color
+    TerminalTheme (rgb-style ink [205 213 224]) \
+        (rgb-style ink [227 233 241]) (rgb-style ink [212 221 233]) \
+        (rgb-style white accent) (rgb-style ink [234 239 246]) \
+        (rgb-style ink [248 250 253]) (rgb-style white accent) \
+        (rgb-style ink [216 229 249]) (rgb-style ink [201 216 239]) \
+        (term.rgb accent.0 accent.1 accent.2) (term.rgb 76 87 105) \
+        (term.rgb accent.0 accent.1 accent.2) bevel
 }
+
+fun chicago-dark-theme -> TerminalTheme {
+    ink       := [232 236 244]
+    white     := [250 250 255]
+    selection := [68 58 129]
+    accent    := term.rgb 190 179 255
+    bevel     := Relief [0.36 0.39 0.47] [0.28 0.31 0.38] \
+        [0.22 0.25 0.32] [0.10 0.12 0.17] [0.30 0.25 0.49] 0.92
+    TerminalTheme (rgb-style ink [23 26 35]) \
+        (rgb-style ink [35 40 52]) (rgb-style ink [29 34 46]) \
+        (rgb-style white [52 43 104]) (rgb-style ink [45 51 66]) \
+        (rgb-style ink [25 30 41]) (rgb-style white selection) \
+        (rgb-style white [59 64 88]) (rgb-style white [53 46 102]) \
+        accent (term.rgb 166 177 197) accent bevel
+}
+
+fun default-sdl-theme -> TerminalTheme { (chicago-theme) }
 
 struct Paint [
     ink (List Number) paper (List Number) bold Boolean italic Boolean
@@ -361,13 +369,14 @@ bind sdl-geometry ["libSDL3.so.0" "SDL_RenderGeometry"] (
 ) -> bool
 
 fun rounded-box driver SdlDriver bounds Rect corners Corners \
-    (contract Number = 0) -> Nothing {
+    (contract Number = 0) \
+    (gradient (| (List Number) Nothing) = nothing) -> Nothing {
         x := + (* bounds.x column-width) contract
         y := + (* bounds.y row-height) contract
         w := - (* bounds.width column-width) (* 2 contract)
         h := - (* bounds.height row-height) (* 2 contract)
         when (
-            and (<= corners.top-left 0) (<= corners.top-right 0)
+            and (== gradient nothing) (<= corners.top-left 0) (<= corners.top-right 0)
                 (<= corners.bottom-left 0) (<= corners.bottom-right 0)
         ) { ^ fill driver x y w h }
         mesh  := + driver.buffer 128
@@ -376,7 +385,7 @@ fun rounded-box driver SdlDriver bounds Rect corners Corners \
             (- (* corners.top-right column-width) contract)
             (- (* corners.bottom-right column-width) contract)
             (- (* corners.bottom-left column-width) contract)
-        ] (@ driver.paint-color)
+        ] (if (== gradient nothing) (@ driver.paint-color) else gradient)
         when (> count 0) {
             checked (sdl-geometry driver.renderer 0 mesh count 0 0)
         }
@@ -386,103 +395,95 @@ fun rounded-box driver SdlDriver bounds Rect corners Corners \
 bind sdl-line ["libSDL3.so.0" "SDL_RenderLine"] \
     (renderer ptr x1 float y1 float x2 float y2 float) -> bool
 
-fun bevel-edge driver SdlDriver x Number y Number width Number height Number \
-    light (List Number) dark (List Number) -> Nothing {
-        draw-color driver light, fill driver x y width 1
-        fill driver x (+ y 1) 1 (- height 2)
-        draw-color driver dark
-        fill driver x (- (+ y height) 1) width 1
-        fill driver (- (+ x width) 1) (+ y 1) 1 (- height 2)
-        nothing
-    }
-
-fun paint-bevel driver SdlDriver bounds Rect relief Relief inset Boolean -> Nothing {
-    x := // (+ 0.5 (* bounds.x column-width)) 1
-    y := // (+ 0.5 (* bounds.y row-height)) 1
-    w := // (+ 0.5 (* bounds.width column-width)) 1
-    h := // (+ 0.5 (* bounds.height row-height)) 1
-    when (or (< w 2) (< h 2)) { ^ nothing }
-    if inset {
-        bevel-edge driver x y w h relief.shadow relief.light
-        bevel-edge driver (+ x 1) (+ y 1) (- w 2) (- h 2) relief.dark \
-            relief.highlight
-    } else {
-        bevel-edge driver x y w h relief.light relief.dark
-        bevel-edge driver (+ x 1) (+ y 1) (- w 2) (- h 2) relief.highlight \
-            relief.shadow
-    }
-    nothing
+fun chicago-corners radius Number -> Corners {
+    Corners radius radius radius radius
 }
 
-fun paint-title driver SdlDriver bounds Rect start (List Number) end \
-    (List Number) -> Nothing {
-        x     := * bounds.x column-width
-        y     := * bounds.y row-height
-        w     := * bounds.width column-width
-        h     := * bounds.height row-height
-        mesh  := + driver.buffer 128
-        count := $rounded-rectangle-mesh mesh [x y w h 0 0 0 0] [
-            start.0 start.1 start.2 1 end.0 end.1 end.2 1
-        ]
-        when (> count 0) {
-            checked (sdl-geometry driver.renderer 0 mesh count 0 0)
-        }
-        nothing
+fun rounded-gradient driver SdlDriver bounds Rect corners Corners start \
+    (List Number) end (List Number) (contract Number = 0) -> Nothing {
+        rounded-box driver bounds corners contract \
+            [start.0 start.1 start.2 1 end.0 end.1 end.2 1]
     }
 
-fun paint-classic-box driver SdlDriver box DrawBox paint Paint relief Relief -> Nothing {
+fun paint-bevel driver SdlDriver bounds Rect corners Corners paper \
+    (List Number) relief Relief inset Boolean -> Nothing {
+        rounded-gradient driver bounds corners \
+            (if inset relief.dark else relief.shadow) \
+            (if inset relief.shadow else relief.dark)
+        rounded-gradient driver bounds corners \
+            (if inset relief.shadow else relief.light) \
+            (if inset relief.highlight else relief.shadow) 1
+        draw-color driver paper
+        rounded-box driver bounds corners 2
+    }
+
+fun chicago-box-radius role WidgetRole popup Boolean framed Boolean -> Number {
+    cond {
+        (or popup (and (== role panel-role) framed)) = 0.34
+        (== role panel-role) = 0
+        (== role title-role) = 0.29
+        true = 0.24
+    }
+}
+
+fun paint-chicago-box driver SdlDriver box DrawBox paint Paint relief Relief -> Nothing {
     bounds := box.bounds
+    radius := box.rounding
+    when box.auto-round {
+        radius @= chicago-corners \
+            (chicago-box-radius box.role box.popup (> box.thickness 0))
+    }
     when (== box.role title-role) {
-        ^ paint-title driver bounds paint.paper relief.title-end
+        ^ rounded-gradient driver bounds radius paint.paper relief.title-end
     }
     button := one-of box.role [button-role tab-role field-role checkbox-role]
-    frame  := or box.popup button \
-        (and (== box.role panel-role) (> box.thickness 0))
-    when box.solid {
-        draw-color driver paint.paper
-        rounded-box driver bounds box.rounding
-    }
-    when frame {
-        paint-bevel driver bounds relief \
+    frame  := or box.popup button (> box.thickness 0)
+    if frame {
+        paint-bevel driver bounds radius paint.paper relief \
             (or box.pressed (== box.role field-role))
+    } else {
+        when box.solid {
+            draw-color driver paint.paper (if (== box.role panel-role) 0.76 else 1)
+            rounded-box driver bounds radius
+        }
     }
     when (and box.focused button) {
-        x := + 3 (* bounds.x column-width)
-        y := + 3 (* bounds.y row-height)
-        w := - (* bounds.width column-width) 6
-        h := - (* bounds.height row-height) 6
-        when (and (> w 4) (> h 4)) {
-            bevel-edge driver x y w h relief.shadow relief.shadow
-        }
+        draw-color driver paint.ink
+        fill driver (+ (* bounds.x column-width) 5) \
+            (- (* (+ bounds.y bounds.height) row-height) 4) \
+            (- (* bounds.width column-width) 10) 1
     }
     nothing
 }
 
-fun paint-classic-toggle driver SdlDriver command DrawToggle bounds Rect \
+fun paint-chicago-toggle driver SdlDriver command DrawToggle bounds Rect \
     paint Paint relief Relief -> Nothing {
         visual := command.visual
-        draw-color driver (if visual.sliding [0.50 0.50 0.50] else [1 1 1])
-        rounded-box driver bounds (Corners)
-        paint-bevel driver bounds relief true
+        radius := chicago-corners (if visual.sliding 0.42 else 0.22)
+        surface := cond {
+            visual.checked = relief.title-end
+            visual.sliding = relief.shadow
+            true = paint.paper
+        }
+        paint-bevel driver bounds radius surface relief true
         if visual.sliding {
-            knob := Rect (+ bounds.x (if visual.checked 1.78 else 0.13)) \
-                (+ bounds.y (/ 2 row-height)) 1.55 (/ 16 row-height)
-            draw-color driver [0.75 0.75 0.75]
-            rounded-box driver knob (Corners)
-            paint-bevel driver knob relief false
+            knob := Rect (+ bounds.x (if visual.checked 1.91 else 0.25)) \
+                (+ bounds.y (/ 3 row-height)) 1.34 (/ 14 row-height)
+            paint-bevel driver knob (chicago-corners 0.25) \
+                relief.light relief false
         } else {
             when visual.checked {
                 x := * bounds.x column-width
                 y := * bounds.y row-height
-                draw-color driver [0 0 0]
+                draw-color driver [1 1 1]
                 for offset (range 0 2) {
                     checked (
-                        sdl-line driver.renderer (+ x 4) (+ (+ y 9) offset)
-                            (+ x 8) (+ (+ y 13) offset)
+                        sdl-line driver.renderer (+ x 5) (+ (+ y 9) offset)
+                            (+ x 8) (+ (+ y 12) offset)
                     )
                     checked (
-                        sdl-line driver.renderer (+ x 8) (+ (+ y 13) offset)
-                            (+ x 15) (+ (+ y 5) offset)
+                        sdl-line driver.renderer (+ x 8) (+ (+ y 12) offset)
+                            (+ x 14) (+ (+ y 6) offset)
                     )
                 }
             }
@@ -502,7 +503,7 @@ fun paint-toggle driver SdlDriver command DrawToggle paint Paint relief \
         radius  := if visual.sliding 0.95 else 0.35
         corners := Corners radius radius radius radius
         when (is relief Relief) {
-            paint-classic-toggle driver command bounds paint relief
+            paint-chicago-toggle driver command bounds paint relief
             ^ nothing
         }
         accent := [0.31 0.25 0.82]
@@ -535,30 +536,13 @@ fun paint-toggle driver SdlDriver command DrawToggle paint Paint relief \
         nothing
     }
 
-fun paint-indicator driver SdlDriver command DrawIndicator paint Paint relief \
-    (| Relief Nothing) -> Nothing {
+fun paint-indicator driver SdlDriver command DrawIndicator paint Paint -> Nothing {
         render-clip driver command.clip
         bounds := command.bounds
         x      := * (+ bounds.x (/ bounds.width 2)) column-width
         y      := * (+ bounds.y (/ bounds.height 2)) row-height
         point  := if command.opened (- y 2) else (+ y 2)
         ends   := if command.opened (+ y 2) else (- y 2)
-        when (is relief Relief) {
-            when (== command.role field-role) {
-                button := Rect bounds.x (+ bounds.y (/ 2 row-height)) \
-                    (- bounds.width (/ 2 column-width)) \
-                    (- bounds.height (/ 4 row-height))
-                draw-color driver [0.75 0.75 0.75]
-                rounded-box driver button (Corners)
-                paint-bevel driver button relief false
-            }
-            draw-color driver [0 0 0]
-            for row (range 0 4) {
-                half := if command.opened row else (- 3 row)
-                fill driver (- x half) (+ (- y 1) row) (+ (* 2 half) 1) 1
-            }
-            ^ nothing
-        }
         draw-color driver paint.ink
         for offset (range 0 2) {
             checked (
@@ -581,34 +565,25 @@ fun paint-scrollbar driver SdlDriver command DrawScrollbar relief \
         width  := smaller 0.7 bounds.width
         track  := Rect (+ bounds.x (/ (- bounds.width width) 2)) bounds.y \
             width bounds.height
-        when (is relief Relief) {
-            classic := Rect bounds.x bounds.y bounds.width bounds.height
-            draw-color driver [0.82 0.82 0.82]
-            rounded-box driver classic (Corners)
-            height := smaller 2.5 classic.height
-            thumb  := Rect classic.x \
-                (+ classic.y (* (- classic.height height) command.fraction)) \
-                classic.width height
-            draw-color driver [0.75 0.75 0.75]
-            rounded-box driver thumb (Corners)
-            paint-bevel driver thumb relief false
-            ^ nothing
-        }
-        rounding := Corners 0.35 0.35 0.35 0.35
+        rounding := chicago-corners (if (is relief Relief) 0.20 else 0.35)
         draw-color driver [0.46 0.49 0.58] 0.20
         rounded-box driver track rounding
         height := smaller 2 track.height
         thumb  := Rect track.x \
             (+ track.y (* (- track.height height) command.fraction)) \
             track.width height
-        draw-color driver [0.54 0.58 0.69] 0.84
-        rounded-box driver thumb rounding
+        if (is relief Relief) {
+            paint-bevel driver thumb rounding relief.highlight relief false
+        } else {
+            draw-color driver [0.54 0.58 0.69] 0.84
+            rounded-box driver thumb rounding
+        }
     }
 
 fun paint-box driver SdlDriver box DrawBox paint Paint relief \
     (| Relief Nothing) -> Nothing {
         render-clip driver box.clip
-        when (is relief Relief) { ^ paint-classic-box driver box paint relief }
+        when (is relief Relief) { ^ paint-chicago-box driver box paint relief }
         width  := if box.automatic-border 0 else (larger 0 box.thickness)
         radius := box.rounding
         when (
@@ -647,16 +622,8 @@ fun paint-box driver SdlDriver box DrawBox paint Paint relief \
         nothing
     }
 
-fun paint-shadow driver SdlDriver box DrawShadow relief (| Relief Nothing) -> Nothing {
-    when (is relief Relief) {
-        when box.popup {
-            render-clip driver box.clip
-            bounds := box.bounds, bounds.x += 0.3, bounds.y += 0.16
-            draw-color driver [0 0 0] 0.32
-            rounded-box driver bounds (Corners)
-        }
-        ^ nothing
-    }
+fun paint-shadow driver SdlDriver box DrawShadow relief \
+    (| Relief Nothing) -> Nothing {
     shadow  := box.shadow
     opacity := smaller 1 (larger 0 shadow.opacity)
     when (== opacity 0) { ^ nothing }
@@ -673,8 +640,12 @@ fun paint-shadow driver SdlDriver box DrawShadow relief (| Relief Nothing) -> No
         progress      := / (+ index 1) steps
         opacity-layer := * (/ opacity (+ steps 1)) (* progress 2)
         radius        := box.rounding
-        when box.auto-round { radius @= Corners 1.45 1.45 1.45 1.45 }
-        draw-color driver [0.10 0.10 0.23] opacity-layer
+        when box.auto-round {
+            radius @= chicago-corners \
+                (if (is relief Relief) (+ 0.34 spread) else 1.45)
+        }
+        draw-color driver (if (is relief Relief) [0.03 0.04 0.07] else \
+            [0.10 0.10 0.23]) opacity-layer
         rounded-box driver bounds radius
     }
     nothing
@@ -807,7 +778,11 @@ method present driver SdlDriver app Ui tree Mounted -> Nothing {
         (driver-font-metrics driver) true
     background := (sdl-paint queue.background palette.0).paper
     checked (sdl-clip driver.renderer 0)
-    draw-color driver background
+    ; SDL_RenderClear replaces the buffer, so premultiply the clear color
+    ; before SDL blends the widgets over it for the compositor.
+    opacity := if (is relief Relief) relief.background-opacity else 1
+    draw-color driver [(* opacity background.0) (* opacity background.1) \
+        (* opacity background.2)] opacity
     checked (sdl-clear driver.renderer)
     for command (items queue.commands) {
         cond {
@@ -817,7 +792,7 @@ method present driver SdlDriver app Ui tree Mounted -> Nothing {
                 (sdl-paint command.style background) relief
             (is command DrawScrollbar) = paint-scrollbar driver command relief
             (is command DrawIndicator) = paint-indicator driver command \
-                (sdl-paint command.style background) relief
+                (sdl-paint command.style background)
             (is command DrawShadow)    = paint-shadow driver command relief
             (is command DrawText)      = paint-text driver command \
                 (sdl-paint command.style background)
