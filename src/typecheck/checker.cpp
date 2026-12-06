@@ -1,6 +1,7 @@
 #include "checker.hpp"
 
 #include "../diagnostics.hpp"
+#include "../profile.hpp"
 
 namespace maindo::typecheck_detail
 {
@@ -11,8 +12,15 @@ Checker::Checker(const std::vector<TypeModule> &sources, RecordExpressionType re
 
 void Checker::run()
 {
-    for (std::size_t m = 0; m < modules.size(); ++m) index_module(m);
-    for (std::size_t m = 0; m < modules.size(); ++m) collect_methods(m);
+    {
+        profile::Stage stage("check: index modules");
+        for (std::size_t m = 0; m < modules.size(); ++m) index_module(m);
+    }
+    {
+        profile::Stage stage("check: collect methods");
+        for (std::size_t m = 0; m < modules.size(); ++m) collect_methods(m);
+    }
+    profile::Stage stage("check: passes");
     for (int pass = 0;; ++pass)
     {
         restart = false;
@@ -143,6 +151,7 @@ using typecheck_detail::Checker;
 
 void check_types(const std::vector<TypeModule> &modules, RecordExpressionType record)
 {
+    profile::Stage stage("check types");
     Checker(modules, std::move(record)).run();
 }
 std::vector<std::string> describe_definition_types(const std::vector<TypeModule> &modules,

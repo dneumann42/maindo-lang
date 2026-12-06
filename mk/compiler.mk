@@ -11,7 +11,7 @@ CLI_DRIVER_OBJECTS := $(addprefix $(BUILD_DIR)/,main.o cli_request.o)
 CORE_OBJECTS := $(filter-out $(CLI_DRIVER_OBJECTS),$(OBJECTS))
 PROGRAM_ENTRY := $(BUILD_DIR)/program_entry.o
 # Keep the native link and install lists in sync.
-NATIVE_RUNTIME := program_entry.o reader.o builtin_base.o diagnostics.o primitives.o serialization.o \
+NATIVE_RUNTIME := program_entry.o reader.o profile.o builtin_base.o diagnostics.o primitives.o serialization.o \
   $(patsubst src/%.cpp,%.o,$(filter src/classes/% src/runtime/% src/typecheck/% src/ui/%,$(SOURCES)))
 NATIVE_EVAL := compiler.o native_int.o libraries.o builtin_modules.o \
   $(patsubst src/%.cpp,%.o,$(filter src/jit/% src/lowering/%,$(SOURCES)))

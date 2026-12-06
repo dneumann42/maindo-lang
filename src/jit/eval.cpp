@@ -1,5 +1,6 @@
 #include "internal.hpp"
 
+#include "../profile.hpp"
 #include "../runtime.hpp"
 #include "../runtime/state.hpp"
 
@@ -49,6 +50,7 @@ std::string binding_name(const Object &key)
 Object eval_value(Object value, Bindings bindings, const char *library, std::size_t length,
                   std::size_t active, const Bindings *environment, Environment *scope)
 {
+    profile::Stage eval_stage("eval");
     if (!value.get_if<String>() && has_type(value, {"String", {}})) value = String{string_bytes(value)};
     const auto *source = value.get_if<String>();
     const bool syntax = value.get_if<Node>();
@@ -59,6 +61,7 @@ Object eval_value(Object value, Bindings bindings, const char *library, std::siz
     // The image cache is keyed by the address of the caller's packed library.
     if (library) runtime_detail::pin_running_image();
     const auto compile = [&] {
+        profile::Stage stage("eval: compile");
         std::optional<SourceLibrary> modules;
         if (library)
         {
@@ -92,6 +95,7 @@ Object eval_value(Object value, Bindings bindings, const char *library, std::siz
         return image;
     };
     const auto run = [&](EvalCache::Image image) {
+        profile::Stage stage("eval: run");
         auto additions = std::move(image.declarations);
         auto result = run_eval(std::move(image), bindings);
         if (scope) scope->publish_declarations(std::move(additions));
@@ -103,26 +107,30 @@ Object eval_value(Object value, Bindings bindings, const char *library, std::siz
         {
             auto &cache = execution_eval_cache();
             if (!cache) cache = std::make_shared<EvalCache>();
-            EvalCache::Key key{library, length, active, {}, syntax, {}, std::nullopt};
-            key.declarations = saved;
-            if (source) key.source = source->text;
-            else
+            EvalCache::Key key;
             {
-                // Node equality ignores offsets. Keep offsets and the source
-                // document in the key so cache hits preserve stack traces.
-                std::ostringstream output;
-                encode(output, value);
-                key.source = std::move(output).str();
-            }
-            // The program is checked against the types of the values it receives.
-            for (const auto &[name, slot] : bindings)
-                key.bindings.push_back(name + " " + type_text(binding_type(slot)));
-            if (environment)
-            {
-                key.environment.emplace();
-                for (const auto &[name, slot] : *environment)
-                    key.environment->push_back(name + " " + type_text(binding_type(slot)) +
-                        (std::ranges::find(bindings, std::pair{name, slot}) == bindings.end() ? " local" : " imported"));
+                profile::Stage key_stage("eval: cache key");
+                key = EvalCache::Key{library, length, active, {}, syntax, {}, std::nullopt};
+                key.declarations = saved;
+                if (source) key.source = source->text;
+                else
+                {
+                    // Node equality ignores offsets. Keep offsets and the source
+                    // document in the key so cache hits preserve stack traces.
+                    std::ostringstream output;
+                    encode(output, value);
+                    key.source = std::move(output).str();
+                }
+                // The program is checked against the types of the values it receives.
+                for (const auto &[name, slot] : bindings)
+                    key.bindings.push_back(name + " " + type_text(binding_type(slot)));
+                if (environment)
+                {
+                    key.environment.emplace();
+                    for (const auto &[name, slot] : *environment)
+                        key.environment->push_back(name + " " + type_text(binding_type(slot)) +
+                            (std::ranges::find(bindings, std::pair{name, slot}) == bindings.end() ? " local" : " imported"));
+                }
             }
             return run(cache->get(std::move(key), compile));
         }

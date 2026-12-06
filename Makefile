@@ -25,6 +25,7 @@ include mk/llvm.mk
 include mk/compiler.mk
 include mk/install.mk
 include mk/test.mk
+include mk/bench.mk
 include mk/docs.mk
 
 all: $(TARGET) $(COMMANDS_DIR)/.ready

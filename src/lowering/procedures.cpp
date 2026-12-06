@@ -1,4 +1,5 @@
 #include "lowering.hpp"
+#include "../profile.hpp"
 
 namespace maindo::lowering_detail
 {
@@ -47,6 +48,7 @@ void Lowering::procedure(Function &function, const Definition &definition, const
                          std::string_view name,
                          const std::map<std::string, Type, std::less<>> *captured_types)
 {
+    profile::Stage stage("lower procedure");
     Code code{function, &function.add_block(), {}};
     Scope scope;
     scope.space = definition.space;

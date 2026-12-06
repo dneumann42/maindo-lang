@@ -2,6 +2,7 @@
 #include "build_cache.hpp"
 #include "ffi.hpp"
 #include "jit/jit.hpp"
+#include "profile.hpp"
 #include "runtime.hpp"
 
 #include <clang/Basic/Diagnostic.h>
@@ -131,7 +132,10 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
         }
     }
     const auto object = output.parent_path() / "program.o";
-    emit_native_object(ir, object, optimize);
+    {
+        profile::Stage stage("build: object code");
+        emit_native_object(ir, object, optimize);
+    }
     std::vector<std::string> command{object.string()};
     if (archives.empty())
     {
@@ -175,7 +179,10 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
         ir.remove_prefix(newline + 1);
     }
     command.insert(command.end(), {"-o", output.string()});
-    link_native_executable(command);
+    {
+        profile::Stage stage("build: link executable");
+        link_native_executable(command);
+    }
 }
 
 }
@@ -185,6 +192,7 @@ int finish_build(std::string_view text, const std::filesystem::path &source,
                  bool enable_eval, bool launch, bool keep_ir,
                  std::span<const std::string> arguments, const std::string &repl_port)
 {
+    profile::Stage stage("finish build");
     namespace fs = std::filesystem;
     const auto cache = build_cache::project_cache(source);
     build_cache::BuildDirectory scratch(cache);

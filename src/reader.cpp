@@ -1,6 +1,7 @@
 #include "reader.hpp"
 #include "builtin_sources.hpp"
 #include "diagnostics.hpp"
+#include "profile.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -1001,6 +1002,7 @@ Node Read(std::string_view source, std::string_view filename)
 
 Node Read(Reader &reader)
 {
+    maindo::profile::Stage read_stage("read");
     if (reader.source.size() >= maindo::no_offset)
         throw std::runtime_error("source exceeds the 32-bit location range");
     // Skip a UTF-8 byte order mark.
@@ -1013,6 +1015,7 @@ Node Read(Reader &reader)
     std::vector<std::string_view> commands;
     if (parser.source.substr(parser.index).find("postfix-command") != std::string_view::npos)
     {
+        maindo::profile::Stage scan_stage("read: declaration scan");
         auto discovery = parser;
         discovery.parts = nullptr;
         std::vector<ReaderCommand> syntax(discovery.readerCommands.begin(), discovery.readerCommands.end());
@@ -1022,7 +1025,11 @@ Node Read(Reader &reader)
         parser.postfixCommands = commands;
     }
     std::vector<ReaderCommand> syntax(parser.readerCommands.begin(), parser.readerCommands.end());
-    auto program = ReadSequence(parser, '\0', 0, &syntax);
+    Node program;
+    {
+        maindo::profile::Stage parse_stage("read: parse");
+        program = ReadSequence(parser, '\0', 0, &syntax);
+    }
     reader.index = parser.index;
     program.offset = 0;
     return program;

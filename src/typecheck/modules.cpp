@@ -1,6 +1,7 @@
 #include "checker.hpp"
 
 #include "../eval_internal.hpp"
+#include "../profile.hpp"
 
 #include <ranges>
 
@@ -384,32 +385,41 @@ void Checker::check_module(std::size_t m)
             if (!module.assigned_in_functions.contains(name))
                 scope.vars.insert_or_assign(name, Var{never, global.annotation, true});
         }
-    for (const auto &form : top_forms(m))
     {
-        if (scope.dead) break;
-        expression(form, scope);
-        if (module.source.environment && binding_form(form))
+        profile::Stage stage("check: top-level expressions");
+        for (const auto &form : top_forms(m))
         {
-            const std::string name(symbol(form.children[1]));
-            if (const auto found = scope.vars.find(name); found != scope.vars.end())
-                module.environment_globals.insert_or_assign(name, Var{found->second.type,
-                    std::make_shared<const Type>(found->second.type)});
+            if (scope.dead) break;
+            expression(form, scope);
+            if (module.source.environment && binding_form(form))
+            {
+                const std::string name(symbol(form.children[1]));
+                if (const auto found = scope.vars.find(name); found != scope.vars.end())
+                    module.environment_globals.insert_or_assign(name, Var{found->second.type,
+                        std::make_shared<const Type>(found->second.type)});
+            }
         }
     }
-    for (const auto &form : top_forms(m))
-        if (const auto method = method_form(form)) check_method(*method, form, m);
-    for (const auto &[lambda, owner] : dynamic_methods)
-        if (owner == m)
-            specialize(*lambda, 1, m, 0, std::vector<std::optional<Type>>(parameters(*lambda, 1).size(), object), *lambda);
+    {
+        profile::Stage stage("check: methods");
+        for (const auto &form : top_forms(m))
+            if (const auto method = method_form(form)) check_method(*method, form, m);
+        for (const auto &[lambda, owner] : dynamic_methods)
+            if (owner == m)
+                specialize(*lambda, 1, m, 0, std::vector<std::optional<Type>>(parameters(*lambda, 1).size(), object), *lambda);
+    }
     // Functions with declared parameters and every method are checked
     // against their declarations, whether or not the program calls them.
-    for (const auto &form : top_forms(m))
-        if (head(form) == "fun" && form.children.size() >= 3)
-        {
-            const auto &parameters = this->parameters(form, 2);
-            if (std::ranges::all_of(parameters, [](const Parameter &p) { return bool(p.annotation); }))
-                specialize(form, 2, m, 0, declared_arguments(parameters), form);
-        }
+    {
+        profile::Stage stage("check: declared functions");
+        for (const auto &form : top_forms(m))
+            if (head(form) == "fun" && form.children.size() >= 3)
+            {
+                const auto &parameters = this->parameters(form, 2);
+                if (std::ranges::all_of(parameters, [](const Parameter &p) { return bool(p.annotation); }))
+                    specialize(form, 2, m, 0, declared_arguments(parameters), form);
+            }
+    }
     module.state = Module::Checked;
 }
 

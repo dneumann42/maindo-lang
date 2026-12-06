@@ -1,4 +1,5 @@
 #include "lowering.hpp"
+#include "../profile.hpp"
 
 namespace maindo
 {
@@ -33,6 +34,7 @@ std::string compile_ir(const SourceLibrary &library, bool enable_eval, const Bin
                        const Node *overlay, const SourceText *overlay_source,
                        const Bindings *environment, SourceDeclarations *declarations, const NativeEmission *emission)
 {
+    profile::Stage stage("compile frontend");
     return Lowering(enable_eval).compile(library, bindings, overlay, overlay_source, environment, declarations,
                                          emission);
 }
@@ -50,13 +52,23 @@ std::string compile_source(std::string_view source, std::string_view filename, b
 {
     // Source without a file is still a program's entry module, so its
     // top-level definitions are module values like a file's.
-    return compile_ir(SourceLibrary{{SourceModule{"@stdin", "Main", Read(source, filename),
-                                                    {std::string(filename), std::string(source)}}}, 0},
+    Node program;
+    {
+        profile::Stage stage("read entry module");
+        program = Read(source, filename);
+    }
+    return compile_ir(SourceLibrary{{SourceModule{"@stdin", "Main", std::move(program),
+                                                  {std::string(filename), std::string(source)}}}, 0},
                       enable_eval, {});
 }
 
 std::string compile_file(const std::filesystem::path &file, bool enable_eval)
 {
-    return compile_ir(load_library(file, library_home()), enable_eval, {});
+    SourceLibrary library;
+    {
+        profile::Stage stage("load library");
+        library = load_library(file, library_home());
+    }
+    return compile_ir(library, enable_eval, {});
 }
 }

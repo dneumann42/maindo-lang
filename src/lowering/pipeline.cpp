@@ -1,5 +1,6 @@
 #include "lowering.hpp"
 #include "../ffi.hpp"
+#include "../profile.hpp"
 #include "../runtime/state.hpp"
 
 namespace maindo::lowering_detail
@@ -26,26 +27,45 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
     eval_overlay = overlay ? &expanded_overlay : nullptr;
     eval_document = overlay_source;
 
-    prepare_modules(library);
+    {
+        profile::Stage stage("prepare modules");
+        prepare_modules(library);
+    }
     auto &active = spaces.at(library.entry);
 
     // Expansion can execute compile-time commands in this program scope.
     ProgramScope program_scope;
     runtime_detail::ExecutionLock execution(runtime_detail::modules);
     FreshNames fresh_names;
-    link_modules(active, LinkPhase::BeforeExpansion);
+    {
+        profile::Stage stage("link modules (before expansion)");
+        link_modules(active, LinkPhase::BeforeExpansion);
+    }
     if (compile_time)
     {
         // Command libraries expand bodies on demand as lowering reaches them.
+        profile::Stage stage("expand overlay");
         if (eval_overlay) expanded_overlay = expand(active, std::move(expanded_overlay), eval_document);
     }
     else
     {
-        expand_modules(active, expanded_overlay);
-        if ((emission && emission->nominal_identities) || (!emission && live_mode()))
-            version_nominal_types(overlay ? &expanded_overlay : nullptr);
-        link_modules(active, LinkPhase::AfterExpansion);
-        warm_command_cache();
+        {
+            profile::Stage stage("expand modules");
+            expand_modules(active, expanded_overlay);
+        }
+        {
+            profile::Stage stage("version nominal types");
+            if ((emission && emission->nominal_identities) || (!emission && live_mode()))
+                version_nominal_types(overlay ? &expanded_overlay : nullptr);
+        }
+        {
+            profile::Stage stage("link modules (after expansion)");
+            link_modules(active, LinkPhase::AfterExpansion);
+        }
+        {
+            profile::Stage stage("warm command cache");
+            warm_command_cache();
+        }
     }
 
     if (module_exports)
@@ -54,24 +74,31 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
         return {};
     }
 
-    if (!compile_time) check_program(active, eval_overlay, bindings, eval_document, environment);
-    if (eval_overlay && declarations) stage_eval_declarations(active, *declarations);
-
-    collect_generic_bindings(active, eval_overlay);
     if (!compile_time)
     {
-        prepare_integer_functions();
-        use_space(active);
+        profile::Stage stage("typecheck");
+        check_program(active, eval_overlay, bindings, eval_document, environment);
     }
+    if (eval_overlay && declarations) stage_eval_declarations(active, *declarations);
 
-    lower_entry(active, bindings, environment);
-    // The active module is already linked, so compile only its replacements.
-    if (in_module_overlay())
-        for (const auto &name : overlay_definitions)
-            if (const auto *entry = own(active, name); entry && entry->function)
-                procedure(*entry->function, *entry->definition, {}, name);
-    lower_reachable_definitions();
-    finish_integer_functions();
+    {
+        profile::Stage stage("lower");
+        collect_generic_bindings(active, eval_overlay);
+        if (!compile_time)
+        {
+            prepare_integer_functions();
+            use_space(active);
+        }
+
+        lower_entry(active, bindings, environment);
+        // The active module is already linked, so compile only its replacements.
+        if (in_module_overlay())
+            for (const auto &name : overlay_definitions)
+                if (const auto *entry = own(active, name); entry && entry->function)
+                    procedure(*entry->function, *entry->definition, {}, name);
+        lower_reachable_definitions();
+        finish_integer_functions();
+    }
     std::string ir;
     if (!compile_time && !native_emission)
     {
@@ -95,6 +122,11 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
             ir += '\n';
         }
     }
-    return ir + module.str();
+    std::string result;
+    {
+        profile::Stage stage("render IR text");
+        result = ir + module.str();
+    }
+    return result;
 }
 }

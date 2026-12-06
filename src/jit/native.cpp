@@ -1,5 +1,7 @@
 #include "native.hpp"
 
+#include "../profile.hpp"
+
 #include <atomic>
 
 #include <llvm-c/Analysis.h>
@@ -85,7 +87,11 @@ void emit_native_object(std::string_view ir, const std::filesystem::path &output
         LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "maindo"), LLVMDisposeMemoryBuffer);
     LLVMModuleRef parsed = nullptr;
     char *message = nullptr;
-    const bool failed = LLVMParseIRInContext2(context.get(), input.get(), &parsed, &message);
+    bool failed;
+    {
+        profile::Stage stage("llvm: parse IR");
+        failed = LLVMParseIRInContext2(context.get(), input.get(), &parsed, &message);
+    }
     check_ir(failed, message);
     const std::unique_ptr<LLVMOpaqueModule, decltype(&LLVMDisposeModule)> module(parsed, LLVMDisposeModule);
 
@@ -102,11 +108,16 @@ void emit_native_object(std::string_view ir, const std::filesystem::path &output
     const std::unique_ptr<LLVMOpaqueTargetData, decltype(&LLVMDisposeTargetData)> layout(
         LLVMCreateTargetDataLayout(machine.get()), LLVMDisposeTargetData);
     LLVMSetModuleDataLayout(module.get(), layout.get());
-    const bool invalid = LLVMVerifyModule(module.get(), LLVMReturnStatusAction, &message);
+    bool invalid;
+    {
+        profile::Stage stage("llvm: verify");
+        invalid = LLVMVerifyModule(module.get(), LLVMReturnStatusAction, &message);
+    }
     check_ir(invalid, message);
 
     if (optimize)
     {
+        profile::Stage stage("llvm: optimize O1");
         auto options = LLVMCreatePassBuilderOptions();
         auto error = LLVMRunPasses(module.get(), "default<O1>", machine.get(), options);
         LLVMDisposePassBuilderOptions(options);
@@ -120,8 +131,12 @@ void emit_native_object(std::string_view ir, const std::filesystem::path &output
 
     auto filename = output.string();
     message = nullptr;
-    const bool emit_failed = LLVMTargetMachineEmitToFile(
-        machine.get(), module.get(), filename.data(), LLVMObjectFile, &message);
+    bool emit_failed;
+    {
+        profile::Stage stage("llvm: emit object");
+        emit_failed = LLVMTargetMachineEmitToFile(
+            machine.get(), module.get(), filename.data(), LLVMObjectFile, &message);
+    }
     check_ir(emit_failed, message);
 }
 
@@ -154,6 +169,7 @@ struct NativeJit::State
 
 NativeJit::NativeJit() : state(std::make_shared<State>())
 {
+    profile::Stage stage("jit: initialize LLJIT");
     std::lock_guard lock(jit_mutex());
     initialize_native_target();
 
@@ -200,7 +216,11 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
     LLVMModuleRef module = nullptr;
     char *message = nullptr;
     auto input = LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "maindo");
-    const bool failed = LLVMParseIRInContext2(context, input, &module, &message);
+    bool failed;
+    {
+        profile::Stage stage("llvm: parse IR");
+        failed = LLVMParseIRInContext2(context, input, &module, &message);
+    }
     LLVMDisposeMemoryBuffer(input);
     if (failed)
     {
@@ -210,7 +230,12 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
         throw std::runtime_error(details);
     }
 
-    if (LLVMVerifyModule(module, LLVMReturnStatusAction, &message))
+    bool invalid;
+    {
+        profile::Stage stage("llvm: verify");
+        invalid = LLVMVerifyModule(module, LLVMReturnStatusAction, &message);
+    }
+    if (invalid)
     {
         std::string details(message);
         LLVMDisposeMessage(message);
@@ -224,6 +249,7 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
     LLVMSetDataLayout(module, LLVMOrcLLJITGetDataLayoutStr(state->jit));
     if (isolated)
     {
+        profile::Stage stage("llvm: isolate + global dce");
         // Only the entry is looked up from the host. Reachable closures still
         // keep their functions alive through the IR references to their code.
         for (auto function = LLVMGetFirstFunction(module); function; function = LLVMGetNextFunction(function))
@@ -248,7 +274,10 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
     auto safe_context = LLVMOrcCreateNewThreadSafeContextFromLLVMContext(context);
     auto thread_safe_module = LLVMOrcCreateNewThreadSafeModule(module, safe_context);
     LLVMOrcDisposeThreadSafeContext(safe_context);
-    check(LLVMOrcLLJITAddLLVMIRModuleWithRT(state->jit, image->tracker, thread_safe_module));
+    {
+        profile::Stage stage("jit: add IR module");
+        check(LLVMOrcLLJITAddLLVMIRModuleWithRT(state->jit, image->tracker, thread_safe_module));
+    }
     return find_entry(entry, std::move(image));
 }
 
@@ -262,12 +291,14 @@ NativeJit::Image NativeJit::load_object(std::string_view object, std::string_vie
     auto *input = LLVMCreateMemoryBufferWithMemoryRangeCopy(object.data(), object.size(), "maindo-commands");
     auto image = std::make_shared<ImageStorage>(state,
         LLVMOrcJITDylibCreateResourceTracker(LLVMOrcLLJITGetMainJITDylib(state->jit)));
+    profile::Stage stage("jit: add object file");
     check(LLVMOrcLLJITAddObjectFileWithRT(state->jit, image->tracker, input));
     return find_entry(entry, std::move(image));
 }
 
 NativeJit::Image NativeJit::find_entry(std::string_view entry, std::shared_ptr<void> image)
 {
+    profile::Stage stage("jit: lookup entry");
     LLVMOrcExecutorAddress address = 0;
     if (auto error = LLVMOrcLLJITLookup(state->jit, &address, std::string(entry).c_str()))
     {

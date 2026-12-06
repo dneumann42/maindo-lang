@@ -8,8 +8,8 @@ use maindo.Layout import [Viewport Extent Rect]
 use maindo.LayoutResolve import [larger smaller]
 use maindo.UiPaint import [TerminalTheme Relief]
 use maindo.UiModel import [
-    driver-font-metrics panel-role title-role button-role field-role checkbox-role \
-        tab-role badge-role selected-role
+    driver-font-metrics panel-role title-role button-role field-role \
+        checkbox-role tab-role badge-role selected-role
 ]
 use maindo.UiModel import [font-scale]
 use maindo.Os import [file-exists]
@@ -18,7 +18,9 @@ use maindo.Term import [Style]
 
 native-library "SDL3"
 
-export [SdlDriver with-sdl-driver copy-to-clipboard default-sdl-theme chicago-theme]
+export [
+    SdlDriver with-sdl-driver copy-to-clipboard default-sdl-theme chicago-theme
+]
 
 ; SDL is opened on first use, including when running in Maindo's JIT.
 bind sdl-init ["libSDL3.so.0" "SDL_InitSubSystem"] (flags uint) -> bool
@@ -225,14 +227,16 @@ fun default-sdl-theme -> TerminalTheme {
 }
 
 fun chicago-theme (accent (List Number) = [0 0 128]) -> TerminalTheme {
-    black := [0 0 0]
-    gray := [192 192 192]
-    white := [255 255 255]
+    black     := [0 0 0]
+    gray      := [192 192 192]
+    white     := [255 255 255]
     end-color := [
         (/ (+ accent.0 72) 255) (/ (+ accent.1 88) 255)
         (/ (smaller 255 (+ accent.2 96)) 255)
     ]
-    bevel := Relief [1 1 1] [0.87 0.87 0.87] [0.5 0.5 0.5] [0.25 0.25 0.25] end-color
+    bevel     := Relief [2 2 2] [0.87 0.87 0.87] [0.5 0.5 0.5] [
+        0.25 0.25 0.25
+    ] end-color
     TerminalTheme (rgb-style black [178 178 178]) (rgb-style black gray) \
         (rgb-style black gray) (rgb-style white accent) \
         (rgb-style black gray) (rgb-style black white) \
@@ -382,15 +386,15 @@ fun rounded-box driver SdlDriver bounds Rect corners Corners \
 bind sdl-line ["libSDL3.so.0" "SDL_RenderLine"] \
     (renderer ptr x1 float y1 float x2 float y2 float) -> bool
 
-fun bevel-edge driver SdlDriver x Number y Number width Number height Number light (List Number) dark (List Number) -> Nothing {
-    draw-color driver light
-    fill driver x y width 1
-    fill driver x (+ y 1) 1 (- height 2)
-    draw-color driver dark
-    fill driver x (- (+ y height) 1) width 1
-    fill driver (- (+ x width) 1) (+ y 1) 1 (- height 2)
-    nothing
-}
+fun bevel-edge driver SdlDriver x Number y Number width Number height Number \
+    light (List Number) dark (List Number) -> Nothing {
+        draw-color driver light, fill driver x y width 1
+        fill driver x (+ y 1) 1 (- height 2)
+        draw-color driver dark
+        fill driver x (- (+ y height) 1) width 1
+        fill driver (- (+ x width) 1) (+ y 1) 1 (- height 2)
+        nothing
+    }
 
 fun paint-bevel driver SdlDriver bounds Rect relief Relief inset Boolean -> Nothing {
     x := // (+ 0.5 (* bounds.x column-width)) 1
@@ -400,38 +404,47 @@ fun paint-bevel driver SdlDriver bounds Rect relief Relief inset Boolean -> Noth
     when (or (< w 2) (< h 2)) { ^ nothing }
     if inset {
         bevel-edge driver x y w h relief.shadow relief.light
-        bevel-edge driver (+ x 1) (+ y 1) (- w 2) (- h 2) relief.dark relief.highlight
+        bevel-edge driver (+ x 1) (+ y 1) (- w 2) (- h 2) relief.dark \
+            relief.highlight
     } else {
         bevel-edge driver x y w h relief.light relief.dark
-        bevel-edge driver (+ x 1) (+ y 1) (- w 2) (- h 2) relief.highlight relief.shadow
+        bevel-edge driver (+ x 1) (+ y 1) (- w 2) (- h 2) relief.highlight \
+            relief.shadow
     }
     nothing
 }
 
-fun paint-title driver SdlDriver bounds Rect start (List Number) end (List Number) -> Nothing {
-    x := * bounds.x column-width
-    y := * bounds.y row-height
-    w := * bounds.width column-width
-    h := * bounds.height row-height
-    mesh := + driver.buffer 128
-    count := $rounded-rectangle-mesh mesh [x y w h 0 0 0 0] [
-        start.0 start.1 start.2 1 end.0 end.1 end.2 1
-    ]
-    when (> count 0) { checked (sdl-geometry driver.renderer 0 mesh count 0 0) }
-    nothing
-}
+fun paint-title driver SdlDriver bounds Rect start (List Number) end \
+    (List Number) -> Nothing {
+        x     := * bounds.x column-width
+        y     := * bounds.y row-height
+        w     := * bounds.width column-width
+        h     := * bounds.height row-height
+        mesh  := + driver.buffer 128
+        count := $rounded-rectangle-mesh mesh [x y w h 0 0 0 0] [
+            start.0 start.1 start.2 1 end.0 end.1 end.2 1
+        ]
+        when (> count 0) {
+            checked (sdl-geometry driver.renderer 0 mesh count 0 0)
+        }
+        nothing
+    }
 
 fun paint-classic-box driver SdlDriver box DrawBox paint Paint relief Relief -> Nothing {
     bounds := box.bounds
-    when (== box.role title-role) { ^ paint-title driver bounds paint.paper relief.title-end }
+    when (== box.role title-role) {
+        ^ paint-title driver bounds paint.paper relief.title-end
+    }
     button := one-of box.role [button-role tab-role field-role checkbox-role]
-    frame := or box.popup button (and (== box.role panel-role) (> box.thickness 0))
+    frame  := or box.popup button \
+        (and (== box.role panel-role) (> box.thickness 0))
     when box.solid {
         draw-color driver paint.paper
         rounded-box driver bounds box.rounding
     }
     when frame {
-        paint-bevel driver bounds relief (or box.pressed (== box.role field-role))
+        paint-bevel driver bounds relief \
+            (or box.pressed (== box.role field-role))
     }
     when (and box.focused button) {
         x := + 3 (* bounds.x column-width)
@@ -445,182 +458,200 @@ fun paint-classic-box driver SdlDriver box DrawBox paint Paint relief Relief -> 
     nothing
 }
 
-fun paint-classic-toggle driver SdlDriver command DrawToggle bounds Rect paint Paint relief Relief -> Nothing {
-    visual := command.visual
-    draw-color driver (if visual.sliding [0.50 0.50 0.50] else [1 1 1])
-    rounded-box driver bounds (Corners)
-    paint-bevel driver bounds relief true
-    if visual.sliding {
-        knob := Rect (+ bounds.x (if visual.checked 1.78 else 0.13)) (+ bounds.y (/ 2 row-height)) 1.55 (/ 16 row-height)
-        draw-color driver [0.75 0.75 0.75]
-        rounded-box driver knob (Corners)
-        paint-bevel driver knob relief false
-    } else {
-        when visual.checked {
-            x := * bounds.x column-width
-            y := * bounds.y row-height
-            draw-color driver [0 0 0]
-            for offset (range 0 2) {
-                checked (sdl-line driver.renderer (+ x 4) (+ (+ y 9) offset) (+ x 8) (+ (+ y 13) offset))
-                checked (sdl-line driver.renderer (+ x 8) (+ (+ y 13) offset) (+ x 15) (+ (+ y 5) offset))
-            }
-        }
-    }
-    nothing
-}
-
-fun paint-toggle driver SdlDriver command DrawToggle paint Paint relief (| Relief Nothing) -> Nothing {
-    render-clip driver command.clip
-    visual  := command.visual
-    area    := command.bounds
-    width   := if visual.sliding 3.5 else 1.65
-    height  := / 20 row-height
-    bounds  := Rect area.x (+ area.y (/ (- area.height height) 2)) width height
-    radius  := if visual.sliding 0.95 else 0.35
-    corners := Corners radius radius radius radius
-    when (is relief Relief) {
-        paint-classic-toggle driver command bounds paint relief
-        ^ nothing
-    }
-    accent  := [0.31 0.25 0.82]
-    draw-color driver (if visual.checked accent else [0.63 0.65 0.75])
-    rounded-box driver bounds corners
-    draw-color driver (if visual.checked accent else [0.96 0.96 0.99])
-    rounded-box driver bounds corners 1.5
-    x := * bounds.x column-width
-    y := * bounds.y row-height
-    if visual.sliding {
-        knob := Rect (+ bounds.x (if visual.checked 1.92 else 0.25)) \
-            (+ bounds.y (/ 3 row-height)) 1.32 (/ 14 row-height)
-        draw-color driver (if visual.checked [1 1 1] else [0.42 0.44 0.59])
-        rounded-box driver knob (Corners 0.6 0.6 0.6 0.6)
-    } else {
-        when visual.checked {
-            draw-color driver [1 1 1]
-            for offset (range 0 2) {
-                checked (
-                    sdl-line driver.renderer (+ x 4) (+ (+ y 9) offset) (+ x 8)
-                        (+ (+ y 13) offset)
-                )
-                checked (
-                    sdl-line driver.renderer (+ x 8) (+ (+ y 13) offset)
-                        (+ x 15) (+ (+ y 5) offset)
-                )
-            }
-        }
-    }
-    nothing
-}
-
-fun paint-indicator driver SdlDriver command DrawIndicator paint Paint relief (| Relief Nothing) -> Nothing {
-    render-clip driver command.clip
-    bounds := command.bounds
-    x      := * (+ bounds.x (/ bounds.width 2)) column-width
-    y      := * (+ bounds.y (/ bounds.height 2)) row-height
-    point  := if command.opened (- y 2) else (+ y 2)
-    ends   := if command.opened (+ y 2) else (- y 2)
-    when (is relief Relief) {
-        when (== command.role field-role) {
-            button := Rect bounds.x (+ bounds.y (/ 2 row-height)) (- bounds.width (/ 2 column-width)) (- bounds.height (/ 4 row-height))
+fun paint-classic-toggle driver SdlDriver command DrawToggle bounds Rect \
+    paint Paint relief Relief -> Nothing {
+        visual := command.visual
+        draw-color driver (if visual.sliding [0.50 0.50 0.50] else [1 1 1])
+        rounded-box driver bounds (Corners)
+        paint-bevel driver bounds relief true
+        if visual.sliding {
+            knob := Rect (+ bounds.x (if visual.checked 1.78 else 0.13)) \
+                (+ bounds.y (/ 2 row-height)) 1.55 (/ 16 row-height)
             draw-color driver [0.75 0.75 0.75]
-            rounded-box driver button (Corners)
-            paint-bevel driver button relief false
+            rounded-box driver knob (Corners)
+            paint-bevel driver knob relief false
+        } else {
+            when visual.checked {
+                x := * bounds.x column-width
+                y := * bounds.y row-height
+                draw-color driver [0 0 0]
+                for offset (range 0 2) {
+                    checked (
+                        sdl-line driver.renderer (+ x 4) (+ (+ y 9) offset)
+                            (+ x 8) (+ (+ y 13) offset)
+                    )
+                    checked (
+                        sdl-line driver.renderer (+ x 8) (+ (+ y 13) offset)
+                            (+ x 15) (+ (+ y 5) offset)
+                    )
+                }
+            }
         }
-        draw-color driver [0 0 0]
-        for row (range 0 4) {
-            half := if command.opened row else (- 3 row)
-            fill driver (- x half) (+ (- y 1) row) (+ (* 2 half) 1) 1
+        nothing
+    }
+
+fun paint-toggle driver SdlDriver command DrawToggle paint Paint relief \
+    (| Relief Nothing) -> Nothing {
+        render-clip driver command.clip
+        visual  := command.visual
+        area    := command.bounds
+        width   := if visual.sliding 3.5 else 1.65
+        height  := / 20 row-height
+        bounds  := Rect area.x (+ area.y (/ (- area.height height) 2)) width \
+            height
+        radius  := if visual.sliding 0.95 else 0.35
+        corners := Corners radius radius radius radius
+        when (is relief Relief) {
+            paint-classic-toggle driver command bounds paint relief
+            ^ nothing
         }
-        ^ nothing
+        accent := [0.31 0.25 0.82]
+        draw-color driver (if visual.checked accent else [0.63 0.65 0.75])
+        rounded-box driver bounds corners
+        draw-color driver (if visual.checked accent else [0.96 0.96 0.99])
+        rounded-box driver bounds corners 1.5
+        x := * bounds.x column-width
+        y := * bounds.y row-height
+        if visual.sliding {
+            knob := Rect (+ bounds.x (if visual.checked 1.92 else 0.25)) \
+                (+ bounds.y (/ 3 row-height)) 1.32 (/ 14 row-height)
+            draw-color driver (if visual.checked [1 1 1] else [0.42 0.44 0.59])
+            rounded-box driver knob (Corners 0.6 0.6 0.6 0.6)
+        } else {
+            when visual.checked {
+                draw-color driver [1 1 1]
+                for offset (range 0 2) {
+                    checked (
+                        sdl-line driver.renderer (+ x 4) (+ (+ y 9) offset)
+                            (+ x 8) (+ (+ y 13) offset)
+                    )
+                    checked (
+                        sdl-line driver.renderer (+ x 8) (+ (+ y 13) offset)
+                            (+ x 15) (+ (+ y 5) offset)
+                    )
+                }
+            }
+        }
+        nothing
     }
-    draw-color driver paint.ink
-    for offset (range 0 2) {
-        checked (
-            sdl-line driver.renderer (- x 4) (+ ends offset) x (+ point offset)
-        )
-        checked (
-            sdl-line driver.renderer x (+ point offset) (+ x 4) (+ ends offset)
-        )
-    }
-    nothing
-}
 
-fun paint-scrollbar driver SdlDriver command DrawScrollbar relief (| Relief Nothing) -> Nothing {
-    when command.full { ^ nothing }
-    render-clip driver command.clip
-    bounds   := command.bounds
-    width    := smaller 0.7 bounds.width
-    track    := Rect (+ bounds.x (/ (- bounds.width width) 2)) bounds.y width \
-        bounds.height
-    when (is relief Relief) {
-        classic := Rect bounds.x bounds.y bounds.width bounds.height
-        draw-color driver [0.82 0.82 0.82]
-        rounded-box driver classic (Corners)
-        height := smaller 2.5 classic.height
-        thumb := Rect classic.x (+ classic.y (* (- classic.height height) command.fraction)) classic.width height
-        draw-color driver [0.75 0.75 0.75]
-        rounded-box driver thumb (Corners)
-        paint-bevel driver thumb relief false
-        ^ nothing
-    }
-    rounding := Corners 0.35 0.35 0.35 0.35
-    draw-color driver [0.46 0.49 0.58] 0.20
-    rounded-box driver track rounding
-    height := smaller 2 track.height
-    thumb  := Rect track.x \
-        (+ track.y (* (- track.height height) command.fraction)) track.width \
-        height
-    draw-color driver [0.54 0.58 0.69] 0.84
-    rounded-box driver thumb rounding
-}
-
-fun paint-box driver SdlDriver box DrawBox paint Paint relief (| Relief Nothing) -> Nothing {
-    render-clip driver box.clip
-    when (is relief Relief) { ^ paint-classic-box driver box paint relief }
-    width  := if box.automatic-border 0 else (larger 0 box.thickness)
-    radius := box.rounding
-    when (
-        and box.auto-round (
-            or box.popup (
-                one-of box.role [
-                    panel-role button-role field-role checkbox-role tab-role \
-                        badge-role selected-role
-                ]
+fun paint-indicator driver SdlDriver command DrawIndicator paint Paint relief \
+    (| Relief Nothing) -> Nothing {
+        render-clip driver command.clip
+        bounds := command.bounds
+        x      := * (+ bounds.x (/ bounds.width 2)) column-width
+        y      := * (+ bounds.y (/ bounds.height 2)) row-height
+        point  := if command.opened (- y 2) else (+ y 2)
+        ends   := if command.opened (+ y 2) else (- y 2)
+        when (is relief Relief) {
+            when (== command.role field-role) {
+                button := Rect bounds.x (+ bounds.y (/ 2 row-height)) \
+                    (- bounds.width (/ 2 column-width)) \
+                    (- bounds.height (/ 4 row-height))
+                draw-color driver [0.75 0.75 0.75]
+                rounded-box driver button (Corners)
+                paint-bevel driver button relief false
+            }
+            draw-color driver [0 0 0]
+            for row (range 0 4) {
+                half := if command.opened row else (- 3 row)
+                fill driver (- x half) (+ (- y 1) row) (+ (* 2 half) 1) 1
+            }
+            ^ nothing
+        }
+        draw-color driver paint.ink
+        for offset (range 0 2) {
+            checked (
+                sdl-line driver.renderer (- x 4) (+ ends offset) x
+                    (+ point offset)
             )
-        )
-    ) {
-        value := cond {
-            box.popup                = 1.16
-            (== box.role panel-role) = 1.45
-            (== box.role badge-role) = 1.2
-            true                     = 0.83
+            checked (
+                sdl-line driver.renderer x (+ point offset) (+ x 4)
+                    (+ ends offset)
+            )
         }
-        radius @= Corners value value value value
+        nothing
     }
-    when (== box.role field-role) { width @= larger 1 width }
-    when box.focused { width @= larger 2 width }
-    when (> width 0) {
-        border := [
-            (+ paint.paper.0 (* 0.11 (- paint.ink.0 paint.paper.0)))
-            (+ paint.paper.1 (* 0.11 (- paint.ink.1 paint.paper.1)))
-            (+ paint.paper.2 (* 0.11 (- paint.ink.2 paint.paper.2)))
-        ]
-        draw-color driver (if box.focused paint.ink else border)
-        rounded-box driver box.bounds radius
+
+fun paint-scrollbar driver SdlDriver command DrawScrollbar relief \
+    (| Relief Nothing) -> Nothing {
+        when command.full { ^ nothing }
+        render-clip driver command.clip
+        bounds := command.bounds
+        width  := smaller 0.7 bounds.width
+        track  := Rect (+ bounds.x (/ (- bounds.width width) 2)) bounds.y \
+            width bounds.height
+        when (is relief Relief) {
+            classic := Rect bounds.x bounds.y bounds.width bounds.height
+            draw-color driver [0.82 0.82 0.82]
+            rounded-box driver classic (Corners)
+            height := smaller 2.5 classic.height
+            thumb  := Rect classic.x \
+                (+ classic.y (* (- classic.height height) command.fraction)) \
+                classic.width height
+            draw-color driver [0.75 0.75 0.75]
+            rounded-box driver thumb (Corners)
+            paint-bevel driver thumb relief false
+            ^ nothing
+        }
+        rounding := Corners 0.35 0.35 0.35 0.35
+        draw-color driver [0.46 0.49 0.58] 0.20
+        rounded-box driver track rounding
+        height := smaller 2 track.height
+        thumb  := Rect track.x \
+            (+ track.y (* (- track.height height) command.fraction)) \
+            track.width height
+        draw-color driver [0.54 0.58 0.69] 0.84
+        rounded-box driver thumb rounding
     }
-    when box.solid {
-        draw-color driver paint.paper
-        rounded-box driver box.bounds radius width
+
+fun paint-box driver SdlDriver box DrawBox paint Paint relief \
+    (| Relief Nothing) -> Nothing {
+        render-clip driver box.clip
+        when (is relief Relief) { ^ paint-classic-box driver box paint relief }
+        width  := if box.automatic-border 0 else (larger 0 box.thickness)
+        radius := box.rounding
+        when (
+            and box.auto-round (
+                or box.popup (
+                    one-of box.role [
+                        panel-role button-role field-role checkbox-role \
+                            tab-role badge-role selected-role
+                    ]
+                )
+            )
+        ) {
+            value := cond {
+                box.popup                = 1.16
+                (== box.role panel-role) = 1.45
+                (== box.role badge-role) = 1.2
+                true                     = 0.83
+            }
+            radius @= Corners value value value value
+        }
+        when (== box.role field-role) { width @= larger 1 width }
+        when box.focused { width @= larger 2 width }
+        when (> width 0) {
+            border := [
+                (+ paint.paper.0 (* 0.11 (- paint.ink.0 paint.paper.0)))
+                (+ paint.paper.1 (* 0.11 (- paint.ink.1 paint.paper.1)))
+                (+ paint.paper.2 (* 0.11 (- paint.ink.2 paint.paper.2)))
+            ]
+            draw-color driver (if box.focused paint.ink else border)
+            rounded-box driver box.bounds radius
+        }
+        when box.solid {
+            draw-color driver paint.paper
+            rounded-box driver box.bounds radius width
+        }
+        nothing
     }
-    nothing
-}
 
 fun paint-shadow driver SdlDriver box DrawShadow relief (| Relief Nothing) -> Nothing {
     when (is relief Relief) {
         when box.popup {
             render-clip driver box.clip
-            bounds := box.bounds
-            bounds.x += 0.3, bounds.y += 0.16
+            bounds := box.bounds, bounds.x += 0.3, bounds.y += 0.16
             draw-color driver [0 0 0] 0.32
             rounded-box driver bounds (Corners)
         }
@@ -771,7 +802,7 @@ method present driver SdlDriver app Ui tree Mounted -> Nothing {
     look       := if (== getter nothing) (default-sdl-theme) else (getter)
     styles     := if (is look TerminalTheme) look else nothing
     base       := if (is look TerminalTheme) look.background else look
-    relief := if (is look TerminalTheme) look.relief else nothing
+    relief     := if (is look TerminalTheme) look.relief else nothing
     queue      := draw-queue app tree styles base \
         (driver-font-metrics driver) true
     background := (sdl-paint queue.background palette.0).paper
