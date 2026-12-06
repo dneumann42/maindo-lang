@@ -23,6 +23,10 @@ struct TerminalTheme [
     background Style, panel Style, bar Style, title Style, control Style
     field Style, selection Style, hover Style, press Style, accent Style
     muted Style
+    ; Style of a focused widget's surface. No underline by default: a focused
+    ; editor paints its whole box, so an underline would mark every line, the
+    ; blank ones too. Join in term.underline where you want that.
+    focus Style = accent
 ]
 
 ; Use the terminal's default background so its opacity applies to every surface.
@@ -138,9 +142,7 @@ fun face-style app entry inherited theme -> Style {
     }
     when (not widget.enabled) { ^ term.join-style style term.dim }
     when (surface-active key app.pressed) { ^ theme.press }
-    when (surface-active key app.focus) {
-        ^ term.join-style style (term.join-style theme.accent term.underline)
-    }
+    when (surface-active key app.focus) { ^ term.join-style style theme.focus }
     when (
         and (surface-active key app.hover) (
             or widget.focusable
@@ -366,6 +368,10 @@ fun present-row driver TerminalDriver app Ui tree Mounted row Number -> Nothing 
     present driver app tree
 }
 
+; Last pointer cell from the mouse, 1-based. Terminals following xterm report
+; a button release with row 0; the release must still target the press point.
+mouse-last := &+ [0 0]
+
 fun mouse-input text String {
     when (not (starts-with text (join-text (byte 27) "[<"))) { ^ nothing }
     all   := characters text
@@ -387,9 +393,16 @@ fun mouse-input text String {
     when (
         not (
             and (is flags Number) (is column Number) (is row Number)
-                (>= flags 0) (< flags 128) (> column 0) (> row 0)
+                (>= flags 0) (< flags 128) (> column 0) (>= row 0)
         )
     ) { ^ nothing }
+    ; A release at row 0 stands for the last reported position.
+    when (and (== row 0) (== suffix (char "m"))) {
+        last   := @ mouse-last
+        column @= last.0
+        row    @= last.1
+    }
+    when (not (== row 0)) { mouse-last @= [column row] }
     button := % flags 4
     x      := - column 0.5
     y      := - row 0.5

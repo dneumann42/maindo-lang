@@ -451,7 +451,11 @@ assert (starts-with (term.virtual-lines buffer).0 \"Count 1\")
                     code { "base-style" }
                     " callback returning a terminal "
                     code { "Style" }, " or a ", code { "TerminalTheme" }
-                    " to customize painting. The gallery demonstrates a complete theme and an app model with a "
+                    " to customize painting. A theme's "
+                    code { "focus" }
+                    " style marks the focused widget; it carries no underline, so a focused editor does not underline every line, blank ones included. Join in "
+                    code { "term.underline" }
+                    " where you want it. The gallery demonstrates a complete theme and an app model with a "
                     code { "build-view" }, " method."
                 }
             }
