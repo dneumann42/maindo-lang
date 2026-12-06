@@ -17,6 +17,22 @@ fun panel-edge width Number rows Number -> Number {
     if (>= rows 5) (card-inset width) else 0
 }
 
+; A framed panel. The drivers draw the outline themselves: light box strokes
+; in the terminal, rounded beveled borders in the GUI. A panel of the given
+; rows shows rows minus 2 of content, so the workspace keeps counting the
+; frame in its scroll heights. A selected panel reads as active: a heavier
+; stroke in the terminal, an accent title surface in the GUI.
+widget repl-panel width Number rows Number selected Boolean body Widget -> Widget {
+    column {
+        width            = width
+        height           = rows
+        role             = if selected title-role else panel-role
+        padding          = 1
+        border-thickness = if selected 2 else 1
+        body
+    }
+}
+
 struct ReplScreen [
     cards (List ReplCard), offset &+Number, count Number, scroll-rows Number
     rows Number, width Number, input-width Number, framed-input Boolean

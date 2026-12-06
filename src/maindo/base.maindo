@@ -12,6 +12,7 @@ include io
 include iterators
 include binary
 include ffi
+include matching
 
 ; Definitions and assignments expand to compiler forms.
 postfix-command := target value { `($bind ~target ~value) }

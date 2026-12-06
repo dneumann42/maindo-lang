@@ -15,6 +15,7 @@ This directory contains the language-level libraries that ship with Maindo. The 
 | `html.maindo` | Expands declarative elements and fragments and renders escaped HTML markup. |
 | `io.maindo` | Exposes interpolation, console I/O, external commands, and streams through functions and compile-time commands. |
 | `iterators.maindo` | Defines iterator helpers, ranges, collection operations, and commands such as `for` and `into-list`. |
+| `matching.maindo` | Expands the `match` command into tests and bindings for literals, classes, unions, lists, pairs, records, structs, guards, alternations, and aliases. |
 | `term.maindo` | Provides terminal escape sequences, styles, raw-mode and key handling, and screen buffers. |
 | `text.maindo` | Implements Unicode-aware text operations such as joining, slicing, splitting, and searching on top of character primitives. |
 | `tostring.maindo` | Defines string conversion capabilities and renders built-in and compound values. |

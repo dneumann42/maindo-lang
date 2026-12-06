@@ -1,6 +1,8 @@
 import maindo.Ui
 use maindo.LayoutResolve import [larger smaller]
-use maindo.ReplViewModel import [ReplCard ReplScreen card-width card-lines panel-edge]
+use maindo.ReplViewModel import [
+    ReplCard ReplScreen card-width card-lines panel-edge repl-panel
+]
 use maindo.ReplPrompt import [repl-transcript transcript-text]
 
 widget history-actions model ReplScreen index Number card ReplCard -> Widget {
@@ -31,6 +33,7 @@ widget result-card model ReplScreen index Number card ReplCard first \
         total        := card-lines card
         top          := and (== card.edge 1) (== first 0)
         bottom       := and (== card.edge 1) (== last total)
+        framed       := and (== card.edge 1) top bottom
         body-rows    := - (- last first) \
             (+ (if top 1 else 0) (if bottom 1 else 0))
         source-top   := + card.edge 1
@@ -60,8 +63,12 @@ widget result-card model ReplScreen index Number card ReplCard first \
                 ) (- output-last output-first)
             }
         }
+        ; A fully visible card gets a real panel outline, which both the
+        ; terminal and the GUI draw. A card clipped by the pane edge shows
+        ; its content rows without a frame.
         item (
-            outline-frame model.width body-rows card.edge top bottom selected body
+            if framed (repl-panel model.width (- last first) selected body) \
+                else body
         ) {
             id        = interpolate "evaluation-" index
             height    = - last first
@@ -126,5 +133,5 @@ widget inspected-card model ReplScreen -> Widget {
                 (- inside (+ 1 source-rows))
         }
     }
-    outline-frame model.width inside edge (== edge 1) (== edge 1) true body
+    if (> edge 0) (repl-panel model.width model.rows true body) else body
 }

@@ -128,14 +128,14 @@ fun editor-widget name String id String value &+String state EditorState \
                 }
             }
             event pointer-move delivery {
-                when (pressed delivery.app delivery.current) {
+                if (pressed delivery.app delivery.current) {
                     entry    := current-entry delivery
                     caret    := editor-hit delivery (@ value) state \
                         (editor-columns entry exact-width width fallback-width) \
                         (editor-rows entry exact-rows rows fallback-rows)
                     anchor := @ state.anchor
                     select-text state caret anchor
-                }
+                } else { reemit delivery }
             }
             event lost-focus delivery {
                 when multiline {

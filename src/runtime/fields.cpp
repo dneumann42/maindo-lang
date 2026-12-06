@@ -101,14 +101,14 @@ extern "C" void md_set(Box *slot, Box *value)
     auto next = take(value);
     if (write_reference(slot->value, next)) return;
     forget_generic(*slot);
-    assign(*slot, box(std::move(next)));
+    slot->value = std::move(next);
 }
 extern "C" void md_rebind(Box *slot, Box *value)
 {
     auto next = take(value);
     check_reference_replacement(slot->value, next);
     forget_generic(*slot);
-    assign(*slot, box(std::move(next)));
+    slot->value = std::move(next);
 }
 
 extern "C" void md_set_field(Box *slot, Box *path, Box *value, std::uint64_t mode)
@@ -125,7 +125,7 @@ extern "C" void md_set_field(Box *slot, Box *path, Box *value, std::uint64_t mod
         return;
     }
     auto updated = update_field(slot->value, fields, take(value), static_cast<FieldAssignment>(mode));
-    if (updated) assign(*slot, box(std::move(*updated)));
+    if (updated) slot->value = std::move(*updated);
 }
 extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
 {
@@ -157,6 +157,7 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
 }
 extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
 {
+    if (immediate(slot)) return md_member(slot, key, length);
     const auto *record = record_fields(slot->value);
     if (!record) return md_member(md_copy(slot), key, length);
 
@@ -167,9 +168,11 @@ extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
 }
 extern "C" Box *md_read_ref(Box *ref)
 {
-    return temporary(maindo::read_reference(ref->value));
+    Object scratch;
+    return temporary(maindo::read_reference(inspect(ref, scratch)));
 }
 extern "C" void md_write_ref(Box *ref, Box *value)
 {
-    maindo::write_reference(ref->value, take(value));
+    Object scratch;
+    maindo::write_reference(inspect(ref, scratch), take(value));
 }

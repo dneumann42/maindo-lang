@@ -395,6 +395,12 @@ class SharedCell
 public:
     explicit SharedCell(Object value) : value(std::make_shared<Object>(std::move(value))) {}
 
+    Object read() const
+    {
+        std::lock_guard lock(mutex);
+        return *value;
+    }
+
     std::shared_ptr<const Object> snapshot() const
     {
         std::lock_guard lock(mutex);
@@ -404,10 +410,18 @@ public:
 
     void store(Object next)
     {
-        auto snapshot = std::make_shared<Object>(std::move(next));
+        // Release the previous value after unlocking. A published snapshot
+        // may still be held by another reader and must stay immutable.
+        std::shared_ptr<Object> previous;
         std::lock_guard lock(mutex);
-        value.swap(snapshot);
-        shared = false;
+        if (shared)
+        {
+            auto replacement = std::make_shared<Object>(std::move(next));
+            previous = std::exchange(value, std::move(replacement));
+            shared = false;
+        }
+        else
+            std::swap(*value, next);
     }
 
     // The update callback works on this cell's value and must not call user code.

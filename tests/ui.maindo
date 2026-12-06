@@ -270,6 +270,27 @@ assert (
             (lambda left right column { - right left })
     ) [2 1 0]
 )
+
+table-sort := &+ (view-ui.TableSort)
+table-offset := &+ 0
+table-view := lambda {
+    view-ui.data-table "table" [(view-ui.TableColumn "Item" 10)] 3 (
+        lambda index col { view-ui.label items.(index) }
+    ) table-sort table-offset (rows = 1) (order = [2 0 1]) (
+        compare = lambda left right col { fail "table order was recomputed" }
+    )
+}
+tree @= view-ui.draw driver app (table-view)
+table-panel := tree.children.1
+assert (== table-panel.children.0.children.0.widget.id "2")
+view-ui.dispatch-input app (
+    view-ui.pointer-input view-ui.wheel-event (+ table-panel.bounds.x 0.5)
+        (+ table-panel.bounds.y 0.5) 1 1
+)
+assert (== (@ table-offset) 1)
+tree @= view-ui.draw driver app (table-view)
+assert (== tree.children.1.children.0.children.0.widget.id "0")
+
 samples := view-ui.ChartLine "Samples" [-2 2 4]
 bounds  := view-ui.chart-range [samples]
 assert (== bounds.low -2)
@@ -548,6 +569,28 @@ assert (== (@ commits) 2)
 view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
 assert (== (@ commits) 2)
 assert (== (@ line-text) "c")
+
+editor-pointer-app := (ui)
+editor-pointer-state := (EditorState)
+editor-pointer := view-ui.draw commit-driver editor-pointer-app (
+    view-ui.text-field "pointer" (&+ "abcdef") 10 (state = editor-pointer-state)
+)
+assert (not (
+    view-ui.dispatch-input editor-pointer-app
+        (view-ui.pointer-input view-ui.pointer-move 2.5 0.5)
+))
+assert (view-ui.hovered editor-pointer-app editor-pointer.key)
+view-ui.dispatch-input editor-pointer-app (
+    view-ui.pointer-input view-ui.pointer-down 1.5 0.5
+)
+assert (
+    view-ui.dispatch-input editor-pointer-app
+        (view-ui.pointer-input view-ui.pointer-move 5.5 0.5)
+)
+assert (< (@ editor-pointer-state.anchor) (@ editor-pointer-state.caret))
+view-ui.dispatch-input editor-pointer-app (
+    view-ui.pointer-input view-ui.pointer-up 5.5 0.5
+)
 
 ; An editor draws its text unchanged and reports where the caret is, so the
 ; terminal can put its own cursor there. A long line scrolls to keep the
@@ -849,6 +892,13 @@ use maindo.UiModel import [Font]
 
 wide-font := #font Font text String -> Extent { Extent (* 1.6 (length text)) 1 }
 cell-text := #text String width Number -> Extent { Extent (length text) 1 }
+unwrapped-view := view-ui.column {
+    view-ui.item (view-ui.label "Two words") { wrap = false }
+}
+unwrapped-tree := frame (ui) unwrapped-view (Viewport 8 3 1) cell-text wide-font
+assert (> unwrapped-tree.children.0.bounds.width 8)
+assert (== unwrapped-tree.children.0.bounds.height 1)
+
 wide-label := "WWWWWWWWWWWW"
 choice-state := Disclosure (open = (&+ true))
 choice-app := (ui)

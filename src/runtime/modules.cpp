@@ -191,12 +191,15 @@ extern "C" bool md_native_int_operator(const char *space, const char *name, std:
 
 extern "C" bool md_native_int_argument(Box *slot)
 {
+    if (immediate(slot))
+        return (reinterpret_cast<std::uintptr_t>(slot) & value_abi::tag_mask) == value_abi::integer_tag;
     // A caught integer can carry an observable, value-specific diagnostic.
     return slot->value.get_if<Int>() && !slot->value.diagnostics;
 }
 
 extern "C" std::int64_t md_unbox_integer(Box *slot)
 {
+    if (immediate(slot)) return reinterpret_cast<std::intptr_t>(slot) >> value_abi::tag_bits;
     return slot->value.get_if<Int>()->value;
 }
 

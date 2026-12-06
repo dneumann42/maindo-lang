@@ -439,7 +439,7 @@ inline Object &local_referent(const Object &ref)
 inline Object read_reference(const Object &ref)
 {
     if (const auto *shared = ref.get_if<SharedRef>(); shared && shared->value)
-        return *shared->value->snapshot();
+        return shared->value->read();
     return local_referent(ref);
 }
 

@@ -126,16 +126,20 @@ fun table-row id String content Callable \
         }
     }
 
+; Pass the current permutation as order when the caller can reuse a sort
+; across frames. Recompute it when the rows or sort criteria change.
 fun data-table id String columns (List TableColumn) count Number cell \
     (Number Number -> Object) sort &+TableSort offset &+Number \
     (compare (| (Number Number Number -> Number) Nothing) = nothing) \
     (selected (| &+Number Nothing) = nothing) (rows Number = 6) \
-    (row-key (| (Number -> String) Nothing) = nothing) -> Widget {
+    (row-key (| (Number -> String) Nothing) = nothing) \
+    (order (| (List Number) Nothing) = nothing) -> Widget {
         criteria   := @ sort
         comparator := if \
             (and (>= criteria.column 0) (< criteria.column (length columns))) \
             compare else nothing
-        order      := table-order count criteria comparator
+        indices    := if (and (== order nothing) (not (== comparator nothing))) \
+            (table-order count criteria comparator) else order
         header     := table-head #{
             headers := []
             for index (range 0 (length columns)) {
@@ -157,7 +161,7 @@ fun data-table id String columns (List TableColumn) count Number cell \
             move headers
         }
         body       := table-body "rows" count offset #position {
-            index   := order.(position)
+            index   := if (== indices nothing) position else indices.(position)
             key     := if (== row-key nothing) (tostring index) else \
                 (row-key index)
             select  := when (not (== selected nothing)) {

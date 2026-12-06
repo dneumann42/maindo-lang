@@ -8,6 +8,20 @@
 #include <filesystem>
 #include <future>
 
+TEST_CASE("Shared cell writes preserve published snapshots")
+{
+    SharedCell cell{Int{1}};
+    CHECK(cell.read() == Object{Int{1}});
+    const auto first = cell.snapshot();
+    cell.store(Int{2});
+    const auto second = cell.snapshot();
+    cell.store(Int{3});
+    cell.store(Int{4});
+    CHECK(*first == Object{Int{1}});
+    CHECK(*second == Object{Int{2}});
+    CHECK(cell.read() == Object{Int{4}});
+}
+
 TEST_CASE("A nested field write through a reference to its own record replaces the record")
 {
     // The write frees the records on the field path while they are being updated.

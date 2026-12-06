@@ -92,7 +92,7 @@ def run_gallery(executable, environment):
     return ready - started, usage.ru_utime + usage.ru_stime, latencies
 
 
-def run_sdl(executable, probe, video_driver, duck, duck_lines, environment):
+def run_sdl(executable, probe, video_driver, duck, duck_lines, table, form_hover, environment):
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.monotonic_ns()
     env = {**environment, "LD_PRELOAD": str(probe), "SDL_VIDEODRIVER": video_driver}
@@ -100,17 +100,27 @@ def run_sdl(executable, probe, video_driver, duck, duck_lines, environment):
         env["MAINDO_BENCH_DUCK"] = "1"
         if duck_lines:
             env["MAINDO_BENCH_DUCK_TEXT"] = "Duck benchmark document.\n" * duck_lines
+    if table:
+        env["MAINDO_BENCH_TABLE"] = "1"
+    if form_hover:
+        env["MAINDO_BENCH_FORM_HOVER"] = "1"
     process = subprocess.run([executable, "--gui"], env=env, capture_output=True, timeout=60)
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
-    records = re.findall(rb"^gallery-bench (ready|input|frame) ([0-9]+)$",
+    records = re.findall(rb"^gallery-bench (ready|tab|input|enter|leave|frame) ([0-9]+)$",
                          process.stderr, re.MULTILINE)
-    expected = [b"ready"] + [b"input", b"frame"] * (3 if duck else len(KEYS))
+    setup = [b"tab", b"frame"] * 2 if table or form_hover else []
+    events = ([b"enter", b"frame", b"leave", b"frame"] * 15 if form_hover else
+              [b"input", b"frame"] * (30 if table else 3 if duck else len(KEYS)))
+    expected = [b"ready"] + setup + events
     menu_opened = not duck or b"gallery-bench menu " in process.stderr
     if process.returncode or [kind for kind, _ in records] != expected or not menu_opened:
         raise RuntimeError(f"{executable}: SDL workload failed\n{process.stderr.decode(errors='replace')}")
     stamps = [int(stamp) for _, stamp in records]
-    latency = [(frame - event) / 1e9 for event, frame in zip(stamps[1::2], stamps[2::2])]
+    samples = stamps[1 + len(setup):]
+    latency = [(frame - event) / 1e9 for event, frame in zip(samples[::2], samples[1::2])]
     cpu = after.ru_utime - before.ru_utime + after.ru_stime - before.ru_stime
+    if form_hover:
+        latency = latency[::2]  # Measure entry onto the field. Leaving can take a different path.
     return (stamps[0] - started) / 1e9, cpu, latency[:1] if duck else latency
 
 
@@ -119,14 +129,17 @@ def main():
     parser.add_argument("executables", type=Path, nargs="+")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--sdl", action="store_true", help="exercise SDL on Linux/glibc")
-    parser.add_argument("--duck", action="store_true", help="drive editor-to-File hover and click (requires --sdl)")
+    workload = parser.add_mutually_exclusive_group()
+    workload.add_argument("--duck", action="store_true", help="drive editor-to-File hover and click (requires --sdl)")
+    workload.add_argument("--table", action="store_true", help="scroll the gallery inventory table (requires --sdl)")
+    workload.add_argument("--form-hover", action="store_true", help="hover the gallery name field (requires --sdl)")
     parser.add_argument("--duck-lines", type=int, default=0, help="insert this many lines before timing Duck")
     parser.add_argument("--video-driver", default="dummy", help="SDL video driver for --sdl")
     parser.add_argument("--json", type=Path, help="write raw timings in milliseconds")
     parser.add_argument("--trace-directory", type=Path, help="write one UI stage trace per sample")
     args = parser.parse_args()
-    if args.duck and not args.sdl:
-        parser.error("--duck requires --sdl")
+    if (args.duck or args.table or args.form_hover) and not args.sdl:
+        parser.error("--duck, --table, and --form-hover require --sdl")
     if not 0 <= args.duck_lines <= 4000 or (args.duck_lines and not args.duck):
         parser.error("--duck-lines requires --duck and a line count between 0 and 4000")
     if args.runs < 1:
@@ -148,7 +161,8 @@ def main():
                 if args.trace_directory:
                     trace = args.trace_directory / f"{index}-{path.name}-{run}.json"
                     environment.update(MAINDO_PROFILE_UI="1", MAINDO_PROFILE_JSON=str(trace.resolve()))
-                samples.append(run_sdl(path, probe, args.video_driver, args.duck, args.duck_lines, environment)
+                samples.append(run_sdl(path, probe, args.video_driver, args.duck, args.duck_lines,
+                                       args.table, args.form_hover, environment)
                                if args.sdl else run_gallery(path, environment))
     if args.json:
         data = [

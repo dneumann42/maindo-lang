@@ -136,6 +136,7 @@ struct Work
     const Object &content;
     const Object *widget = nullptr;
     const Object *text = nullptr;
+    double unwrapped_height = 0;
     double text_scale = 1;
     bool hooks = false;
     std::vector<Work> children{};
@@ -279,7 +280,18 @@ void fit(Work &node, int axis, const Object &measure, const Object *metrics, con
             return invoke(*metrics, {*node.text, Real{width / node.text_scale}});
         };
         const double scale = styled ? 1 : node.text_scale;
-        if (axis == 0)
+        if (node.text && styled && !as<Boolean>(field(*node.widget, "wrap")).truthy)
+        {
+            // The styled measurer ignores available width for unwrapped widgets.
+            if (axis == 0)
+            {
+                const auto size = extent(infinity);
+                natural = minimum = measured(size, "width", "Measured width");
+                node.unwrapped_height = measured(size, "height", "Measured height");
+            }
+            else natural = minimum = node.unwrapped_height;
+        }
+        else if (axis == 0)
         {
             auto unwrapped = extent(infinity);
             auto unbreakable = extent(0);

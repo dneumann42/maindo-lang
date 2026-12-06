@@ -705,7 +705,7 @@ fun optional (value = (make-default)) { value }
     REQUIRE(end != std::string::npos);
     const auto body = ir.substr(begin, end - begin);
     const auto bind = body.find("call ptr @\"md_bind_procedure\"");
-    const auto pop = body.find("call ptr @\"md_pop_argument\"");
+    const auto pop = body.find("call ptr @\"md_pop_value_argument\"");
     const auto missing = body.find("icmp eq ptr");
     const auto branch = body.find("br i1");
     const auto fallback = body.find("call ptr @\"maindo.fun.make-default\"");
@@ -714,6 +714,54 @@ fun optional (value = (make-default)) { value }
     CHECK(pop < missing);
     CHECK(missing < branch);
     CHECK(branch < fallback);
+}
+
+TEST_CASE("Read-only values and private reference reads do not allocate slots")
+{
+    const auto program = Read(R"maindo(
+fun choose condition value {
+    private := &+ value
+    if condition (@ private) else 7
+}
+assert (== (choose true 42) 42)
+assert (== (choose false 42) 7)
+42
+)maindo");
+    const auto ir = maindo::compile_ir(program, false);
+    const auto begin = ir.find("define ptr @\"maindo.fun.choose\"");
+    REQUIRE(begin != std::string::npos);
+    const auto end = ir.find("\n}", begin);
+    REQUIRE(end != std::string::npos);
+    const auto body = std::string_view(ir).substr(begin, end - begin);
+    CHECK(body.contains("phi ptr"));
+    CHECK_FALSE(body.contains("@\"md_slot\""));
+    CHECK_FALSE(body.contains("@\"md_empty_slot\""));
+    CHECK_FALSE(body.contains("@\"md_read_ref\""));
+    CHECK(maindo::eval(program) == Object{Int{42}});
+}
+
+TEST_CASE("Local reference storage is preserved when a reference can escape")
+{
+    CHECK(maindo::eval(Read(R"maindo(
+fun local-write value {
+    private := &+ value
+    private @= + (@ private) 1
+    @ private
+}
+fun escaped value {
+    reference := &+ value
+    lambda { @ reference }
+}
+fun exposed {
+    reference := &+ 0
+    eval "reference @= 42"
+    @ reference
+}
+assert (== (local-write 41) 42)
+get := escaped 42
+assert (== (get) 42)
+(exposed)
+)maindo")) == Object{Int{42}});
 }
 
 TEST_CASE("Compiled constants retain exact bytes and validate cached types on each call")

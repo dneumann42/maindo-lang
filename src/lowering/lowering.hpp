@@ -94,6 +94,14 @@ struct Target
 struct Scope
 {
     std::map<std::string, Value, std::less<>> slots;
+    // Null outside procedures, where bindings may be exposed to the caller.
+    const std::set<std::string_view, std::less<>> *addressed_bindings = nullptr;
+    const std::set<std::string_view, std::less<>> *local_reference_candidates = nullptr;
+    std::set<std::string, std::less<>> local_references;
+    bool needs_slot(std::string_view name) const
+    {
+        return !addressed_bindings || addressed_bindings->contains(name);
+    }
     std::map<std::string, Type, std::less<>> annotations;
     std::set<std::string, std::less<>> definitions;
     bool top_level = false;
@@ -518,6 +526,7 @@ private:
     Value expression(Code &code, Scope &scope, const Node &node);
 
     Value lower_expression(Code &code, Scope &scope, const Node &node);
+    Value local_initializer(Code &code, Scope &scope, std::string_view name, const Node &node);
 
     std::map<std::string, Value, std::less<>> literal_data;
     std::map<const Node *, const Node *> method_candidates;

@@ -3,6 +3,60 @@
 
 namespace maindo::lowering_detail
 {
+namespace
+{
+struct BindingAnalysis
+{
+    std::set<std::string_view, std::less<>> addressed;
+    std::set<std::string_view, std::less<>> local_references;
+    std::set<std::string_view, std::less<>> bound;
+    std::set<std::string_view, std::less<>> observed;
+    bool eval = false;
+    bool returns = false;
+
+    void scan(const Node &node, bool nested = false)
+    {
+        const auto op = head(node);
+        if (op == "quote") return;
+        if (op == "eval") eval = true;
+        if (op == "return" && !nested) returns = true;
+        if (const auto name = symbol(node); !name.empty()) observed.insert(name);
+        if (node.children.size() >= 2 &&
+            (op == "$set" || op == "$rebind" || op == "$set-field" ||
+             op == "move" || op == "ref" || op == "&"))
+        {
+            auto *target = &node.children[1];
+            while (head(*target) == "." && target->children.size() == 3)
+                target = &target->children[1];
+            if (auto name = symbol(*target); !name.empty()) addressed.insert(name);
+        }
+        if (!nested && node.children.size() == 3 && (op == "$bind" || op == "$local"))
+        {
+            const auto name = symbol(node.children[1]);
+            if (!bound.insert(name).second) observed.insert(name);
+            const auto &value = node.children[2];
+            if (value.children.size() == 2 &&
+                (head(value) == "&+" || core_member(value) == "&+"))
+                local_references.insert(name);
+            scan(value);
+            return;
+        }
+        if (!nested && node.children.size() >= 2 &&
+            (op == "read-ref" || op == "@" || op == "write-ref" || op == "$set"))
+        {
+            if (const auto name = symbol(node.children[1]); !name.empty())
+            {
+                if (op == "write-ref") addressed.insert(name);
+                for (std::size_t i = 2; i < node.children.size(); ++i) scan(node.children[i]);
+                return;
+            }
+        }
+        // Colliding names in nested scopes may conservatively keep a slot.
+        for (const auto &child : node.children) scan(child, nested || op == "lambda");
+    }
+};
+}
+
 Definition Lowering::define(const std::vector<Node> &parts, std::size_t first,
                             bool allow_defaults)
 {
@@ -51,6 +105,20 @@ void Lowering::procedure(Function &function, const Definition &definition, const
     profile::Stage stage("lower procedure");
     Code code{function, &function.add_block(), {}};
     Scope scope;
+    BindingAnalysis bindings;
+    for (const auto &name : captures) bindings.observed.insert(name);
+    bindings.scan(*definition.body);
+    for (const auto &parameter : definition.parameters)
+    {
+        bindings.observed.insert(parameter.name);
+        if (parameter.fallback) bindings.scan(*parameter.fallback);
+    }
+    if (!bindings.eval)
+    {
+        scope.addressed_bindings = &bindings.addressed;
+        std::erase_if(bindings.local_references, [&](auto name) { return bindings.observed.contains(name); });
+        scope.local_reference_candidates = &bindings.local_references;
+    }
     scope.space = definition.space;
     scope.defining_environment = definition.defining_environment;
     scope.document = definition.document;
@@ -76,7 +144,8 @@ void Lowering::procedure(Function &function, const Definition &definition, const
                    {args, size(definition.parameters.size()), literal_bytes(serialized), size(serialized.size())});
     for (std::size_t i = 0; i < captures.size(); ++i)
     {
-        auto slot = runtime(code, "md_pop", {function.parameter(1), size(i)});
+        auto slot = runtime(code, scope.needs_slot(captures[i]) ? "md_pop" : "md_pop_value",
+                            {function.parameter(1), size(i)});
         scope.slots.emplace(captures[i], slot);
         if (captured_types)
             if (const auto type = captured_types->find(captures[i]); type != captured_types->end())
@@ -86,7 +155,9 @@ void Lowering::procedure(Function &function, const Definition &definition, const
     for (std::size_t i = 0; i < definition.parameters.size(); ++i)
     {
         const auto &parameter = definition.parameters[i];
-        auto slot = runtime(code, "md_pop_argument", {args, size(i)});
+        const bool addressable = scope.needs_slot(parameter.name);
+        auto slot = runtime(code, addressable ? "md_pop_argument" : "md_pop_value_argument",
+                            {args, size(i)});
         if (parameter.fallback)
         {
             auto storage = code.block->stack_slot(ptr());
@@ -96,7 +167,8 @@ void Lowering::procedure(Function &function, const Definition &definition, const
             auto missing = code.block->compare(llvm_ir::IntPredicate::Eq, slot, null());
             code.block->branch(missing, use_default, ready);
             code.block = &use_default;
-            auto value = runtime(code, "md_slot", {scoped(code, scope, *parameter.fallback)});
+            auto value = scoped(code, scope, *parameter.fallback);
+            if (addressable) value = runtime(code, "md_slot", {value});
             code.block->store(value, storage);
             code.block->jump(ready);
             code.block = &ready;
@@ -109,6 +181,14 @@ void Lowering::procedure(Function &function, const Definition &definition, const
     effect(code, "md_drop", {args});
     if (!captures.empty()) effect(code, "md_drop", {function.parameter(1)});
     native_integer_entry(code, scope);
+    if (!bindings.returns)
+    {
+        auto value = expression(code, scope, *definition.body);
+        cleanup(code, 0);
+        trace_leave(*code.block);
+        code.block->ret(value);
+        return;
+    }
     auto result = runtime(code, "md_empty_slot");
     auto &end = function.add_block();
     Target target{end, result, 0};

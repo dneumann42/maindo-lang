@@ -1,7 +1,7 @@
 import maindo.Ui
-use maindo.Layout import [grow]
+use maindo.Layout import [grow Edges px]
 use maindo.LayoutResolve import [smaller larger]
-use maindo.ReplViewModel import [panel-edge]
+use maindo.ReplViewModel import [panel-edge repl-panel]
 use maindo.ReplModuleTree import [ModuleRow]
 use maindo.ReplPrompt import [repl-heading]
 
@@ -71,10 +71,7 @@ widget module-panel tree (List ModuleRow) selected String offset &+Number \
             }
             module-list tree offset inside-width list-rows
         }
-        item \
-            (outline-frame width inside edge (== edge 1) (== edge 1) false body) {
-                height = rows
-            }
+        if (> edge 0) (repl-panel width rows false body) else body
     }
 
 widget command-button id String title String line String -> Widget {
@@ -137,13 +134,20 @@ widget module-entry entry ModuleRow index Number -> Widget {
                 emit-from delivery.app delivery.current event-ModuleToggled \
                     (ModuleToggled entry.module)
             }
-        ) { emits event-ModuleToggled }
+        ) {
+            emits event-ModuleToggled
+            ; The terminal shows the marker in the text. The GUI replaces it
+            ; with a drawn disclosure indicator.
+            indicator   = entry.expanded
+            visual-text = if (== entry.label "") nothing else entry.label
+        }
         true = box { text = entry.text }
     }
     item content {
-        width  = (grow)
-        height = 1
-        wrap   = false
-        role   = entry.role
+        width   = (grow)
+        height  = 1
+        wrap    = false
+        role    = entry.role
+        padding = Edges (px 0) (px entry.indent) (px 0) (px 0)
     }
 }

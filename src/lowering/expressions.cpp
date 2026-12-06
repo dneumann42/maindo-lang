@@ -104,6 +104,22 @@ Value Lowering::expression(Code &code, Scope &scope, const Node &node)
     }
 }
 
+Value Lowering::local_initializer(Code &code, Scope &scope, std::string_view name, const Node &node)
+{
+    if (scope.local_reference_candidates && scope.local_reference_candidates->contains(name) &&
+        node.children.size() == 2 &&
+        (core_primitive(scope, node.children.front()) == "&+" ||
+         (head(node) == "&+" && !scope.slots.contains("&+") && !resolve(scope, "&+"))))
+    {
+        // Every use is a direct read or write within this procedure. Keep
+        // only the referent, with a slot if the procedure writes to it.
+        auto value = expression(code, scope, node.children[1]);
+        scope.local_references.emplace(name);
+        return value;
+    }
+    return expression(code, scope, node);
+}
+
 Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
 {
     if (node.type != Node::Type::List)
@@ -213,7 +229,8 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         const std::string name(symbol(p[1]));
         check(!name.empty(), "$local requires a name");
         check_bindable(name);
-        auto value = runtime(code, "md_slot", {expression(code, scope, p[2])});
+        auto value = local_initializer(code, scope, name, p[2]);
+        if (scope.needs_slot(name)) value = runtime(code, "md_slot", {value});
         scope.slots.insert_or_assign(name, value);
         scope.annotations.erase(name);
         scope.imported_types.erase(name);
@@ -254,7 +271,8 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         const auto slot = binding_slot(code, scope, name);
         check(slot.has_value(), "unknown assignment target: " + std::string(name));
         auto value = expression(code, scope, p[2]);
-        effect(code, op == "$set" ? "md_set" : "md_rebind", {*slot, value});
+        effect(code, scope.local_references.contains(name) ? "md_assign" :
+                     op == "$set" ? "md_set" : "md_rebind", {*slot, value});
         write_environment_slot(code, scope, name, *slot);
         if (scope.environment && (!scope.slots.contains(name) || scope.environment_names.contains(name)))
             effect(code, "md_env_define", {*scope.environment, module.bytes(name), *slot});
@@ -267,14 +285,14 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         check(!name.empty(), "assignment requires a name");
         check_bindable(name);
         check(scope.definitions.emplace(name).second, "duplicate definition: " + name);
-        auto value = expression(code, scope, p[2]);
+        auto value = local_initializer(code, scope, name, p[2]);
         scope.annotations.erase(name);
         if (p[1].annotation) scope.annotations.emplace(name, *p[1].annotation);
         if (const auto *entry = scope.top_level ? module_binding(scope, name) : nullptr)
             effect(code, "md_global_set", {literal_bytes(entry->space->storage_key + "." + entry->name), value});
         else
         {
-            value = runtime(code, "md_slot", {value});
+            if (scope.needs_slot(name)) value = runtime(code, "md_slot", {value});
             scope.slots.insert_or_assign(name, value);
             scope.imported_types.erase(name);
             code.locals.push_back(value);
@@ -350,6 +368,13 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
                 return runtime(code, "md_borrow_typed", {*slot, constant(code, imported->second)});
             return runtime(code, op == "move" ? "md_move" : "md_borrow", {*slot});
         }
+        if (scope.local_references.contains(symbol(p[1])))
+        {
+            const auto slot = scope.slots.find(symbol(p[1]))->second;
+            if (read_ref) return runtime(code, "md_copy", {slot});
+            effect(code, "md_assign", {slot, expression(code, scope, p[2])});
+            return constant(code, Nothing{});
+        }
         // Reading or writing through a reference leaves the binding as it
         // is, so any module value works; the slot keeps its annotation.
         auto slot = scope.slots.find(symbol(p[1]));
@@ -360,7 +385,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         else if (auto *entry = member(scope, p[1]); entry && entry->is_value())
             borrowed = global_slot(code, scope, *entry);
         const bool temporary = !borrowed;
-        auto ref = temporary ? runtime(code, "md_slot", {expression(code, scope, p[1])}) : *borrowed;
+        auto ref = temporary ? expression(code, scope, p[1]) : *borrowed;
         auto value = constant(code, Nothing{});
         if (read_ref)
         {

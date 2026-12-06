@@ -80,7 +80,6 @@ Value Lowering::branch(Code &code, const Scope &scope, const Node &condition, co
             return body ? scoped(code, scope, *body) : constant(code, Nothing{});
         }
     }
-    auto result = runtime(code, "md_empty_slot");
     auto &yes = code.function.add_block();
     auto *no = otherwise ? &code.function.add_block() : nullptr;
     auto &end = code.function.add_block();
@@ -89,18 +88,23 @@ Value Lowering::branch(Code &code, const Scope &scope, const Node &condition, co
     auto test = expression(code, test_scope, condition);
     const bool condition_returned = code.returned;
     auto truthy = boolean(code, test);
+    auto &condition_end = *code.block;
     code.block->branch(truthy, yes, no ? *no : end);
     const auto arm = [&](Block &block, const Node &body) {
         code.block = &block;
         code.returned = condition_returned;
         // Each arm binds in its own scope: a name made in one arm does not
         // exist on the other path.
-        effect(code, "md_assign", {result, scoped(code, test_scope, body)});
+        const auto value = scoped(code, test_scope, body);
         code.block->jump(end);
+        return std::pair{value, code.block};
     };
-    arm(yes, then);
-    if (no) arm(*no, *otherwise);
+    const auto [yes_value, yes_end] = arm(yes, then);
+    const auto [no_value, no_end] = no ? arm(*no, *otherwise)
+        : std::pair{constant(code, Nothing{}), &condition_end};
     code.block = &end;
+    const auto result = end.phi(yes_value, *yes_end);
+    end.add_incoming(result, no_value, *no_end);
     cleanup(code, depth);
     code.locals.resize(depth, null());
     code.returned = condition_returned;

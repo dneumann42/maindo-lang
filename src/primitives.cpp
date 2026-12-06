@@ -182,15 +182,21 @@ Node syntax_atom(SyntaxType type, std::string_view name)
     return {type, std::string(name), {}};
 }
 
-Type type_argument(const Object &value)
+const Type &type_operand(const Object &value, Type &scratch)
 {
     if (const auto *type = value.get_if<Type>()) return *type;
     if (const auto *symbol = value.get_if<Symbol>())
     {
-        Type type{symbol->name, {}};
-        if (is_symbol_type(type)) return type;
+        scratch = Type{symbol->name, {}};
+        if (is_symbol_type(scratch)) return scratch;
     }
     throw std::runtime_error("expected a type");
+}
+
+Type type_argument(const Object &value)
+{
+    Type scratch;
+    return type_operand(value, scratch);
 }
 
 // Fields as [name type-or-nothing] entries; a name is a symbol or string.
@@ -1296,7 +1302,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     {
         const auto &type = as<Type>(args[0]);
         if (is_symbol_type(type)) return Symbol{type.name};
-        return type;
+        return std::move(*args[0].get_if<Type>());
     }
     case Opcode::DeclareGeneric:
     {
@@ -1318,14 +1324,16 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Is:
     {
-        const auto expected = type_argument(args[1]);
+        Type scratch;
+        const auto &expected = type_operand(args[1], scratch);
         if (const auto *actual = args[0].get_if<Type>())
             return Boolean{has_type(args[0], expected) || is_subtype(*actual, expected)};
         return Boolean{has_type(args[0], expected)};
     }
     case Opcode::CheckType:
     {
-        const auto type = type_argument(args[1]);
+        Type scratch;
+        const auto &type = type_operand(args[1], scratch);
         if (!has_type(args[0], type))
             throw std::runtime_error("expected " + type_text(type) + ", got " +
                                      std::string(object_type(args[0])));
@@ -1334,7 +1342,8 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::As:
     case Opcode::UnsafeAs:
     {
-        const auto target = type_argument(args[1]);
+        Type scratch;
+        const auto &target = type_operand(args[1], scratch);
         auto &value = args[0];
         if (has_type(value, target)) return std::move(value);
 

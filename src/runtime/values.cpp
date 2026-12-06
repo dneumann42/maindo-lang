@@ -143,6 +143,7 @@ extern "C" void md_drop(Box *value) { if (!immediate(value)) arena->erase(value)
 extern "C" void md_rewind(Box *mark) { arena->rewind(mark); }
 extern "C" Box *md_copy(Box *value)
 {
+    if (immediate(value)) return value;
     if (auto *tagged = tagged_scalar(value->value)) return tagged;
     return box(value->value);
 }

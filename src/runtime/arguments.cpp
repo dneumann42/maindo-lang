@@ -49,6 +49,10 @@ extern "C" Box *md_pop(Box *args, std::uint64_t index)
 {
     return box(std::move(args->value.edit_list().at(index)));
 }
+extern "C" Box *md_pop_value(Box *args, std::uint64_t index)
+{
+    return temporary(std::move(args->value.edit_list().at(index)));
+}
 namespace
 {
 Box *argument_list(Box **stack, std::uint64_t arity)
@@ -123,15 +127,26 @@ extern "C" Box *md_bind_procedure(Box *args, std::uint64_t arity,
     return bind_procedure_arguments(args, signature, length);
 }
 
-extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
+static Box *pop_argument(Box *args, std::uint64_t index, bool addressable)
 {
     if (auto **stack = stack_arguments(args))
     {
         // A stack call supplies every parameter, so none is missing.
-        auto *slot = md_slot(stack[index]);
-        clear_box_metadata(*slot);
-        return slot;
+        auto *value = addressable ? md_slot(stack[index]) : stack[index];
+        if (!immediate(value)) clear_box_metadata(*value);
+        return value;
     }
     auto &item = args->value.edit_list().at(index);
-    return is_missing(item) ? nullptr : box(std::move(item));
+    if (is_missing(item)) return nullptr;
+    return addressable ? box(std::move(item)) : temporary(std::move(item));
+}
+
+extern "C" Box *md_pop_value_argument(Box *args, std::uint64_t index)
+{
+    return pop_argument(args, index, false);
+}
+
+extern "C" Box *md_pop_argument(Box *args, std::uint64_t index)
+{
+    return pop_argument(args, index, true);
 }

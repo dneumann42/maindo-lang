@@ -1,0 +1,488 @@
+; Pattern matching. The match command tests a value against patterns, binds
+; the names each pattern matches, and produces the matching clause's body:
+;
+;     match response {
+;         (or nothing _)         = "missing"
+;         n Number if (> n 40)   = "large"
+;         [first tail...]        = tail
+;         Reading (label = text) = text
+;         record [id = value]    = value
+;         _                      = 0
+;     }
+;
+; A clause is pattern = body, the cond spelling. A body with several
+; statements is a block: pattern = { ... }. Clauses try in order. Each
+; clause binds its names only when every test of its pattern passes, and a
+; failed clause falls through to the next. The subject is evaluated once.
+; When no clause matches, match raises a MatchFailure holding the value, so
+; callers can try ... catch it.
+;
+; Patterns:
+;   _                 accepts anything, binds nothing
+;   name              binds any value to name
+;   name Type         binds name when the value is of class Type
+;   Type              tests the class, such as Number or (| Int Real)
+;   1 "text" 'sym     literals compared with ==, including nothing and true
+;   (expression)      any code compared with ==, such as (char "a")
+;   [a b rest... c]   lists; name... binds the middle, _... ignores it
+;   (key = value)     a pair value, matched by its two parts
+;   record [k = p]    any record with field k matching pattern p
+;   Type (k = p ...)  values of class Type, matched field by field
+;   (or p q ...)      first arm that matches; each binds the body's names
+;   (p if guard)      pattern p, then guard, with p's names in scope
+;   (p @ name)        pattern p, with the matched value also in name
+
+struct MatchFailure value
+
+; match-failed raises a value that matched no clause.
+fun match-failed value { raise (MatchFailure (move value)) }
+
+; The elements of items after start, dropping back from the end.
+fun matching-slice items List start Number back Number -> List {
+    result := []
+    index  := start
+    finish := - (length items) back
+    while (< index finish) {
+        result @= append (move result) items.(index)
+        index @= + index 1
+    }
+    move result
+}
+
+; The stored key of a record's field named key, or nothing when absent.
+; collection-parts lists a record's field labels: a bare symbol key shows
+; as its text, a string key shows quoted. The result is the key spelling
+; that index access needs, found without raising on a missing field.
+fun matching-field-key value Object key String -> (| Symbol String Nothing) {
+    parts := collection-parts maindo.Tostring.tostring value
+    when (not (is parts List)) { ^ nothing }
+    when (not (== (length parts) 3)) { ^ nothing }
+    when (not (one-of parts.0 ["record" "struct"])) { ^ nothing }
+    entries := parts.2
+    when (not (is entries List)) { ^ nothing }
+    quoted := concat-text ["\"" key "\""]
+    index  := 0
+    while (< index (length entries)) {
+        entry := entries.(index)
+        if (is entry List) {
+            when (< 2 (length entry)) {
+                labels := entry.2
+                if (is labels List) {
+                    when (< 0 (length labels)) {
+                        if (== labels.0 key) { ^ symbol key }
+                        when (== labels.0 quoted) { ^ key }
+                    }
+                }
+            }
+        }
+        index @= + index 1
+    }
+    nothing
+}
+
+fun matching-is-pair value -> Boolean { is value Tuple }
+
+; Below this line, code runs while the program compiles.
+
+; At expansion time. The syntax of a dotted field access on an expression.
+; syntax-form takes parts to splice, so the one form is a single part list.
+fun matching-field-code target key-node {
+    syntax-form [[(symbol ".") target key-node]]
+}
+
+; At expansion time. The syntax of an index access on an expression.
+fun matching-index-code target index {
+    syntax-form [[(symbol "[]") target index]]
+}
+
+; The pattern and body of a clause, written pattern = body. Clauses whose
+; pattern or body spans several terms, such as Reading (label = text) or a
+; body that is a call to a command, keep those terms flat in one form, so
+; the terms are regrouped around the = that separates pattern and body.
+fun match-clause clause -> (List Syntax) {
+    when (== (syntax-kind clause) "pair") {
+        when (== (length clause) 3) { ^ [clause.1, clause.2] }
+        ^ match-error clause
+    }
+    index := number-subtract (length clause) 1
+    while (< 0 index) {
+        when (== clause.(index) '=) { ^ match-split clause index }
+        index @= number-subtract index 1
+    }
+    match-error clause
+}
+
+; Rebuild the pattern, the terms before the =, and the body terms after it.
+; Each syntax-form part is a list of nodes to splice, so single terms are
+; collected in one-element lists before regrouping.
+fun match-split clause split -> (List Syntax) {
+    parts := []
+    index := 0
+    while (< index split) {
+        parts @= append (move parts) [clause.(index)]
+        index @= number-add index 1
+    }
+    pattern := if (== split 1) clause.0 else (syntax-form parts)
+    tail    := []
+    index @= number-add split 1
+    while (< index (length clause)) {
+        tail @= append (move tail) [clause.(index)]
+        index @= number-add index 1
+    }
+    unless (< 0 (length tail)) { fail "match expects a body after =" }
+    body := if (== (length tail) 1) tail.0.0 else (syntax-form tail)
+    [pattern, body]
+}
+
+fun match-error clause {
+    fail (
+        concat-text [
+            "match expects clauses of the form pattern = body (got kind="
+            (syntax-kind clause) " len=" (to-text (length clause)) "]"
+        ]
+    )
+}
+
+; The name a ...rest or rest... marker binds, or nothing when it ignores.
+fun matching-rest-marker node -> (| Syntax Nothing) {
+    when (not (== (syntax-kind node) "symbol")) { ^ nothing }
+    text := syntax-atom-text node
+    if (== text "...") { ^ nothing }
+    if (starts-with text "...") {
+        name := slice-text text 3 nothing
+        ^ if (== (length name) 0) nothing else (symbol name)
+    }
+    if (ends-with text "...") {
+        name := slice-text text 0 (- (length text) 3)
+        ^ if (== (length name) 0) nothing else (symbol name)
+    }
+    nothing
+}
+
+; The key = pattern entries of a record or class pattern. Entries may be
+; written directly or inside one bracketed or parenthesized group.
+fun match-entries pattern from -> (List Syntax) {
+    entries := []
+    index   := from
+    while (< index (length pattern)) {
+        term := pattern.(index)
+        if (== (syntax-kind term) "pair") {
+            entries @= append (move entries) term
+        } else {
+            unless (and (== (syntax-kind term) "list") (list-form term)) {
+                fail "record and class patterns take key = pattern entries"
+            }
+            inner := 1
+            while (< inner (length term)) {
+                entry := term.(inner)
+                unless (== (syntax-kind entry) "pair") {
+                    fail "record and class patterns take key = pattern entries"
+                }
+                entries @= append (move entries) entry
+                inner @= number-add inner 1
+            }
+        }
+        index @= number-add index 1
+    }
+    move entries
+}
+
+; Code that tests pattern against the expression target, then runs then with
+; the pattern's names bound, or else when the pattern does not match.
+fun match-code pattern target then else -> Syntax {
+    kind := syntax-kind pattern
+    if (== kind "symbol") {
+        name := syntax-atom-text pattern
+        when (== name "_") { ^ then }
+        when (one-of name ["nothing" "true" "false"]) {
+            ^ `($if (maindo.Core.== ~target ~pattern) ~then ~else)
+        }
+        annotation := syntax-type pattern
+        if (not (== annotation nothing)) {
+            type-node := syntax-at annotation pattern
+            ^ `(
+                $if (maindo.Core.is ~target ~type-node) {
+                    $local ~pattern ~target, ~then
+                } ~else
+            )
+        }
+        ^ `{ $local ~pattern ~target, ~then }
+    }
+    if (or (== kind "number") (== kind "string")) {
+        ^ `($if (maindo.Core.== ~target ~pattern) ~then ~else)
+    }
+    when (== kind "type") {
+        ^ `($if (maindo.Core.is ~target ~pattern) ~then ~else)
+    }
+    ; A (key = value) pair pattern matches a pair value by its two parts.
+    when (== kind "pair") {
+        first      := fresh-name 'first
+        second     := fresh-name 'second
+        after-key  := match-code pattern.1 first (move then) else
+        key-side   := `{
+            $bind ~first ~(matching-index-code target 0)
+            ~after-key
+        }
+        after-pair := match-code pattern.2 second key-side else
+        ^ `(
+            $if (maindo.Matching.matching-is-pair ~target) {
+                $bind ~second ~(matching-index-code target 1)
+                ~after-pair
+            } ~else
+        )
+    }
+    ; Forms. Bracketed lists read as list literals; every other parenthesized
+    ; form keeps its terms flat, so grouped patterns are found by position:
+    ; (p if guard) and (p @ name) carry the marker as their second term,
+    ; (or p q ...) is headed by or, (name Type) by a symbol and a type.
+    unless (== kind "list") { ^ match-literal pattern target then else }
+    unless (< 0 (length pattern)) { ^ match-literal pattern target then else }
+    if (== (length pattern) 3) {
+        marker := pattern.1
+        if (== (syntax-kind marker) "symbol") {
+            label := syntax-atom-text marker
+            when (== label "if") {
+                guard := pattern.2
+                ^ match-code pattern.0 target `{ $if ~guard ~then ~else } else
+            }
+            when (== label "@") {
+                when (== (syntax-kind pattern.2) "symbol") {
+                    alias := pattern.2
+                    ^ match-code pattern.0 target \
+                        `{ $local ~alias ~target, ~then } else
+                }
+                fail "a pattern alias is written (pattern @ name)"
+            }
+        }
+    }
+    if (== (length pattern) 4) {
+        ; name Type if guard, and name Type @ alias, stay flat too: the
+        ; type only fuses into an annotation before registered commands.
+        marker := pattern.2
+        if (
+            and (== (syntax-kind pattern.0) "symbol")
+                (== (syntax-kind pattern.1) "type")
+                (== (syntax-kind marker) "symbol")
+        ) {
+            label := syntax-atom-text marker
+            base  := syntax-annotate pattern.0 pattern.1
+            when (== label "if") {
+                guard := pattern.3
+                ^ match-code base target `{ $if ~guard ~then ~else } else
+            }
+            when (== label "@") {
+                when (== (syntax-kind pattern.3) "symbol") {
+                    alias := pattern.3
+                    ^ match-code base target \
+                        `{ $local ~alias ~target, ~then } else
+                }
+                fail "a pattern alias is written (pattern @ name)"
+            }
+        }
+    }
+    if (== (length pattern) 2) {
+        ; (name Type) binds name with a class test, like an annotated name.
+        if (
+            and (== (syntax-kind pattern.0) "symbol")
+                (== (syntax-kind pattern.1) "type")
+        ) {
+            name := pattern.0
+            test := `(maindo.Core.is ~target ~(pattern.1))
+            ^ `($if ~test { $local ~name ~target, ~then } ~else)
+        }
+    }
+    ; Bracketed lists read as calls to maindo.Core.list; both spellings of
+    ; a list literal are list patterns. Check before the head dispatch.
+    when (list-form pattern) { ^ match-list pattern target then else }
+    head := pattern.0
+    if (== (syntax-kind head) "symbol") {
+        label := syntax-atom-text head
+        when (== label "or") { ^ match-arms pattern target then else }
+        when (== label "record") { ^ match-record pattern target then else }
+        ^ match-literal pattern target then else
+    }
+    when (== (syntax-kind head) "type") {
+        ^ match-class pattern target then else
+    }
+    match-literal pattern target then else
+}
+
+; Equality against the pattern evaluated as an ordinary expression. This
+; covers quoted symbols, characters, arithmetic, and calls.
+fun match-literal pattern target then else -> Syntax {
+    test := `(maindo.Core.== ~target ~pattern)
+    `($if ~test ~then ~else)
+}
+
+; Alternation. Arms wrap the shared then code, so each binds its own names,
+; and an arm that fails tries the next one.
+fun match-arms pattern target then else -> Syntax {
+    result := else
+    index  := number-subtract (length pattern) 1
+    while (< 0 index) {
+        arm := pattern.(index)
+        result @= match-code arm target then (move result)
+        index @= number-subtract index 1
+    }
+    move result
+}
+
+; A list pattern: leading elements, an optional ... rest marker, and trailing
+; elements read from the end. The length test runs first, then each element
+; binds a fresh temporary that its subpattern matches against.
+fun match-list pattern target then else -> Syntax {
+    heads  := []
+    tails  := []
+    rest   := nothing
+    marker := false
+    index  := 1
+    while (< index (length pattern)) {
+        term := pattern.(index)
+        name := matching-rest-marker term
+        if name {
+            when marker { fail "a list pattern has one ... marker" }
+            marker @= true, rest @= name
+        } else {
+            if marker { tails @= append (move tails) term } else {
+                heads @= append (move heads) term
+            }
+        }
+        index @= number-add index 1
+    }
+    fixed := number-add (length heads) (length tails)
+    body  := then
+    ; Trailing elements, outermost first, indexed back from the end.
+    length-temp := fresh-name 'length
+    index @= number-subtract (length tails) 1
+    while (< -1 index) {
+        element  := fresh-name 'element
+        offset   := number-add index 1
+        from-end := `(maindo.Core.- ~length-temp ~offset)
+        access   := matching-index-code target from-end
+        inner    := match-code tails.(index) element (move body) else
+        body @= `{ $bind ~element ~access, ~inner }
+        index @= number-subtract index 1
+    }
+    when (< 0 (length tails)) {
+        body @= `{
+            $bind ~length-temp (maindo.Core.length ~target)
+            ~body
+        }
+    }
+    ; The rest elements, bound when named.
+    when rest {
+        slice := `(
+            maindo.Matching.matching-slice ~target ~(length heads)
+                ~(length tails)
+        )
+        body @= `{ $local ~rest ~slice, ~body }
+    }
+    ; Leading elements, outermost first.
+    index @= number-subtract (length heads) 1
+    while (< -1 index) {
+        element := fresh-name 'element
+        access  := matching-index-code target index
+        inner   := match-code heads.(index) element (move body) else
+        body @= `{ $bind ~element ~access, ~inner }
+        index @= number-subtract index 1
+    }
+    ; A class test precedes the length check, so a value the checker saw
+    ; as anything, like a record field, narrows before it is measured.
+    test  := if marker {
+        `(number-less-or-equal ~fixed (maindo.Core.length ~target))
+    } else { `(maindo.Core.== (maindo.Core.length ~target) ~fixed) }
+    sized := `($if ~test ~body ~else)
+    `($if (maindo.Core.is ~target List) ~sized ~else)
+}
+
+; A record pattern: the value is a record, each key is present, and each
+; field value matches its subpattern. Missing keys fall through the clause.
+fun match-record pattern target then else {
+    entries := match-entries pattern 1
+    ; A literal Record class test, inline so the checker narrows the
+    ; subject before any dynamic key lookup runs on it.
+    records := syntax-at (make-type "Record" []) target
+    ; Dynamic keys cannot satisfy a parameterized (Record K V) type's
+    ; declared key class. This cast is a no-op at runtime: records are
+    ; records, and lookup reads the value's own keys.
+    object     := make-type "Object" []
+    any-record := syntax-at (make-type "Record" [object object]) target
+    body       := then
+    index      := number-subtract (length entries) 1
+    while (< -1 index) {
+        entry := entries.(index)
+        key   := syntax-atom-text entry.1
+        ; Field values arrive with the record's field types: the
+        ; subpatterns narrow unions like is List on a list pattern.
+        field := fresh-name 'field
+        inner := match-code entry.2 field (move body) else
+        ; Keys stay dynamic: the checker may know a narrower record type
+        ; than the pattern requires, and field names are not in its way.
+        keyv   := fresh-name 'key
+        cast   := `(maindo.Core.unsafe-as ~target ~any-record)
+        access := matching-index-code cast keyv
+        test   := `(maindo.Matching.matching-field-key ~target ~key)
+        body @= `{
+            $bind ~keyv ~test
+            (
+                $if (maindo.Core.== ~keyv nothing) ~else {
+                    $bind ~field ~access, ~inner
+                }
+            )
+        }
+        index @= number-subtract index 1
+    }
+    `($if (maindo.Core.is ~target ~records) ~body ~else)
+}
+
+; A class pattern: the value is of the class, then each field matches.
+; Field access needs no presence test, because class membership requires
+; the fields.
+fun match-class pattern target then else -> Syntax {
+    entries := match-entries pattern 1
+    body    := then
+    index   := number-subtract (length entries) 1
+    while (< -1 index) {
+        entry  := entries.(index)
+        field  := fresh-name 'field
+        access := matching-field-code target entry.1
+        inner  := match-code entry.2 field (move body) else
+        body @= `{ $bind ~field ~access, ~inner }
+        index @= number-subtract index 1
+    }
+    head := pattern.0
+    `($if (maindo.Core.is ~target ~head) ~body ~else)
+}
+
+; match tries each clause in order. It binds the subject once, expands each
+; clause into nested tests and bindings, and raises MatchFailure at the end
+; of the chain when no clause matched.
+command match forms... {
+    unless (< 1 (length forms)) {
+        ^ fail "match expects a value and clauses of the form pattern = body"
+    }
+    last    := number-subtract (length forms) 1
+    clauses := []
+    if (syntax-head forms.(last) "do") {
+        clauses @= block-forms forms.(last)
+    } else {
+        index := 1
+        while (< index (length forms)) {
+            clauses @= append (move clauses) forms.(index)
+            index @= number-add index 1
+        }
+    }
+    unless (< 0 (length clauses)) { fail "match expects at least one clause" }
+    subject := fresh-name 'subject
+    result  := `(maindo.Matching.match-failed ~subject)
+    index   := number-subtract (length clauses) 1
+    while (< -1 index) {
+        pair := match-clause clauses.(index)
+        result @= match-code pair.0 subject pair.1 (move result)
+        index @= number-subtract index 1
+    }
+    `{
+        $bind ~subject ~(forms.0)
+        ~result
+    }
+}

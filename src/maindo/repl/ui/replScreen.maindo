@@ -1,7 +1,7 @@
 import maindo.Ui
 use maindo.Layout import [grow Edges px]
 use maindo.ReplEval import [repl-prompt]
-use maindo.ReplViewModel import [ReplScreen panel-edge]
+use maindo.ReplViewModel import [ReplScreen panel-edge repl-panel card-inset]
 use maindo.ReplPrompt import [repl-input repl-shortcuts]
 use maindo.ReplMenu import [repl-menu-bar]
 use maindo.ReplHistory import [result-cards inspected-card]
@@ -58,11 +58,13 @@ widget history-pane model ReplScreen -> Widget {
 }
 
 widget empty-history width Number rows Number -> Widget {
-    column {
-        width  = width
-        height = rows
+    edge := card-inset width
+    body := column {
+        width  = - width (* 2 edge)
+        height = - rows (* 2 edge)
         caption "Run an expression to start your history"
     }
+    if (> edge 0) (repl-panel width rows false body) else body
 }
 
 widget history-scrollbar model ReplScreen -> Widget {
@@ -79,7 +81,7 @@ widget history-scrollbar model ReplScreen -> Widget {
 widget workspace-prompt model ReplScreen -> Widget {
     prompt := (repl-prompt)
     if model.framed-input {
-        outline-frame model.input-width model.input-rows 1 true true false (
+        repl-panel model.input-width (+ model.input-rows 2) false (
             repl-input "input" model.input model.editor
                 (- model.input-width 2) (join-text " " prompt)
                 model.input-rows model.keymap

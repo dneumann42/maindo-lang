@@ -7,13 +7,12 @@ use maindo.UiLaunch import [run-app]
 use maindo.Sdl3 import [chicago-theme chicago-dark-theme default-sdl-theme]
 use maindo.Layout
 use maindo.Layout import [
-    grow fit fixed limits px vw Edges Viewport start center end between around evenly
+    grow fit fixed limits px vw Edges Viewport start center end between \
+        around evenly
 ]
 use maindo.LayoutResolve import [larger smaller]
 
-theme-names     := [
-    "Default" "Light" "High contrast" "Warm sepia" "Dark"
-]
+theme-names     := ["Default" "Light" "High contrast" "Warm sepia" "Dark"]
 module-names    := ["Render" "Audio" "Input" "Networking" "Logging"]
 roles           := [
     "Engineer" "Designer" "Product manager" "Support" "Contractor"
@@ -31,19 +30,19 @@ categories      := ["Hardware" "Office" "Workshop"]
 ; Render the same widget expression whose source is displayed.
 command layout-example title body {
     expression := body.1
-    source := gallery-widget-source expression
+    source     := gallery-widget-source expression
     `(LayoutExample ~title (gallery-source ~source) #{ ~expression })
 }
 
 fun gallery-widget-source expression -> String {
-    raw := to-source expression
+    raw    := to-source expression
     source := slice-text raw 1 (length raw)
     when (not (== (syntax-kind expression) "list")) { ^ source }
     when (== (length expression) 0) { ^ source }
     when (not (== (syntax-kind expression.0) "symbol")) { ^ source }
     head := syntax-atom-text expression.0
     when (not (or (== head "row") (== head "column"))) { ^ source }
-    body := expression.1
+    body  := expression.1
     parts := [head " {\n"]
     index := 1
     while (< index (length body)) {
@@ -143,27 +142,25 @@ struct MemberDraft [
     page &+Number = (&+ 0)
 ]
 
-gallery       := &+ (Gallery)
-draft         := &+ (MemberDraft)
-inline-draft  := &+ (MemberDraft)
-active-dialog := &+ ""
-prompt        := &+ "Untitled"
-prompt-edit   := &+ (EditorState)
+gallery          := &+ (Gallery)
+draft            := &+ (MemberDraft)
+inline-draft     := &+ (MemberDraft)
+active-dialog    := &+ ""
+prompt           := &+ "Untitled"
+prompt-edit      := &+ (EditorState)
 gallery-viewport := &+ (Viewport 80 24 1)
 
 widget gallery-section title String content Callable -> Widget {
     column {
-        width   = (grow)
-        padding = 1
-        gap     = 0.55
-        role    = panel-role
+        width      = (grow)
+        padding    = 1
+        gap        = 0.55
+        role       = panel-role
         box-shadow = BoxShadow 0.12 0.22 0.45 0 0.11
         item "section-title" {
             width = (grow)
             role  = heading-role
-            item (heading title) {
-                font = Font (size = 20) (bold = true)
-            }
+            item (heading title) { font = Font (size = 20) (bold = true) }
         }
         (content)
     }
@@ -386,22 +383,26 @@ widget gallery-chart model Gallery -> Widget {
 widget gallery-cards model Gallery -> Widget {
     gallery-section "Tabs & cards" #{
         tabbed-view "cards" ["Stats" "Session" "Actions"] model.stats #index {
-            cond {
-                (== index 0) = (
-                    card-row {
-                        stat-card "Count" (@ model.count) "Menu or buttons"
-                        stat-card "Quantity" (@ model.quantity)
-                        stat-card "Modules" (length (@ model.modules)) "of 5"
+            column {
+                padding = Edges (px 1) (px 1) (px 1) (px 1)
+                cond {
+                    (== index 0) = (
+                        card-row {
+                            stat-card "Count" (@ model.count) "Menu or buttons"
+                            stat-card "Quantity" (@ model.quantity)
+                            stat-card "Modules" (length (@ model.modules)) \
+                                "of 5"
+                        }
+                    )
+                    (== index 1) = card "Session" {
+                        switch "wifi" "Wifi" model.wifi
                     }
-                )
-                (== index 1) = card "Session" {
-                    switch "wifi" "Wifi" model.wifi
+                    true         = card-panel "Actions" \
+                        #{ caption "Restore the gallery defaults." } #{
+                            button "reset" "Reset gallery" \
+                                #delivery { (reset-gallery) }
+                        }
                 }
-                true         = card-panel "Actions" \
-                    #{ caption "Restore the gallery defaults." } #{
-                        button "reset" "Reset gallery" \
-                            #delivery { (reset-gallery) }
-                    }
             }
         }
     }
@@ -476,6 +477,28 @@ fun item-value index Number column Number {
     if (== column 2) (item-count index) else (item-text index column)
 }
 
+inventory-count := 120
+
+fun compare-items left Number right Number col Number -> Number {
+    if (== col 2) (- (item-count left) (item-count right)) else \
+        (compare-text (item-text left col) (item-text right col))
+}
+
+; Inventory rows are fixed. The viewport and selection can change without
+; affecting the permutation.
+struct InventoryOrder [sort TableSort, indices (List Number)]
+inventory-order (&+ (| InventoryOrder Nothing)) := &+ nothing
+
+fun ordered-inventory sort TableSort -> (List Number) {
+    cached := @ inventory-order
+    when (and (not (== cached nothing)) (== cached.sort sort)) {
+        ^ cached.indices
+    }
+    indices := table-order inventory-count sort compare-items
+    inventory-order @= InventoryOrder sort indices
+    indices
+}
+
 widget inventory model Gallery -> Widget {
     room      := - (gallery-width) 10
     item      := if (< room 24) 10 else (// (* room 0.50) 1)
@@ -490,19 +513,13 @@ widget inventory model Gallery -> Widget {
     gallery-section "Tables · Inventory" #{
         column {
             caption "Select a header to sort or activate a row to select it."
-            data-table "inventory" columns 120 #index col {
+            data-table "inventory" columns inventory-count #index col {
                 table-tooltip (tostring col) (item-value index col) \
                     columns.(col).width
             } model.inventory-sort model.inventory-offset \
-                (selected = model.selected) (rows = rows) (
-                    compare = #left right col {
-                        if (== col 2) \
-                            (- (item-count left) (item-count right)) else (
-                                compare-text (item-text left col)
-                                    (item-text right col)
-                            )
-                    }
-                )
+                (selected = model.selected) (rows = rows) \
+                (compare = compare-items) \
+                (order = (ordered-inventory (@ model.inventory-sort)))
             when (>= (@ model.selected) 0) {
                 caption (
                     interpolate "Selected item: "
@@ -552,6 +569,7 @@ widget members-table model Gallery -> Widget {
 widget dialogs model Gallery -> Widget {
     gallery-section "Dialogs" #{
         column {
+            gap = 1
             row {
                 gap = 1
                 button "member" "Add team member…" #delivery { (open-member) }
@@ -653,6 +671,7 @@ widget identity-fields form MemberDraft columns Number -> Widget {
     narrow     := < columns 58
     field-room := larger 1 (- columns 2)
     column {
+        gap = 1
         row {
             direction = if narrow Layout.layout-y else Layout.layout-x
             gap       = 1
@@ -678,6 +697,7 @@ widget identity-fields form MemberDraft columns Number -> Widget {
 
 widget access-fields form MemberDraft columns Number -> Widget {
     column {
+        gap = 1
         row {
             direction = if (< columns 38) Layout.layout-y else Layout.layout-x
             gap       = 1
@@ -705,6 +725,7 @@ widget access-fields form MemberDraft columns Number -> Widget {
 
 widget about-fields form MemberDraft columns Number -> Widget {
     column {
+        gap = 1
         labeled "Bio" {
             multiline-field "bio" form.bio form.bio-edit \
                 (larger 1 (smaller 48 (- columns 2))) 3
@@ -719,15 +740,23 @@ widget member-form model Gallery form MemberDraft columns Number modal \
     Boolean -> Widget {
         gallery-section "Add team member" #{
             column {
+                width = (grow)
+                gap   = 1
+
                 event committed delivery { add-member model form modal }
+
                 caption "Changes remain in the draft until you add the member."
+
                 tabbed-view "member-draft" [
                     "Identity" "Access & schedule" "About"
                 ] form.page #tab {
-                    cond {
-                        (== tab 0) = identity-fields form columns
-                        (== tab 1) = access-fields form columns
-                        true       = about-fields form columns
+                    column {
+                        padding = 1
+                        cond {
+                            (== tab 0) = identity-fields form columns
+                            (== tab 1) = access-fields form columns
+                            true       = about-fields form columns
+                        }
                     }
                 }
                 when (@ form.tried) { caption (member-error form) }
@@ -755,7 +784,6 @@ widget member-form model Gallery form MemberDraft columns Number modal \
 
 widget forms model Gallery -> Widget {
     column {
-        gap = 1
         member-form model (@ inline-draft) (larger 1 (- (gallery-width) 4)) \
             false
         scheduling model
@@ -872,9 +900,7 @@ layout-examples := [
             padding = 1
             gap     = 1
             item (badge "20 vw") { width = fixed (vw 20) }
-            item (badge "8–20 cells") {
-                width = limits (grow) (px 8) (px 20)
-            }
+            item (badge "8–20 cells") { width = limits (grow) (px 8) (px 20) }
         }
     }
     layout-example "Alignment and child overrides" {
@@ -979,12 +1005,12 @@ widget gallery-page model Gallery -> Widget {
 
 fun gallery-content model Gallery -> Widget {
     viewport := @ gallery-viewport
-    width := smaller viewport.width 70
+    width    := smaller viewport.width 70
     gallery-viewport @= Viewport width viewport.height viewport.text-size
     page := gallery-page model
     gallery-viewport @= viewport
     row {
-        width = (grow)
+        width   = (grow)
         justify = center
         item page { width = limits (grow) (px 0) (px width) }
     }
@@ -1110,14 +1136,16 @@ run-app #viewport {
     gallery-viewport @= viewport
     gallery-view (@ gallery)
 } (title = "Widget Gallery") (quit-key = "ctrl-q") (theme = gallery-style) \
-    (reuse-hover = true) (gui-theme = #{
-        model := @ gallery
-        choice := @ model.theme
-        cond {
-            (== choice 1) = chicago-theme [0 76 153]
-            (== choice 2) = chicago-theme [35 35 35]
-            (== choice 3) = chicago-theme [118 66 29]
-            (== choice 4) = (chicago-dark-theme)
-            true          = (default-sdl-theme)
+    (reuse-hover = true) (
+        gui-theme = #{
+            model  := @ gallery
+            choice := @ model.theme
+            cond {
+                (== choice 1) = chicago-theme [0 76 153]
+                (== choice 2) = chicago-theme [35 35 35]
+                (== choice 3) = chicago-theme [118 66 29]
+                (== choice 4) = (chicago-dark-theme)
+                true          = (default-sdl-theme)
+            }
         }
-    })
+    )

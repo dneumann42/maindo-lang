@@ -19,6 +19,8 @@ static bool ready;
 static bool awaiting_frame;
 static bool document_loaded;
 
+enum { gallery_tab_events = 2, gallery_pointer_events = 30 };
+
 static void mark(const char *name)
 {
     struct timespec now;
@@ -87,13 +89,49 @@ static bool duck_event(SDL_Event *event)
     return true;
 }
 
+static bool gallery_pointer_event(SDL_Event *event, bool form)
+{
+    /* Coordinates in the gallery's default 1280 x 800 window. */
+    if (next_input < gallery_tab_events) {
+        event->type = next_input == 0 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        event->button.button = SDL_BUTTON_LEFT;
+        event->button.x = form ? 565 : 393;
+        event->button.y = 183;
+        mark("tab");
+    } else if (next_input < gallery_tab_events + gallery_pointer_events) {
+        if (form) {
+            const bool entering = next_input % 2 == 0;
+            event->type = SDL_EVENT_MOUSE_MOTION;
+            event->motion.x = entering ? 300 : 190;
+            event->motion.y = 366;
+            mark(entering ? "enter" : "leave");
+        } else {
+            event->type = SDL_EVENT_MOUSE_WHEEL;
+            event->wheel.y = -1;
+            event->wheel.mouse_x = 300;
+            event->wheel.mouse_y = 410;
+            mark("input");
+        }
+    } else {
+        event->type = SDL_EVENT_QUIT;
+    }
+    awaiting_frame = event->type != SDL_EVENT_QUIT;
+    ++next_input;
+    return true;
+}
+
 static bool wait_event(SDL_Event *event, Sint32 timeout)
 {
     const bool duck = getenv("MAINDO_BENCH_DUCK") != NULL;
-    if (!ready || awaiting_frame || next_input >= (duck ? 16 : sizeof input))
+    const bool form = getenv("MAINDO_BENCH_FORM_HOVER") != NULL;
+    const bool table = getenv("MAINDO_BENCH_TABLE") != NULL;
+    const unsigned limit = table || form ? gallery_tab_events + gallery_pointer_events + 1 :
+        (duck ? 16 : sizeof input);
+    if (!ready || awaiting_frame || next_input >= limit)
         return real_wait(event, timeout);
 
     memset(event, 0, sizeof *event);
+    if (table || form) return gallery_pointer_event(event, form);
     if (duck) return duck_event(event);
     if (next_input == sizeof input - 1) {
         event->type = SDL_EVENT_QUIT;
