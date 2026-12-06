@@ -1,5 +1,5 @@
 use maindo.Term as term
-use maindo.Layout import [Viewport Extent]
+use maindo.Layout import [Viewport Extent grow]
 use maindo.Ui as view-ui
 use maindo.Ui import [
     Disclosure EditorState CalendarDate Caret build-view Keymap \
@@ -548,7 +548,7 @@ commit-tree   := view-ui.draw commit-driver commit-app (
         view-ui.text-field "line" line-text 10
     }
 )
-view-ui.set-focus commit-app commit-tree.children.0.key
+view-ui.set-focus commit-app commit-tree.children.0.children.0.key
 view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
 assert (== (@ commits) 1)
 assert (== (@ lines-text) "a\nb")
@@ -626,7 +626,7 @@ emacs-tree    := view-ui.draw emacs-driver emacs-app (
         view-ui.code-editor "emacs" emacs-text emacs-state 30 5
     }
 )
-view-ui.set-focus emacs-app emacs-tree.children.0.key
+view-ui.set-focus emacs-app emacs-tree.children.0.children.0.key
 press := lambda name String {
     text := if (== (length name) 1) name else ""
     view-ui.dispatch-input emacs-app (view-ui.key-input name text)
@@ -740,7 +740,7 @@ custom-tree := view-ui.draw emacs-driver emacs-app (
             (keymap = custom-map)
     }
 )
-view-ui.set-focus emacs-app custom-tree.children.0.key
+view-ui.set-focus emacs-app custom-tree.children.0.children.0.key
 press "ctrl-c", press "ctrl-c"
 assert (== (@ requested) "custom-run")
 
@@ -759,3 +759,46 @@ view-ui.set-focus emacs-app field-tree.children.0.key
 press "enter"
 assert (== (@ field-commits) 1)
 assert (not (view-ui.dispatch-input emacs-app (view-ui.key-input "up")))
+
+; Editors draw a frame by default. The frame is inside the requested box:
+; a Number size includes it, and a Size grows the framed editor.
+frame-app    := (ui)
+frame-buffer := term.virtual-term-buffer 20 4
+frame-driver := tui.terminal-driver frame-buffer
+frame-text   := &+ "ab"
+frame-state  := (EditorState)
+frame-tree   := view-ui.draw frame-driver frame-app (
+    view-ui.code-editor "frame" frame-text frame-state (grow) (grow)
+)
+assert (== frame-tree.children.0.widget.name "code-editor")
+assert (== (term.virtual-lines frame-buffer).0 "╭──────────────────╮")
+assert (starts-with (term.virtual-lines frame-buffer).1 "│ab")
+view-ui.set-focus frame-app frame-tree.children.0.key
+frame-press := lambda name String {
+    text := if (== (length name) 1) name else ""
+    view-ui.dispatch-input frame-app (view-ui.key-input name text)
+    nothing
+}
+frame-press "c"
+assert (== (@ frame-text) "abc")
+
+compact-app    := (ui)
+compact-buffer := term.virtual-term-buffer 20 4
+compact-driver := tui.terminal-driver compact-buffer
+view-ui.draw compact-driver compact-app (
+    view-ui.column {
+        view-ui.code-editor "compact" frame-text frame-state 6 3
+    }
+)
+assert (starts-with (term.virtual-lines compact-buffer).0 "╭────╮")
+assert (starts-with (term.virtual-lines compact-buffer).1 "│abc")
+
+; A border can be turned off.
+plain-app    := (ui)
+plain-buffer := term.virtual-term-buffer 20 4
+plain-driver := tui.terminal-driver plain-buffer
+plain-tree   := view-ui.draw plain-driver plain-app (
+    view-ui.code-editor "plain" frame-text (EditorState) 6 3 (border = false)
+)
+assert (== plain-tree.widget.name "code-editor")
+assert (starts-with (term.virtual-lines plain-buffer).0 "abc")

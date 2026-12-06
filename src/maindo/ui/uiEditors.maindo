@@ -1,5 +1,6 @@
 include uiEditing
 
+use maindo.Layout import [Size grow]
 use maindo.LayoutResolve
 
 fun editor-face text String state EditorState width Number rows Number active \
@@ -37,15 +38,55 @@ fun editor-caret-cell text String state EditorState width Number rows Number \
             (- row (editor-scroll text state rows)) (not read-only)
     }
 
+; The visible cells of an editor. A Size-based or bordered editor follows
+; its mounted bounds, which the border and the parent already reduced. A
+; plain Number size stays exact so an unwrapped field keeps its geometry
+; even when the layout stretches it. The fallback applies before the first
+; frame, when the node has no bounds yet.
+
+fun editor-cells cells Number fallback Number -> Number {
+    count := - 0 (// (- 0.5 cells) 1)
+    if (> count 0) count else fallback
+}
+
+fun editor-columns node Mounted exact Boolean size (| Size Number) fallback \
+    Number -> Number {
+        if exact { if (is size Number) size else fallback } else {
+            editor-cells node.bounds.width fallback
+        }
+    }
+
+fun editor-rows node Mounted exact Boolean size (| Size Number) fallback \
+    Number -> Number {
+        if exact { if (is size Number) size else fallback } else {
+            editor-cells node.bounds.height fallback
+        }
+    }
+
 ; An editor of rows lines. Keys run the commands that keymap binds them to,
-; and a key that it does not bind goes to the enclosing widgets.
+; and a key that it does not bind goes to the enclosing widgets. A bordered
+; editor draws inside a one-cell frame; its width and rows then include the
+; frame.
 fun editor-widget name String id String value &+String state EditorState \
-    width Number rows Number tab-index Number placeholder String read-only \
-    Boolean keymap Keymap (captures-tab Boolean = false) -> Widget {
-        item name {
+    width (| Size Number) rows (| Size Number) tab-index Number placeholder \
+    String read-only Boolean keymap Keymap (captures-tab Boolean = false) \
+    (border Boolean = false) -> Widget {
+        bounded := border
+        when bounded {
+            when (and (is width Number) (< width 3)) { bounded @= false }
+            when (and (is rows Number) (< rows 3)) { bounded @= false }
+        }
+        fallback-width := if (is width Number) \
+            (- width (if bounded 2 else 0)) else 40
+        fallback-rows := if (is rows Number) \
+            (- rows (if bounded 2 else 0)) else 8
+        exact-width := if bounded false else (is width Number)
+        exact-rows := if bounded false else (is rows Number)
+        multiline := if (is rows Number) (> rows 1) else true
+        editor := item name {
             id           = id
-            width        = width
-            height       = rows
+            width        = if bounded (grow) else width
+            height       = if bounded (grow) else rows
             role         = field-role
             text         = @ value
             wrap         = false
@@ -54,23 +95,32 @@ fun editor-widget name String id String value &+String state EditorState \
             captures-tab = captures-tab
             emits changed, emits committed, emits editor-command
             face  = #app node {
-                editor-face (@ value) state width rows (focused app node.key) \
-                    placeholder
+                editor-face (@ value) state \
+                    (editor-columns node exact-width width fallback-width) \
+                    (editor-rows node exact-rows rows fallback-rows) \
+                    (focused app node.key) placeholder
             }
             caret = #app node {
                 if (focused app node.key) \
-                    (editor-caret-cell (@ value) state width rows read-only) \
-                    else nothing
+                    (editor-caret-cell (@ value) state \
+                        (editor-columns node exact-width width fallback-width) \
+                        (editor-rows node exact-rows rows fallback-rows) \
+                        read-only) else nothing
             }
             event key-event delivery {
                 editor-key (
-                    EditorContext delivery id value state rows read-only
-                        (input-payload delivery)
+                    EditorContext delivery id value state
+                        (editor-rows (current-entry delivery) exact-rows rows
+                            fallback-rows)
+                        read-only (input-payload delivery)
                 ) keymap
             }
             event pointer-down delivery {
                 when (== (input-payload delivery).button 0) {
-                    caret := editor-hit delivery (@ value) state width rows
+                    entry := current-entry delivery
+                    caret := editor-hit delivery (@ value) state \
+                        (editor-columns entry exact-width width fallback-width) \
+                        (editor-rows entry exact-rows rows fallback-rows)
                     select-text state caret caret
                     state.searching @= 0, state.awaiting @= ""
                     state.pending @= []
@@ -79,13 +129,16 @@ fun editor-widget name String id String value &+String state EditorState \
             }
             event pointer-move delivery {
                 when (pressed delivery.app delivery.current) {
-                    caret  := editor-hit delivery (@ value) state width rows
+                    entry    := current-entry delivery
+                    caret    := editor-hit delivery (@ value) state \
+                        (editor-columns entry exact-width width fallback-width) \
+                        (editor-rows entry exact-rows rows fallback-rows)
                     anchor := @ state.anchor
                     select-text state caret anchor
                 }
             }
             event lost-focus delivery {
-                when (> rows 1) {
+                when multiline {
                     emit-from delivery.app delivery.current committed (
                         record [
                             id    = id
@@ -96,6 +149,16 @@ fun editor-widget name String id String value &+String state EditorState \
                 reemit delivery
             }
         }
+        if bounded {
+            ^ column {
+                width   = width
+                height  = rows
+                padding = 1
+                role    = panel-role
+                editor
+            }
+        }
+        editor
     }
 
 fun keymap-or keymap (| Keymap Nothing) fallback Keymap -> Keymap {
@@ -103,7 +166,7 @@ fun keymap-or keymap (| Keymap Nothing) fallback Keymap -> Keymap {
 }
 
 ; A one-line field. Return commits its text. Tab moves focus.
-fun text-field id String value &+String (width Number = 20) \
+fun text-field id String value &+String (width (| Size Number) = 20) \
     (tab-index Number = 0) (placeholder String = "") \
     (state (| EditorState Nothing) = nothing) \
     (keymap (| Keymap Nothing) = nothing) -> Widget {
@@ -113,19 +176,22 @@ fun text-field id String value &+String (width Number = 20) \
     }
 
 ; Editors of several lines. Return starts a new line, Tab indents, and
-; Alt+Return commits the text.
+; Alt+Return commits the text. Width and rows accept a Number or a Size.
+; With a border they describe the framed box, including its frame.
 fun multiline-field id String value &+String state EditorState \
-    (width Number = 30) (rows Number = 4) (tab-index Number = 0) \
-    (placeholder String = "") (keymap (| Keymap Nothing) = nothing) -> Widget {
+    (width (| Size Number) = 30) (rows (| Size Number) = 4) \
+    (tab-index Number = 0) (placeholder String = "") \
+    (keymap (| Keymap Nothing) = nothing) (border Boolean = true) -> Widget {
         editor-widget "multiline-field" id value state width rows tab-index \
-            placeholder false (keymap-or keymap editor-keymap) true
+            placeholder false (keymap-or keymap editor-keymap) true border
     }
 
 fun code-editor id String value &+String state EditorState \
-    (width Number = 40) (rows Number = 8) (read-only Boolean = false) \
-    (tab-index Number = 0) (keymap (| Keymap Nothing) = nothing) -> Widget {
+    (width (| Size Number) = 40) (rows (| Size Number) = 8) \
+    (read-only Boolean = false) (tab-index Number = 0) \
+    (keymap (| Keymap Nothing) = nothing) (border Boolean = true) -> Widget {
         editor-widget "code-editor" id value state width rows tab-index "" \
-            read-only (keymap-or keymap editor-keymap) true
+            read-only (keymap-or keymap editor-keymap) true border
     }
 
 ; Shared line geometry keeps pointer placement consistent with the editor face.
