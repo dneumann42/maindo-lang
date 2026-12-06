@@ -150,22 +150,6 @@ std::optional<Callable> find_method(const Class &klass, const GenericRef &generi
     const MethodReadLock lock;
     if (const auto method = klass.methods.find(generic); method != klass.methods.end())
         return method->second;
-    if (klass.capabilities.empty()) return std::nullopt;
-
-    std::vector<const Class *> pending;
-    for (auto it = klass.capabilities.rbegin(); it != klass.capabilities.rend(); ++it)
-        pending.push_back(it->get());
-    std::unordered_set<const Class *> visited{&klass};
-    while (!pending.empty())
-    {
-        const auto *current = pending.back();
-        pending.pop_back();
-        if (!visited.insert(current).second) continue;
-        if (const auto method = current->methods.find(generic); method != current->methods.end())
-            return method->second;
-        for (auto it = current->capabilities.rbegin(); it != current->capabilities.rend(); ++it)
-            pending.push_back(it->get());
-    }
     return std::nullopt;
 }
 

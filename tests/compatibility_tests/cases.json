@@ -1638,7 +1638,7 @@
           "--run",
           "-"
         ],
-        "stdin": "kind := class Counter [] { count Number }\nstruct kind (record [count = \"text\"])\n"
+        "stdin": "struct Counter count Number\nCounter \"text\"\n"
       }
     ]
   },
@@ -1866,7 +1866,7 @@
           "--run",
           "-"
         ],
-        "stdin": "struct (class Empty [] {}) (record [extra = 1])\n"
+        "stdin": "struct Empty\nempty-class := value-class (Empty)\nstruct empty-class (record [extra = 1])\n"
       }
     ]
   },
@@ -2244,18 +2244,6 @@
     ]
   },
   {
-    "name": "arity-field-specification",
-    "steps": [
-      {
-        "args": [
-          "--run",
-          "-"
-        ],
-        "stdin": "(field-specification)\n"
-      }
-    ]
-  },
-  {
     "name": "arity-shared",
     "steps": [
       {
@@ -2400,30 +2388,6 @@
     ]
   },
   {
-    "name": "arity-make-class",
-    "steps": [
-      {
-        "args": [
-          "--run",
-          "-"
-        ],
-        "stdin": "(make-class)\n"
-      }
-    ]
-  },
-  {
-    "name": "arity-make-field-class",
-    "steps": [
-      {
-        "args": [
-          "--run",
-          "-"
-        ],
-        "stdin": "(make-field-class)\n"
-      }
-    ]
-  },
-  {
     "name": "arity-register-method",
     "steps": [
       {
@@ -2492,18 +2456,6 @@
           "-"
         ],
         "stdin": "(declare-generic)\n"
-      }
-    ]
-  },
-  {
-    "name": "arity-declare-class",
-    "steps": [
-      {
-        "args": [
-          "--run",
-          "-"
-        ],
-        "stdin": "(declare-class)\n"
       }
     ]
   },
@@ -2959,7 +2911,7 @@
     ]
   },
   {
-    "name": "class-inheritance-override",
+    "name": "class-composition",
     "steps": [
       {
         "args": [
@@ -2967,7 +2919,7 @@
           "--no-eval",
           "-"
         ],
-        "stdin_file": "class-inheritance-override.maindo"
+        "stdin_file": "class-composition.maindo"
       }
     ]
   },
@@ -3138,18 +3090,6 @@
           "-"
         ],
         "stdin": "(read \"\").3\n"
-      }
-    ]
-  },
-  {
-    "name": "diagnostic-bad-class-name",
-    "steps": [
-      {
-        "args": [
-          "--run",
-          "-"
-        ],
-        "stdin": "make-class \"two words\" [] []\n"
       }
     ]
   },

@@ -116,19 +116,12 @@ ClassRef Checker::declared_class(std::string_view name) const
         ? static_class(*binding) : nullptr;
 }
 
-ClassRef Checker::nominal_class(std::string_view name) const
-{
-    const auto found = field_classes.find(name);
-    return found == field_classes.end() ? builtin_class(name) : static_class(*found->second);
-}
-
 bool Checker::closure_subtype(const Type &actual, const Type &expected) const
 {
     return const_cast<Checker *>(this)->closure_conforms(actual, expected);
 }
 
 // The class ($bind name (declare-class Name (list requirements...) (list fields...)))
-// or ($bind name (make-field-class "Name" (list bases...) (list field-specifications...))) declares.
 ClassRef Checker::static_class(const Node &binding) const
 {
     const auto [found, added] = classes.try_emplace(&binding);
@@ -153,22 +146,6 @@ ClassRef Checker::static_class(const Node &binding) const
         }
         for (const auto &field : parts[3].children | std::views::drop(1))
             if (field.children.size() == 3) add_field(field.children[1].lexeme, type_from_node(field.children[2]));
-    }
-    else if (head(form) == "make-field-class" && parts[1].type == Node::Type::String)
-    {
-        klass.name = parts[1].lexeme;
-        for (const auto &base : parts[2].children | std::views::drop(1))
-            if (const auto *declared = definition(base))
-                if (auto capability = static_class(*declared)) klass.capabilities.push_back(std::move(capability));
-        if (head(parts[3]) == "list")
-            for (const auto &specification : parts[3].children | std::views::drop(1))
-            {
-                if (head(specification) != "field-specification" || specification.children.size() != 2 ||
-                    head(specification.children[1]) != "quote" || specification.children[1].children.size() != 2)
-                    continue;
-                const auto [name, type] = field_parts(specification.children[1].children[1]);
-                add_field(symbol(*name), type);
-            }
     }
     else return nullptr;
     return classes[&binding] = std::make_shared<const Class>(std::move(klass));
@@ -246,9 +223,6 @@ void Checker::index_module(std::size_t m)
             global_classes.try_emplace(value.children.size() > 1 && value.children[1].annotation
                 ? value.children[1].annotation->name : class_name, &form);
         }
-        if (head(value) == "make-field-class" && value.children.size() == 4 &&
-            value.children[1].type == Node::Type::String)
-            field_classes.insert_or_assign(value.children[1].lexeme, &form);
     }
     // A module binding is declared by its first binding, which may annotate it.
     for (const auto &form : top_forms(m))

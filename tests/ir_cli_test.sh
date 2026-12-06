@@ -207,28 +207,33 @@ fi
 test ! -s "$fixture/output"
 grep -F '<stdin>' "$fixture/error" >/dev/null
 
-cat > "$fixture/class.maindo" <<'MAINDO'
-parser-label := "unrelated binding"
-base        := class BaseParser [] { source }
-parser-type := class CliParser [base] { options }
-generic parse Object -> Object
-sample      := struct parser-type (record [source = 40, options = 2])
-assert (== (class-name parser-type) "CliParser")
+[ "$("$maindo" --run --no-eval "$script_dir/compatibility_tests/fixtures/class-composition.maindo")" = 'CliParser
+42' ]
 
-method parse base self { self.source }
-assert (== (parse sample) 40)
-method parse parser-type self { + self.source self.options }
-assert (== (parse sample) 42)
-method parse parser-type self { self.options }
-assert (== (parse sample) 2)
-MAINDO
-"$maindo" --run --no-eval "$fixture/class.maindo"
+for source in 'class Old [] {}' 'old := class Old [] {}' 'echo (class Old [] {})'; do
+    if printf '%s\n' "$source" |
+        "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error"; then
+        exit 1
+    fi
+    grep -F 'class expects bracketed fields' "$fixture/error" >/dev/null
+done
 
-if printf 'struct (class Empty [] {}) (record [extra = 1])\n' |
-    "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error"; then
-    exit 1
-fi
-grep -F 'undeclared field in class Empty' "$fixture/error" >/dev/null
+for source in 'old := class Old [amount Number]' 'echo (class Old (& Number Int))' \
+    'eval "old := class Old [amount Number]"' 'declare-class Old [] []'; do
+    if printf '%s\n' "$source" |
+        "$maindo" --run - > "$fixture/output" 2> "$fixture/error"; then
+        exit 1
+    fi
+    grep -F 'declarations belong at file scope' "$fixture/error" >/dev/null
+done
+
+for factory in make-class make-field-class; do
+    if printf '%s "Old" [] []\n' "$factory" |
+        "$maindo" --run --no-eval - > "$fixture/output" 2> "$fixture/error"; then
+        exit 1
+    fi
+    grep -F "unknown name: $factory" "$fixture/error" >/dev/null
+done
 
 cat > "$fixture/types.maindo" <<'MAINDO'
 generic choose Object Object -> Object
@@ -314,13 +319,13 @@ greet
 MAINDO
 
 reject_with_type_error 'expected Number, got String' <<'MAINDO'
-counter-type := class Counter [] { count Number }
-counter := struct counter-type (record [count = "text"])
+struct Counter count Number
+counter := Counter "text"
 MAINDO
 
 "$maindo" --run --no-eval - <<'MAINDO'
-value-type := class Value [] { amount Number }
-value := struct value-type (record [amount = 40])
+struct Value amount Number
+value := Value 40
 method + left Number right Value { + left right.amount }
 assert (== (+ 2 value) 42)
 assert (== (+ 20 22) 42)

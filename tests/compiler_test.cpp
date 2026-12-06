@@ -923,7 +923,9 @@ TEST_CASE("Eval returns live values and keeps their compiled functions available
 {
     const auto source = R"maindo(
 generic operation Object -> Object
-value := eval "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { (check-type self Record).amount }))]) (record [amount = 42])"
+struct Quantity amount Number
+register-method (value-class (Quantity 0)) operation (lambda self Quantity { self.amount })
+value := eval "Quantity 42"
 assert (supports value operation)
 ; Methods a program registers while it runs dispatch through the generic as a value.
 fun send g Generic receiver { g receiver }
@@ -946,7 +948,7 @@ value
     const auto result = maindo::eval(std::string_view(source));
     const auto *instance = result.get_if<Struct>();
     REQUIRE(instance != nullptr);
-    CHECK(instance->klass->name == "Quantity");
+    CHECK(public_nominal_name(instance->klass->name) == "Quantity");
     CHECK(instance->fields.values.at(Symbol{"amount"}) == Object{Number{42}});
 }
 

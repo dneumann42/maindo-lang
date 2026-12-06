@@ -162,15 +162,12 @@ const FieldSpec *find_field(const Class &klass, std::string_view name)
                 return std::string_view(field.name.name);
             }); found != klass.fields->end())
             return &*found;
-    for (const auto &base : klass.capabilities)
-        if (const auto *found = find_field(*base, name)) return found;
     return nullptr;
 }
 
 bool has_fields(const Class &klass)
 {
-    return (klass.fields && !klass.fields->empty()) ||
-        std::ranges::any_of(klass.capabilities, [](const auto &base) { return has_fields(*base); });
+    return klass.fields && !klass.fields->empty();
 }
 
 bool declares_field(const Class &klass, const Object &key)

@@ -1,15 +1,11 @@
 generic magnitude Object -> Object
-measurable := class Measurable [] { amount Number }
-quantity   := class Quantity [measurable] {}
+class Measurable [amount Number]
+struct Quantity amount Number
+method magnitude self Measurable { self.amount }
+method + self Quantity increment Number { + (magnitude self) increment }
 
-method magnitude measurable self { self.amount }
-method + quantity self increment {
-    + (magnitude self) (check-type increment Number)
-}
-
-value := struct quantity (record [amount = 40])
-
-assert (== (value-class value) quantity)
+value := Quantity 40
+assert (== (value-class value) (class-of value))
 assert (== (class-name (class-capabilities (class-of 1)).0) "Number")
 assert (is Int Algebraic)
 assert (is Real Algebraic)

@@ -4,13 +4,9 @@ generic parse-args Object Object -> Object
 generic usage Object Object -> Object
 generic matches-option Object Object -> Object
 
-switch-class  := class CliOption [] {
-    key Symbol, names (List String), label (| String Nothing)
+struct CliOption key Symbol names (List String) label (| String Nothing) \
     description String
-}
-operand-class := class CliOperand [] {
-    key Symbol, label String, description String
-}
+struct CliOperand key Symbol label String description String
 
 method matches-option self CliOption argument String -> Boolean {
     one-of argument self.names
@@ -18,14 +14,7 @@ method matches-option self CliOption argument String -> Boolean {
 
 fun make-option key String names (List String) label (| String Nothing) \
     description String -> CliOption {
-        struct switch-class (
-            record [
-                key         = (symbol key)
-                names       = names
-                label       = label
-                description = description
-            ]
-        )
+        CliOption (symbol key) names label description
     }
 
 ; flag, option and operand evaluate every argument, so they are functions.
@@ -38,13 +27,7 @@ fun option key String names (List String) label String description String -> Cli
 }
 
 fun operand key String label String description String {
-    struct operand-class (
-        record [
-            key         = (symbol key)
-            label       = label
-            description = description
-        ]
-    )
+    CliOperand (symbol key) label description
 }
 
 fun find-option options (List CliOption) argument String {
@@ -118,10 +101,7 @@ fun describe switches (List CliOption) operands (List CliOperand) synopsis \
         concat-text parts
     }
 
-parser-class := class CliParser [] {
-    switches (List CliOption)
-    operands (List CliOperand)
-}
+struct CliParser switches (List CliOption) operands (List CliOperand)
 
 method parse-args self CliParser arguments (List String) {
     parse self.switches self.operands arguments
@@ -152,12 +132,7 @@ fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
             switches @= append (move switches) (move spec)
         } else { operands @= append (move operands) (move spec) }
     }
-    struct parser-class (
-        record [
-            switches = switches
-            operands = operands
-        ]
-    )
+    CliParser switches operands
 }
 
 command command-line block {

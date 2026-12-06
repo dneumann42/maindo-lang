@@ -3,7 +3,8 @@ export [
         fragment-markup
 ]
 
-html-class := class HtmlElement [] { markup String }
+struct HtmlElement markup String
+html-class := value-class (HtmlElement "")
 
 method tostring self HtmlElement { self.markup }
 
@@ -37,7 +38,7 @@ fun html-name value String -> String {
 }
 
 fun markup text String -> HtmlElement {
-    struct html-class (record [markup = text])
+    HtmlElement text
 }
 
 fun attribute key String value -> String {

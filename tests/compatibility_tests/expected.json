@@ -998,7 +998,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: expected Number, got String\n<stdin>:2:13\n 1 | kind := class Counter [] { count Number }\n 2 | struct kind (record [count = \"text\"])\n   |             ^\nSource trace\n  at type check (<stdin>:2:13)\n"
+      "stderr": "maindo: expected Number, got String\n<stdin>:2:9\n 1 | struct Counter count Number\n 2 | Counter \"text\"\n   |         ^\nSource trace\n  at type check (<stdin>:2:9)\n"
     }
   ],
   "diagnostic-typed-result": [
@@ -1131,7 +1131,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "maindo: undeclared field in class Empty: extra\n<stdin>:1:1\n 1 | struct (class Empty [] {}) (record [extra = 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "maindo: undeclared field in class Empty: extra\n<stdin>:3:1\n 2 | empty-class := value-class (Empty)\n 3 | struct empty-class (record [extra = 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:3:1)\n"
     }
   ],
   "diagnostic-runtime-assert": [
@@ -1351,13 +1351,6 @@
       "stderr": "maindo: wrong argument count for syntax-symbol-name\n<stdin>:1:1\n 1 | (syntax-symbol-name)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
     }
   ],
-  "arity-field-specification": [
-    {
-      "exit": 1,
-      "stdout": "",
-      "stderr": "maindo: wrong argument count for field-specification\n<stdin>:1:1\n 1 | (field-specification)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
-    }
-  ],
   "arity-shared": [
     {
       "exit": 1,
@@ -1442,20 +1435,6 @@
       "stderr": "maindo: struct expects arguments\n<stdin>:1:1\n 1 | (struct)\n   | ^\nSource trace\n  at expanding struct (<stdin>:1:1)\n"
     }
   ],
-  "arity-make-class": [
-    {
-      "exit": 1,
-      "stdout": "",
-      "stderr": "maindo: wrong argument count for make-class\n<stdin>:1:1\n 1 | (make-class)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
-    }
-  ],
-  "arity-make-field-class": [
-    {
-      "exit": 1,
-      "stdout": "",
-      "stderr": "maindo: wrong argument count for make-field-class\n<stdin>:1:1\n 1 | (make-field-class)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
-    }
-  ],
   "arity-register-method": [
     {
       "exit": 1,
@@ -1496,13 +1475,6 @@
       "exit": 1,
       "stdout": "",
       "stderr": "maindo: wrong argument count for declare-generic\n<stdin>:1:1\n 1 | (declare-generic)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
-    }
-  ],
-  "arity-declare-class": [
-    {
-      "exit": 1,
-      "stdout": "",
-      "stderr": "maindo: wrong argument count for declare-class\n<stdin>:1:1\n 1 | (declare-class)\n   | ^\nSource trace\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "arity-is": [
@@ -1756,10 +1728,10 @@
       "stderr": ""
     }
   ],
-  "class-inheritance-override": [
+  "class-composition": [
     {
       "exit": 0,
-      "stdout": "CliParser\n40\n42\n2\n",
+      "stdout": "CliParser\n42\n",
       "stderr": ""
     }
   ],
@@ -1859,13 +1831,6 @@
       "exit": 1,
       "stdout": "",
       "stderr": "maindo: syntax index 3 out of range (size 1)\n<stdin>:1:1\n 1 | (read \"\").3\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
-    }
-  ],
-  "diagnostic-bad-class-name": [
-    {
-      "exit": 1,
-      "stdout": "",
-      "stderr": "maindo: class name must be a single symbol\n<stdin>:1:1\n 1 | make-class \"two words\" [] []\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-bad-append": [

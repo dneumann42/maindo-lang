@@ -1,6 +1,7 @@
 generic operation Object -> Object
-value := eval \
-    "struct (make-class \"Quantity\" [] [(method-entry operation (lambda self { (check-type self Record).amount }))]) (record [amount = 42])"
+struct Quantity amount Number
+register-method (value-class (Quantity 0)) operation (lambda self Quantity { self.amount })
+value := eval "Quantity 42"
 assert (supports value operation)
 ; Methods a program registers while it runs dispatch through the generic as a value.
 fun send g Generic receiver { g receiver }

@@ -10,6 +10,8 @@
 #include "reader.hpp"
 #include "utf8.hpp"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <cwchar>
@@ -272,6 +274,7 @@ namespace
 // The last column is the primitive's type: alternatives separated by ';', each
 // parameter types -> result type, with lowercase names as type variables.
 // The type checker types the primitives whose column is empty itself.
+// Keep retired slots reserved because generated IR calls primitives by opcode.
 #define MAINDO_PRIMITIVES(X) \
     X(List, "list", -1, "") \
     X(CollectionParts, "collection-parts", 2, "Generic Object -> Object") \
@@ -297,7 +300,7 @@ namespace
     X(TextColumn, "text-column", 2, "String Number -> Real") \
     X(SyntaxSymbolName, "syntax-symbol-name", 1, "Syntax -> String") \
     X(SyntaxAtomText, "syntax-atom-text", 1, "Syntax -> String") \
-    X(FieldSpecification, "field-specification", 1, "Syntax -> List") \
+    X(RetiredFieldSpecification, "", 0, "") \
     X(Equal, "==", 2, "Object Object -> Boolean") \
     X(SharedReference, "&+", 1, "") \
     X(UniqueReference, "&^", 1, "") \
@@ -312,8 +315,8 @@ namespace
     X(Pair, "pair", 2, "Object Object -> Tuple") \
     X(Member, ".", 2, "") \
     X(MakeStruct, "make-struct", 2, "") \
-    X(MakeClass, "make-class", 3, "String (List Class) List -> Class") \
-    X(MakeFieldClass, "make-field-class", 3, "String (List Class) List -> Class") \
+    X(RetiredMakeClass, "", 0, "") \
+    X(RetiredMakeFieldClass, "", 0, "") \
     X(RegisterMethod, "register-method", 3, "") \
     X(ClassOf, "class-of", 1, "") \
     X(ValueClass, "value-class", 1, "Object -> Class") \
@@ -407,12 +410,22 @@ static_assert(std::ranges::all_of(primitive_table, [](const Primitive &entry) {
 
 std::span<const Primitive> primitives()
 {
-    return primitive_table;
+    static constexpr auto active = [] {
+        constexpr auto count = std::ranges::count_if(primitive_table, [](const Primitive &entry) {
+            return !entry.name.empty();
+        });
+        std::array<Primitive, count> result{};
+        std::ranges::copy_if(primitive_table, result.begin(), [](const Primitive &entry) {
+            return !entry.name.empty();
+        });
+        return result;
+    }();
+    return active;
 }
 
 const Primitive *find_primitive(std::string_view name)
 {
-    for (const auto &primitive : primitive_table)
+    for (const auto &primitive : primitives())
         if (primitive.name == name) return &primitive;
     return nullptr;
 }
@@ -994,7 +1007,8 @@ void write_output(std::string_view text)
 
 Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
 {
-    if (id >= std::size(primitive_table)) throw std::runtime_error("unknown primitive");
+    if (id >= std::size(primitive_table) || primitive_table[id].name.empty())
+        throw std::runtime_error("unknown primitive");
     // A negative arity is reserved for forms that lower to their own code;
     // list is intercepted earlier by both callers.
     if (primitive_table[id].arity >= 0 && operands.size() != static_cast<std::size_t>(primitive_table[id].arity))
@@ -1105,13 +1119,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
             return String{syntax.lexeme};
         throw std::runtime_error(op == Opcode::SyntaxAtomText
             ? "expected a syntax atom" : "expected a bare symbol");
-    }
-    case Opcode::FieldSpecification:
-    {
-        const auto [field, annotation] = field_parts(as<Node>(args[0]));
-        if (field->type != Node::Type::Symbol)
-            throw std::runtime_error("expected a bare symbol");
-        return List{{Symbol{field->lexeme}, annotation ? Object{*annotation} : Object{Boolean{false}}}};
     }
     case Opcode::Symbol:
         return Symbol{string_bytes(args[0])};
@@ -1348,35 +1355,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         register_method(as<ClassRef>(args[0]), as<GenericRef>(args[1]), as<Callable>(args[2]));
         return Nothing{};
     }
-    case Opcode::MakeClass:
-    case Opcode::MakeFieldClass:
-    {
-        const auto &label = string_bytes(args[0]);
-        Node symbol_name{Node::Type::Symbol, label, {}};
-        Node type_name{Node::Type::TypeLiteral, {}, {}};
-        type_name.annotation = std::make_shared<const Type>(Type{label, {}});
-        const bool capitalized = !label.empty() && label.front() >= 'A' && label.front() <= 'Z';
-        if (label.empty() || (!reads_as(label, symbol_name) && !(capitalized && reads_as(label, type_name))))
-            throw std::runtime_error("class name must be a single symbol");
-        Class klass{label, {}, {}, {}, true};
-        for (const auto &capability : as<List>(args[1]).items)
-            klass.capabilities.push_back(as<ClassRef>(capability));
-        if (op == Opcode::MakeFieldClass)
-        {
-            klass.fields = field_specs(as<List>(args[2]));
-            return std::make_shared<const Class>(std::move(klass));
-        }
-        for (const auto &entry : as<List>(args[2]).items)
-        {
-            const auto *pair = entry.get_if<List>();
-            if (!pair || pair->items.size() != 2)
-                throw std::runtime_error("class method must be a generic and callable pair");
-            const auto &generic = as<GenericRef>(pair->items[0]);
-            if (!klass.methods.emplace(generic, as<Callable>(pair->items[1])).second)
-                throw std::runtime_error("duplicate method for " + generic->name);
-        }
-        return std::make_shared<const Class>(std::move(klass));
-    }
     case Opcode::MakeStruct:
     {
         const auto &klass = as<ClassRef>(args[0]);
@@ -1388,24 +1366,13 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
                 if (!declares_field(*klass, key))
                 {
                     const auto *field = key.get_if<Symbol>();
-                    throw std::runtime_error("undeclared field in class " + klass->name +
+                    throw std::runtime_error("undeclared field in class " + std::string(public_nominal_name(klass->name)) +
                                              ": " + (field ? field->name : std::string(object_type(key))));
                 }
-        // Every field the class or its capabilities declare must be given.
-        std::vector<const Class *> pending;
-        if (klass->fields) pending.push_back(klass.get());
-        std::unordered_set<const Class *> visited;
-        while (!pending.empty())
-        {
-            const auto *current = pending.back();
-            pending.pop_back();
-            if (!visited.insert(current).second) continue;
-            if (current->fields)
-                for (const auto &field : *current->fields)
-                    if (!fields->values.contains(field.name))
-                        throw std::runtime_error("missing field: " + field.name.name);
-            for (const auto &base : current->capabilities) pending.push_back(base.get());
-        }
+        if (klass->fields)
+            for (const auto &field : *klass->fields)
+                if (!fields->values.contains(field.name))
+                    throw std::runtime_error("missing field: " + field.name.name);
         return Struct{klass, *fields};
     }
     case Opcode::Supports:
@@ -1794,6 +1761,9 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::FfiErrno:
         return Int{ffi_errno()};
+    case Opcode::RetiredFieldSpecification:
+    case Opcode::RetiredMakeClass:
+    case Opcode::RetiredMakeFieldClass:
     case Opcode::List:
         break;
     }

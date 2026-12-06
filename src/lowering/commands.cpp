@@ -65,12 +65,43 @@ void Lowering::expand_top(const Space &space, Node form, const SourceText *docum
     out.push_back(expand(space, std::move(form), document, depth));
 }
 
+namespace
+{
+void check_type_declarations(const Node &node, const SourceText *document, bool top_level = true,
+                             bool initializer = false)
+{
+    const auto op = head(node);
+    if (op == "quote" || is_command_declaration(op)) return;
+    const bool binding = (op == "$bind" || op == ":=") && node.children.size() == 3;
+    const bool type_alias = binding && symbol(node.children[1]).starts_with("$type-") &&
+                            head(node.children[2]) == "declare-type";
+    if ((op == "declare-class" && !initializer) || (type_alias && !top_level))
+    {
+        const auto message = "class and type declarations belong at file scope";
+        if (document)
+            throw Diagnostic(message, source_trace(*document, node.offset, "expanding declarations"));
+        throw std::runtime_error(message);
+    }
+    const bool declaration = top_level && binding &&
+        symbol(node.children[1]).starts_with("$class-") && head(node.children[2]) == "declare-class";
+    for (std::size_t i = 0; i < node.children.size(); ++i)
+        check_type_declarations(node.children[i], document, false, declaration && i == 2);
+}
+}
+
 Node Lowering::expand_program(const Space &space, const Node &program, const SourceText *document)
 {
-    if (head(program) != "do") return expand(space, program, document);
-    Node expanded{Node::Type::List, program.lexeme, {program.children.front()}, program.offset};
-    for (std::size_t i = 1; i < program.children.size(); ++i)
-        expand_top(space, program.children[i], document, expanded.children);
+    const bool block = head(program) == "do";
+    Node expanded{Node::Type::List, block ? program.lexeme : std::string{},
+                  {block ? program.children.front() : Node{Node::Type::Symbol, "do", {}}}, program.offset};
+    if (block)
+        for (std::size_t i = 1; i < program.children.size(); ++i)
+            expand_top(space, program.children[i], document, expanded.children);
+    else
+        expand_top(space, program, document, expanded.children);
+    for (std::size_t i = 1; i < expanded.children.size(); ++i)
+        check_type_declarations(expanded.children[i], document);
+    if (!block && expanded.children.size() == 2) return std::move(expanded.children[1]);
     return expanded;
 }
 

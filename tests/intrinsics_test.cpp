@@ -89,6 +89,9 @@ TEST_CASE("Every fixed-arity intrinsic reports the expected argument count")
             const Node form{Node::Type::List, {}, {{Node::Type::Symbol, std::string(name), {}}}};
             CHECK_THROWS_WITH(maindo::compile_ir(form), expected.c_str());
         }
+        else if (name == "declare-class")
+            CHECK_THROWS_WITH(maindo::compile_source(source, "<arity test>"),
+                              "class and type declarations belong at file scope");
         else if (!reference_type_name(name).empty())
             CHECK_THROWS_WITH(maindo::compile_source("(" + std::string(name) + " 1 2)", "<arity test>"),
                               expected.c_str());
@@ -121,7 +124,6 @@ TEST_CASE("Intrinsic domain errors identify the offending operation or type")
         {"length", {Number{2}}, "length expects a string, list, or syntax, got number"},
         {"length", {Record{}}, "length expects a string, list, or syntax, got record"},
         {"append", {Number{2}, Number{3}}, "append expects a list"},
-        {"make-class", {String{"two words"}, List{}, List{}}, "class name must be a single symbol"},
         {"record", {Number{2}}, "expected list, got number"},
         {"record", {List{{Apply{"=", {Number{2}}}}}}, "record entry must be a pair"},
         {".", {Record{}, Symbol{"missing"}}, "record key not found"},
@@ -173,19 +175,21 @@ TEST_CASE("Compiler intrinsics reject malformed forms with a source location")
     CHECK_THROWS_WITH(maindo::compile_ir(binding), "wrong argument count for command :=");
 }
 
-TEST_CASE("Structs dispatch generics through their class and capabilities")
+TEST_CASE("Structs dispatch generics through typed and registered methods")
 {
     CHECK(maindo::eval(R"(
         combine := +
         generic measure Object -> Object
         measure-value := lambda g Generic receiver { g receiver }
-        measurable := make-class "Measurable" [] [(method-entry measure (lambda self { (check-type self Record).amount }))]
-        quantity := make-class "Quantity" [measurable] [
-            (method-entry combine (lambda self other { + (check-type (measure-value measure self) Number) (check-type other Number) }))
-        ]
-        value := struct quantity (record [amount = 40])
+        class Measurable [amount Number]
+        struct Quantity amount Number
+        method measure self Measurable { self.amount }
+        register-method (value-class (Quantity 0)) combine (lambda self Quantity other Number {
+            + (check-type (measure-value measure self) Number) other
+        })
+        value := Quantity 40
         unless (is value Record) { fail "expected a struct" }
-        assert (== (value-class value) quantity)
+        assert (== (value-class value) (class-of value))
         assert (== (class-name (class-capabilities (class-of 1)).0) "Number")
         assert (== (class-name (value-class (&+ 0))) "shared-reference")
         assert (== (class-name (value-class (&^ 0))) "unique-reference")
@@ -199,7 +203,7 @@ TEST_CASE("Structs dispatch generics through their class and capabilities")
         assert (== (send + value 2) 42)
         assert (== (send combine value 2) 42)
         assert (== value.(symbol "amount") 40)
-        assert (== value (struct quantity (record [amount = 40])))
+        assert (== value (Quantity 40))
         + 20 22
     )") == Object{Number{42}});
 }

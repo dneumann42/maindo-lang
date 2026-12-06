@@ -404,9 +404,7 @@ assert (== (record [entry]).amount 42)
                                     td { "Class declarations" }
                                     td {
                                         code { "declare-class" }
-                                        " registers a class with required generics and fields, and "
-                                        code { "make-field-class" }
-                                        " constructs an explicit class with bases and fields"
+                                        " is the internal initializer for named classes and structs"
                                     }
                                 }
                                 tr {
@@ -1226,71 +1224,24 @@ assert (== (render label 42) \"42\")
 
                     Handbook.subheading \
                         "types-and-dispatch-explicit-class-values-and-receiver-methods" \
-                        "Explicit class values and receiver methods"
+                        "Class reflection and receiver methods"
 
                     p {
-                        "Use the class constructor form "
-                        code { "class Name [bases] { fields }" }
-                        " when implementations or base classes are held in bindings. "
-                        code { "struct class-value field-record" }
-                        " creates an instance. "
-                        code { "generic \"label\" arity" }
-                        " creates a generic by naming it and giving its argument count. A receiver method "
-                        "can target the base class or the derived class. "
-                        code { "supports" }
-                        " checks whether an operation can be used on a value, and "
-                        code { "class-of" }, ", ", code { "class-name" }
-                        ", and "
-                        code { "class-capabilities" }
-                        " describe classes. The compiler checks the operand of "
                         code { "class-of" }
-                        " without evaluating it. Use "
+                        " reports the inferred class without evaluating its operand. "
                         code { "value-class" }
-                        " to inspect the class carried by a value at runtime. For a list, "
-                        code { "class-of" }
-                        " reports the inferred element class as part of the result, for example "
-                        code { "(List (| Int String))" }
-                        ". An empty list reports "
-                        code { "(List Never)" }, "."
-                    }
-
-                    Handbook.example \
-                        "base := class Reading [] { value Number }
-derived := class Adjusted [base] { offset Number }
-generic measure Object -> Object
-method measure base self { self.value }
-sample := struct derived (record [value = 40, offset = 2])
-
-assert (supports sample measure)
-assert (== (value-class sample) derived)
-assert (== (class-name derived) \"Adjusted\")
-assert (== (class-capabilities derived) [base])
-assert (== (measure sample) 40)
-
-method measure derived self { + self.value self.offset }
-echo (measure sample)
-"
-
-                    p {
-                        "Use ", code { "make-class" }
-                        " to construct a class from a label, base classes, and method entries. Each"
-                        " ", code { "method-entry" }
-                        " pairs a generic with its callable. "
+                        " reports the runtime class of a value. "
                         code { "register-method class generic callable" }
-                        " adds or replaces a receiver method."
+                        " attaches a receiver method directly to an existing class."
                     }
 
                     Handbook.example \
-                        "generic measure Object -> Object
-meter := make-class \"Meter\" [] [
-    (method-entry measure #self { (check-type self Record).value })
-]
-; Instances of classes created at run time have static type Object.
-; To dispatch to these methods, call the generic as a value.
+                        "struct Meter value Number
+generic measure Object -> Object
+sample := Meter 42
+register-method (value-class sample) measure (lambda self Meter { self.value })
 fun send operation Generic value { operation value }
-sample := struct meter (record [value = 40])
-assert (== (send measure sample) 40)
-register-method meter measure #self { + (check-type (check-type self Record).value Number) 2 }
+assert (== (class-name (class-of sample)) \"Meter\")
 assert (== (send measure sample) 42)
 "
 

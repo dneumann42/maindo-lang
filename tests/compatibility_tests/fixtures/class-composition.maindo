@@ -1,0 +1,13 @@
+struct CliParser source Number options Number
+class HasSource [source Number]
+class HasOptions [options Number]
+class ConfiguredParser (& HasSource HasOptions)
+generic parse Object -> Object
+method parse value ConfiguredParser { + value.source value.options }
+sample := CliParser 40 2
+assert (is sample ConfiguredParser)
+assert (is (record [source = 40, options = 2]) ConfiguredParser)
+assert (not (is (record [source = 40]) ConfiguredParser))
+assert (not (is (record [source = "text", options = 2]) ConfiguredParser))
+echo (class-name (value-class sample))
+echo (parse sample)

@@ -154,7 +154,7 @@ Type Checker::definition_type(const Node &form, const Node &where)
     if (!binding_form(form)) fail(where, "unknown definition");
     const auto &value = form.children[2];
     if (head(value) == "declare-generic" || head(value) == "make-generic") return generic_type;
-    if (head(value) == "declare-class" || head(value) == "make-field-class") return named("Class");
+    if (head(value) == "declare-class") return named("Class");
     if (head(value) == "declare-type") return none;
     return read_global(form);
 }

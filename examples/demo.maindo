@@ -188,29 +188,6 @@ method + reading Reading delta Number -> Reading {
 }
 assert (== (+ reading 2).amount 42)
 
-; Explicit class values provide base classes, inherited fields, and overrides.
-base-reading := class BaseReading [] { amount Number }
-adjusted-reading := class AdjustedReading [base-reading] { offset Number }
-generic measure Object -> Object
-method measure base-reading self { self.amount }
-method measure adjusted-reading self { + self.amount self.offset }
-basic := struct base-reading (record [amount = 40])
-adjusted := struct adjusted-reading (record [amount = 40, offset = 2])
-assert (== (measure basic) 40)
-assert (== (measure adjusted) 42)
-assert (== (value-class adjusted) adjusted-reading)
-assert (== (class-capabilities adjusted-reading) [base-reading])
-inherited-reading := class InheritedReading [base-reading] {}
-inherited := struct inherited-reading (record [amount = 42])
-assert (== (measure inherited) 42)
-
-dynamic-class := make-class "DynamicReading" [] [(method-entry measure #self { 40 })]
-dynamic-reading := struct dynamic-class (record [])
-fun send operation Generic argument { operation argument }
-assert (== (send measure dynamic-reading) 40)
-register-method dynamic-class measure #self { 42 }
-assert (== (send measure dynamic-reading) 42)
-
 echo "7. Iterators and program arguments"
 
 ; An iterator is a callable that returns nothing at exhaustion.

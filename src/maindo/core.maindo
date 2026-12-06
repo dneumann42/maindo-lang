@@ -1,7 +1,3 @@
-fun method-entry operation Generic implementation Callable -> List {
-    [operation implementation]
-}
-
 ; The statements of a { } block: everything after its do head.
 fun block-forms block -> List {
     forms := []
@@ -37,8 +33,7 @@ command generic forms... {
     )
 }
 
-; struct and class declare a named type at file scope, or build a value
-; from a class and record when the program runs.
+; struct declares a named type, or builds a value from a class and record.
 command struct forms... {
     declarations := struct-declarations forms
     when (== declarations nothing) {
@@ -51,20 +46,7 @@ command class forms... {
     when (and (== (length forms) 2) (type-node forms.1)) {
         ^ `{ ~@(class-alias-declarations forms) }
     }
-    declarations := class-declarations forms
-    when (not (== declarations nothing)) { ^ `{ ~@declarations } }
-    fields := []
-    index  := 1
-    while (< index (length forms.2)) {
-        fields @= append (move fields) \
-            `(maindo.Core.field-specification '~(forms.2.(index)))
-        index @= number-add index 1
-    }
-    `(
-        maindo.Core.make-field-class ~(syntax-symbol-name forms.0) ~(forms.1) [
-            ~@fields
-        ]
-    )
+    `{ ~@(class-declarations forms) }
 }
 
 command method forms... {
@@ -396,7 +378,9 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     declared := forms.0
     when (
         and (not constructor) (== (length forms) 3) (syntax-head forms.2 "do")
-    ) { ^ nothing }
+    ) {
+        fail "class expects bracketed fields or a named type expression such as (& First Second)"
+    }
     when (and constructor (not (type-node declared))) {
         unless (== (length forms) 2) {
             fail "struct expects a class and record"

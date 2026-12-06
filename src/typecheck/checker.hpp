@@ -197,7 +197,6 @@ private:
     std::map<std::pair<std::size_t, std::string>, Global> globals;
     std::map<std::string, const Node *, std::less<>> global_types;
     std::map<std::string, const Node *, std::less<>> global_classes;
-    std::map<std::string, const Node *, std::less<>> field_classes;
     mutable std::map<const Node *, StaticGeneric> generics;
     mutable std::map<const Node *, ClassRef> classes;
     std::map<const Node *, std::vector<Parameter>> parameter_cache;
@@ -267,7 +266,6 @@ private:
                             const std::map<std::string, const Node *, std::less<>> &fallback) const;
     const Type *named_type(std::string_view name) const override;
     ClassRef declared_class(std::string_view name) const override;
-    ClassRef nominal_class(std::string_view name) const override;
     bool closure_subtype(const Type &actual, const Type &expected) const override;
     ClassRef static_class(const Node &binding) const;
     StaticGeneric *generic(const Node &callee) const;
