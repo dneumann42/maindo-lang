@@ -1602,6 +1602,65 @@ print \"Ready\"
     )
 
     (
+        Handbook.chapter "saving-and-restoring-values" "Saving and restoring values" (
+            Html.fragment {
+                p {
+                    "The bundled "
+                    code { "maindo.Pickle" }
+                    " module saves any value to disk and loads it back: numbers, text, lists, "
+                    "records, symbols, references, cyclic graphs, and functions. The format "
+                    "stores homogeneous lists as raw byte runs and large strings in their own "
+                    "sections, so big buffers load quickly and a program can query one section "
+                    "with "
+                    code { "pickle.open" }
+                    ", "
+                    code { "pickle.describe" }
+                    ", "
+                    code { "pickle.fetch" }
+                    ", or "
+                    code { "pickle.slice" }
+                    " without decoding the whole document."
+                }
+
+                p {
+                    "Functions carry their source and their captured values, and nothing else. "
+                    "Loading evaluates that source inside the running program with the decoded "
+                    "captures bound as its free variables, so a saved closure comes back as a "
+                    "freshly compiled native function. Module definitions save by name and "
+                    "reload as the program's own live values. Pass extra "
+                    code { ":named"}
+                    " records when a value holds a host-bound function."
+                }
+
+                Handbook.example \
+                    "use maindo.Pickle as pickle
+greet := #name String { concat-text [\"hello \" name] }
+assert (pickle.save (record [say = greet]) \"/tmp/greeting.mdo\")
+saved := check-type (pickle.load \"/tmp/greeting.mdo\") Record
+say := check-type saved.say (String -> Object)
+assert (== (say \"world\") \"hello world\")
+"
+
+                Handbook.example \
+                    "use maindo.Pickle as pickle
+scores := []
+index := 0
+while (< index 1000) {
+    scores @= append (move scores) index
+    index += 1
+}
+assert (pickle.save scores \"/tmp/scores.mdo\")
+handle := pickle.open \"/tmp/scores.mdo\"
+report := pickle.describe handle
+window := check-type (pickle.slice handle 2 100 10) List
+assert (== window [100 101 102 103 104 105 106 107 108 109])
+assert (pickle.close handle)
+"
+            }
+        )
+    )
+
+    (
         Handbook.chapter "modules-and-libraries" "Modules and libraries" (
             Html.fragment {
                 p {

@@ -379,7 +379,8 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     when (
         and (not constructor) (== (length forms) 3) (syntax-head forms.2 "do")
     ) {
-        fail "class expects bracketed fields or a named type expression such as (& First Second)"
+        fail \
+            "class expects bracketed fields or a named type expression such as (& First Second)"
     }
     when (and constructor (not (type-node declared))) {
         unless (== (length forms) 2) {

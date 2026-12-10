@@ -7,6 +7,7 @@
 #include "eval_internal.hpp"
 #include "primitives.hpp"
 #include "runtime/http_repl.hpp"
+#include "runtime/persist.hpp"
 #include "reader.hpp"
 #include "utf8.hpp"
 
@@ -395,7 +396,15 @@ namespace
     X(FfiStoreInt32, "ffi-store-i32", 2, "Number Number -> Nothing") \
     X(RoundedRectangleMesh, "$rounded-rectangle-mesh", 3, "Number (List Number) (List Number) -> Int") \
     X(SliceNativeText, "$slice-native-text", 3, "Object Object Object -> (| NativeString Nothing)") \
-    X(SplitNativeLines, "$split-native-lines", 2, "Object Object -> (| (List String) Nothing)")
+    X(SplitNativeLines, "$split-native-lines", 2, "Object Object -> (| (List String) Nothing)") \
+    X(PickleEncode, "pickle-encode", 2, "Object (| Record Nothing) -> String") \
+    X(PickleDecode, "pickle-decode", 2, "String (| Record Nothing) -> Object") \
+    X(PickleSave, "pickle-save", 3, "Object String (| Record Nothing) -> Boolean") \
+    X(PickleLoad, "pickle-load", 2, "String (| Record Nothing) -> Object") \
+    X(PickleOpen, "pickle-open", 1, "String -> Int") \
+    X(PickleDescribe, "pickle-describe", 1, "Int -> Record") \
+    X(PickleFetch, "pickle-fetch", 3, "Int Int (| Record Nothing) -> Object") \
+    X(PickleClose, "pickle-close", 1, "Int -> Boolean")
 
 enum class Opcode : std::uint32_t
 {
@@ -1815,6 +1824,41 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::FfiErrno:
         return Int{ffi_errno()};
+    case Opcode::PickleEncode:
+        return String{maindo::persist::encode(args[0], args[1])};
+    case Opcode::PickleDecode:
+    {
+        const auto &text = string_bytes(args[0]);
+        return maindo::persist::decode(text, args[1]);
+    }
+    case Opcode::PickleSave:
+    {
+        maindo::persist::save(args[0], string_bytes(args[1]), args[2]);
+        return Boolean{true};
+    }
+    case Opcode::PickleLoad:
+        return maindo::persist::load(string_bytes(args[0]), args[1]);
+    case Opcode::PickleOpen:
+        return Int{maindo::persist::open(string_bytes(args[0]))};
+    case Opcode::PickleDescribe:
+    {
+        const auto *handle = args[0].get_if<Int>();
+        if (!handle) throw std::runtime_error("pickle-describe expects a handle");
+        return maindo::persist::describe(handle->value);
+    }
+    case Opcode::PickleFetch:
+    {
+        const auto *handle = args[0].get_if<Int>();
+        const auto *section = args[1].get_if<Int>();
+        if (!handle || !section) throw std::runtime_error("pickle-fetch expects a handle and a section id");
+        return maindo::persist::fetch(handle->value, section->value, args[2]);
+    }
+    case Opcode::PickleClose:
+    {
+        const auto *handle = args[0].get_if<Int>();
+        if (!handle) throw std::runtime_error("pickle-close expects a handle");
+        return Boolean{maindo::persist::close(handle->value)};
+    }
     case Opcode::RetiredFieldSpecification:
     case Opcode::RetiredMakeClass:
     case Opcode::RetiredMakeFieldClass:

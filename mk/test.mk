@@ -19,6 +19,8 @@ test: $(TEST_TARGET) $(TARGET) $(COMMANDS_DIR)/.ready
 	python3 tests/repl_reload_test.py "$(abspath $(TARGET))"
 	./$(TARGET) -r tests/layout.maindo
 	./$(TARGET) -r tests/ui.maindo
+	./$(TARGET) -r tests/pickle_save.maindo
+	./$(TARGET) -r tests/pickle_load.maindo
 
 $(TEST_TARGET): $(TEST_LINK_OBJECTS) tests $(BUILD_FILES)
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$@" $(TEST_LINK_OBJECTS) $(TOOLCHAIN_LIBS) $(LDLIBS)
