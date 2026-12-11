@@ -72,6 +72,14 @@ std::string_view reload_registration_owner();
 void record_reload_removal(std::function<void()> remove);
 bool reload_transaction_active();
 std::recursive_mutex &method_mutation_mutex();
+
+// What a program compiled on this thread restores. Restored code was checked
+// by the program that wrote it, and is not checked again: its environment
+// knows only the runtime types of the values the code reads. A module's
+// restored names hold any value, as module values may change shape; an
+// eval environment's keep the types eval gives them.
+enum class Restoring : std::uint8_t { Nothing, Module, Environment };
+extern thread_local Restoring restoring;
 void record_reload_undo(std::function<void()> undo);
 
 // Keeps a program state active while the compiler runs compiled commands.

@@ -1,134 +1,43 @@
-; Pickle saves and restores Maindo values as binary documents, the way
-; Python pickles objects, but it reads and writes the whole value graph in
-; one pass: shared structure and cycles survive, lists of numbers, booleans,
-; characters, and text are stored as raw byte runs, large strings live in
-; their own seekable sections, and the footer directory lets (fetch handle
-; id) load one section without materializing the rest.
+; Pickle saves Maindo values to binary documents and loads them back: shared
+; structure and cycles, references, environments, classes, generics, and
+; functions with their code. Lists of numbers, booleans, characters, and text
+; are stored as raw runs and large strings as blobs, which open, describe,
+; fetch, and slice read one section at a time.
 ;
-; Functions are the interesting part. Every Maindo closure carries its
-; source and its captured values, so a saved function reloads as a freshly
-; compiled closure: eval rebuilds it inside the running program, with the
-; decoded captures bound as its free variables. Module functions and
-; host-bound functions save by name and reload as the program's live
-; values. Pass records of qualified names as the named argument when a value
-; holds a host-bound function; the built-in modules are named by default.
+; Loading a document compiles the code it holds, so a program that loads
+; functions needs eval, and a document runs whatever code it contains: load
+; only documents you trust.
 ;
-; Restoring a closure evaluates its source, so a program that uses this
-; module needs the evaluator: binaries built with --no-eval cannot compile
-; it. Default --build and --run include evaluation.
+; The standard library is saved by name. For any other value that has no
+; code of its own, such as a host function, pass a record naming it in
+; named, both when saving and when loading.
 
-export [
-    save load to-bytes from-bytes
-    open describe fetch slice close named-for placeholder-restore
-]
+export [save load to-bytes from-bytes open describe fetch slice close]
 
-; The default named record: the built-in modules, under their full dotted
-; names, so values equal to their functions save by name. Built on demand:
-; asking for a module's value initializes that module.
-fun named-modules {
-    record (list
-        (pair (symbol "maindo.Core") maindo.Core) \
-            (pair (symbol "maindo.Text") maindo.Text) \
-            (pair (symbol "maindo.Io") maindo.Io) \
-            (pair (symbol "maindo.Os") maindo.Os) \
-            (pair (symbol "maindo.Iterators") maindo.Iterators) \
-            (pair (symbol "maindo.Tostring") maindo.Tostring) \
-            (pair (symbol "maindo.Types") maindo.Types) \
-            (pair (symbol "maindo.Control") maindo.Control) \
-            (pair (symbol "maindo.Errors") maindo.Errors) \
-            (pair (symbol "maindo.Matching") maindo.Matching))
+fun options named (| Record (List Record) Nothing) {
+    if (== named nothing) { nothing } else { record [named = named] }
 }
 
-; The named record a save uses: extras first, so a caller's own names win,
-; then the built-in modules.
-fun named-for named {
-    if (== named nothing) { [(named-modules)] } else {
-        if (is named List) { append named (named-modules) } \
-            else [named (named-modules)]
-    }
-}
-
-; Rebuild one placeholder record from a pickle document inside this program.
-; Every placeholder carries the full field schema; each branch narrows the
-; fields it consumes.
-fun placeholder-restore recipe Record -> Object {
-    kind := recipe.kind
-    if (== kind "closure") {
-        ; Bind the captures under their original names, then eval the
-        ; function's own source: the compiler compiles it fresh, native.
-        expression := check-type recipe.expression String
-        names := check-type recipe.parameters (List String)
-        values := check-type recipe.captures (List Object)
-        scope := (make-environment)
-        index := 0
-        while (< index (length names)) {
-            spelling := names.(index)
-            spot := find-text spelling " "
-            name := spelling
-            unless (== spot nothing) { name @= slice-text spelling 0 spot }
-            environment-define scope name values.(index)
-            index += 1
-        }
-        ^ eval expression scope
-    }
-    if (== kind "name") {
-        ; A module, a module function, or a class named at save time.
-        name := check-type recipe.name String
-        ^ try (eval name) catch problem {
-            fail (concat-text ["pickle: this program does not define " name])
-        }
-    }
-    if (== kind "generic") {
-        name := check-type recipe.name String
-        arity := check-type recipe.arity Int
-        result := recipe.result
-        parameters := check-type recipe.parameters (List Type)
-        methods := check-type recipe.methods (List Object)
-        dispatch := if (== result nothing) {
-            make-generic name arity
-        } else {
-            maindo.Core.declare-generic name parameters result
-        }
-        index := 0
-        while (< index (length methods)) {
-            entry := check-type methods.(index) (List Object)
-            register-typed-method dispatch entry.0 entry.1
-            index += 1
-        }
-        ^ dispatch
-    }
-    fail (concat-text ["pickle: unknown entry kind " (to-text kind)])
-}
-
-; Options holding this module's reconstruction hook and named modules.
-fun settings named {
-    record (list
-        (pair (symbol "named") (named-for named)) \
-        (pair (symbol "reconstruct") placeholder-restore))
-}
-
-; save writes value, closures included, to path as a binary document.
-; named adds records of qualified names for host functions to save by.
+; save writes value to path.
 fun save value Object path String \
     (named (| Record (List Record) Nothing) = nothing) -> Boolean {
-        pickle-save value path (settings named)
+        pickle-save value path (options named)
     }
 
-; load reads a document written by save. Closures compile again through
-; this program's eval, so the code they captured is rebuilt faithfully.
+; load reads a document that save wrote.
 fun load path String \
     (named (| Record (List Record) Nothing) = nothing) -> Object {
-        pickle-load path (settings named)
+        pickle-load path (options named)
     }
 
 fun to-bytes value Object \
     (named (| Record (List Record) Nothing) = nothing) -> String {
-        pickle-encode value (settings named)
+        pickle-encode value (options named)
     }
 
 fun from-bytes bytes String \
     (named (| Record (List Record) Nothing) = nothing) -> Object {
-        pickle-decode bytes (settings named)
+        pickle-decode bytes (options named)
     }
 
 ; open keeps a document ready for section-by-section queries.
@@ -140,15 +49,14 @@ fun describe handle Int -> Record { pickle-describe handle }
 
 ; fetch materializes one section: the tree (id 1) in full, a run as its
 ; list, and a blob as its string.
-fun fetch handle Int section Int -> Object {
-    pickle-fetch handle section (settings nothing)
-}
+fun fetch handle Int section Int \
+    (named (| Record (List Record) Nothing) = nothing) -> Object {
+        pickle-fetch handle section (options named)
+    }
 
-; slice loads a window of a run or blob section without decoding the rest:
-; start is the first element (or byte), count how many to take.
+; slice reads count items of a run, or count bytes of a blob, from start.
 fun slice handle Int section Int start Int count Int -> Object {
-    pickle-fetch handle section (record (list
-        (pair (symbol "start") start) (pair (symbol "count") count)))
+    pickle-fetch handle section (record [start = start, count = count])
 }
 
 fun close handle Int -> Boolean { pickle-close handle }

@@ -447,7 +447,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
                 return constant(code, Char{rune.value});
         if (op == "class-of")
         {
-            check(!compile_time, "class-of requires a checked expression");
+            check(!compile_time && restoring == Restoring::Nothing, "class-of requires a checked expression");
             const auto inferred = inferred_types.find(&p[1]);
             const auto type = inferred == inferred_types.end() ? Type{"Never", {}} : inferred->second;
             if (type.subclass.empty())

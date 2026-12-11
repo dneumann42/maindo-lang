@@ -88,8 +88,14 @@ Value Lowering::entry_value(Code &code, const Scope &scope, const Entry &entry)
     lambda.children.erase(lambda.children.begin() + 1);
     lambda.children.front().lexeme = "lambda";
     const auto procedure = live(entry) ? live_trampoline(entry).address() : entry.function->address();
-    return runtime(code, "md_closure", {procedure, null(),
-        constant(code, procedure_signature(*entry.definition, *entry.form)), closure_source(code, lambda), null()});
+    Scope owner;
+    owner.space = entry.space;
+    owner.defining_environment = entry.definition->defining_environment;
+    if (staged_declarations && entry.definition->document == eval_document)
+        if (const auto found = staged_declarations->find(entry.name); found != staged_declarations->end())
+            owner.defining_environment = found->second.native_id;
+    return make_closure(code, owner, lambda, procedure, null(), procedure_signature(*entry.definition, *entry.form),
+                        {}, entry.name, null());
 }
 
 Value Lowering::module_value(Code &code, const Scope &scope, const Space &space)
@@ -101,7 +107,7 @@ Value Lowering::module_value(Code &code, const Scope &scope, const Space &space)
         effect(code, "md_push", {args, constant(code, Symbol{name})});
         effect(code, "md_push", {args, entry_value(code, scope, *entry)});
     }
-    return runtime(code, "md_namespace", {args});
+    return runtime(code, "md_namespace", {args, literal_bytes(space.storage_key), size(space.storage_key.size())});
 }
 
 Value Lowering::library_value(Code &code, const Scope &scope, std::string_view name)
@@ -113,7 +119,7 @@ Value Lowering::library_value(Code &code, const Scope &scope, std::string_view n
         effect(code, "md_push", {args, constant(code, Symbol{space.source->name})});
         effect(code, "md_push", {args, module_value(code, scope, space)});
     }
-    return runtime(code, "md_namespace", {args});
+    return runtime(code, "md_namespace", {args, literal_bytes(""), size(0)});
 }
 }
 

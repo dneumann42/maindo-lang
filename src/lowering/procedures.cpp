@@ -231,11 +231,105 @@ Type Lowering::procedure_signature(const Definition &definition, const Node &for
     return signature;
 }
 
-Value Lowering::closure_source(Code &code, const Node &lambda, const std::vector<std::string> &parameters)
+List Lowering::code_globals(const Scope &scope, const Node &lambda) const
 {
-    List metadata{{String{syntax_text(lambda, true)}}};
-    for (const auto &parameter : parameters) metadata.items.emplace_back(String{parameter});
-    return constant(code, metadata);
+    List globals;
+    std::set<std::string, std::less<>> seen;
+    const auto add = [&](std::string_view spelling, CallableGlobal::Kind kind, const std::string &module,
+                         const std::string &name) {
+        globals.items.emplace_back(List{{String{std::string(spelling)}, Int{static_cast<std::int64_t>(kind)},
+                                         String{module}, String{name}}});
+    };
+    // A name the clean eval scope resolves the same way needs no binding.
+    const auto consider = [&](std::string_view name) -> bool {
+        if (name.empty() || scope.slots.contains(name) || !seen.insert(std::string(name)).second) return false;
+        if (const auto *entry = resolve(scope, name))
+        {
+            // Eval definitions belong to their environment, which is saved whole.
+            if (entry->is_command() || entry->overlay || entry->native_id) return true;
+            if (const auto found = base->exports.find(name); found != base->exports.end() && found->second == entry)
+                return true;
+            add(name, entry->is_value() ? CallableGlobal::Kind::Value : CallableGlobal::Kind::Function,
+                entry->space->storage_key, entry->name);
+            return true;
+        }
+        if (!scope.space || scope.space->foreign.contains(name)) return false;
+        const Space *module = nullptr;
+        try { module = module_ref(scope, Node{Node::Type::Symbol, std::string(name), {}}); }
+        catch (const std::exception &) {}
+        if (!module || module->storage_key.empty()) return false;
+        add(name, CallableGlobal::Kind::Module, module->storage_key, {});
+        return true;
+    };
+    const auto consider_type = [&](const auto &self, const Type &type) -> void {
+        for (const auto &prefix : {"", "$class-", "$type-"})
+            consider(std::string(prefix) + type.name);
+        for (const auto &argument : type.subclass) self(self, argument);
+    };
+    const auto walk = [&](const auto &self, const Node &node) -> void {
+        if (node.annotation) consider_type(consider_type, *node.annotation);
+        if (node.type == Node::Type::Symbol)
+        {
+            consider(node.lexeme.ends_with("...") ? std::string_view(node.lexeme).substr(0, node.lexeme.size() - 3)
+                                                 : std::string_view(node.lexeme));
+            return;
+        }
+        if (node.type != Node::Type::List) return;
+        if (head(node) == "quote") return;
+        if (head(node) == "." && node.children.size() == 3)
+        {
+            self(self, node.children[1]);
+            if (node.children[2].type == Node::Type::List) self(self, node.children[2]);
+            return;
+        }
+        for (const auto &child : node.children) self(self, child);
+    };
+    walk(walk, lambda);
+    return globals;
+}
+
+std::string Lowering::code_metadata(const Scope &scope, const Node &lambda,
+                                    const std::vector<std::string> &parameters, std::string_view name) const
+{
+    List captured;
+    for (const auto &parameter : parameters) captured.items.emplace_back(String{parameter});
+    const List metadata{{String{syntax_text(lambda, true)}, std::move(captured),
+                         String{scope.space ? scope.space->storage_key : std::string{}}, String{std::string(name)},
+                         code_globals(scope, lambda)}};
+    std::ostringstream out;
+    encode(out, metadata);
+    return out.str();
+}
+
+Value Lowering::make_closure(Code &code, const Scope &scope, const Node &lambda, Value procedure, Value captures,
+                             Type signature, const std::vector<std::string> &parameters, std::string_view name,
+                             Value native_int)
+{
+    const auto metadata = code_metadata(scope, lambda, parameters, name);
+    return runtime(code, "md_closure", {procedure, captures, constant(code, signature), literal_bytes(metadata),
+                                        size(metadata.size()), native_int, size(scope.defining_environment)});
+}
+
+void Lowering::register_module_code(Code &code, const Space &space)
+{
+    if (space.storage_key.empty()) return;
+    List table;
+    Scope scope;
+    scope.space = &space;
+    for (const auto &[name, entry] : space.entries)
+    {
+        if (!entry.definition || entry.is_command() || entry.overlay || head(*entry.form) != "fun") continue;
+        auto lambda = *entry.form;
+        lambda.children.erase(lambda.children.begin() + 1);
+        lambda.children.front().lexeme = "lambda";
+        table.items.emplace_back(List{{String{name}, String{code_metadata(scope, lambda, {}, name)}}});
+    }
+    if (table.items.empty()) return;
+    std::ostringstream out;
+    encode(out, table);
+    const auto text = out.str();
+    effect(code, "md_register_module_code", {literal_bytes(space.storage_key), size(space.storage_key.size()),
+                                             literal_bytes(text), size(text.size())});
 }
 
 Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
@@ -291,7 +385,7 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
         parameters.push_back(annotation == scope.annotations.end() ? name :
                              name + " " + type_text(annotation->second));
     }
-    return runtime(code, "md_closure", {function.address(), captures,
-        constant(code, procedure_signature(definition, lambda)), closure_source(code, lambda, parameters), native_int});
+    return make_closure(code, scope, lambda, function.address(), captures, procedure_signature(definition, lambda),
+                        parameters, {}, native_int);
 }
 }

@@ -1608,7 +1608,8 @@ print \"Ready\"
                     "The bundled "
                     code { "maindo.Pickle" }
                     " module saves any value to disk and loads it back: numbers, text, lists, "
-                    "records, symbols, references, cyclic graphs, and functions. The format "
+                    "records, symbols, references, cyclic graphs, environments, classes, "
+                    "generics, and functions. The format "
                     "stores homogeneous lists as raw byte runs and large strings in their own "
                     "sections, so big buffers load quickly and a program can query one section "
                     "with "
@@ -1623,13 +1624,21 @@ print \"Ready\"
                 }
 
                 p {
-                    "Functions carry their source and their captured values, and nothing else. "
-                    "Loading evaluates that source inside the running program with the decoded "
-                    "captures bound as its free variables, so a saved closure comes back as a "
-                    "freshly compiled native function. Module definitions save by name and "
-                    "reload as the program's own live values. Pass extra "
-                    code { ":named"}
-                    " records when a value holds a host-bound function."
+                    "A saved function carries its code, its captured values, and the module "
+                    "values and functions its code reads, so it works in a program that never "
+                    "loaded its module. Loading compiles the code of each module once, natively: "
+                    "restored functions call each other directly and share the module values "
+                    "they read, and a closure's captures keep their types. The standard library "
+                    "is saved by name and resolves to the loading program's own. A value with no "
+                    "code of its own, such as a host function, needs a name: pass a record of "
+                    "names as "
+                    code { "named" }
+                    " both when saving and when loading. Borrowed references point into a "
+                    "running function and cannot be saved."
+                }
+
+                p {
+                    "Loading a document runs the code it holds. Load only documents you trust."
                 }
 
                 Handbook.example \

@@ -44,7 +44,7 @@ bool native_widget_measure(const Object &value)
     const auto &source = methods.front().implementation.source;
     // The implicit widget measurer is equivalent to this forwarding method.
     return source && !source->captures &&
-        source->expression == "(lambda callback (Number -> Extent) width Number -> Extent {(callback width)})";
+        source->code->expression == "(lambda callback (Number -> Extent) width Number -> Extent {(callback width)})";
 }
 
 bool native_layout_math()

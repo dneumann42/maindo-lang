@@ -162,11 +162,35 @@ struct WeakRef
     }
 };
 
-struct CallableSource
+// A module-level name that a function's code reads, as the compiler resolved
+// it: a value slot, a function, or a module namespace.
+struct CallableGlobal
+{
+    enum class Kind : std::uint8_t { Value, Function, Module };
+    std::string spelling;
+    Kind kind;
+    std::string module;
+    std::string name;
+};
+
+// The code of a function, shared by every closure made from the same site.
+struct CallableCode
 {
     std::string expression;
+    // The captured variables, each as its name and, when known, its type.
     std::vector<std::string> parameters;
+    std::string module;
+    // The name of a module or eval function; empty for a lambda.
+    std::string name;
+    std::vector<CallableGlobal> globals;
+};
+
+struct CallableSource
+{
+    std::shared_ptr<const CallableCode> code;
     std::shared_ptr<const Object> captures;
+    // The eval environment whose bindings the code reads, if any.
+    std::shared_ptr<Environment> environment;
 };
 
 using NativeProcedure = void *(*)(void *, void *);
@@ -492,6 +516,8 @@ struct Record
 {
     std::unordered_map<Object, Object, RecordKeyHash, RecordKeyEqual> values;
     bool namespace_record = false;
+    // The key of the module a namespace record exports, such as maindo:Os.
+    std::string module{};
 
     bool operator==(const Record &) const = default;
 };

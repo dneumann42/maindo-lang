@@ -58,6 +58,9 @@ bool supports_generic(const Object &value, const GenericRef &generic);
 void declare_named_type(const Type &name, const Type &definition);
 const Type *named_type(std::string_view name);
 ClassRef declare_class(const ClassRef &klass);
+std::shared_ptr<const CallableCode> decode_callable_code(std::string_view bytes);
+// The code of a function its module registered when it initialized, or null.
+std::shared_ptr<const CallableCode> module_function_code(std::string_view module, std::string_view name);
 ClassRef declared_class(std::string_view name);
 // Whether name is a built-in type name.
 bool builtin_type(std::string_view name);
@@ -363,12 +366,13 @@ inline std::string display(const Object &value)
     if (auto *callable = value.get_if<Callable>(); callable && callable->source)
     {
         const auto &source = *callable->source;
-        if (!source.captures) return source.expression;
+        const auto &code = *source.code;
+        if (!source.captures) return code.expression;
         const auto &values = source.captures->get_if<List>()->items;
         std::string text = "((lambda";
-        for (const auto &parameter : source.parameters)
+        for (const auto &parameter : code.parameters)
             text += " " + parameter;
-        text += " { " + source.expression + " })";
+        text += " { " + code.expression + " })";
         for (const auto &capture : values)
             text += " " + display(capture);
         return text + ')';

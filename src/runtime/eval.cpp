@@ -80,6 +80,15 @@ struct EvalFrame
 thread_local std::vector<EvalFrame> eval_environments;
 }
 
+thread_local maindo::Restoring maindo::restoring = maindo::Restoring::Nothing;
+
+std::shared_ptr<Environment> maindo::runtime_detail::defining_environment(std::uint64_t id)
+{
+    if (const auto found = modules->eval_functions.find(id); found != modules->eval_functions.end())
+        return found->second.environment;
+    return eval_environments.empty() ? nullptr : eval_environments.back().environment;
+}
+
 void push_eval_environment(std::shared_ptr<Environment> scope)
 {
     eval_environments.push_back({std::move(scope), {}});

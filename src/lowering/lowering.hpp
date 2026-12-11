@@ -232,6 +232,9 @@ private:
     // built-in ones, before any code is emitted.
     void inspect_exports(const Space &active, List &exports);
 
+    // The types of the names an eval environment supplies, as its values have them.
+    void record_environment_types(const Bindings *environment);
+
     void check_program(const Space &active, const Node *overlay, const Bindings &bindings,
                        const SourceText *overlay_source, const Bindings *environment,
                        std::span<const Node *const> definitions = {}, std::vector<std::string> *types = nullptr);
@@ -465,7 +468,23 @@ private:
     // type checker found for an undeclared one.
     Type procedure_signature(const Definition &definition, const Node &form);
 
-    Value closure_source(Code &code, const Node &lambda, const std::vector<std::string> &parameters = {});
+    // The module-level names a function's code reads, as CallableGlobal
+    // entries: the names the clean eval scope would resolve differently.
+    List code_globals(const Scope &scope, const Node &lambda) const;
+
+    // The encoded CallableCode of a lambda in scope: its source, captured
+    // variables, module, name, and globals.
+    std::string code_metadata(const Scope &scope, const Node &lambda, const std::vector<std::string> &parameters,
+                              std::string_view name) const;
+
+    // Calls md_closure for a procedure made from lambda.
+    Value make_closure(Code &code, const Scope &scope, const Node &lambda, Value procedure, Value captures,
+                       Type signature, const std::vector<std::string> &parameters, std::string_view name,
+                       Value native_int);
+
+    // Registers the code of every function in space, so a saved value can
+    // carry the functions its code calls.
+    void register_module_code(Code &code, const Space &space);
 
     static bool generic_entry(const Entry &entry);
     std::optional<GenericBinding> generic_binding(const Scope &scope, const Node &callee,

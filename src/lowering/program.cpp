@@ -38,6 +38,7 @@ void Lowering::program_body(Function &function, const Space &space, const Node &
                 ensure(code, scope, candidate);
     // Publish definitions before the dependencies run, which may call back.
     if (module_body) define_live_functions(code, space);
+    if (module_body && !compile_time) register_module_code(code, space);
     // An eval or in-module overlay publishes the functions it defines.
     if (&program == eval_overlay)
     {

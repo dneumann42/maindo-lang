@@ -85,11 +85,19 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
     std::unordered_set<const char *> initialized_fast;
     std::unordered_map<const char *, Box *> globals_fast;
     std::unordered_map<ConstantKey, Object, ConstantHash> constants;
+    std::unordered_map<ConstantKey, std::shared_ptr<const CallableCode>, ConstantHash> callable_code;
+    // Each initialized module's encoded function table, decoded on first use.
+    std::map<std::string, std::string, std::less<>> module_code;
+    std::map<std::string, std::map<std::string, std::shared_ptr<const CallableCode>, std::less<>>, std::less<>>
+        module_functions;
     std::uint64_t seen_image_releases = 0;
     std::unique_ptr<HttpRepl> http_repl;
 };
 
 extern thread_local ModuleState *modules;
+
+// The environment an eval function with this id reads its bindings from.
+std::shared_ptr<Environment> defining_environment(std::uint64_t id);
 
 // Counts generated images whose code has been unmapped, in any program.
 extern std::atomic<std::uint64_t> released_images;

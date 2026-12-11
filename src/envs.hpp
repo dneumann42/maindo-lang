@@ -50,6 +50,20 @@ struct Environment
         declarations = std::make_shared<const Declarations>();
     }
 
+    std::shared_ptr<Environment> parent_environment() const
+    {
+        std::shared_lock lock(mutex);
+        return parent;
+    }
+
+    // Only for an environment no other code can see yet, such as one a
+    // pickle is restoring.
+    void restore_parent(std::shared_ptr<Environment> next)
+    {
+        std::unique_lock lock(mutex);
+        parent = std::move(next);
+    }
+
     std::optional<Object> find(const Object &key) const
     {
         std::shared_lock lock(mutex);
@@ -91,7 +105,7 @@ private:
         return parent && parent->assign_existing(key, value);
     }
 
-    const std::shared_ptr<Environment> parent;
+    std::shared_ptr<Environment> parent;
     mutable std::shared_mutex mutex;
     std::unordered_map<Object, Object> env;
     std::optional<decltype(env)> initial_repl_bindings;

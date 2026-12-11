@@ -35,12 +35,13 @@ extern "C" void md_push_named(Box *args, const char *name, std::uint64_t length,
     args->value.push_list(Apply{std::string(named_marker), {Symbol{std::string(name, length)}, take(value)}});
 }
 extern "C" void md_push_item(Box *list, Box *value) { list->value.push_item(take(value)); }
-extern "C" Box *md_namespace(Box *args)
+extern "C" Box *md_namespace(Box *args, const char *module, std::uint64_t length)
 {
     auto values = take(args);
     auto &items = values.edit_list();
     Record record;
     record.namespace_record = true;
+    record.module.assign(module, length);
     for (std::size_t i = 0; i < items.size(); i += 2)
         record.values.emplace(std::move(items[i]), std::move(items[i + 1]));
     return box(std::move(record));

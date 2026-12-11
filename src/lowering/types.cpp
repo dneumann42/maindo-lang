@@ -147,6 +147,14 @@ void Lowering::inspect_exports(const Space &active, List &exports)
         exports.items.emplace_back(List{{String{name}, String{std::move(type)}}});
 }
 
+void Lowering::record_environment_types(const Bindings *environment)
+{
+    if (environment)
+        for (const auto &[name, slot] : *environment)
+            environment_types.emplace(name, restoring == Restoring::Module ? Type{"Object", {}}
+                                                                           : binding_type(slot, native_emission != nullptr));
+}
+
 void Lowering::check_program(const Space &active, const Node *overlay, const Bindings &bindings,
                              const SourceText *overlay_source, const Bindings *environment,
                              std::span<const Node *const> definitions, std::vector<std::string> *types)
@@ -210,9 +218,7 @@ void Lowering::check_program(const Space &active, const Node *overlay, const Bin
     TypeModule entry{overlay ? overlay : &active.program, overlay ? overlay_source : &active.source->source,
                      resolver(active)};
     // Names an explicit environment supplies belong to no other code.
-    if (environment)
-        for (const auto &[name, slot] : *environment)
-            environment_types.emplace(name, binding_type(slot, native_emission != nullptr));
+    record_environment_types(environment);
     for (const auto &[name, slot] : bindings)
         entry.bindings.push_back({name, binding_type(slot, native_emission != nullptr),
             !environment || std::ranges::find(*environment, std::pair{name, slot}) == environment->end()});

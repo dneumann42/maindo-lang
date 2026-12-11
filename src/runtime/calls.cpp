@@ -7,6 +7,7 @@
 #include <deque>
 #include <mutex>
 #include <optional>
+#include <sstream>
 
 using namespace maindo;
 using namespace maindo::runtime_detail;
@@ -54,19 +55,69 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
     operands.boxes.front() = nullptr;
     return first;
 }
-extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signature, Box *source,
-                           void *native_int)
+std::shared_ptr<const CallableCode> maindo::decode_callable_code(std::string_view bytes)
+{
+    std::istringstream in{std::string(bytes)};
+    const auto metadata = decode(in);
+    const auto &parts = maindo::as<List>(metadata).items;
+    auto code = std::make_shared<CallableCode>();
+    code->expression = maindo::as<String>(parts.at(0)).text;
+    for (const auto &parameter : maindo::as<List>(parts.at(1)).items)
+        code->parameters.push_back(maindo::as<String>(parameter).text);
+    code->module = maindo::as<String>(parts.at(2)).text;
+    code->name = maindo::as<String>(parts.at(3)).text;
+    for (const auto &entry : maindo::as<List>(parts.at(4)).items)
+    {
+        const auto &fields = maindo::as<List>(entry).items;
+        const auto *kind = fields.at(1).get_if<Int>();
+        if (!kind) throw std::runtime_error("bad function metadata");
+        code->globals.push_back({maindo::as<String>(fields.at(0)).text, static_cast<CallableGlobal::Kind>(kind->value),
+                                 maindo::as<String>(fields.at(2)).text, maindo::as<String>(fields.at(3)).text});
+    }
+    return code;
+}
+
+extern "C" void md_register_module_code(const char *key, std::uint64_t key_length, const char *table,
+                                        std::uint64_t length)
+{
+    modules->module_code.insert_or_assign(std::string(key, key_length), std::string(table, length));
+    modules->module_functions.erase(std::string_view(key, key_length));
+}
+
+std::shared_ptr<const CallableCode> maindo::module_function_code(std::string_view module, std::string_view name)
+{
+    if (!modules) return nullptr;
+    auto decoded = modules->module_functions.find(module);
+    if (decoded == modules->module_functions.end())
+    {
+        const auto table = modules->module_code.find(module);
+        if (table == modules->module_code.end()) return nullptr;
+        std::istringstream in{table->second};
+        std::map<std::string, std::shared_ptr<const CallableCode>, std::less<>> functions;
+        for (const auto &entry : maindo::as<List>(decode(in)).items)
+        {
+            const auto &fields = maindo::as<List>(entry).items;
+            functions.emplace(maindo::as<String>(fields.at(0)).text,
+                              decode_callable_code(maindo::as<String>(fields.at(1)).text));
+        }
+        decoded = modules->module_functions.emplace(std::string(module), std::move(functions)).first;
+    }
+    const auto found = decoded->second.find(name);
+    return found == decoded->second.end() ? nullptr : found->second;
+}
+
+extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signature, const char *metadata,
+                           std::uint64_t metadata_length, void *native_int, std::uint64_t environment)
 {
     pin_running_image();
     auto type = maindo::as<Type>(take(signature));
     auto captured = captures ? std::make_shared<Object>(take(captures)) : nullptr;
-    auto source_parts = take(source);
-    const auto &parts = maindo::as<List>(source_parts).items;
-    auto metadata = std::make_shared<CallableSource>();
-    metadata->expression = maindo::as<String>(parts.front()).text;
-    metadata->captures = captured;
-    for (std::size_t i = 1; i < parts.size(); ++i)
-        metadata->parameters.push_back(maindo::as<String>(parts[i]).text);
+    auto &code = modules->callable_code[ConstantKey{metadata, metadata_length}];
+    if (!code) code = decode_callable_code(std::string_view(metadata, metadata_length));
+    auto source = std::make_shared<CallableSource>();
+    source->code = code;
+    source->captures = captured;
+    if (environment) source->environment = defining_environment(environment);
     return box(Callable{std::make_shared<const std::function<Object(std::vector<Object>)>>(
         // Procedure addresses from eval remain live for as long as any closure uses them.
         [procedure, captured, code = modules->code,
@@ -87,7 +138,7 @@ extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signat
             Boxes values;
             Installed installed(state.get(), &values);
             return call();
-        }), std::move(type), std::move(metadata), captured ? nullptr : procedure,
+        }), std::move(type), std::move(source), captured ? nullptr : procedure,
         modules->weak_from_this(), captured ? nullptr : native_int});
 }
 namespace

@@ -1,13 +1,19 @@
-; End-to-end save half: writes a state that holds closures, shared
-; references, numeric runs, and text blobs, then reports the byte size.
-; pickle_load.maindo reads the same file in a fresh process.
 use maindo.Pickle as pickle
 
 path := "/tmp/maindo-pickle-cross.mdo"
 
+offset := 100
+tally := 0
+fun helper x Number -> Number { + x offset }
+fun fact n Number -> Number { if (<= n 1) { 1 } else { * n (fact (- n 1)) } }
+bump := (lambda ignored { tally += 1 })
+peek := (lambda ignored { tally })
 make-adder := #n Number { #x { + x n } }
-counter := &+ 0
-shared := record [count = counter, add = make-adder]
+
+struct Vec3 x Number y Number
+generic length2 Self -> Number
+method length2 v Vec3 -> Number { + (* v.x v.x) (* v.y v.y) }
+
 samples := []
 index := 0
 while (< index 64) {
@@ -20,7 +26,16 @@ while (< round 8) {
     payload @= concat-text [payload payload]
     round += 1
 }
-state := record [samples = samples, payload = payload, data = shared]
+
+counter := &+ 0
+env := (make-environment)
+environment-define env "base" 40
+eval "fun double { * base 2 }" env
+
+state := record [
+    samples = samples, payload = payload, counter = counter, weak = (&! counter),
+    add = (make-adder 2), helper = helper, fact = fact, bump = bump, peek = peek,
+    point = (Vec3 3 4), length2 = length2, env = env
+]
 assert (pickle.save state path)
-bytes := read-source-file path
-echo (concat-text ["saved " (to-text (length bytes)) " bytes"])
+echo (concat-text ["saved " (to-text (length (read-source-file path))) " bytes"])

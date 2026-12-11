@@ -55,6 +55,34 @@ extern "C" void *md_eval_source(void *entry, void *context, const char *library,
         });
 }
 
+// Restores saved code: source evaluated in environment with only the
+// standard library in scope, so its names resolve as they did when saved.
+// Without a mode, source is a standard-library name, and is checked.
+extern "C" void *md_restore_eval(const char *text, std::uint64_t length, void *environment, std::uint8_t mode)
+{
+    // An empty module of its own, so the code is an eval overlay: its
+    // functions read the environment and nothing of the calling program.
+    static const std::string library = [] {
+        const maindo::SourceLibrary empty{
+            {maindo::SourceModule{"@pickle", "Restore", Node{Node::Type::List, {}, {{Node::Type::Symbol, "do", {}}}},
+                                  maindo::SourceText{"<pickle>", ""}}},
+            0};
+        std::ostringstream out;
+        maindo::encode(out, maindo::pack_library(empty));
+        return out.str();
+    }();
+    struct Scope
+    {
+        maindo::Restoring previous;
+        ~Scope() { maindo::restoring = previous; }
+    } scope{std::exchange(maindo::restoring, static_cast<maindo::Restoring>(mode))};
+    return eval_with_bindings(String{std::string(text, length)}, {}, environment,
+        [](Object value, maindo::Bindings slots, const maindo::Bindings *imports, Environment *scope) {
+            return maindo::jit_detail::eval_value(std::move(value), std::move(slots), library.data(), library.size(),
+                                                  0, imports, scope);
+        });
+}
+
 extern "C" void *md_repl_input(void *entry, void *environment)
 {
     return eval_with_bindings(md_take(entry), {}, environment,

@@ -48,6 +48,7 @@ void forget_released_addresses(ModuleState &state) noexcept
     state.globals_fast.clear();
     state.initialized_fast.clear();
     state.constants.clear();
+    state.callable_code.clear();
     state.sources.clear();
 }
 

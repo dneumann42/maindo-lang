@@ -16,7 +16,7 @@ This directory implements the runtime services that LLVM-generated Maindo code c
 | `errors.cpp` | Raises Maindo values and translates exceptions and traces for generated catch handlers. |
 | `process.cpp` | Spawns and waits for external processes and captures their output for the Maindo `exec` operation. |
 | `streams.cpp` | Exposes synchronized read and write callables backed by files or in-memory streams. |
-| `persist.cpp` | Encodes and decodes complete Maindo value graphs as binary documents: identity ids for shared structure and cycles, raw run and blob sections for efficient storage and querying, and function recipes rebuilt by the library's reconstruct hook. |
+| `persist.cpp` | Encodes and decodes complete Maindo value graphs as binary documents: identity ids for shared structure and cycles, raw run and blob sections for efficient storage and querying, and functions saved as per-module code fragments that loading compiles once through eval. |
 | `http_repl.cpp` | Manages per-listener credentials, serves loopback HTTP requests on a transport thread, and hands source to the program thread at evaluation checkpoints. Also sends input to another program's listener. |
 | `terminal.cpp` | Provides terminal dimensions, input waits, byte and paste reading, prompt output, and signal handling for console input. |
 

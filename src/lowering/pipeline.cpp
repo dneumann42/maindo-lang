@@ -74,7 +74,8 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
         return {};
     }
 
-    if (!compile_time)
+    if (!compile_time && restoring != Restoring::Nothing) record_environment_types(environment);
+    else if (!compile_time)
     {
         profile::Stage stage("typecheck");
         check_program(active, eval_overlay, bindings, eval_document, environment);
