@@ -29,7 +29,7 @@
 #include <thread>
 #include <vector>
 
-namespace maindo::runtime_detail
+namespace owl::runtime_detail
 {
 namespace
 {
@@ -77,7 +77,7 @@ std::string generate_token()
     return token;
 }
 
-std::string credential_directory() { return "/tmp/maindo-repl-" + std::to_string(geteuid()); }
+std::string credential_directory() { return "/tmp/owl-repl-" + std::to_string(geteuid()); }
 
 unsigned port_number(const Object &value)
 {
@@ -502,9 +502,9 @@ unsigned start_http_repl(const Object &port, std::function<bool(std::string)> ac
             auto success = true;
             try
             {
-                maindo::with_captured_output(output, [&] { success = action(std::move(source)); });
+                owl::with_captured_output(output, [&] { success = action(std::move(source)); });
             }
-            catch (const maindo::Raised &error)
+            catch (const owl::Raised &error)
             {
                 success = false;
                 output << error.what() << '\n' << error.details;
@@ -512,7 +512,7 @@ unsigned start_http_repl(const Object &port, std::function<bool(std::string)> ac
             catch (const std::exception &error)
             {
                 success = false;
-                maindo::print_error(output, error);
+                owl::print_error(output, error);
             }
             return {success, std::move(output).str()};
         });

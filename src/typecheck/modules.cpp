@@ -5,7 +5,7 @@
 
 #include <ranges>
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 namespace
 {
@@ -218,7 +218,7 @@ void Checker::index_module(std::size_t m)
             const auto class_name = name.substr(7);
             const auto *source = modules[m].source.source;
             if (builtin_type(class_name) ||
-                (class_name == "String" && (!source || source->name != "<builtin>/maindo/core.maindo")))
+                (class_name == "String" && (!source || source->name != "<builtin>/owl/core.owl")))
                 fail(form, "reserved type name " + class_name);
             global_classes.try_emplace(value.children.size() > 1 && value.children[1].annotation
                 ? value.children[1].annotation->name : class_name, &form);

@@ -1,4 +1,4 @@
 If:
-  PathMatch: tests/.*
+  PathMatch: src/tests/.*
 CompileFlags:
-  Add: [-Isrc, -Ibin/build/deps/doctest-2.4.12]
+  Add: [-Isrc, -I.owlcache/build/deps/doctest-2.4.12]

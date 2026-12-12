@@ -10,7 +10,7 @@
 #include <iostream>
 #include <iterator>
 
-namespace maindo
+namespace owl
 {
 namespace
 {

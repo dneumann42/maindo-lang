@@ -13,7 +13,7 @@
 #include <optional>
 #include <string>
 
-namespace maindo
+namespace owl
 {
 class EvalCache
 {
@@ -89,13 +89,13 @@ private:
 };
 }
 
-namespace maindo::jit_detail
+namespace owl::jit_detail
 {
 // Where eval and command images keep retained IR and object files.
 std::filesystem::path eval_cache();
 bool project_cache_enabled();
 bool keep_eval_ir();
-// Raises a catchable Maindo error of kind for a failed compilation or run.
+// Raises a catchable owl error of kind for a failed compilation or run.
 [[noreturn]] void raise_eval_error(std::string_view kind, const std::exception &error);
 // Eval source can use the postfix commands its module can: Base's, the
 // module's own, and those it imports.

@@ -2,7 +2,7 @@
 
 #include <atomic>
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 void Lowering::stage_eval_declarations(const Space &active, SourceDeclarations &declarations)
 {

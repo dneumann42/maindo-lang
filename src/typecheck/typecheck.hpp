@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace maindo
+namespace owl
 {
 struct SourceText;
 struct EvalTypeScope;

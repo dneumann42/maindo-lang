@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace maindo
+namespace owl
 {
 using namespace class_detail;
 

@@ -8,7 +8,7 @@
 #include <set>
 #include <unordered_map>
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 inline Type named(std::string name, std::vector<Type> parameters = {})
 {
@@ -34,7 +34,7 @@ inline std::string_view symbol(const Node &node)
     return node.type == Node::Type::Symbol ? std::string_view(node.lexeme) : std::string_view{};
 }
 
-// A call's head. A primitive reached as maindo.Core.name checks as itself.
+// A call's head. A primitive reached as owl.Core.name checks as itself.
 inline std::string_view head(const Node &node)
 {
     if (const auto name = core_member(node); !name.empty() && find_primitive(name)) return name;
@@ -189,7 +189,7 @@ public:
 private:
     RecordExpressionType record_type;
     std::map<const Node *, const Node *> method_candidates;
-    friend void maindo::check_types(const std::vector<TypeModule> &, RecordExpressionType, RecordMethodCandidate);
+    friend void owl::check_types(const std::vector<TypeModule> &, RecordExpressionType, RecordMethodCandidate);
     std::vector<Module> modules;
     mutable std::size_t current = 0;
     const EvalTypeScope *procedure_scope = nullptr;

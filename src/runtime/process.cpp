@@ -11,7 +11,7 @@
 
 extern char **environ;
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -75,7 +75,7 @@ public:
         int fd = open(P_tmpdir, O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
         if (fd == -1)
         {
-            char name[] = P_tmpdir "/maindo-exec-XXXXXX";
+            char name[] = P_tmpdir "/owl-exec-XXXXXX";
             fd = mkostemp(name, O_CLOEXEC);
             if (fd != -1) unlink(name);
         }

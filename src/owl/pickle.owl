@@ -1,0 +1,62 @@
+; Pickle saves owl values to binary documents and loads them back: shared
+; structure and cycles, references, environments, classes, generics, and
+; functions with their code. Lists of numbers, booleans, characters, and text
+; are stored as raw runs and large strings as blobs, which open, describe,
+; fetch, and slice read one section at a time.
+;
+; Loading a document compiles the code it holds, so a program that loads
+; functions needs eval, and a document runs whatever code it contains: load
+; only documents you trust.
+;
+; The standard library is saved by name. For any other value that has no
+; code of its own, such as a host function, pass a record naming it in
+; named, both when saving and when loading.
+
+export [save load to-bytes from-bytes open describe fetch slice close]
+
+fun options named (| Record (List Record) Nothing) {
+    if (== named nothing) { nothing } else { record [named = named] }
+}
+
+; save writes value to path.
+fun save value Object path String \
+    (named (| Record (List Record) Nothing) = nothing) -> Boolean {
+        pickle-save value path (options named)
+    }
+
+; load reads a document that save wrote.
+fun load path String \
+    (named (| Record (List Record) Nothing) = nothing) -> Object {
+        pickle-load path (options named)
+    }
+
+fun to-bytes value Object \
+    (named (| Record (List Record) Nothing) = nothing) -> String {
+        pickle-encode value (options named)
+    }
+
+fun from-bytes bytes String \
+    (named (| Record (List Record) Nothing) = nothing) -> Object {
+        pickle-decode bytes (options named)
+    }
+
+; open keeps a document ready for section-by-section queries.
+fun open path String -> Int { pickle-open path }
+
+; describe answers with the document's sections: id, kind (tree, run, blob,
+; or symbols), dtype, count, length, and min and max for numeric runs.
+fun describe handle Int -> Record { pickle-describe handle }
+
+; fetch materializes one section: the tree (id 1) in full, a run as its
+; list, and a blob as its string.
+fun fetch handle Int section Int \
+    (named (| Record (List Record) Nothing) = nothing) -> Object {
+        pickle-fetch handle section (options named)
+    }
+
+; slice reads count items of a run, or count bytes of a blob, from start.
+fun slice handle Int section Int start Int count Int -> Object {
+    pickle-fetch handle section (record [start = start, count = count])
+}
+
+fun close handle Int -> Boolean { pickle-close handle }

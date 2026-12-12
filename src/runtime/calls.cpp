@@ -9,13 +9,13 @@
 #include <optional>
 #include <sstream>
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 extern "C" Box *md_builtin(const char *name, Box *args)
 {
     auto value = take(args);
-    return box(maindo::builtin(name, std::move(value.edit_list())));
+    return box(owl::builtin(name, std::move(value.edit_list())));
 }
 extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box *third)
 {
@@ -48,31 +48,31 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
             }
             ++count;
         }
-    auto result = maindo::execute_primitive(opcode, std::span(arguments).first(count));
+    auto result = owl::execute_primitive(opcode, std::span(arguments).first(count));
     if (auto *tagged = tagged_scalar(result)) return tagged;
     if (!first || immediate(first)) return box(std::move(result));
     first->value = std::move(result);
     operands.boxes.front() = nullptr;
     return first;
 }
-std::shared_ptr<const CallableCode> maindo::decode_callable_code(std::string_view bytes)
+std::shared_ptr<const CallableCode> owl::decode_callable_code(std::string_view bytes)
 {
     std::istringstream in{std::string(bytes)};
     const auto metadata = decode(in);
-    const auto &parts = maindo::as<List>(metadata).items;
+    const auto &parts = owl::as<List>(metadata).items;
     auto code = std::make_shared<CallableCode>();
-    code->expression = maindo::as<String>(parts.at(0)).text;
-    for (const auto &parameter : maindo::as<List>(parts.at(1)).items)
-        code->parameters.push_back(maindo::as<String>(parameter).text);
-    code->module = maindo::as<String>(parts.at(2)).text;
-    code->name = maindo::as<String>(parts.at(3)).text;
-    for (const auto &entry : maindo::as<List>(parts.at(4)).items)
+    code->expression = owl::as<String>(parts.at(0)).text;
+    for (const auto &parameter : owl::as<List>(parts.at(1)).items)
+        code->parameters.push_back(owl::as<String>(parameter).text);
+    code->module = owl::as<String>(parts.at(2)).text;
+    code->name = owl::as<String>(parts.at(3)).text;
+    for (const auto &entry : owl::as<List>(parts.at(4)).items)
     {
-        const auto &fields = maindo::as<List>(entry).items;
+        const auto &fields = owl::as<List>(entry).items;
         const auto *kind = fields.at(1).get_if<Int>();
         if (!kind) throw std::runtime_error("bad function metadata");
-        code->globals.push_back({maindo::as<String>(fields.at(0)).text, static_cast<CallableGlobal::Kind>(kind->value),
-                                 maindo::as<String>(fields.at(2)).text, maindo::as<String>(fields.at(3)).text});
+        code->globals.push_back({owl::as<String>(fields.at(0)).text, static_cast<CallableGlobal::Kind>(kind->value),
+                                 owl::as<String>(fields.at(2)).text, owl::as<String>(fields.at(3)).text});
     }
     return code;
 }
@@ -84,7 +84,7 @@ extern "C" void md_register_module_code(const char *key, std::uint64_t key_lengt
     modules->module_functions.erase(std::string_view(key, key_length));
 }
 
-std::shared_ptr<const CallableCode> maindo::module_function_code(std::string_view module, std::string_view name)
+std::shared_ptr<const CallableCode> owl::module_function_code(std::string_view module, std::string_view name)
 {
     if (!modules) return nullptr;
     auto decoded = modules->module_functions.find(module);
@@ -94,11 +94,11 @@ std::shared_ptr<const CallableCode> maindo::module_function_code(std::string_vie
         if (table == modules->module_code.end()) return nullptr;
         std::istringstream in{table->second};
         std::map<std::string, std::shared_ptr<const CallableCode>, std::less<>> functions;
-        for (const auto &entry : maindo::as<List>(decode(in)).items)
+        for (const auto &entry : owl::as<List>(decode(in)).items)
         {
-            const auto &fields = maindo::as<List>(entry).items;
-            functions.emplace(maindo::as<String>(fields.at(0)).text,
-                              decode_callable_code(maindo::as<String>(fields.at(1)).text));
+            const auto &fields = owl::as<List>(entry).items;
+            functions.emplace(owl::as<String>(fields.at(0)).text,
+                              decode_callable_code(owl::as<String>(fields.at(1)).text));
         }
         decoded = modules->module_functions.emplace(std::string(module), std::move(functions)).first;
     }
@@ -110,7 +110,7 @@ extern "C" Box *md_closure(NativeProcedure procedure, Box *captures, Box *signat
                            std::uint64_t metadata_length, void *native_int, std::uint64_t environment)
 {
     pin_running_image();
-    auto type = maindo::as<Type>(take(signature));
+    auto type = owl::as<Type>(take(signature));
     auto captured = captures ? std::make_shared<Object>(take(captures)) : nullptr;
     auto &code = modules->callable_code[ConstantKey{metadata, metadata_length}];
     if (!code) code = decode_callable_code(std::string_view(metadata, metadata_length));
@@ -154,7 +154,7 @@ Box *invoke_boxed(const Callable &callable, Box *args)
 Box *invoke_dispatch(Box *callable, Box *args, const GenericRef &generic)
 {
     auto target = [&] {
-        try { return maindo::prepare_dispatch(generic, args->value.get_if<List>()->items); }
+        try { return owl::prepare_dispatch(generic, args->value.get_if<List>()->items); }
         catch (...) { md_drop(args); md_drop(callable); throw; }
     }();
     md_drop(callable);
@@ -424,7 +424,7 @@ extern "C" Box *md_invoke(Box *callable, Box *args)
     if (const auto *target = function.get_if<Callable>())
         return invoke_boxed(*target, args);
     auto values = take(args);
-    return box(maindo::invoke(function, std::move(values.edit_list())));
+    return box(owl::invoke(function, std::move(values.edit_list())));
 }
 
 // A call that names arguments. Only a fun or lambda binds them; any other

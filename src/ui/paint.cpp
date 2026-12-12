@@ -7,7 +7,7 @@
 #include <cstring>
 #include <numbers>
 
-namespace maindo
+namespace owl
 {
 namespace
 {

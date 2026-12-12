@@ -2,7 +2,7 @@
 #include "../ui/layout.hpp"
 #include "../profile.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 bool Lowering::generic_entry(const Entry &entry)
 {
@@ -29,7 +29,7 @@ Value Lowering::cached_generic_call(Code &code, Scope &scope, const Node &node, 
     const auto &parts = node.children;
     const auto count = parts.size() - 1;
     const auto storage = stack_arguments(code, scope, parts);
-    const auto cell = module.pointer_global("maindo.resolution." + std::to_string(next_resolution_cell++));
+    const auto cell = module.pointer_global("owl.resolution." + std::to_string(next_resolution_cell++));
     const auto target = runtime(code, "md_resolution_target", {cell, callable, storage.pointer(), size(count)});
 
     auto &direct = code.function.add_block();
@@ -106,7 +106,7 @@ void Lowering::record_numeric_method(Code &code, const GenericBinding &binding, 
     const bool comparison = binding.second == "<=" || binding.second == ">=";
     if (*definition.body->annotation != Type{comparison ? "Boolean" : "Number", {}}) return;
     const auto &expression = definition.body->children[1];
-    const auto primitive = integer ? maindo::integer_primitive(*op)
+    const auto primitive = integer ? owl::integer_primitive(*op)
         : comparison ? "number-less-or-equal" : "number-divide";
     if (head(expression) != primitive || resolve(scope, primitive) || expression.annotation ||
         expression.children.size() != 3) return;

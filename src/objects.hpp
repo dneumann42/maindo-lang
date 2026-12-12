@@ -28,7 +28,7 @@ struct Class;
 struct Generic;
 using ClassRef = std::shared_ptr<const Class>;
 using GenericRef = std::shared_ptr<const Generic>;
-namespace maindo { struct SourceText; namespace runtime_detail { struct ModuleState; } }
+namespace owl { struct SourceText; namespace runtime_detail { struct ModuleState; } }
 
 struct ErrorDetails
 {
@@ -39,7 +39,7 @@ struct ErrorDetails
 struct Syntax
 {
     Node node;
-    std::shared_ptr<const maindo::SourceText> source;
+    std::shared_ptr<const owl::SourceText> source;
 };
 
 struct Int
@@ -73,7 +73,7 @@ struct Char
 {
     explicit Char(char32_t value) : value(value)
     {
-        if (!maindo::utf8::is_scalar(value))
+        if (!owl::utf8::is_scalar(value))
             throw std::invalid_argument("invalid Unicode scalar value");
     }
 
@@ -102,7 +102,7 @@ struct Apply
     bool operator==(const Apply &) const = default;
 };
 
-// Nothing is a something in maindo.
+// Nothing is a something in owl.
 struct Nothing
 {
     bool operator==(const Nothing &) const = default;
@@ -122,7 +122,7 @@ struct BorrowedBinding
 struct BorrowedRef
 {
     std::weak_ptr<BorrowedBinding> binding;
-    std::weak_ptr<maindo::runtime_detail::ModuleState> program;
+    std::weak_ptr<owl::runtime_detail::ModuleState> program;
     std::thread::id owner = std::this_thread::get_id();
     // The type every value written through the reference must have, when
     // eval borrows a binding of the code that runs it.
@@ -201,7 +201,7 @@ struct Callable
     std::optional<Type> signature{};
     std::shared_ptr<const CallableSource> source{};
     NativeProcedure native = nullptr;
-    std::weak_ptr<maindo::runtime_detail::ModuleState> program{};
+    std::weak_ptr<owl::runtime_detail::ModuleState> program{};
     // The unboxed entry, int64_t(int64_t..., bool *failed), of a native
     // integer method. It is set only when native is.
     void *native_int = nullptr;
@@ -265,7 +265,7 @@ struct Object
     Object(Boolean value) : value(value) {}
     Object(Char value) : value(value) {}
     Object(String value) : value(std::move(value)) {}
-    Object(Node value, std::shared_ptr<const maindo::SourceText> source = {})
+    Object(Node value, std::shared_ptr<const owl::SourceText> source = {})
         : value(std::make_shared<const Syntax>(Syntax{std::move(value), std::move(source)})) {}
     Object(BorrowedRef value) : value(std::move(value)) {}
     Object(SharedRef value) : value(std::move(value)) {}
@@ -372,7 +372,7 @@ struct Object
 
     bool operator==(const Object &other) const;
     std::size_t hash() const;
-    std::shared_ptr<const maindo::SourceText> syntax_source() const
+    std::shared_ptr<const owl::SourceText> syntax_source() const
     {
         const auto *syntax = std::get_if<std::shared_ptr<const Syntax>>(&value);
         return syntax && *syntax ? (*syntax)->source : nullptr;
@@ -516,7 +516,7 @@ struct Record
 {
     std::unordered_map<Object, Object, RecordKeyHash, RecordKeyEqual> values;
     bool namespace_record = false;
-    // The key of the module a namespace record exports, such as maindo:Os.
+    // The key of the module a namespace record exports, such as owl:Os.
     std::string module{};
 
     bool operator==(const Record &) const = default;

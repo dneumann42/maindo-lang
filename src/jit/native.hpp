@@ -5,7 +5,7 @@
 #include <memory>
 #include <string_view>
 
-namespace maindo
+namespace owl
 {
 void emit_native_object(std::string_view ir, const std::filesystem::path &output, bool optimize);
 

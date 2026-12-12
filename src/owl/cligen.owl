@@ -1,0 +1,143 @@
+export [command-line flag option operand parse-args usage make-parser]
+
+generic parse-args Object Object -> Object
+generic usage Object Object -> Object
+generic matches-option Object Object -> Object
+
+struct CliOption key Symbol names (List String) label (| String Nothing) \
+    description String
+struct CliOperand key Symbol label String description String
+
+method matches-option self CliOption argument String -> Boolean {
+    one-of argument self.names
+}
+
+fun make-option key String names (List String) label (| String Nothing) \
+    description String -> CliOption {
+        CliOption (symbol key) names label description
+    }
+
+; flag, option and operand evaluate every argument, so they are functions.
+fun flag key String names (List String) description String -> CliOption {
+    make-option key names nothing description
+}
+
+fun option key String names (List String) label String description String -> CliOption {
+    make-option key names label description
+}
+
+fun operand key String label String description String {
+    CliOperand (symbol key) label description
+}
+
+fun find-option options (List CliOption) argument String {
+    for spec (items options) { when (matches-option spec argument) { ^ spec } }
+    nothing
+}
+
+fun parse switches (List CliOption) operands (List CliOperand) arguments \
+    (List String) {
+        values := []
+        for group (items [switches operands]) {
+            for spec (items group) {
+                values @= append (move values) (spec.key = nothing)
+            }
+        }
+
+        next     := items arguments
+        position := 0
+        while true {
+            argument := (next)
+            when (or (== argument nothing) (== argument "--")) {
+                ^ record [
+                    values = (record values)
+                    rest   = (into-list next)
+                ]
+            }
+            spec := find-option switches argument
+            when spec {
+                value := true
+                when spec.label {
+                    value @= (next)
+                    when (
+                        or (== value nothing) (== value "--")
+                            (find-option switches value)
+                    ) { fail (interpolate argument " expects " spec.label) }
+                }
+                values @= append (move values) (spec.key = (move value))
+            }
+            when (not spec) {
+                when (and (not (== argument "-")) (starts-with argument "-")) {
+                    fail (interpolate "unknown option " argument)
+                }
+                when (not (< position (length operands))) {
+                    fail (
+                        interpolate "unexpected argument " (to-source argument)
+                    )
+                }
+                slot := operands.(position)
+                values @= append (move values) (slot.key = (move argument))
+                position @= + position 1
+            }
+        }
+    }
+
+fun describe switches (List CliOption) operands (List CliOperand) synopsis \
+    String -> String {
+        parts := ["Usage: " synopsis "\n\n"]
+        for spec (items switches) {
+            parts @= append (move parts) \
+                (interpolate "  " (join-with spec.names ", "))
+            when spec.label {
+                parts @= append (move parts) (interpolate " " spec.label)
+            }
+            parts @= append (move parts) \
+                (interpolate "\t" spec.description "\n")
+        }
+        for input (items operands) {
+            parts @= append (move parts) \
+                (interpolate "  " input.label "\t" input.description "\n")
+        }
+        concat-text parts
+    }
+
+struct CliParser switches (List CliOption) operands (List CliOperand)
+
+method parse-args self CliParser arguments (List String) {
+    parse self.switches self.operands arguments
+}
+
+method usage self CliParser synopsis String -> String {
+    describe self.switches self.operands synopsis
+}
+
+fun make-parser specs (List (| CliOption CliOperand)) -> CliParser {
+    switches := [(make-option "help" ["--help" "-h"] nothing "Show this help")]
+    operands := []
+    keys     := [(symbol "help")]
+    for spec (items specs) {
+        when (== spec.key (symbol "help")) {
+            fail "help is reserved by command-line"
+        }
+        when (one-of spec.key keys) {
+            fail (
+                interpolate "duplicate command-line key " (to-source spec.key)
+            )
+        }
+        keys @= append (move keys) spec.key
+        if (is spec CliOption) {
+            when (
+                or (matches-option spec "--help") (matches-option spec "-h")
+            ) { fail "--help and -h are reserved by command-line" }
+            switches @= append (move switches) (move spec)
+        } else { operands @= append (move operands) (move spec) }
+    }
+    CliParser switches operands
+}
+
+command command-line block {
+    when (or (== (length block) 0) (not (== block.0 'do))) {
+        ^ fail "command-line expects a block"
+    }
+    `(owl.Cligen.make-parser [~@(block-forms block)])
+}

@@ -1,6 +1,6 @@
 # Static type checking
 
-The checker receives expanded Maindo syntax and a name-resolution interface for each module. It checks definitions and expressions, including the bindings imported by `eval`, and reports inferred types to lowering. It also describes inferred definition signatures for tooling.
+The checker receives expanded owl syntax and a name-resolution interface for each module. It checks definitions and expressions, including the bindings imported by `eval`, and reports inferred types to lowering. It also describes inferred definition signatures for tooling.
 
 | File | Responsibility |
 | --- | --- |

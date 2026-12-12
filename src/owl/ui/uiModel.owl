@@ -1,0 +1,135 @@
+use owl.Layout import [Node Rect Viewport Extent]
+
+enum WidgetRole [
+    PlainRole TextRole ButtonRole CheckboxRole FieldRole HeadingRole \
+        MutedRole BadgeRole PanelRole BarRole TitleRole TabRole SelectedRole
+]
+plain-role WidgetRole := low WidgetRole
+text-role WidgetRole := next plain-role
+button-role WidgetRole := next text-role
+checkbox-role WidgetRole := next button-role
+field-role WidgetRole := next checkbox-role
+heading-role WidgetRole := next field-role
+muted-role WidgetRole := next heading-role
+badge-role WidgetRole := next muted-role
+panel-role WidgetRole := next badge-role
+bar-role WidgetRole := next panel-role
+title-role WidgetRole := next bar-role
+tab-role WidgetRole := next title-role
+selected-role WidgetRole := next tab-role
+
+struct EventKind [
+    name String
+    validate (| (Object -> Object) Nothing) = nothing
+    identity &+Nothing = (&+ nothing)
+]
+struct EventState payload Object bubble Boolean
+class Change [id String, value Object]
+
+struct EventDelivery [
+    kind EventKind, source String, current String, state &+EventState, app Ui
+]
+generic handle-event Self EventDelivery -> Nothing
+class EventAction handle-event
+method handle-event action (EventDelivery -> Object) delivery EventDelivery -> Nothing {
+    action delivery, nothing
+}
+struct EventHandler kind EventKind action EventAction
+struct EventRecord kind EventKind source String path (List String) handled-by \
+    (List String) consumed Boolean
+
+struct Overlay [
+    id String, width Number, height Number
+    body (Number Number -> WidgetLike)
+    dismiss (-> Object), modal Boolean = false
+    measure-width (| ((Font String -> Extent) -> Number) Nothing) = nothing
+]
+
+; Text cursor position in cells relative to the focused widget's content
+; origin. A bar marks the gap between characters. A block covers one
+; character, as in Vim normal mode.
+struct Caret [column Number row Number bar Boolean = true]
+
+struct Font [
+    file String = "", size Number = 16, bold Boolean = false
+    italic Boolean = false
+    monospace Boolean = false
+    heading Number = 0
+]
+struct Corners [
+    top-left Number = 0, top-right Number = 0, bottom-right Number = 0
+    bottom-left Number = 0
+]
+struct BoxShadow [
+    x Number = 0.5, y Number = 0.5, blur Number = 0.35, spread Number = 0
+    opacity Number = 0.45
+]
+
+fun font-scale font Font -> Number {
+    if (> font.size 192) 12 else (if (> font.size 16) (/ font.size 16) else 1)
+}
+
+struct ToggleFace [label String checked Boolean sliding Boolean = false]
+
+struct Widget [
+    name String, id String = "", layout Node = (Node), text String = ""
+    role WidgetRole = plain-role
+    focusable Boolean = false
+    ; A widget that captures Tab receives it as a key before Tab moves focus.
+    captures-tab Boolean = false
+    tab-index Number = 0, enabled Boolean = true
+    emits (List EventKind) = []
+    after-layout (| (Ui Mounted -> Object) Nothing) = nothing
+    handlers (List EventHandler) = []
+    children (List Widget) = []
+    face (| (Ui Mounted -> String) Nothing) = nothing
+    caret (| (Ui Mounted -> (| Caret Nothing)) Nothing) = nothing
+    wrap Boolean = true, tooltip String = ""
+    scroll-offset (| &+Number Nothing) = nothing
+    overlay (| Overlay Nothing) = nothing
+    font Font = (Font)
+    border-thickness Number = -1
+    rounding (| Corners Nothing) = nothing
+    box-shadow (| BoxShadow Nothing) = nothing
+    toggle-face (| ToggleFace Nothing) = nothing
+    visual-text (| String Nothing) = nothing
+    indicator (| Boolean Nothing) = nothing
+]
+
+struct Mounted [
+    key String, widget Widget, bounds Rect, children (List Mounted)
+]
+
+struct OverlayEntry [
+    key String, owner String, spec Overlay, return-focus String
+]
+
+struct Ui [
+    mounted (&+ (| Mounted Nothing))
+    focus &+String, hover &+String, pressed &+String
+    events (&+ (List EventRecord))
+    route (&+ (List Mounted))
+    dispatching &+Boolean
+    pointer (&+ (| Input Nothing)) = (&+ nothing)
+    overlays (&+ (List OverlayEntry)) = (&+ [])
+]
+
+struct Input [
+    kind EventKind, name String = "", text String = "", x Number = 0
+    y Number = 0, button Number = 0, delta Number = 0
+]
+
+generic to-widget Self -> Widget
+class WidgetLike to-widget
+method to-widget value Widget -> Widget { value }
+
+generic driver-viewport Self -> Viewport
+generic measure-text Self String Number -> Extent
+generic present Self Ui Mounted -> Nothing
+generic next-input Self -> (| Input Nothing)
+class UiDriver driver-viewport measure-text present next-input
+
+generic driver-font-metrics Self -> (| (Font String -> Extent) Nothing)
+method driver-font-metrics driver Object -> (| (Font String -> Extent) Nothing) {
+    nothing
+}

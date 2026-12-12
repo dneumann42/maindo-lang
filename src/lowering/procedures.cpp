@@ -1,7 +1,7 @@
 #include "lowering.hpp"
 #include "../profile.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 namespace
 {
@@ -354,7 +354,7 @@ Value Lowering::closure(Code &code, const Scope &scope, const Node &lambda,
         if (used_in_default || (!shadowed && mentions(*definition.body, name)))
             names.push_back(name);
     }
-    auto &function = module.declare("maindo.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
+    auto &function = module.declare("owl.lambda." + std::to_string(next_lambda++), ptr(), {ptr(), ptr()});
     if (native_emission) function.make_local();
     auto local = definition;
     local.space = scope.space;

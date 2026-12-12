@@ -1,7 +1,7 @@
 #include "lowering.hpp"
 #include "../profile.hpp"
 
-namespace maindo
+namespace owl
 {
 std::string ir_source_note(const SourceText *document, const Node &node)
 {

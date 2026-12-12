@@ -1,4 +1,4 @@
-# Lowering Maindo to LLVM IR
+# Lowering owl to LLVM IR
 
 Lowering takes a source library and turns it into an LLVM module. It owns program-level coordination because command expansion can introduce definitions, type checking needs the expanded program, and code generation needs both resolved names and inferred types.
 
@@ -30,7 +30,7 @@ timeline through LLVM ORC materialization. The benchmark driver also accepts
 a project module. The first-run and repeated-run trace spans allow cache
 effects to be measured separately.
 
-Build the gallery with `bin/maindo -o bin/gallery examples/gallery.maindo` and
+Build the gallery with `bin/owl -o bin/gallery examples/gallery.owl` and
 run `python3 tools/benchmark_gallery.py bin/gallery`. Add `--sdl` for the SDL
 workload on Linux/glibc with SDL3 headers installed. SDL uses the dummy video
 driver by default. Use `--video-driver` to select an available display driver.

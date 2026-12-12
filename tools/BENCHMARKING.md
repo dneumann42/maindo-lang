@@ -2,9 +2,9 @@
 
 The compiler is benchmarkable and profilable at every stage. Three layers:
 
-1. **`bin/maindo-bench`** (`tools/bench.cpp`) — links the compiler as a library
+1. **`bin/owl-bench`** (`tools/bench.cpp`) — links the compiler as a library
    and times each pipeline stage in isolation, repeated runs, no CLI process or
-   project-cache layers around it. Built by `make` (target `bin/maindo-bench`).
+   project-cache layers around it. Built by `make` (target `bin/owl-bench`).
 2. **In-compiler stage profiler** (`src/profile.cpp`) — `Lowering::compile`,
    the reader, the type checker, LLVM object emission, the JIT, and the eval
    path record wall time per stage. Enabled by environment only, negligible
@@ -19,12 +19,12 @@ The compiler is benchmarkable and profilable at every stage. Three layers:
     make bench-trace FILE=... MODE=...   # Chrome trace -> open in https://ui.perfetto.dev
     make bench-perf FILE=... MODE=...    # perf record; hints for perf report / flamegraph printed
 
-Corpus: `BENCH_FILES` in `mk/bench.mk` (gallery, tui-demo, todo, tests/ui, cli).
-Tune with `make bench BENCH_RUNS=9` or `make bench BENCH_FILES=examples/gallery.maindo`.
+Corpus: `BENCH_FILES` in `mk/bench.mk` (gallery, tui-demo, todo, src/tests/ui, matching).
+Tune with `make bench BENCH_RUNS=9` or `make bench BENCH_FILES=examples/gallery.owl`.
 
-## maindo-bench
+## owl-bench
 
-    bin/maindo-bench [options] mode FILE...
+    bin/owl-bench [options] mode FILE...
     modes: parse frontend object object-opt jit
 
 Each mode includes the previous one, so subtracting adjacent medians isolates
@@ -40,21 +40,21 @@ the increment:
 
 Options: `-n N` runs per file (default 5, first doubles as warm-up — cold runs
 include first-touch of the command cache), `-e` compile with eval enabled like
-`maindo --run`, `-o FILE` append JSON lines for regression tracking,
+`owl --run`, `-o FILE` append JSON lines for regression tracking,
 `-s` quiet.
 
 ## Stage profiler
 
-    MAINDO_PROFILE=1 bin/maindo-bench -n 1 frontend examples/gallery.maindo
-    MAINDO_PROFILE_JSON=trace.json bin/maindo-bench -n 1 frontend examples/gallery.maindo
+    OWL_PROFILE=1 bin/owl-bench -n 1 frontend examples/gallery.owl
+    OWL_PROFILE_JSON=trace.json bin/owl-bench -n 1 frontend examples/gallery.owl
 
-Works in any binary that links the compiler: `bin/maindo` itself, the REPL, and
+Works in any binary that links the compiler: `bin/owl` itself, the REPL, and
 compiled programs (eval / `--run` paths). Both variables can be set together.
 
-- `MAINDO_PROFILE=1` prints a table on stderr at exit: per stage count, total
+- `OWL_PROFILE=1` prints a table on stderr at exit: per stage count, total
   ms (including nested stages), self ms (excluding them), max ms. Sorted by
   self time.
-- `MAINDO_PROFILE_JSON=path` writes Chrome trace events; Perfetto shows the
+- `OWL_PROFILE_JSON=path` writes Chrome trace events; Perfetto shows the
   nesting (e.g. `eval: compile` inside `expand overlay`, one
   `compile frontend` per compile-time command).
 
@@ -74,14 +74,14 @@ Stages currently instrumented:
 Add more with two lines anywhere:
 
     #include "profile.hpp"          // or "../profile.hpp"
-    maindo::profile::Stage stage("my stage");
+    owl::profile::Stage stage("my stage");
 
 Nesting is automatic. Names are string literals, so the aggregation key is the
 pointer; keep them static.
 
 ## perf
 
-    perf record -g -- bin/maindo-bench object-opt examples/gallery.maindo
+    perf record -g -- bin/owl-bench object-opt examples/gallery.owl
     perf report
     perf script | inferno-flamegraph > bench.svg   # or: stackcollapse-perf.pl | flamegraph.pl
 
@@ -98,11 +98,11 @@ the gallery script probe verifies a real recording).
     # --runs N, --keys $'+\x1b...', --no-perf, --report
 
 `--live` is what answers "why is editor hover slow": stage trace
-(`.maindocache/gallery-profile/trace.json`) shows whether the stall coincides
+(`.owlcache/gallery-profile/trace.json`) shows whether the stall coincides
 with compile/eval stages (expected: it does not — the program's own profile
 only shows cheap `read` stages), while `perf.data` shows the real hotspots in
 the compiled view/layout/paint code. The gallery script also prints a compile
-stage table when it builds: for gallery.maindo typecheck is ~97% of the
+stage table when it builds: for gallery.owl typecheck is ~97% of the
 17.9 s frontend (`check: top-level expressions` and `check: declared
 functions` dominate), and `llvm: emit object` plus `llvm: optimize O1`
 dominate object emission.
@@ -110,7 +110,7 @@ dominate object emission.
 
 ## Regression tracking
 
-`bin/maindo-bench -o results.jsonl ...` appends one JSON line per run
+`bin/owl-bench -o results.jsonl ...` appends one JSON line per run
 (`mode`, `file`, `run`, `ms`). Diff medians across commits; expect the first
 run of each process to be slower (lazy caches, page faults), so compare medians
 over `-n >= 5`.

@@ -1,14 +1,14 @@
 #include "state.hpp"
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
-bool maindo::builtin_check_unshadowed(BuiltinCheck check) noexcept
+bool owl::builtin_check_unshadowed(BuiltinCheck check) noexcept
 {
     return !modules || !(modules->builtin_shadows.load() & (1u << static_cast<unsigned>(check)));
 }
 
-const Type *maindo::named_type(std::string_view name)
+const Type *owl::named_type(std::string_view name)
 {
     if (!modules) return nullptr;
     std::shared_lock lock(modules->declarations_mutex);
@@ -16,7 +16,7 @@ const Type *maindo::named_type(std::string_view name)
     return found == modules->types.end() ? nullptr : found->second;
 }
 
-void maindo::declare_named_type(const Type &name, const Type &definition)
+void owl::declare_named_type(const Type &name, const Type &definition)
 {
     if (!modules || !name.subclass.empty() || name.name.empty())
         throw std::runtime_error("expected a named type declaration");
@@ -38,7 +38,7 @@ void maindo::declare_named_type(const Type &name, const Type &definition)
     invalidate_dispatch_cache();
 }
 
-ClassRef maindo::declare_class(const ClassRef &klass)
+ClassRef owl::declare_class(const ClassRef &klass)
 {
     if (!modules) throw std::runtime_error("class declaration requires an active program");
     ExecutionLock execution(modules);
@@ -52,7 +52,7 @@ ClassRef maindo::declare_class(const ClassRef &klass)
     return klass;
 }
 
-ClassRef maindo::declared_class(std::string_view name)
+ClassRef owl::declared_class(std::string_view name)
 {
     if (!modules) return {};
     std::shared_lock lock(modules->declarations_mutex);
@@ -104,8 +104,8 @@ extern "C" void md_define_function(const char *key, NativeProcedure procedure)
 {
     pin_running_image();
     auto *cell = md_function_cell(key);
-    if (maindo::reload_transaction_active())
-        maindo::record_reload_undo([cell, previous = cell->procedure] { cell->procedure = previous; });
+    if (owl::reload_transaction_active())
+        owl::record_reload_undo([cell, previous = cell->procedure] { cell->procedure = previous; });
     cell->procedure = procedure;
 }
 
@@ -116,7 +116,7 @@ extern "C" [[noreturn]] void md_undefined_function(const char *key)
     throw std::runtime_error("function " + std::string(name) + " is not defined yet");
 }
 
-std::filesystem::path maindo::repl_project_root()
+std::filesystem::path owl::repl_project_root()
 {
     if (modules && !modules->project_root.empty()) return modules->project_root;
     return std::filesystem::current_path();
@@ -139,7 +139,7 @@ extern "C" Box *md_start(const char *name, Box *(*initialize)())
     // A project module owns its generics and methods, so reloading it
     // replaces them. Built-in modules cannot be reloaded.
     std::string_view key(name);
-    if (maindo::reload_transaction_active() || !(key.starts_with("maindo:") || key.starts_with("std:")))
+    if (owl::reload_transaction_active() || !(key.starts_with("owl:") || key.starts_with("std:")))
         modules->registration_owner = key.substr(0, key.rfind('#'));
     try
     {
@@ -164,7 +164,7 @@ extern "C" void md_initialize(const char *name, Box *(*initialize)())
 
 extern "C" bool md_native_int_types()
 {
-    return !maindo::named_type("Int") && !maindo::named_type("Number");
+    return !owl::named_type("Int") && !owl::named_type("Number");
 }
 
 extern "C" void md_note_native_int_operator(std::uint64_t index, NativeProcedure operation)
@@ -185,7 +185,7 @@ extern "C" bool md_native_int_operator(const char *space, const char *name, std:
     static const Type signature{"Function", {{"Self", {}}, {"Object", {}}, {"Object", {}}}};
     if (!generic || (*generic)->signature != signature) return false;
     static const std::vector<Object> arguments{Int{0}, Int{0}};
-    try { return maindo::prepare_dispatch(*generic, arguments, expected).direct; }
+    try { return owl::prepare_dispatch(*generic, arguments, expected).direct; }
     catch (const std::runtime_error &) { return false; }
 }
 
@@ -203,21 +203,21 @@ extern "C" std::int64_t md_unbox_integer(Box *slot)
     return slot->value.get_if<Int>()->value;
 }
 
-bool maindo::reload_transaction_active() { return modules && modules->reload_undo; }
+bool owl::reload_transaction_active() { return modules && modules->reload_undo; }
 
-void maindo::record_reload_undo(std::function<void()> undo)
+void owl::record_reload_undo(std::function<void()> undo)
 {
     modules->reload_undo->push_back(std::move(undo));
 }
 
-std::string_view maindo::reload_registration_owner() { return modules ? modules->registration_owner : std::string_view{}; }
+std::string_view owl::reload_registration_owner() { return modules ? modules->registration_owner : std::string_view{}; }
 
-void maindo::record_reload_removal(std::function<void()> remove)
+void owl::record_reload_removal(std::function<void()> remove)
 {
     modules->reload_removals[std::string(modules->registration_owner)].push_back(std::move(remove));
 }
 
-Object maindo::run_reload_transaction(const std::function<Object()> &initialize,
+Object owl::run_reload_transaction(const std::function<Object()> &initialize,
                                      const std::vector<std::string> &reinitialize,
                                      const std::vector<std::string> &dependents)
 {

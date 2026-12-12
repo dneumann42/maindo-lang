@@ -2,7 +2,7 @@
 
 #include "../ffi.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 namespace
 {
@@ -31,7 +31,7 @@ IRType foreign_type(ffi::Kind kind)
 // resolves on first use and caches its address in a module-private global,
 // so the JIT, an evaluated call and a linked program all work the same.
 // String arguments cross as temporary boxes the call itself releases, so
-// foreign code never owns Maindo memory.
+// foreign code never owns owl memory.
 Value Lowering::ffi_call(Code &code, Scope &scope, const std::vector<Node> &parts)
 {
     check(!compile_time, "a command runs while compiling, so it cannot make a foreign call");
@@ -48,7 +48,7 @@ Value Lowering::ffi_call(Code &code, Scope &scope, const std::vector<Node> &part
     const auto &kinds = signature->arguments;
     check(kinds.size() == parts.size() - 4, "wrong argument count for foreign call to " + symbol);
     // Length-prefix the fields so distinct descriptors cannot share a cache key.
-    const auto slot_name = "maindo.ffi." + std::to_string(library.size()) + ":" + library + symbol;
+    const auto slot_name = "owl.ffi." + std::to_string(library.size()) + ":" + library + symbol;
     const auto slot = module.pointer_global(slot_name);
 
     std::vector<Value> arguments;

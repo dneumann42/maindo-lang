@@ -4,7 +4,7 @@
 
 #include <array>
 
-namespace maindo
+namespace owl
 {
 inline constexpr std::array<std::string_view, 6> layout_operators{"+", "-", "*", "/", "<=", ">="};
 Object native_layout(const Object &root, const Object &viewport, const List &bindings);

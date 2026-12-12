@@ -5,7 +5,7 @@
 #include <mutex>
 #include <unordered_set>
 
-namespace maindo
+namespace owl
 {
 using namespace class_detail;
 

@@ -57,7 +57,7 @@ inline std::string_view reference_type_operator(std::string_view name)
 
 inline std::string_view public_nominal_name(std::string_view name)
 {
-    return name.substr(0, name.find("#maindo-"));
+    return name.substr(0, name.find("#owl-"));
 }
 
 inline std::string type_text(const Type &type)
@@ -139,7 +139,7 @@ inline bool is_command_declaration(std::string_view name)
     return name == "command" || name == "postfix-command";
 }
 
-// Return name for a qualified maindo.Core.name call, or an empty view.
+// Return name for a qualified owl.Core.name call, or an empty view.
 // Commands use this spelling for primitives and core generics to avoid
 // shadowing by call-site bindings. Parsed module names are type literals.
 // Generated module names can also be symbols.
@@ -154,18 +154,18 @@ inline std::string_view core_member(const Node &call)
     };
     if (call.type != Node::Type::List || call.children.empty()) return {};
     const auto &path = call.children.front();
-    if (!dotted(path) || !dotted(path.children[1]) || !named(path.children[1].children[1], "maindo") ||
+    if (!dotted(path) || !dotted(path.children[1]) || !named(path.children[1].children[1], "owl") ||
         !named(path.children[1].children[2], "Core") || path.children[2].type != Node::Type::Symbol)
         return {};
     return path.children[2].lexeme;
 }
 
-// A list literal [a b] reads as (maindo.Core.list a b), so no local
+// A list literal [a b] reads as (owl.Core.list a b), so no local
 // definition named list replaces it.
 inline Node list_form(std::vector<Node> items, std::uint32_t offset = UINT32_MAX)
 {
     const auto atom = [&](std::string_view name) { return Node{Node::Type::Symbol, std::string(name), {}, offset}; };
-    Node core{Node::Type::List, {}, {atom("."), atom("maindo"), atom("Core")}, offset};
+    Node core{Node::Type::List, {}, {atom("."), atom("owl"), atom("Core")}, offset};
     items.insert(items.begin(), Node{Node::Type::List, {}, {atom("."), std::move(core), atom("list")}, offset});
     return {Node::Type::List, {}, std::move(items), offset};
 }

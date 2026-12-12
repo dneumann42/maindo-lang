@@ -2,7 +2,7 @@
 
 #include <iomanip>
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 const Entry *Lowering::command_entry(const Space &space, const Node &form) const
 {
@@ -35,7 +35,7 @@ Node Lowering::expand(const Space &space, Node node, const SourceText *document,
         for (std::size_t i = 1; i < node.children.size(); ++i)
             node.children[i] = statement(space, std::move(node.children[i]));
     for (auto &child : node.children) child = expand(space, std::move(child), document, depth);
-    // maindo.Core.name for a primitive becomes the plain name wherever no
+    // owl.Core.name for a primitive becomes the plain name wherever no
     // definition here takes the name; locals never replace a primitive.
     if (core_member(node).empty()) return node;
     Scope scope;
@@ -249,7 +249,7 @@ Object Lowering::command_closure(const Entry &entry)
         reached = reachable_modules(*source, std::move(names));
     }
     std::ostringstream description;
-    description << compiler_identity() << '\n' << MAINDO_JIT_OBJECT_ABI << '\n'
+    description << compiler_identity() << '\n' << OWL_JIT_OBJECT_ABI << '\n'
                 << builtin_identity() << '\n';
     for (const auto index : reached)
         if (const auto &module = source->modules[index]; !builtin_library(module.library))
@@ -302,8 +302,8 @@ std::string Lowering::stable_hash(std::string_view text)
 
 std::string_view Lowering::compiler_identity()
 {
-#ifdef MAINDO_SOURCE_HASH
-    return MAINDO_SOURCE_HASH;
+#ifdef OWL_SOURCE_HASH
+    return OWL_SOURCE_HASH;
 #else
     return "development";
 #endif
@@ -388,7 +388,7 @@ void Lowering::expand_modules(const Space &active, Node &overlay)
 
 void Lowering::warm_command_cache()
 {
-    if (const auto *prepare = std::getenv("MAINDO_PREPARE_COMMANDS"); prepare && *prepare == '1')
+    if (const auto *prepare = std::getenv("OWL_PREPARE_COMMANDS"); prepare && *prepare == '1')
         for (const auto &space : spaces)
             if (builtin_library(space.source->library))
                 for (const auto &[name, entry] : space.entries)

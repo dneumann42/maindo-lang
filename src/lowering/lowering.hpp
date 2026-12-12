@@ -17,7 +17,7 @@
 #include <set>
 #include <sstream>
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 using llvm_ir::Block;
 using llvm_ir::Function;
@@ -320,7 +320,7 @@ private:
     const Entry *member(const Scope &scope, const Node &node, const Space **owner = nullptr,
                         bool preliminary = false) const;
 
-    // Resolve maindo.Core.name to a primitive when Core has no declaration
+    // Resolve owl.Core.name to a primitive when Core has no declaration
     // for that name. The qualified spelling prevents bindings at the call
     // site from shadowing the primitive in command expansions.
     std::string_view core_primitive(const Scope &scope, const Node &callee) const;
@@ -444,9 +444,9 @@ private:
     // the same module waits for that command's batch.
     std::vector<const Entry *> command_batch(const Entry &command);
 
-    // The loader renames user libraries called maindo or std, so only the
+    // The loader renames user libraries called owl or std, so only the
     // compiled-in modules carry these names.
-    static bool builtin_library(std::string_view name) { return name == "maindo"; }
+    static bool builtin_library(std::string_view name) { return name == "owl"; }
 
     bool hidden(const Entry &entry) const { return base && &entry == own(*base, "="); }
 
@@ -583,8 +583,8 @@ private:
         std::size_t arity;
     };
     std::vector<IntegerSite> integer_sites;
-    Value integer_site_cell(unsigned site) { return module.pointer_global("maindo.int-site." + std::to_string(site) + ".cell"); }
-    Value integer_site_target(unsigned site) { return module.pointer_global("maindo.int-site." + std::to_string(site) + ".target"); }
+    Value integer_site_cell(unsigned site) { return module.pointer_global("owl.int-site." + std::to_string(site) + ".cell"); }
+    Value integer_site_target(unsigned site) { return module.pointer_global("owl.int-site." + std::to_string(site) + ".target"); }
     // Method definitions outlive closure(), which planned them.
     std::deque<Definition> method_definitions;
     std::set<const Space *> linking, linked;

@@ -40,11 +40,11 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          package="maindo-${RELEASE_TAG}-linux-x86_64"
+          package="owl-${RELEASE_TAG}-linux-x86_64"
           mkdir -p dist
-          make CXX=g++-14 install PREFIX="/$package" DESTDIR="$RUNNER_TEMP/maindo-stage"
-          install -m 755 tools/install.sh "$RUNNER_TEMP/maindo-stage/$package/install.sh"
-          tar -C "$RUNNER_TEMP/maindo-stage" -czf "dist/$package.tar.gz" "$package"
+          make CXX=g++-14 install PREFIX="/$package" DESTDIR="$RUNNER_TEMP/owl-stage"
+          install -m 755 tools/install.sh "$RUNNER_TEMP/owl-stage/$package/install.sh"
+          tar -C "$RUNNER_TEMP/owl-stage" -czf "dist/$package.tar.gz" "$package"
           (cd dist && sha256sum "$package.tar.gz" > "$package.tar.gz.sha256")
       - name: Test the release installer on Ubuntu and Debian
         run: |
@@ -56,27 +56,27 @@ jobs:
           apt-get install -y --no-install-recommends libstdc++6 libzstd1 zlib1g
           cd /dist
           sha256sum -c ./*.sha256
-          mkdir -p /tmp/maindo-package
-          tar -xzf ./*.tar.gz -C /tmp/maindo-package --strip-components=1
-          /tmp/maindo-package/install.sh
-          maindo=/usr/local/bin/maindo
-          test -f /usr/local/lib/maindo/runtime.a
-          test -f /usr/local/lib/maindo/stdlib/base.maindo
-          test -f /usr/local/include/maindo/value_abi.hpp
-          test -f /usr/local/share/maindo/README.md
-          "$maindo" --help
+          mkdir -p /tmp/owl-package
+          tar -xzf ./*.tar.gz -C /tmp/owl-package --strip-components=1
+          /tmp/owl-package/install.sh
+          owl=/usr/local/bin/owl
+          test -f /usr/local/lib/owl/runtime.a
+          test -f /usr/local/lib/owl/stdlib/base.owl
+          test -f /usr/local/include/owl/value_abi.hpp
+          test -f /usr/local/share/owl/README.md
+          "$owl" --help
           apt-get install -y --no-install-recommends libstdc++-14-dev
           mkdir /project
           cd /project
-          cat > eval.maindo <<'PROGRAM'
+          cat > eval.owl <<'PROGRAM'
           fun add-two base Int { eval "+ base 2" }
           echo (add-two 40)
           PROGRAM
-          printf 'echo (+ 40 2)\n' > hello.maindo
-          test "$("$maindo" --run eval.maindo)" = 42
-          "$maindo" --build eval.maindo -o with-eval
+          printf 'echo (+ 40 2)\n' > hello.owl
+          test "$("$owl" --run eval.owl)" = 42
+          "$owl" --build eval.owl -o with-eval
           test "$(./with-eval)" = 42
-          "$maindo" --build --no-eval hello.maindo -o without-eval
+          "$owl" --build --no-eval hello.owl -o without-eval
           test "$(./without-eval)" = 42
           SMOKE
           done
@@ -106,5 +106,5 @@ jobs:
           else
             gh release create "$RELEASE_TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "Maindo ${RELEASE_TAG#v}" --generate-notes
+              --title "owl ${RELEASE_TAG#v}" --generate-notes
           fi

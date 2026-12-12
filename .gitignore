@@ -1,6 +1,6 @@
 # Build output and downloaded test dependencies
 /bin/
-.maindocache/
+.owlcache/
 
 # Editor backups
 *~

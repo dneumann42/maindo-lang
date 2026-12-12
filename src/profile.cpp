@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace maindo::profile
+namespace owl::profile
 {
 namespace
 {
@@ -62,8 +62,8 @@ std::once_flag init_flag;
 void initialize()
 {
     std::call_once(init_flag, [] {
-        const auto *table = std::getenv("MAINDO_PROFILE");
-        const auto *trace = std::getenv("MAINDO_PROFILE_JSON");
+        const auto *table = std::getenv("OWL_PROFILE");
+        const auto *trace = std::getenv("OWL_PROFILE_JSON");
         write_trace = trace && *trace;
         if (write_trace) trace_path = trace;
         is_enabled = write_trace || (table && std::string_view(table) == "1");
@@ -84,7 +84,7 @@ void write_table(std::vector<std::pair<const char *, Stat>> &entries, std::uint6
         return lhs.second.self > rhs.second.self;
     });
     const auto ms = [](double nanoseconds) { return nanoseconds / 1e6; };
-    std::fprintf(stderr, "\n=== maindo profile ===\n");
+    std::fprintf(stderr, "\n=== owl profile ===\n");
     std::fprintf(stderr, "%-30s %8s %10s %10s %10s\n", "stage", "count", "total ms", "self ms", "max ms");
     for (const auto &[name, stat]: entries)
         std::fprintf(stderr, "%-30s %8llu %10.2f %10.2f %10.2f\n", name,
@@ -98,7 +98,7 @@ void write_trace_file(const std::vector<Event> &events, std::uint64_t epoch)
     auto *out = std::fopen(trace_path.c_str(), "we");
     if (!out)
     {
-        std::fprintf(stderr, "maindo profile: cannot write %s\n", trace_path.c_str());
+        std::fprintf(stderr, "owl profile: cannot write %s\n", trace_path.c_str());
         return;
     }
     const auto micros = [](std::uint64_t nanoseconds) { return static_cast<double>(nanoseconds) / 1e3; };
@@ -106,16 +106,16 @@ void write_trace_file(const std::vector<Event> &events, std::uint64_t epoch)
     bool first = true;
     for (const auto &event: events)
     {
-        std::fprintf(out, "%s{\"name\":\"%s\",\"cat\":\"maindo\",\"ph\":\"X\",\"pid\":1,\"tid\":%llu,"
+        std::fprintf(out, "%s{\"name\":\"%s\",\"cat\":\"owl\",\"ph\":\"X\",\"pid\":1,\"tid\":%llu,"
                        "\"ts\":%.3f,\"dur\":%.3f}",
                      first ? "" : ",", event.name, static_cast<unsigned long long>(event.thread),
                      micros(event.start - epoch), micros(event.duration));
         first = false;
     }
     std::fprintf(out, ",{\"name\":\"process_name\",\"ph\":\"M\",\"pid\":1,\"tid\":0,\"s\":\"g\","
-                   "\"args\":{\"name\":\"maindo\"}}],\"displayTimeUnit\":\"ms\"}\n");
+                   "\"args\":{\"name\":\"owl\"}}],\"displayTimeUnit\":\"ms\"}\n");
     std::fclose(out);
-    std::fprintf(stderr, "maindo profile: wrote %s (%zu events)\n", trace_path.c_str(), events.size());
+    std::fprintf(stderr, "owl profile: wrote %s (%zu events)\n", trace_path.c_str(), events.size());
 }
 
 struct AtExit
@@ -176,7 +176,7 @@ void dump()
         epoch = state.epoch;
     }
     if (write_trace && !events.empty()) write_trace_file(events, epoch);
-    if (!entries.empty() && std::getenv("MAINDO_PROFILE"))
+    if (!entries.empty() && std::getenv("OWL_PROFILE"))
     {
         const auto event_count = events.size();
         write_table(entries, write_trace ? event_count : 0);

@@ -28,7 +28,7 @@ LLD_HAS_DRIVER(elf)
 
 extern char **environ;
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -40,11 +40,11 @@ void link_native_executable(const std::vector<std::string> &arguments)
     clang::TextDiagnosticPrinter printer(llvm::errs(), options);
     clang::DiagnosticsEngine diagnostics(llvm::makeIntrusiveRefCnt<clang::DiagnosticIDs>(),
                                          options, &printer, false);
-    clang::driver::Driver driver(MAINDO_CLANG_DRIVER, llvm::sys::getDefaultTargetTriple(), diagnostics);
+    clang::driver::Driver driver(OWL_CLANG_DRIVER, llvm::sys::getDefaultTargetTriple(), diagnostics);
     // The driver plans the host CRT and C++ library arguments. Its linker
     // path only identifies the planned job, which is executed by LLD below.
     std::vector<const char *> invocation{
-        MAINDO_CLANG_DRIVER, "--driver-mode=g++", "-fuse-ld=lld", "--ld-path=/proc/self/exe"
+        OWL_CLANG_DRIVER, "--driver-mode=g++", "-fuse-ld=lld", "--ld-path=/proc/self/exe"
     };
     for (const auto &argument : arguments) invocation.push_back(argument.c_str());
     const std::unique_ptr<clang::driver::Compilation> compilation(driver.BuildCompilation(invocation));
@@ -112,14 +112,14 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     namespace fs = std::filesystem;
     std::error_code error;
     const auto executable = fs::read_symlink("/proc/self/exe", error);
-    auto objects = fs::path(MAINDO_BUILD_DIR);
-    auto llvm = fs::path(MAINDO_LLVM_DIR);
+    auto objects = fs::path(OWL_BUILD_DIR);
+    auto llvm = fs::path(OWL_LLVM_DIR);
     fs::path archives;
     if (!error)
     {
         const auto prefix = executable.parent_path().parent_path();
-        const auto installed = prefix / "lib" / "maindo";
-        const auto legacy = prefix / "libexec" / "maindo";
+        const auto installed = prefix / "lib" / "owl";
+        const auto legacy = prefix / "libexec" / "owl";
         if (fs::is_regular_file(installed / "runtime.a", error))
         {
             archives = installed;
@@ -139,9 +139,9 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     std::vector<std::string> command{object.string()};
     if (archives.empty())
     {
-        for (const auto *name : {MAINDO_RUNTIME_OBJECTS}) command.push_back((objects / name).string());
+        for (const auto *name : {OWL_RUNTIME_OBJECTS}) command.push_back((objects / name).string());
         if (enable_eval)
-            for (const auto *name : {MAINDO_EVAL_OBJECTS}) command.push_back((objects / name).string());
+            for (const auto *name : {OWL_EVAL_OBJECTS}) command.push_back((objects / name).string());
     }
     else
     {
@@ -155,13 +155,13 @@ void build(std::string_view ir, const std::filesystem::path &output, bool enable
     {
         // LLVM links statically, so the program runs without an LLVM installation.
         command.push_back("-Wl,--start-group");
-        for (const auto *name : {MAINDO_LLVM_LIBRARIES})
+        for (const auto *name : {OWL_LLVM_LIBRARIES})
         {
             command.push_back((llvm / name).string());
             command.push_back(std::string("-Wl,--exclude-libs=") + name);
         }
         command.push_back("-Wl,--end-group");
-        for (const auto *name : {MAINDO_LLVM_SYSTEM_LIBRARIES}) command.push_back(name);
+        for (const auto *name : {OWL_LLVM_SYSTEM_LIBRARIES}) command.push_back(name);
         command.push_back("-rdynamic");
     }
     while (ir.starts_with(ffi::native_library_prefix))
@@ -217,8 +217,8 @@ int finish_build(std::string_view text, const std::filesystem::path &source,
     command.insert(command.end(), arguments.begin(), arguments.end());
     ProgramInterrupt interrupt;
     // The program serves its HTTP REPL on this port before its code runs.
-    return execute(std::move(command), {{"MAINDO_RUN_CACHE", cache.string()},
-                                        {"MAINDO_RUN_KEEP_IR", keep_ir ? "1" : "0"},
-                                        {"MAINDO_REPL_PORT", repl_port}});
+    return execute(std::move(command), {{"OWL_RUN_CACHE", cache.string()},
+                                        {"OWL_RUN_KEEP_IR", keep_ir ? "1" : "0"},
+                                        {"OWL_REPL_PORT", repl_port}});
 }
 }

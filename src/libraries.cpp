@@ -13,14 +13,14 @@
 #include <set>
 #include <stdexcept>
 
-namespace maindo
+namespace owl
 {
 namespace fs = std::filesystem;
 
 fs::path library_home()
 {
     const auto *home = std::getenv("HOME");
-    return home ? fs::path(home) / ".local" / "maindo" : fs::path{};
+    return home ? fs::path(home) / ".local" / "owl" : fs::path{};
 }
 
 namespace
@@ -110,7 +110,7 @@ private:
 
     static LibraryAliases aliases(const SourceModule &module)
     {
-        LibraryAliases foreign{{"maindo", "maindo"}};
+        LibraryAliases foreign{{"owl", "owl"}};
         for (const auto &form : module.program.children)
             if (const auto required = require_form(form); required && !required->library.empty() &&
                 !required->alias.empty())
@@ -331,7 +331,7 @@ private:
     void directory(const fs::path &root, const std::string &library)
     {
         for (const auto &entry : fs::directory_iterator(root))
-            if (entry.is_regular_file() && entry.path().extension() == ".maindo")
+            if (entry.is_regular_file() && entry.path().extension() == ".owl")
                 file(entry.path(), library);
     }
 
@@ -341,12 +341,12 @@ private:
         if (name.empty() || name.front() == '@' || name.find('\0') != name.npos ||
             name == "." || name == ".." || component.filename() != component)
             throw std::runtime_error("invalid library name " + name);
-        if (name == "maindo" || !libraries.insert(name).second) return;
+        if (name == "owl" || !libraries.insert(name).second) return;
         if (!installed.empty())
         {
             if (const auto root = installed / name; fs::is_directory(root))
                 return directory(root, name);
-            if (const auto single = installed / (name + ".maindo"); fs::is_regular_file(single))
+            if (const auto single = installed / (name + ".owl"); fs::is_regular_file(single))
                 return file(single, name);
         }
         throw std::runtime_error("library " + name + " was not found in " + installed.string());

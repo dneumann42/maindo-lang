@@ -7,7 +7,7 @@
 
 struct Object;
 
-namespace maindo::runtime_detail
+namespace owl::runtime_detail
 {
 struct HttpReplResult
 {

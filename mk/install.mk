@@ -16,14 +16,14 @@ $(eval_archive): $(addprefix $(BUILD_DIR)/,$(NATIVE_EVAL)) $(BUILD_FILES)
 	mv "$@.tmp" "$@"
 
 install: $(TARGET) $(runtime_archive) $(eval_archive)
-	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/lib/maindo/llvm"
-	install -m 644 "$(runtime_archive)" "$(eval_archive)" "$(DESTDIR)$(PREFIX)/lib/maindo/"
-	install -m 644 $(PROGRAM_LLVM_LIBRARIES) "$(DESTDIR)$(PREFIX)/lib/maindo/llvm"
-	@set -e; for source in src/maindo/base.maindo $(BASE_MODULES) $(NESTED_MODULES); do \
-	  install -D -m 644 "$$source" "$(DESTDIR)$(PREFIX)/lib/maindo/stdlib/$${source#src/maindo/}"; \
+	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/lib/owl/llvm"
+	install -m 644 "$(runtime_archive)" "$(eval_archive)" "$(DESTDIR)$(PREFIX)/lib/owl/"
+	install -m 644 $(PROGRAM_LLVM_LIBRARIES) "$(DESTDIR)$(PREFIX)/lib/owl/llvm"
+	@set -e; for source in src/owl/base.owl $(BASE_MODULES) $(NESTED_MODULES); do \
+	  install -D -m 644 "$$source" "$(DESTDIR)$(PREFIX)/lib/owl/stdlib/$${source#src/owl/}"; \
 	done
-	install -D -m 644 src/value_abi.hpp "$(DESTDIR)$(PREFIX)/include/maindo/value_abi.hpp"
-	install -D -m 644 README.md "$(DESTDIR)$(PREFIX)/share/maindo/README.md"
-	install -d "$(DESTDIR)$(PREFIX)/share/maindo/fonts/inter"
-	install -m 644 assets/fonts/inter/* "$(DESTDIR)$(PREFIX)/share/maindo/fonts/inter/"
-	install -m 755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/maindo"
+	install -D -m 644 src/value_abi.hpp "$(DESTDIR)$(PREFIX)/include/owl/value_abi.hpp"
+	install -D -m 644 README.md "$(DESTDIR)$(PREFIX)/share/owl/README.md"
+	install -d "$(DESTDIR)$(PREFIX)/share/owl/fonts/inter"
+	install -m 644 assets/fonts/inter/* "$(DESTDIR)$(PREFIX)/share/owl/fonts/inter/"
+	install -m 755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/owl"

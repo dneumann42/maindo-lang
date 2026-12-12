@@ -1,0 +1,146 @@
+import owl.Cligen
+use owl.Format import [format-source]
+
+parser := command-line {
+    flag "tui" ["--tui"] "Use the terminal widget driver"
+    flag "gui" ["--gui"] "Use the SDL3 widget driver"
+    flag "repl" ["--repl" "-i"] "Start an interactive REPL"
+    option "repl-port" ["--repl-port"] "PORT" \
+        "Serve the REPL, or with --run the program's REPL, over HTTP on loopback"
+    option "connect" ["--connect" "-c"] "PORT" \
+        "Start a REPL that evaluates in the program serving PORT"
+    flag "run" ["--run" "-r"] "Compile and run the source"
+    flag "build" ["--build" "-b"] "Build an executable (default output: a.out)"
+    flag "format" ["--format"] "Format source and write it to stdout"
+    flag "ast" ["--ast"] "Print parsed source"
+    flag "no-eval" ["--no-eval"] "Build without dynamic evaluation"
+    flag "keep-ir" ["--keep-ir"] "Keep intermediate LLVM IR in the cache"
+    flag "link-ir" ["--link-ir"] \
+        "Use textual LLVM IR as the input to --build or --run"
+    option "output" ["-o"] "FILE" "Save an executable to FILE"
+    option "ir" ["--emit-ir"] "FILE" "Write LLVM IR to FILE (use - for stdout)"
+    operand "source" "PATH" "owl source (use - to read stdin)"
+}
+
+fun launch-repl {
+    start := owl.Repl.start-repl
+    (start)
+}
+
+fun dispatch parsed {
+    options := parsed.values
+    when options.help {
+        print (usage parser "owl [OPTIONS] [PATH] [-- ARGS...]")
+        ^ nothing
+    }
+    when (and options.gui options.tui) { fail "Choose either --gui or --tui" }
+    display-mode := or options.gui options.tui
+    repl-mode := or options.repl options.connect (and display-mode (not options.run))
+    actions   := 0
+    when repl-mode { actions @= + actions 1 }
+    when options.run { actions @= + actions 1 }
+    when options.build { actions @= + actions 1 }
+    when options.ast { actions @= + actions 1 }
+    when options.format { actions @= + actions 1 }
+    when (> actions 1) {
+        fail "choose one of --repl or --gui, --run, --build, --ast, or --format"
+    }
+    when (and (not options.run) (> (length parsed.rest) 0)) {
+        fail "program arguments require --run"
+    }
+    when options.format {
+        when (
+            or options.output options.ir options.no-eval options.keep-ir
+                options.link-ir
+        ) { fail "--format does not accept build options" }
+        source := options.source
+        path   := if (is source String) source else "-"
+        name   := if (== path "-") "<stdin>" else path
+        write (format-source (read-source-file path) name)
+        ^ nothing
+    }
+    when (and options.repl-port (not (or repl-mode options.run))) {
+        fail "--repl-port requires --repl, --gui, --connect, or --run"
+    }
+    when repl-mode {
+        when (
+            or options.source options.output options.ir options.no-eval
+                options.keep-ir options.link-ir
+        ) { fail "--repl does not accept a source path or build options" }
+        target := options.connect
+        when (is target String) {
+            remote := number target
+            unless (and (is remote Int) (> remote 0)) {
+                fail "--connect requires a port number"
+            }
+            owl.ReplEval.connect-remote remote
+        }
+        port-option := options.repl-port
+        when (is port-option String) {
+            port := number port-option
+            if (is port Int) {
+                listening := owl.ReplEval.serve-local-repl-over-http port
+                echo "HTTP REPL listening on 127.0.0.1:" listening
+            } else { fail "--repl-port requires an integer" }
+        }
+        when options.gui {
+            ^ owl.Sdl3.with-sdl-driver "owl REPL" #driver {
+                owl.ReplTerminal.driver-repl driver owl.Sdl3.copy-to-clipboard
+            }
+        }
+        when options.tui { ^ (owl.Repl.start-terminal-repl) }
+        ^ (launch-repl)
+    }
+
+    when (and options.run (not options.source)) { fail "--run expects PATH" }
+    ; With --run, start the program's HTTP REPL on this port.
+    run-port := options.repl-port
+    when (is run-port String) {
+        port := number run-port
+        unless (and (is port Int) (>= port 0) (<= port 65535)) {
+            fail "--repl-port requires a port number"
+        }
+        when options.no-eval {
+            fail \
+                "--repl-port needs dynamic evaluation, so it does not accept --no-eval"
+        }
+    }
+    output := options.output
+    when (and options.build (not output)) { output @= "a.out" }
+    when (and (== options.ir "-") (or options.run output)) {
+        fail "linking requires an IR file"
+    }
+    when (
+        and options.ast (
+            or output options.ir options.no-eval options.keep-ir
+                options.link-ir
+        )
+    ) { fail "--ast does not accept build options" }
+    when (
+        and options.link-ir (not (and options.source (or options.run output)))
+    ) {
+        fail \
+            "--link-ir expects an LLVM IR input and an executable output or --run"
+    }
+    program-args := parsed.rest
+    when display-mode {
+        program-args @= append (move program-args) (if options.gui "--gui" else "--tui")
+    }
+    record [
+        source       = (or options.source "-")
+        ast          = options.ast
+        run          = options.run
+        eval-enabled = (not options.no-eval)
+        output       = (or output "")
+        ir           = (or options.ir "")
+        keep-ir      = options.keep-ir
+        link-ir      = options.link-ir
+        arguments    = program-args
+        repl-port    = (if (is run-port String) run-port else "")
+    ]
+}
+
+arguments := (argv)
+if (== (length arguments) 0) { (launch-repl) } else {
+    dispatch (parse-args parser arguments)
+}

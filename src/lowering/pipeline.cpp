@@ -3,7 +3,7 @@
 #include "../profile.hpp"
 #include "../runtime/state.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 namespace
 {

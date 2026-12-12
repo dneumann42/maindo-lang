@@ -2,7 +2,7 @@
 
 #include "../ffi.hpp"
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 namespace
 {

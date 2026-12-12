@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -74,7 +74,7 @@ struct UiStage
 };
 
 thread_local std::deque<UiStage> ui_stages;
-const bool profile_ui = std::getenv("MAINDO_PROFILE_UI") != nullptr;
+const bool profile_ui = std::getenv("OWL_PROFILE_UI") != nullptr;
 
 const char *ui_stage_name(std::string_view name)
 {
@@ -187,7 +187,7 @@ std::string stack_trace()
     std::ostringstream out;
     const auto end = frames.rend() - static_cast<std::ptrdiff_t>(floor);
     auto origin = std::find_if(frames.rbegin(), end, [](const Frame &frame) {
-        return frame.offset != no_offset && !std::string_view(frame.file).starts_with("<builtin>/maindo/");
+        return frame.offset != no_offset && !std::string_view(frame.file).starts_with("<builtin>/owl/");
     });
     // Inside a boundary, library frames alone do not locate the error.
     if (origin == end && floor == 0)
@@ -310,7 +310,7 @@ Fault::Fault(const char *message) : Diagnostic(message, stack_trace(), {}, true)
 
 void print_error(std::ostream &out, const std::exception &error)
 {
-    out << "maindo: " << error.what() << '\n';
+    out << "owl: " << error.what() << '\n';
     if (auto *diagnostic = dynamic_cast<const Diagnostic *>(&error))
         out << diagnostic->details;
     else if (auto *raised = dynamic_cast<const Raised *>(&error)) out << raised->details;

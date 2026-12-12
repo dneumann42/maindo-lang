@@ -2,7 +2,7 @@
 
 #include <ranges>
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 std::size_t Checker::hash_type(const Type &type)
 {

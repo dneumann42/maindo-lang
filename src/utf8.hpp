@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-namespace maindo::utf8
+namespace owl::utf8
 {
 constexpr bool is_scalar(char32_t value)
 {

@@ -2,7 +2,7 @@
 
 #include <ranges>
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 // Every combination of union members the argument types allow.
 std::vector<std::vector<Type>> Checker::cases(const std::vector<Type> &args) const

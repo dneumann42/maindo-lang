@@ -6,14 +6,14 @@
 
 #include <deque>
 
-namespace maindo::runtime_detail
+namespace owl::runtime_detail
 {
 struct Box
 {
     Object value;
     Box *previous = nullptr;
     Box *next = nullptr;
-    std::unique_ptr<maindo::Bindings> bindings;
+    std::unique_ptr<owl::Bindings> bindings;
     std::shared_ptr<BorrowedBinding> borrow{};
 };
 // Stable addresses for live slots, with immediate reuse of released storage.
@@ -76,7 +76,7 @@ const Object &compiled_constant(const char *data, std::uint64_t size);
 }
 
 
-extern "C" void md_drop(maindo::runtime_detail::Box *value);
-extern "C" maindo::runtime_detail::Box *md_copy(maindo::runtime_detail::Box *value);
-extern "C" maindo::runtime_detail::Box *md_slot(maindo::runtime_detail::Box *value);
-extern "C" void md_rewind(maindo::runtime_detail::Box *mark);
+extern "C" void md_drop(owl::runtime_detail::Box *value);
+extern "C" owl::runtime_detail::Box *md_copy(owl::runtime_detail::Box *value);
+extern "C" owl::runtime_detail::Box *md_slot(owl::runtime_detail::Box *value);
+extern "C" void md_rewind(owl::runtime_detail::Box *mark);

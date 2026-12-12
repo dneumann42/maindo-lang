@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 // Commands compile the functions they call. Programs compile every function of each module they use.
 void Lowering::reach(Code &code, const Scope &scope, const Entry &entry)
@@ -123,7 +123,7 @@ Value Lowering::library_value(Code &code, const Scope &scope, std::string_view n
 }
 }
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 bool Lowering::live(const Entry &entry) const
 {
@@ -136,11 +136,11 @@ Function &Lowering::live_trampoline(const Entry &entry)
     const auto key = live_key(entry);
     auto &found = live_trampolines[key];
     if (found) return *found;
-    auto &function = module.declare("maindo.live." + key, ptr(), {ptr(), ptr()});
+    auto &function = module.declare("owl.live." + key, ptr(), {ptr(), ptr()});
     function.inline_locally();
     found = &function;
     // Each image resolves and caches the address of the program's cell.
-    const llvm_ir::Address cache(ptr(), module.pointer_global("maindo.cell." + key));
+    const llvm_ir::Address cache(ptr(), module.pointer_global("owl.cell." + key));
     auto &start = function.add_block();
     auto &bind = function.add_block();
     auto &ready = function.add_block();

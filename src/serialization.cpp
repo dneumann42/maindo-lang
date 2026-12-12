@@ -3,7 +3,7 @@
 
 #include <bit>
 
-namespace maindo
+namespace owl
 {
 namespace
 {

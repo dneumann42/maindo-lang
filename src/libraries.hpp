@@ -8,7 +8,7 @@
 #include <map>
 #include <set>
 
-namespace maindo
+namespace owl
 {
 struct SourceDeclaration
 {
@@ -63,7 +63,7 @@ using ModuleNames = std::vector<std::pair<std::string, std::string>>;
 ModuleNames named_modules(const Node &program, std::string_view library);
 // The library's modules the named ones reach, in the order they are reached.
 std::vector<std::size_t> reachable_modules(const SourceLibrary &library, ModuleNames names);
-// The modules compiled into maindo: the maindo and std libraries.
+// The modules compiled into owl: the owl and std libraries.
 const std::vector<SourceModule> &builtin_modules();
 // Postfix command names a module can spell beyond Base's: its own declarations
 // plus those it can name unqualified through include, import and use … import.

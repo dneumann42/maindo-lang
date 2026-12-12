@@ -6,7 +6,7 @@
 #include <functional>
 #include <memory>
 
-namespace maindo
+namespace owl
 {
 struct Raised final : std::runtime_error
 {
@@ -122,9 +122,9 @@ Object run_program(void *(*entry)(void *), int argc, char **argv);
 
 void *md_box(Object &&value);
 Object md_take(void *value);
-Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code,
+Object md_run_eval(void *(*entry)(void *), owl::Bindings &bindings, std::shared_ptr<void> code,
                    bool releasable = false);
-maindo::Bindings md_bindings(void *value);
+owl::Bindings md_bindings(void *value);
 // The active eval environment is a stack so nested evaluations keep their own.
 void push_eval_environment(std::shared_ptr<Environment> scope);
 void pop_eval_environment();

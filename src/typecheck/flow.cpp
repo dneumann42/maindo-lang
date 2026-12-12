@@ -1,6 +1,6 @@
 #include "checker.hpp"
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 void Checker::kill(Scope &scope) { scope.dead = true; }
 

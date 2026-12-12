@@ -4,8 +4,8 @@
 #include <optional>
 #include <span>
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box *third);
 
@@ -36,7 +36,7 @@ enum class FieldAssignment : std::uint64_t { Replace, Set, Rebind };
 bool write_reference(Object &target, Object &value)
 {
     if (target.get_if<BorrowedRef>() || target.get_if<SharedRef>() || target.get_if<UniqueRef>())
-        maindo::write_reference(target, std::move(value));
+        owl::write_reference(target, std::move(value));
     else if (target.get_if<WeakRef>())
         throw std::runtime_error("lock a weak reference before assigning through it");
     else return false;
@@ -54,7 +54,7 @@ std::optional<Object> update_field(const Object &target, std::span<const Object>
     if (!record || record->namespace_record)
         throw std::runtime_error("field assignment requires a record");
     const auto &key = path.front();
-    const auto &name = maindo::as<Symbol>(key).name;
+    const auto &name = owl::as<Symbol>(key).name;
     if (path.size() > 1)
     {
         const auto nested = record->values.find(key);
@@ -75,7 +75,7 @@ std::optional<Object> update_field(const Object &target, std::span<const Object>
         else if (mode == FieldAssignment::Rebind)
             throw std::runtime_error("record key not found: " + name);
     }
-    if (instance && instance->klass->fields && !maindo::declares_field(*instance->klass, key))
+    if (instance && instance->klass->fields && !owl::declares_field(*instance->klass, key))
         throw std::runtime_error("undeclared field in class " + instance->klass->name + ": " + name);
     // Records are copyable values, so like `record [...]` they reject a live
     // unique reference. Copying throws "unique reference must be moved".
@@ -114,13 +114,13 @@ extern "C" void md_rebind(Box *slot, Box *value)
 extern "C" void md_set_field(Box *slot, Box *path, Box *value, std::uint64_t mode)
 {
     auto keys = take(path);
-    const auto &fields = maindo::as<List>(keys).items;
+    const auto &fields = owl::as<List>(keys).items;
     if (const auto *ref = slot->value.get_if<BorrowedRef>())
     {
-        auto binding = maindo::live_binding(*ref);
+        auto binding = owl::live_binding(*ref);
         auto updated = update_field(binding->value, fields, take(value), static_cast<FieldAssignment>(mode));
         if (!updated) return;
-        maindo::check_borrow_write(slot->value, *updated);
+        owl::check_borrow_write(slot->value, *updated);
         binding->value = std::move(*updated);
         return;
     }
@@ -152,7 +152,7 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
             return receiver;
         }
     }
-    static const auto opcode = maindo::find_primitive(".")->opcode;
+    static const auto opcode = owl::find_primitive(".")->opcode;
     return md_primitive(opcode, receiver, temporary(Symbol{std::string(field)}), nullptr);
 }
 extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
@@ -169,10 +169,10 @@ extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
 extern "C" Box *md_read_ref(Box *ref)
 {
     Object scratch;
-    return temporary(maindo::read_reference(inspect(ref, scratch)));
+    return temporary(owl::read_reference(inspect(ref, scratch)));
 }
 extern "C" void md_write_ref(Box *ref, Box *value)
 {
     Object scratch;
-    maindo::write_reference(inspect(ref, scratch), take(value));
+    owl::write_reference(inspect(ref, scratch), take(value));
 }

@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 std::optional<Value> Lowering::emit_call(Code &code, const Function &function, const std::vector<Value> &args)
 {
@@ -58,7 +58,7 @@ void Lowering::trace_site(Code &code)
     auto args = document_args(code.document);
     const auto i32 = IRType::integer(32);
     args.push_back(Value::unsigned_int(i32, code.offset));
-    // The tracing functions do not raise Maindo values.
+    // The tracing functions do not raise owl values.
     code.block->call(module.declare("md_trace_site", IRType::void_type(),
                                    {ptr(), ptr(), i64(), i32}), args);
 }

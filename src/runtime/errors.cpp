@@ -3,7 +3,7 @@
 
 #include <cxxabi.h>
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -27,8 +27,8 @@ Raised::Raised(Object value, const char *diagnostic)
 }
 }
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
 {
@@ -41,23 +41,23 @@ extern "C" Box *md_catch(void *exception, Box *mark, std::uint64_t trace_mark)
     } caught;
     md_rewind(mark);
     try { throw; }
-    catch (maindo::Raised &error)
+    catch (owl::Raised &error)
     {
-        maindo::restore_trace(trace_mark);
+        owl::restore_trace(trace_mark);
         if (!error.value.diagnostics)
             error.value.diagnostics = std::make_shared<const ErrorDetails>(
                 ErrorDetails{error.what(), std::move(error.details)});
         return box(std::move(error.value));
     }
-    catch (const maindo::Fault &) { throw; }
+    catch (const owl::Fault &) { throw; }
     catch (const std::exception &error)
     {
         // A native error is caught as its message, the way `fail message` raises it.
-        auto *diagnostic = dynamic_cast<const maindo::Diagnostic *>(&error);
+        auto *diagnostic = dynamic_cast<const owl::Diagnostic *>(&error);
         Object value = String{error.what()};
         value.diagnostics = std::make_shared<const ErrorDetails>(
-            ErrorDetails{error.what(), diagnostic ? diagnostic->details : maindo::stack_trace()});
-        maindo::restore_trace(trace_mark);
+            ErrorDetails{error.what(), diagnostic ? diagnostic->details : owl::stack_trace()});
+        owl::restore_trace(trace_mark);
         return box(std::move(value));
     }
 }

@@ -44,7 +44,7 @@ Node Atom(Type type, std::string_view lexeme)
     return {type, std::string(lexeme), {}};
 }
 
-Node Form(std::string_view name, std::vector<Node> args, std::uint32_t offset = maindo::no_offset)
+Node Form(std::string_view name, std::vector<Node> args, std::uint32_t offset = owl::no_offset)
 {
     args.insert(args.begin(), Atom(Type::Symbol, name));
     return {Type::List, {}, std::move(args), offset};
@@ -53,8 +53,8 @@ Node Form(std::string_view name, std::vector<Node> args, std::uint32_t offset = 
 [[noreturn]] void Fail(const Reader &reader, std::size_t at, const std::string &message)
 {
     const auto offset = static_cast<std::uint32_t>(std::min<std::size_t>(at, UINT32_MAX - 1));
-    throw maindo::Diagnostic(maindo::source_position(reader.source, offset) + ": " + message,
-                             maindo::source_trace(reader.filename, reader.source, offset, "parse"));
+    throw owl::Diagnostic(owl::source_position(reader.source, offset) + ": " + message,
+                             owl::source_trace(reader.filename, reader.source, offset, "parse"));
 }
 
 [[noreturn]] void Fail(const Reader &reader, const std::string &message)
@@ -65,7 +65,7 @@ Node Form(std::string_view name, std::vector<Node> args, std::uint32_t offset = 
 // Points at a term when it has a source offset, else at the reader.
 [[noreturn]] void Fail(const Reader &reader, const Node &term, const std::string &message)
 {
-    Fail(reader, term.offset == maindo::no_offset ? reader.index : term.offset, message);
+    Fail(reader, term.offset == owl::no_offset ? reader.index : term.offset, message);
 }
 
 class Nesting
@@ -293,7 +293,7 @@ bool IsMarker(const Node &node, std::string_view marker)
 Node Combine(Reader &reader, std::vector<Node> terms, bool parenthesized = false)
 {
     const Nesting nesting(reader);
-    const auto offset = terms.empty() ? maindo::no_offset : terms.front().offset;
+    const auto offset = terms.empty() ? owl::no_offset : terms.front().offset;
     if (parenthesized && !terms.empty() && terms.front().type == Type::Symbol)
     {
         const auto reference = reference_type_name(terms.front().lexeme);
@@ -948,7 +948,7 @@ const BuiltinSyntax &GetBuiltinSyntax()
 {
     static const auto syntax = [] {
         BuiltinSyntax result;
-        const auto &base = maindo::builtin_base_source();
+        const auto &base = owl::builtin_base_source();
         Reader reader{.source = base.text, .postfixCommands = {}, .filename = base.filename,
                       .readerCommands = {}};
         result.base = ReadSequence(reader, '\0', 0, &result.commands);
@@ -1002,8 +1002,8 @@ Node Read(std::string_view source, std::string_view filename)
 
 Node Read(Reader &reader)
 {
-    maindo::profile::Stage read_stage("read");
-    if (reader.source.size() >= maindo::no_offset)
+    owl::profile::Stage read_stage("read");
+    if (reader.source.size() >= owl::no_offset)
         throw std::runtime_error("source exceeds the 32-bit location range");
     // Skip a UTF-8 byte order mark.
     if (reader.index == 0 && reader.source.starts_with("\xEF\xBB\xBF"))
@@ -1015,7 +1015,7 @@ Node Read(Reader &reader)
     std::vector<std::string_view> commands;
     if (parser.source.substr(parser.index).find("postfix-command") != std::string_view::npos)
     {
-        maindo::profile::Stage scan_stage("read: declaration scan");
+        owl::profile::Stage scan_stage("read: declaration scan");
         auto discovery = parser;
         discovery.parts = nullptr;
         std::vector<ReaderCommand> syntax(discovery.readerCommands.begin(), discovery.readerCommands.end());
@@ -1027,7 +1027,7 @@ Node Read(Reader &reader)
     std::vector<ReaderCommand> syntax(parser.readerCommands.begin(), parser.readerCommands.end());
     Node program;
     {
-        maindo::profile::Stage parse_stage("read: parse");
+        owl::profile::Stage parse_stage("read: parse");
         program = ReadSequence(parser, '\0', 0, &syntax);
     }
     reader.index = parser.index;

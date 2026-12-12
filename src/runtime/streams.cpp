@@ -5,7 +5,7 @@
 #include <sstream>
 #include <unistd.h>
 
-namespace maindo
+namespace owl
 {
 namespace
 {

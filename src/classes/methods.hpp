@@ -2,7 +2,7 @@
 
 #include <shared_mutex>
 
-namespace maindo::class_detail
+namespace owl::class_detail
 {
 // Type and capability checks can resolve other methods recursively. Hold
 // one shared lock for the entire lookup so every nested read sees stable tables.

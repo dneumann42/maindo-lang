@@ -3,7 +3,7 @@
 #include "../diagnostics.hpp"
 #include "../profile.hpp"
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 Checker::Checker(const std::vector<TypeModule> &sources, RecordExpressionType record) : record_type(std::move(record))
 {
@@ -146,7 +146,7 @@ std::string Checker::show(const Type &type, bool summarize_closures) const
 }
 }
 
-namespace maindo
+namespace owl
 {
 using typecheck_detail::Checker;
 

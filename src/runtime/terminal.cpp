@@ -9,7 +9,7 @@
 #include <system_error>
 #include <unistd.h>
 
-namespace maindo
+namespace owl
 {
 std::mutex &console_input_mutex()
 {

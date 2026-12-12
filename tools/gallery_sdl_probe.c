@@ -42,7 +42,7 @@ static bool sample_menu(SDL_Renderer *renderer, Uint8 pixel[4])
 
 static bool present(SDL_Renderer *renderer)
 {
-    const bool duck = getenv("MAINDO_BENCH_DUCK") != NULL;
+    const bool duck = getenv("OWL_BENCH_DUCK") != NULL;
     Uint8 pixel[4];
     const bool verify = duck && (next_input == 0 || next_input == 15) && sample_menu(renderer, pixel);
     const bool ok = real_present(renderer);
@@ -62,7 +62,7 @@ static bool duck_event(SDL_Event *event)
 {
     // Queue several distinct positions over the editor before moving to File.
     // The final three events drive the normal hover and click handlers.
-    const char *document = getenv("MAINDO_BENCH_DUCK_TEXT");
+    const char *document = getenv("OWL_BENCH_DUCK_TEXT");
     if (!document_loaded && document && *document) {
         event->type = SDL_EVENT_TEXT_INPUT;
         event->text.text = document;
@@ -122,9 +122,9 @@ static bool gallery_pointer_event(SDL_Event *event, bool form)
 
 static bool wait_event(SDL_Event *event, Sint32 timeout)
 {
-    const bool duck = getenv("MAINDO_BENCH_DUCK") != NULL;
-    const bool form = getenv("MAINDO_BENCH_FORM_HOVER") != NULL;
-    const bool table = getenv("MAINDO_BENCH_TABLE") != NULL;
+    const bool duck = getenv("OWL_BENCH_DUCK") != NULL;
+    const bool form = getenv("OWL_BENCH_FORM_HOVER") != NULL;
+    const bool table = getenv("OWL_BENCH_TABLE") != NULL;
     const unsigned limit = table || form ? gallery_tab_events + gallery_pointer_events + 1 :
         (duck ? 16 : sizeof input);
     if (!ready || awaiting_frame || next_input >= limit)
@@ -153,7 +153,7 @@ void *dlsym(void *handle, const char *symbol)
     void *target = lookup(handle, symbol);
     if (target && strcmp(symbol, "SDL_RenderPresent") == 0) {
         real_present = target;
-        if (getenv("MAINDO_BENCH_DUCK")) {
+        if (getenv("OWL_BENCH_DUCK")) {
             read_pixels = lookup(handle, "SDL_RenderReadPixels");
             read_pixel = lookup(handle, "SDL_ReadSurfacePixel");
             free_surface = lookup(handle, "SDL_DestroySurface");

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace maindo::value_abi
+namespace owl::value_abi
 {
 inline constexpr unsigned tag_bits = 2;
 inline constexpr std::uintptr_t tag_mask = (1 << tag_bits) - 1;

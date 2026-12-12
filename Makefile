@@ -1,13 +1,13 @@
-# Maindo build paths and common targets. The rules for compilation,
+# owl build paths and common targets. The rules for compilation,
 # installation, documentation, and tests are in mk/.
 
 PREFIX ?= /usr/local
 DESTDIR ?=
 
-CACHE_DIR := .maindocache
+CACHE_DIR := .owlcache
 BUILD_DIR := $(CACHE_DIR)/build
 GENERATED_DIR := bin/generated
-TARGET := bin/maindo
+TARGET := bin/owl
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 # Standalone programs link these objects as a position-independent executable,
 # whatever the host compiler's default.
@@ -37,7 +37,7 @@ run: all
 	./$(TARGET)
 
 format: $(TARGET)
-	find . \( -path ./.git -o -path ./$(CACHE_DIR) \) -prune -o -type f -name '*.maindo' \
+	find . \( -path ./.git -o -path ./$(CACHE_DIR) \) -prune -o -type f -name '*.owl' \
 	  -exec sh -eu -c 'for file do \
 	    tmp=$$(mktemp "$$file.XXXXXX"); \
 	    trap '\''rm -f -- "$$tmp"'\'' EXIT; \

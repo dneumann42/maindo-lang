@@ -97,13 +97,13 @@ def run_sdl(executable, probe, video_driver, duck, duck_lines, table, form_hover
     started = time.monotonic_ns()
     env = {**environment, "LD_PRELOAD": str(probe), "SDL_VIDEODRIVER": video_driver}
     if duck:
-        env["MAINDO_BENCH_DUCK"] = "1"
+        env["OWL_BENCH_DUCK"] = "1"
         if duck_lines:
-            env["MAINDO_BENCH_DUCK_TEXT"] = "Duck benchmark document.\n" * duck_lines
+            env["OWL_BENCH_DUCK_TEXT"] = "Duck benchmark document.\n" * duck_lines
     if table:
-        env["MAINDO_BENCH_TABLE"] = "1"
+        env["OWL_BENCH_TABLE"] = "1"
     if form_hover:
-        env["MAINDO_BENCH_FORM_HOVER"] = "1"
+        env["OWL_BENCH_FORM_HOVER"] = "1"
     process = subprocess.run([executable, "--gui"], env=env, capture_output=True, timeout=60)
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
     records = re.findall(rb"^gallery-bench (ready|tab|input|enter|leave|frame) ([0-9]+)$",
@@ -160,7 +160,7 @@ def main():
                 environment = os.environ.copy()
                 if args.trace_directory:
                     trace = args.trace_directory / f"{index}-{path.name}-{run}.json"
-                    environment.update(MAINDO_PROFILE_UI="1", MAINDO_PROFILE_JSON=str(trace.resolve()))
+                    environment.update(OWL_PROFILE_UI="1", OWL_PROFILE_JSON=str(trace.resolve()))
                 samples.append(run_sdl(path, probe, args.video_driver, args.duck, args.duck_lines,
                                        args.table, args.form_hover, environment)
                                if args.sdl else run_gallery(path, environment))

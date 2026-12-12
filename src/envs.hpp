@@ -19,7 +19,7 @@ struct Environment
         declarations = other.declarations;
     }
 
-    using Declarations = maindo::SourceDeclarations;
+    using Declarations = owl::SourceDeclarations;
 
     std::shared_ptr<const Declarations> declaration_snapshot() const
     {

@@ -2,9 +2,9 @@
 
 #include <sstream>
 
-namespace maindo::runtime_detail
+namespace owl::runtime_detail
 {
-using namespace maindo::value_abi;
+using namespace owl::value_abi;
 
 static std::uintptr_t bits(Box *value) { return reinterpret_cast<std::uintptr_t>(value); }
 
@@ -16,7 +16,7 @@ Box **stack_arguments(Box *value)
 
 static Box *integer_value(std::int64_t value)
 {
-    if (const auto word = maindo::value_abi::integer(value)) return reinterpret_cast<Box *>(word);
+    if (const auto word = owl::value_abi::integer(value)) return reinterpret_cast<Box *>(word);
     return box(Int{value});
 }
 
@@ -87,8 +87,8 @@ void assign(Box &slot, Box *value)
 }
 }
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 namespace
 {
@@ -104,7 +104,7 @@ extern "C" Box *md_const(const char *data, std::uint64_t size)
     return box(decode_constant(data, size));
 }
 
-const Object &maindo::runtime_detail::compiled_constant(const char *data, std::uint64_t size)
+const Object &owl::runtime_detail::compiled_constant(const char *data, std::uint64_t size)
 {
     auto &constants = modules->constants;
     const ConstantKey key{data, size};
@@ -136,7 +136,7 @@ extern "C" Box *md_quote(Box *syntax, const char *file, const char *text, std::u
     // LLVM can merge identical source text from different files.
     auto &source = modules->sources[file][text];
     if (!source)
-        source = std::make_shared<const maindo::SourceText>(maindo::SourceText{file, std::string(text, length)});
+        source = std::make_shared<const owl::SourceText>(owl::SourceText{file, std::string(text, length)});
     return box(Object(*value.get_if<Node>(), source));
 }
 extern "C" void md_drop(Box *value) { if (!immediate(value)) arena->erase(value); }
@@ -154,19 +154,19 @@ extern "C" Box *md_borrow(Box *slot)
 }
 extern "C" Box *md_borrow_typed(Box *slot, Box *type)
 {
-    auto constraint = std::make_shared<const Type>(maindo::as<Type>(take(type)));
+    auto constraint = std::make_shared<const Type>(owl::as<Type>(take(type)));
     if (!slot->borrow) slot->borrow = std::make_shared<BorrowedBinding>(BorrowedBinding{slot->value});
     return box(BorrowedRef{slot->borrow, modules->weak_from_this(), std::this_thread::get_id(), std::move(constraint)});
 }
 extern "C" Box *md_move(Box *value)
 {
-    return temporary(maindo::move_from(value->value));
+    return temporary(owl::move_from(value->value));
 }
 extern "C" void md_assign(Box *slot, Box *value) { assign(*slot, value); }
 extern "C" bool md_truth(Box *value)
 {
     if (immediate(value)) return bits(value) != small(0) && bits(value) != small(1);
-    return maindo::truth(take(value));
+    return owl::truth(take(value));
 }
 void *md_box(Object &&value) { return box(std::move(value)); }
 Object md_take(void *value) { return take(static_cast<Box *>(value)); }

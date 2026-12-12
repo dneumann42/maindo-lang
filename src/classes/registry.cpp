@@ -1,6 +1,6 @@
 #include "detail.hpp"
 
-namespace maindo
+namespace owl
 {
 using namespace class_detail;
 
@@ -47,8 +47,8 @@ const TypeScope &runtime_types()
 {
     struct Registry final : TypeScope
     {
-        const Type *named_type(std::string_view name) const override { return maindo::named_type(name); }
-        ClassRef declared_class(std::string_view name) const override { return maindo::declared_class(name); }
+        const Type *named_type(std::string_view name) const override { return owl::named_type(name); }
+        ClassRef declared_class(std::string_view name) const override { return owl::declared_class(name); }
     };
     static const Registry registry;
     return registry;

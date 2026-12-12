@@ -26,7 +26,7 @@
 // command directory) and writable by nobody else. The directory holding the
 // cache root must be equally private so the root cannot be swapped. Anything
 // else is ignored, and builds fall back to the user's own cache directory.
-namespace maindo::build_cache
+namespace owl::build_cache
 {
 class FileDescriptor
 {
@@ -72,7 +72,7 @@ inline void warn_untrusted(const std::filesystem::path &path)
     static std::set<std::filesystem::path> reported;
     std::lock_guard lock(mutex);
     if (reported.insert(path).second)
-        std::fprintf(stderr, "maindo: ignoring cache %s: it is not private to this user\n", path.c_str());
+        std::fprintf(stderr, "owl: ignoring cache %s: it is not private to this user\n", path.c_str());
 }
 
 // Opens a directory below `parent` (or by path when parent is AT_FDCWD)
@@ -166,7 +166,7 @@ inline std::optional<std::filesystem::path> private_directory(const std::filesys
     return path;
 }
 
-// The user's cache directory: $XDG_CACHE_HOME/maindo or ~/.cache/maindo.
+// The user's cache directory: $XDG_CACHE_HOME/owl or ~/.cache/owl.
 inline std::optional<std::filesystem::path> user_cache()
 {
     namespace fs = std::filesystem;
@@ -179,7 +179,7 @@ inline std::optional<std::filesystem::path> user_cache()
         base = fs::path(entry->pw_dir) / ".cache";
     else
         return std::nullopt;
-    return private_directory(base.lexically_normal() / "maindo");
+    return private_directory(base.lexically_normal() / "owl");
 }
 
 inline std::string path_digest(std::string_view text)
@@ -266,7 +266,7 @@ inline void prune_projects(const std::filesystem::path &projects)
     }
 }
 
-// The cache for a source file: `.maindocache` at the root of its Git project
+// The cache for a source file: `.owlcache` at the root of its Git project
 // when that directory is private and writable, or else a directory for the
 // project inside the user's cache. Without a source the project is the
 // current directory. The directory itself may not exist yet.
@@ -286,7 +286,7 @@ inline std::filesystem::path project_cache(const std::filesystem::path &source)
         }
         if (directory == directory.root_path()) break;
     }
-    if (root && usable_cache(*root / ".maindocache")) return *root / ".maindocache";
+    if (root && usable_cache(*root / ".owlcache")) return *root / ".owlcache";
     const auto project = root.value_or(start);
     if (const auto user = user_cache())
     {

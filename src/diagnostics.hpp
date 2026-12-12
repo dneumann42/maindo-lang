@@ -10,7 +10,7 @@
 
 struct Node;
 
-namespace maindo
+namespace owl
 {
 inline constexpr std::uint32_t no_offset = UINT32_MAX;
 // Generated code reports a stack overflow once it reaches this many bytes

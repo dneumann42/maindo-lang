@@ -6,7 +6,7 @@
 #include <limits>
 #include <unordered_set>
 
-namespace maindo
+namespace owl
 {
 extern "C" void md_layout_operator(std::uint64_t index, NativeProcedure operation)
 {
@@ -56,7 +56,7 @@ bool native_layout_math()
     static const auto names = [] {
         std::array<std::string, layout_operators.size()> keys;
         for (std::size_t i = 0; i < keys.size(); ++i)
-            keys[i] = "maindo:Core." + std::string(layout_operators[i]);
+            keys[i] = "owl:Core." + std::string(layout_operators[i]);
         return keys;
     }();
     for (std::size_t i = 0; i < names.size(); ++i)

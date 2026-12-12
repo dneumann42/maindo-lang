@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-namespace maindo::persist
+namespace owl::persist
 {
-// Save and restore any Maindo value, functions and their code included, as a
+// Save and restore any owl value, functions and their code included, as a
 // binary document. The options record may hold:
 //   :run-min   a homogeneous list at least this long is stored raw
 //   :blob-min  a string at least this long is stored in its own section

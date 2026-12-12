@@ -10,7 +10,7 @@
 #include <set>
 #include <span>
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -33,7 +33,7 @@ std::string_view head(const Node &node)
                                                                  : std::string_view{};
 }
 
-// A call's operator: a plain name, or the name in maindo.Core.name, which
+// A call's operator: a plain name, or the name in owl.Core.name, which
 // always means Core's own (core is then set).
 std::string_view callee(const Node &node, bool &core)
 {

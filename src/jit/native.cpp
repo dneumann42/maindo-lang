@@ -16,7 +16,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace maindo
+namespace owl
 {
 // Declared with the module state in runtime/state.hpp.
 namespace runtime_detail { extern std::atomic<std::uint64_t> released_images; }
@@ -84,7 +84,7 @@ void emit_native_object(std::string_view ir, const std::filesystem::path &output
     const std::unique_ptr<LLVMOpaqueContext, decltype(&LLVMContextDispose)> context(
         LLVMContextCreate(), LLVMContextDispose);
     const std::unique_ptr<LLVMOpaqueMemoryBuffer, decltype(&LLVMDisposeMemoryBuffer)> input(
-        LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "maindo"), LLVMDisposeMemoryBuffer);
+        LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "owl"), LLVMDisposeMemoryBuffer);
     LLVMModuleRef parsed = nullptr;
     char *message = nullptr;
     bool failed;
@@ -186,7 +186,7 @@ NativeJit::NativeJit() : state(std::make_shared<State>())
         const std::unique_ptr<char, decltype(&LLVMDisposeMessage)> message(error, LLVMDisposeMessage);
         throw std::runtime_error(message.get());
     }
-    // Interactive inputs favor time to first execution. Maindo's IR already
+    // Interactive inputs favor time to first execution. owl's IR already
     // includes its native fast paths.
     auto machine = LLVMCreateTargetMachine(target, triple.get(), cpu.get(), features.get(),
         LLVMCodeGenLevelNone, LLVMRelocPIC, LLVMCodeModelJITDefault);
@@ -215,7 +215,7 @@ NativeJit::Image NativeJit::compile(std::string_view ir, std::string_view entry,
     auto context = LLVMContextCreate();
     LLVMModuleRef module = nullptr;
     char *message = nullptr;
-    auto input = LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "maindo");
+    auto input = LLVMCreateMemoryBufferWithMemoryRangeCopy(ir.data(), ir.size(), "owl");
     bool failed;
     {
         profile::Stage stage("llvm: parse IR");
@@ -288,7 +288,7 @@ NativeJit::Image NativeJit::load_object(std::string_view object, std::string_vie
         std::lock_guard lock(state->diagnostics_mutex);
         state->diagnostics.clear();
     }
-    auto *input = LLVMCreateMemoryBufferWithMemoryRangeCopy(object.data(), object.size(), "maindo-commands");
+    auto *input = LLVMCreateMemoryBufferWithMemoryRangeCopy(object.data(), object.size(), "owl-commands");
     auto image = std::make_shared<ImageStorage>(state,
         LLVMOrcJITDylibCreateResourceTracker(LLVMOrcLLJITGetMainJITDylib(state->jit)));
     profile::Stage stage("jit: add object file");

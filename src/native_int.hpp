@@ -7,7 +7,7 @@
 #include <map>
 #include <set>
 
-namespace maindo
+namespace owl
 {
 struct SourceText;
 enum class IntegerOperator { Add, Subtract, Multiply, Remainder, FloorDivide, Count };

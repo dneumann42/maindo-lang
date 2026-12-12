@@ -3,7 +3,7 @@
 #include <span>
 #include <string_view>
 
-namespace maindo
+namespace owl
 {
 struct BuiltinSource
 {

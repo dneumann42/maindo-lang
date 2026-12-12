@@ -1,0 +1,936 @@
+use owl.Term as term
+use owl.Layout import [Viewport Extent grow]
+use owl.Ui as view-ui
+use owl.Ui import [
+    Disclosure EditorState CalendarDate Caret build-view Keymap \
+        EditorCommandRequest
+]
+use owl.Ui import [
+    ui EventDelivery handle-event to-widget Widget driver-viewport
+    measure-text present next-input Ui Mounted Input
+]
+use owl.Tui as tui
+
+struct Label text String
+method to-widget value Label -> Widget { view-ui.label value.text }
+
+struct Sink values &+List
+method handle-event sink Sink delivery EventDelivery -> Nothing {
+    sink.values @= append (@ sink.values) (view-ui.payload delivery)
+    nothing
+}
+
+struct Headless shows &+Number
+method driver-viewport driver Headless -> Viewport { Viewport 24 8 1 }
+method measure-text driver Headless text String width Number -> Extent {
+    Extent (length text) 1
+}
+method present driver Headless app Ui tree Mounted -> Nothing {
+    driver.shows @= + (@ driver.shows) 1
+    nothing
+}
+method next-input driver Headless -> (| Input Nothing) { nothing }
+
+app            := (ui)
+values         := &+ []
+shows          := &+ 0
+reported-depth := &+ 0
+report         := view-ui.define-event "Report" \
+    (lambda value { is value Number })
+translated     := view-ui.define-event "Translated"
+lost           := view-ui.define-event "NobodyListening"
+body           := view-ui.slot (
+    with value {
+        view-ui.item "leaf" {
+            id = "stable", emits report
+            after-layout model node {
+                reported-depth @= view-ui.event-depth model
+                assert (== node.key (view-ui.current-widget-key model))
+                assert (view-ui.emit-from model node.key report value)
+            }
+            event report delivery { view-ui.reemit delivery }
+            Label "custom"
+        }
+    }
+)
+tree           := view-ui.handle-events {
+    view-ui.on translated (Sink values)
+    view-ui.on report (Sink values)
+    view-ui.item "middle" {
+        emits translated
+        event report delivery {
+            view-ui.set-payload delivery 42
+            assert (view-ui.emit translated "nested")
+            view-ui.reemit delivery
+        }
+        view-ui.label "positional"
+        body 7
+    }
+}
+
+mounted := view-ui.render-frame (Headless shows) app tree
+assert (== (@ shows) 1)
+assert (== (@ values) ["nested" 42])
+assert (== (@ reported-depth) 3)
+assert (== (view-ui.event-depth app) 0)
+log := view-ui.event-log app
+assert (== (length log) 2)
+assert (== log.0.kind.name translated.name)
+assert (== log.0.source mounted.children.0.key)
+assert (== log.1.source mounted.children.0.children.1.key)
+assert (== (length log.1.handled-by) 3)
+assert (== (length log.1.path) 3)
+assert (not (view-ui.emit app log.1.source lost nothing))
+assert (not (view-ui.event-log app).2.consumed)
+
+make-tree := lambda prepend {
+    view-ui.column {
+        if prepend (view-ui.label "extra")
+        view-ui.label "implicit"
+        view-ui.item "keyed" { id = "same" }
+    }
+}
+first     := view-ui.render-frame (Headless shows) app (make-tree false)
+second    := view-ui.render-frame (Headless shows) app (make-tree true)
+assert (not (== first.children.0.key second.children.1.key))
+assert (== first.children.1.key second.children.2.key)
+
+buffer  := term.virtual-term-buffer 24 8
+driver  := tui.terminal-driver buffer
+clicks  := &+ 0
+checked := &+ false
+text    := &+ ""
+action  := lambda delivery { clicks @= + (@ clicks) 1 }
+view    := lambda {
+    view-ui.column {
+        padding = 1
+        event view-ui.changed delivery {
+            values @= append (@ values) (view-ui.change-payload delivery).id
+        }
+        view-ui.label "界 title"
+        view-ui.row {
+            gap = 1
+            view-ui.button "a" "A" action
+            view-ui.button "b" "B" action 2
+            view-ui.checkbox "c" "C" checked 1
+            view-ui.button "d" "D" action -1
+        }
+        view-ui.text-field "field" text 10
+    }
+}
+
+tree @= tui.draw driver app (view)
+assert (starts-with (term.virtual-lines buffer).1 " 界 title")
+row := tree.children.1
+a   := row.children.0.key
+b   := row.children.1.key
+c   := row.children.2.key
+d   := row.children.3
+view-ui.dispatch-input app (view-ui.key-input "tab")
+assert (view-ui.focused app c)
+view-ui.dispatch-input app (view-ui.key-input "space" " ")
+assert (@ checked)
+assert (== (@ values).(- (length (@ values)) 1) "c")
+view-ui.dispatch-input app (view-ui.key-input "tab")
+assert (view-ui.focused app b)
+view-ui.dispatch-input app (view-ui.key-input "tab")
+assert (view-ui.focused app a)
+view-ui.dispatch-input app (view-ui.key-input "shift-tab")
+assert (view-ui.focused app b)
+
+tree @= tui.draw driver app (view)
+d @= tree.children.1.children.3
+point-x := + d.bounds.x 0.5
+point-y := + d.bounds.y 0.5
+view-ui.dispatch-input app \
+    (view-ui.pointer-input view-ui.pointer-down point-x point-y)
+assert (view-ui.focused app d.key)
+view-ui.dispatch-input app (view-ui.pointer-input view-ui.pointer-up 0 0)
+assert (== (@ clicks) 0)
+view-ui.dispatch-input app \
+    (view-ui.pointer-input view-ui.pointer-down point-x point-y)
+view-ui.dispatch-input app \
+    (view-ui.pointer-input view-ui.pointer-up point-x point-y)
+assert (== (@ clicks) 1)
+
+view-ui.set-focus app tree.children.2.key
+term.queue-virtual-key buffer "é" "é"
+assert (tui.step driver app (view))
+assert (== (@ text) "é")
+term.queue-virtual-key buffer "" "backspace"
+assert (tui.step driver app (view))
+assert (== (@ text) "")
+term.term-resize buffer 12 6
+tree @= tui.draw driver app (view)
+assert (== tree.bounds.width 12)
+assert (== (length (term.virtual-lines buffer)) 6)
+
+mouse := tui.decode-input (
+    record [
+        name = "mouse"
+        text = (join-text (byte 27) "[<0;4;3M")
+    ]
+)
+unless (is mouse Input) { fail "expected pointer input" }
+assert (== mouse.kind.name view-ui.pointer-down.name)
+assert (== mouse.x 3.5), assert (== mouse.y 2.5)
+assert (
+    == (
+        tui.decode-input (
+            record [
+                name = "mouse"
+                text = "bad"
+            ]
+        )
+    ) nothing
+)
+
+tui.draw driver app (view-ui.column { view-ui.label "empty" })
+assert (== (view-ui.focused-key app) "")
+
+; Named components can take typed slots and decorate an existing widget.
+view-ui.widget settings id String body Callable -> Widget {
+    view-ui.item (view-ui.card-panel "Settings" body) { id = id }
+}
+
+tab          := &+ 0
+option       := &+ -1
+picker       := (Disclosure)
+number-value := &+ 5
+document     := &+ "one"
+editor       := (EditorState)
+offset       := &+ 0
+items        := ["First" "Second" "Third"]
+build        := lambda {
+    settings "settings" (
+        lambda {
+            view-ui.widget-list {
+                view-ui.tab-strip "tabs" ["General" "Advanced"] tab
+                view-ui.combo-box "options" items option picker
+                view-ui.number-field "quantity" number-value 2 0 6
+                view-ui.code-editor "text" document editor 14 2
+                view-ui.scroll-panel "items" (length items) offset (
+                    lambda index {
+                        view-ui.label items.(index) (tostring index)
+                    }
+                ) 1
+            }
+        }
+    )
+}
+
+term.term-resize buffer 40 22
+tree @= view-ui.draw driver app (build)
+tabs := tree.children.1
+assert (== tabs.widget.id "tabs")
+view-ui.set-focus app tabs.key
+view-ui.dispatch-input app (view-ui.key-input "right")
+assert (== (@ tab) 1)
+
+picker-node := tree.children.2
+view-ui.set-focus app picker-node.key
+view-ui.dispatch-input app (view-ui.key-input "enter")
+assert (@ picker.open)
+view-ui.dispatch-input app (view-ui.key-input "down")
+view-ui.dispatch-input app (view-ui.key-input "enter")
+assert (== (@ option) 1)
+assert (not (@ picker.open))
+
+view-ui.set-focus app tree.children.3.key
+view-ui.dispatch-input app (view-ui.key-input "up")
+assert (== (@ number-value) 6)
+
+; C-x h marks the whole buffer, and typing replaces the region. C-/ undoes
+; and C-M-_ redoes.
+view-ui.set-focus app tree.children.4.key
+view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
+view-ui.dispatch-input app (view-ui.key-input "h" "h")
+view-ui.dispatch-input app (view-ui.key-input "é" "é")
+view-ui.dispatch-input app (view-ui.key-input "enter")
+view-ui.dispatch-input app (view-ui.key-input "t" "t")
+assert (== (@ document) "é\nt")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-_")
+assert (== (@ document) "é\n")
+view-ui.dispatch-input app (view-ui.key-input "ctrl-alt-_")
+assert (== (@ document) "é\nt")
+assert (== (term.key-sequence-name "[1;2D") "shift-left")
+
+panel := tree.children.5
+view-ui.dispatch-input app (
+    view-ui.pointer-input view-ui.wheel-event (+ panel.bounds.x 0.5)
+        (+ panel.bounds.y 0.5) 1 1
+)
+assert (== (@ offset) 1)
+tree @= view-ui.draw driver app (build)
+assert (== tree.children.5.children.0.children.0.widget.text "Second")
+
+assert (
+    == (
+        view-ui.table-order 3 (view-ui.TableSort 0)
+            (lambda left right column { - right left })
+    ) [2 1 0]
+)
+
+table-sort := &+ (view-ui.TableSort)
+table-offset := &+ 0
+table-view := lambda {
+    view-ui.data-table "table" [(view-ui.TableColumn "Item" 10)] 3 (
+        lambda index col { view-ui.label items.(index) }
+    ) table-sort table-offset (rows = 1) (order = [2 0 1]) (
+        compare = lambda left right col { fail "table order was recomputed" }
+    )
+}
+tree @= view-ui.draw driver app (table-view)
+table-panel := tree.children.1
+assert (== table-panel.children.0.children.0.widget.id "2")
+view-ui.dispatch-input app (
+    view-ui.pointer-input view-ui.wheel-event (+ table-panel.bounds.x 0.5)
+        (+ table-panel.bounds.y 0.5) 1 1
+)
+assert (== (@ table-offset) 1)
+tree @= view-ui.draw driver app (table-view)
+assert (== tree.children.1.children.0.children.0.widget.id "0")
+
+samples := view-ui.ChartLine "Samples" [-2 2 4]
+bounds  := view-ui.chart-range [samples]
+assert (== bounds.low -2)
+assert (== bounds.high 4)
+assert (== (view-ui.chart-point 4 bounds 5) 0)
+assert (== (view-ui.chart-point -2 bounds 5) 4)
+
+assert (== (view-ui.days-in-month 2000 2) 29)
+assert (== (view-ui.days-in-month 2100 2) 28)
+date := CalendarDate (&+ 2024) (&+ 2) (&+ 29)
+tree @= view-ui.draw driver app (view-ui.date-picker "date" date)
+year := tree.children.0.children.1
+view-ui.set-focus app year.key
+view-ui.dispatch-input app (view-ui.key-input "up")
+assert (== (@ date.year) 2025)
+assert (== (@ date.day) 28)
+
+source := view-ui.rope "one\ntwo"
+view-ui.rope-replace source 4 7 "three"
+assert (== (view-ui.rope-text source) "one\nthree")
+tree @= view-ui.draw driver app \
+    (view-ui.rope-editor "source" source editor 14 3)
+view-ui.set-focus app tree.children.0.key
+view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
+view-ui.dispatch-input app (view-ui.key-input "h" "h")
+view-ui.dispatch-input app (view-ui.key-input "X" "X")
+assert (== (view-ui.rope-text source) "X")
+
+wide := view-ui.table-text "界字" 3
+assert (== wide.text "界…")
+assert (== wide.tooltip "界字")
+assert (
+    == (
+        view-ui.table-order 3 (view-ui.TableSort 0 true)
+            (lambda left right column { 0 })
+    ) [0 1 2]
+)
+
+struct CounterView calls &+Number
+method build-view provider CounterView app Ui -> Widget {
+    provider.calls @= + (@ provider.calls) 1
+    view-ui.label "Typed view"
+}
+
+calls := &+ 0
+view-ui.run (Headless shows) app (CounterView calls)
+assert (== (@ calls) 1)
+shown := view-ui.scene app
+unless (is shown Mounted) { fail "expected a mounted scene" }
+assert (== shown.widget.text "Typed view")
+
+; A clipped widget area has the same scroll coordinates for paint and input.
+scroll-app    := (ui)
+scroll-buffer := term.virtual-term-buffer 24 8
+scroll-driver := tui.terminal-driver scroll-buffer
+scroll-offset := &+ 0
+scroll-clicks := &+ 0
+scroll-view   := lambda {
+    view-ui.column {
+        view-ui.scroll-area "overflow" 2 scroll-offset (
+            lambda {
+                view-ui.column {
+                    view-ui.button "first" "First" \
+                        (lambda delivery { nothing })
+                    view-ui.button "second" "Second" \
+                        (lambda delivery { nothing })
+                    view-ui.button "third" "Third" (
+                        lambda delivery {
+                            scroll-clicks @= + (@ scroll-clicks) 1
+                        }
+                    )
+                }
+            }
+        )
+    }
+}
+scroll-frame  := lambda { tui.draw scroll-driver scroll-app (scroll-view) }
+(scroll-frame)
+assert (not (starts-with (term.virtual-lines scroll-buffer).2 " Third"))
+view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
+view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
+view-ui.dispatch-input scroll-app (view-ui.key-input "tab")
+assert (== (@ scroll-offset) 1)
+(scroll-frame)
+assert (starts-with (term.virtual-lines scroll-buffer).1 " Third")
+view-ui.dispatch-input scroll-app \
+    (view-ui.pointer-input view-ui.pointer-down 1.5 1.5)
+view-ui.dispatch-input scroll-app \
+    (view-ui.pointer-input view-ui.pointer-up 1.5 1.5)
+assert (== (@ scroll-clicks) 1)
+view-ui.dispatch-input scroll-app \
+    (view-ui.pointer-input view-ui.wheel-event 1.5 1.5 (delta = -1))
+assert (== (@ scroll-offset) 0)
+
+; Popup placement, composition, and input use the same mounted geometry.
+overlay-app     := (ui)
+overlay-buffer  := term.virtual-term-buffer 22 9
+overlay-driver  := tui.terminal-driver overlay-buffer
+menu            := (Disclosure)
+picked          := &+ 0
+modal           := &+ false
+opened          := &+ 0
+reported-choice := &+ -1
+modal-event     := view-ui.define-event "ModalEvent"
+modal-delivered := &+ false
+overlay-view    := lambda {
+    page := view-ui.column {
+        event modal-event {
+            fail "A nested modal event reached the background"
+        }
+        event view-ui.changed delivery {
+            choice := (view-ui.change-payload delivery).value
+            when (is choice Number) { reported-choice @= choice }
+        }
+        view-ui.button "open" "Open" \
+            (lambda delivery { modal @= true, opened @= + (@ opened) 1 })
+        view-ui.label "Background"
+        view-ui.spacer 1 4
+        view-ui.combo-box "picker" ["One" "Two" "Three"] picked menu
+        view-ui.label "Unmoved"
+    }
+    if (@ modal) (
+        view-ui.dialog page "confirm" 16 5 (lambda { modal @= false }) (
+            lambda columns rows {
+                view-ui.column {
+                    emits modal-event
+                    event modal-event delivery {
+                        modal-delivered @= true, view-ui.reemit delivery
+                    }
+                    view-ui.button "first" "Confirm" #_ {
+                        assert (not (view-ui.emit modal-event nothing))
+                    }
+                    view-ui.button "last" "Cancel" \
+                        (lambda delivery { modal @= false })
+                    view-ui.label "UnbreakableAndWiderThanDialog"
+                }
+            }
+        )
+    ) else page
+}
+overlay-tree    := view-ui.draw overlay-driver overlay-app (overlay-view)
+trigger         := overlay-tree.children.0
+select          := overlay-tree.children.3
+following       := overlay-tree.children.4.bounds
+view-ui.set-focus overlay-app select.key
+view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
+overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
+assert (== overlay-tree.children.4.bounds following)
+entry := (view-ui.overlays overlay-app).0
+popup := view-ui.find-widget overlay-app entry.key
+when (== popup nothing) { fail "expected a mounted overlay" }
+assert (<= (+ popup.bounds.y popup.bounds.height) select.bounds.y)
+assert (== popup.children.0.children.1.bounds.width 0)
+assert (== popup.children.0.children.0.bounds.width popup.bounds.width)
+assert \
+    (starts-with (term.virtual-lines overlay-buffer).(popup.bounds.y) " › One")
+second @= popup.children.0.children.0.children.1
+x := + second.bounds.x 0.5
+y := + second.bounds.y 0.5
+view-ui.dispatch-input overlay-app \
+    (view-ui.pointer-input view-ui.pointer-down x y)
+view-ui.dispatch-input overlay-app \
+    (view-ui.pointer-input view-ui.pointer-up x y)
+assert (== (@ picked) 1)
+assert (== (@ reported-choice) 1)
+view-ui.draw overlay-driver overlay-app (overlay-view)
+assert (== (length (view-ui.overlays overlay-app)) 0)
+
+view-ui.set-focus overlay-app trigger.key
+view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
+overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
+entry @= (view-ui.overlays overlay-app).0
+popup @= view-ui.find-widget overlay-app entry.key
+when (== popup nothing) { fail "expected a mounted overlay" }
+body @= popup.children.0.children.0
+first @= body.children.0
+last  := body.children.1
+right := - (+ popup.bounds.x popup.bounds.width) 1
+assert (
+    == (term.virtual-snapshot overlay-buffer).(
+        - (+ popup.bounds.y popup.bounds.height) 2
+    ).(right).text "│"
+)
+assert (== (view-ui.focused-key overlay-app) first.key)
+view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
+assert (@ modal-delivered)
+view-ui.dispatch-input overlay-app (view-ui.key-input "shift-tab")
+assert (== (view-ui.focused-key overlay-app) last.key)
+view-ui.dispatch-input overlay-app \
+    (view-ui.pointer-input view-ui.pointer-down 0.5 0.5)
+view-ui.dispatch-input overlay-app \
+    (view-ui.pointer-input view-ui.pointer-up 0.5 0.5)
+assert (== (@ opened) 1), assert (@ modal)
+assert (starts-with (term.virtual-lines overlay-buffer).0 " Open")
+view-ui.dispatch-input overlay-app (view-ui.key-input "escape")
+view-ui.draw overlay-driver overlay-app (overlay-view)
+assert (not (@ modal))
+assert (== (view-ui.focused-key overlay-app) trigger.key)
+
+; Component event sections apply to the mounted root and can capture parameters.
+view-ui.widget report-source amount Number -> Widget {
+    emits WidgetReport [amount Number]
+    view-ui.box {
+        id = "report-source"
+        after-layout model entry {
+            assert (
+                view-ui.emit event-WidgetReport (WidgetReport amount)
+            )
+        }
+    }
+}
+
+other-report := view-ui.define-event "WidgetReport"
+view-ui.widget report-parent source Widget received &+Number -> Widget {
+    event other-report {
+        fail "Dispatched a different event with the same name"
+    }
+    event event-WidgetReport delivery {
+        report := check-type (view-ui.payload delivery) WidgetReport
+        received @= report.amount
+        view-ui.set-payload delivery (WidgetReport (+ report.amount 1))
+        view-ui.reemit delivery
+    }
+    view-ui.column { source }
+}
+
+received := &+ 0
+view-ui.widget report-root source Widget delivered &+Number -> Widget {
+    event event-WidgetReport delivery {
+        report := check-type (view-ui.payload delivery) WidgetReport
+        delivered @= report.amount
+    }
+    view-ui.column { source }
+}
+
+delivered   := &+ 0
+report-tree := view-ui.render-frame (Headless shows) app \
+    (report-root (report-parent (report-source 7) received) delivered)
+assert (== (@ received) 7)
+assert (== (@ delivered) 8)
+source-key := report-tree.children.0.children.0.key
+assert (== (view-ui.event-log app).0.source source-key)
+assert (
+    not (
+        view-ui.emit app source-key (view-ui.define-event "WidgetReport")
+            nothing
+    )
+)
+invalid := false
+try { view-ui.emit-from app source-key event-WidgetReport 7 } catch error {
+    invalid @= true
+}
+assert invalid
+assert (== (view-ui.event-depth app) 0)
+
+; Alt+Enter commits a multi-line editor without changing its text. A
+; single-line editor passes it on.
+commit-app    := (ui)
+commit-driver := tui.terminal-driver (term.virtual-term-buffer 32 8)
+commits       := &+ 0
+lines-text    := &+ "a\nb"
+line-text     := &+ "c"
+commit-tree   := view-ui.draw commit-driver commit-app (
+    view-ui.handle-events {
+        event view-ui.committed delivery { commits @= + (@ commits) 1 }
+        view-ui.multiline-field "lines" lines-text (EditorState) 10 3
+        view-ui.text-field "line" line-text 10
+    }
+)
+view-ui.set-focus commit-app commit-tree.children.0.children.0.key
+view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
+assert (== (@ commits) 1)
+assert (== (@ lines-text) "a\nb")
+view-ui.set-focus commit-app commit-tree.children.1.key
+assert (== (@ commits) 2)
+view-ui.dispatch-input commit-app (view-ui.key-input "alt-enter")
+assert (== (@ commits) 2)
+assert (== (@ line-text) "c")
+
+editor-pointer-app := (ui)
+editor-pointer-state := (EditorState)
+editor-pointer := view-ui.draw commit-driver editor-pointer-app (
+    view-ui.text-field "pointer" (&+ "abcdef") 10 (state = editor-pointer-state)
+)
+assert (not (
+    view-ui.dispatch-input editor-pointer-app
+        (view-ui.pointer-input view-ui.pointer-move 2.5 0.5)
+))
+assert (view-ui.hovered editor-pointer-app editor-pointer.key)
+view-ui.dispatch-input editor-pointer-app (
+    view-ui.pointer-input view-ui.pointer-down 1.5 0.5
+)
+assert (
+    view-ui.dispatch-input editor-pointer-app
+        (view-ui.pointer-input view-ui.pointer-move 5.5 0.5)
+)
+assert (< (@ editor-pointer-state.anchor) (@ editor-pointer-state.caret))
+view-ui.dispatch-input editor-pointer-app (
+    view-ui.pointer-input view-ui.pointer-up 5.5 0.5
+)
+
+; An editor draws its text unchanged and reports where the caret is, so the
+; terminal can put its own cursor there. A long line scrolls to keep the
+; caret's cell inside the editor.
+caret-app    := (ui)
+caret-driver := tui.terminal-driver (term.virtual-term-buffer 32 4)
+caret-text   := &+ "hello"
+caret-state  := (EditorState)
+caret-tree   := view-ui.draw caret-driver caret-app \
+    (view-ui.text-field "caret" caret-text 8 (state = caret-state))
+caret-field  := caret-tree
+view-ui.set-focus caret-app caret-field.key
+view-ui.select-text caret-state 3 3
+assert (== (view-ui.widget-face caret-app caret-field) "hello")
+cell := check-type (view-ui.widget-caret caret-app caret-field) Caret
+assert (and (== cell.column 3) (== cell.row 0) cell.bar)
+caret-text @= "abcdefghijkl"
+view-ui.select-text caret-state 12 12
+assert (== (view-ui.widget-face caret-app caret-field) "fghijkl")
+assert (
+    == (check-type (view-ui.widget-caret caret-app caret-field) Caret).column 7
+)
+view-ui.blur caret-app
+assert (== (view-ui.widget-caret caret-app caret-field) nothing)
+
+; Terminal keys are named for their Ctrl and Alt chords, including the
+; kitty keyboard protocol's and modifyOtherKeys' reports of Ctrl+Enter.
+assert (== (term.key-name (byte 6)) "ctrl-f")
+assert (== (term.key-name (byte 31)) "ctrl-_")
+assert (== (term.modified-key-name "[13;5u") "ctrl-enter")
+assert (== (term.modified-key-name "[27;5;13~") "ctrl-enter")
+assert (== (term.modified-key-name "[102;3u") "alt-f")
+assert (== (term.modified-key-name "[1;5D") "ctrl-left")
+assert (== (term.modified-key-name "[3;5~") "ctrl-delete")
+assert (== (view-ui.emacs-key "ctrl-enter") "C-RET")
+assert (== (view-ui.emacs-key "ctrl-alt-f") "C-M-f")
+assert (== (view-ui.emacs-key "alt-shift-f") "M-F")
+assert (== (view-ui.emacs-key "ctrl-shift-left") "C-S-<left>")
+assert (== (view-ui.emacs-key "shift-a") "A")
+assert (== (view-ui.emacs-key "shift-tab") "<backtab>")
+assert (== (view-ui.emacs-key "page-up") "<prior>")
+assert (== (view-ui.emacs-key "alt--") "M--")
+
+; Keymaps bind sequences, and a keymap falls back on its parents.
+base-map := (view-ui.make-keymap)
+view-ui.bind-key base-map "C-x C-f" "find-file"
+view-ui.bind-key base-map "C-f" "forward-char"
+child-map := view-ui.make-keymap [base-map]
+view-ui.bind-key child-map "C-x C-s" "save-buffer"
+assert (== (view-ui.keymap-lookup child-map ["C-x" "C-s"]) "save-buffer")
+assert (== (view-ui.keymap-lookup child-map ["C-x" "C-f"]) "find-file")
+assert (== (view-ui.keymap-lookup child-map ["C-f"]) "forward-char")
+assert (is (view-ui.keymap-lookup child-map ["C-x"]) Keymap)
+assert (== (view-ui.keymap-lookup child-map ["C-q"]) nothing)
+
+; The editor's Emacs keys.
+emacs-app     := (ui)
+emacs-driver  := tui.terminal-driver (term.virtual-term-buffer 40 8)
+emacs-text    := &+ ""
+emacs-state   := (EditorState)
+emacs-commits := &+ 0
+emacs-tree    := view-ui.draw emacs-driver emacs-app (
+    view-ui.handle-events {
+        event view-ui.committed delivery {
+            emacs-commits @= + (@ emacs-commits) 1
+        }
+        view-ui.code-editor "emacs" emacs-text emacs-state 30 5
+    }
+)
+view-ui.set-focus emacs-app emacs-tree.children.0.children.0.key
+press := lambda name String {
+    text := if (== (length name) 1) name else ""
+    view-ui.dispatch-input emacs-app (view-ui.key-input name text)
+    nothing
+}
+; Iterate by character index because the items binding above is a list.
+type-text := lambda text String {
+    all := characters text
+    for index (range 0 (length all)) {
+        piece := concat-text [all.(index)]
+        press (if (== piece " ") "space" else piece)
+    }
+    nothing
+}
+reset     := lambda text String caret Number {
+    emacs-text @= text
+    view-ui.select-text emacs-state caret caret
+    nothing
+}
+caret-at  := lambda -> Number {
+    view-ui.editor-caret emacs-state (@ emacs-text)
+}
+
+type-text "hello world"
+assert (== (@ emacs-text) "hello world")
+press "ctrl-a", assert (== (caret-at) 0), press "alt-f"
+assert (== (caret-at) 5), press "ctrl-e"
+assert (== (caret-at) 11)
+press "alt-b", assert (== (caret-at) 6)
+; Typed characters undo as one step.
+press "ctrl-_"
+assert (== (@ emacs-text) "")
+
+; Return starts a new line and Alt+Return commits.
+reset "a" 1, press "enter"
+assert (== (@ emacs-text) "a\n")
+press "alt-enter"
+assert (== (@ emacs-commits) 1)
+assert (== (@ emacs-text) "a\n")
+
+; Killing and yanking: kills in a row join, and M-y cycles the ring.
+reset "one two three" 0, press "alt-d", press "alt-d"
+assert (== (@ emacs-text) " three")
+press "ctrl-e", press "ctrl-y"
+assert (== (@ emacs-text) " threeone two")
+reset "alpha\nbeta" 0, press "ctrl-k"
+assert (== (@ emacs-text) "\nbeta")
+press "ctrl-k"
+assert (== (@ emacs-text) "beta")
+press "ctrl-y"
+assert (== (@ emacs-text) "alpha\nbeta")
+reset "x" 1, press "ctrl-y", press "alt-y"
+assert (== (@ emacs-text) "xone two")
+
+; The mark and the region.
+reset "abc def" 0, press "ctrl-space", press "alt-f", press "ctrl-w"
+assert (== (@ emacs-text) " def")
+press "ctrl-g"
+
+; Lines keep their column, and C-u repeats a command.
+reset "abcd\nx\nabcd" 3, press "ctrl-n", press "ctrl-n"
+assert (== (caret-at) 10)
+reset "abcdef" 0, press "ctrl-u", press "ctrl-f", assert (== (caret-at) 4)
+press "ctrl-u", press "2", press "ctrl-b", assert (== (caret-at) 2)
+press "alt-3", press "x"
+assert (== (@ emacs-text) "abxxxcdef")
+
+; Transposing and changing case.
+reset "ab" 1, press "ctrl-t"
+assert (== (@ emacs-text) "ba")
+reset "one two" 3, press "alt-t"
+assert (== (@ emacs-text) "two one")
+reset "hello there" 0, press "alt-u", press "alt-c"
+assert (== (@ emacs-text) "HELLO There")
+reset "first\nsecond" 7, press "ctrl-x", press "ctrl-t"
+assert (== (@ emacs-text) "second\nfirst")
+
+; Balanced expressions, indentation and comments.
+reset "(a (b c)) d" 0, press "ctrl-alt-f", assert (== (caret-at) 9)
+press "ctrl-alt-b", assert (== (caret-at) 0), reset "fun f {" 7, press "enter"
+assert (== (@ emacs-text) "fun f {\n    ")
+reset "x := 1" 0, press "ctrl-x", press "ctrl-;"
+assert (== (@ emacs-text) "; x := 1")
+reset "x := 1" 0, press "tab"
+assert (== (@ emacs-text) "    x := 1")
+
+; Incremental search.
+reset "find the second the" 0
+press "ctrl-s", type-text "the", assert (== (caret-at) 8), press "ctrl-s"
+assert (== (caret-at) 19)
+press "enter", press "ctrl-x", press "ctrl-x", assert (== (caret-at) 0)
+
+; An undefined key after a prefix is consumed, and the status shows it.
+reset "" 0, press "ctrl-x"
+assert (== (view-ui.editor-status emacs-state) "C-x-")
+press "q"
+assert (== (@ emacs-text) "")
+
+; Commands that the editor does not define go to the enclosing widgets.
+custom-map := view-ui.make-keymap [view-ui.editor-keymap]
+view-ui.bind-key custom-map "C-c C-c" "custom-run"
+requested   := &+ ""
+custom-tree := view-ui.draw emacs-driver emacs-app (
+    view-ui.handle-events {
+        event view-ui.editor-command delivery {
+            requested @= (
+                check-type (view-ui.payload delivery) EditorCommandRequest
+            ).name
+        }
+        view-ui.code-editor "custom" emacs-text emacs-state 30 5 \
+            (keymap = custom-map)
+    }
+)
+view-ui.set-focus emacs-app custom-tree.children.0.children.0.key
+press "ctrl-c", press "ctrl-c"
+assert (== (@ requested) "custom-run")
+
+; A text field commits on Return and passes Up on.
+field-text    := &+ "q"
+field-commits := &+ 0
+field-tree    := view-ui.draw emacs-driver emacs-app (
+    view-ui.handle-events {
+        event view-ui.committed delivery {
+            field-commits @= + (@ field-commits) 1
+        }
+        view-ui.text-field "field" field-text 10
+    }
+)
+view-ui.set-focus emacs-app field-tree.children.0.key
+press "enter"
+assert (== (@ field-commits) 1)
+assert (not (view-ui.dispatch-input emacs-app (view-ui.key-input "up")))
+
+; Editors draw a frame by default. The frame is inside the requested box:
+; a Number size includes it, and a Size grows the framed editor.
+frame-app    := (ui)
+frame-buffer := term.virtual-term-buffer 20 4
+frame-driver := tui.terminal-driver frame-buffer
+frame-text   := &+ "ab"
+frame-state  := (EditorState)
+frame-tree   := view-ui.draw frame-driver frame-app (
+    view-ui.code-editor "frame" frame-text frame-state (grow) (grow)
+)
+assert (== frame-tree.children.0.widget.name "code-editor")
+assert (== (term.virtual-lines frame-buffer).0 "╭──────────────────╮")
+assert (starts-with (term.virtual-lines frame-buffer).1 "│ab")
+view-ui.set-focus frame-app frame-tree.children.0.key
+frame-press := lambda name String {
+    text := if (== (length name) 1) name else ""
+    view-ui.dispatch-input frame-app (view-ui.key-input name text)
+    nothing
+}
+frame-press "c"
+assert (== (@ frame-text) "abc")
+
+compact-app    := (ui)
+compact-buffer := term.virtual-term-buffer 20 4
+compact-driver := tui.terminal-driver compact-buffer
+view-ui.draw compact-driver compact-app (
+    view-ui.column {
+        view-ui.code-editor "compact" frame-text frame-state 6 3
+    }
+)
+assert (starts-with (term.virtual-lines compact-buffer).0 "╭────╮")
+assert (starts-with (term.virtual-lines compact-buffer).1 "│abc")
+
+; A border can be turned off.
+plain-app    := (ui)
+plain-buffer := term.virtual-term-buffer 20 4
+plain-driver := tui.terminal-driver plain-buffer
+plain-tree   := view-ui.draw plain-driver plain-app (
+    view-ui.code-editor "plain" frame-text (EditorState) 6 3 (border = false)
+)
+assert (== plain-tree.widget.name "code-editor")
+assert (starts-with (term.virtual-lines plain-buffer).0 "abc")
+
+; The same queue carries geometry and font data to both display backends.
+paint-app := (ui)
+paint-buffer := term.virtual-term-buffer 18 9
+paint-driver := tui.terminal-driver paint-buffer
+paint-tree := view-ui.draw paint-driver paint-app (
+    view-ui.column {
+        padding = 1
+        view-ui.item "asymmetric" {
+            width = 8
+            height = 4
+            border-thickness = 2
+            rounding = view-ui.Corners 1 0 0.8 0
+            box-shadow = view-ui.BoxShadow 1 1 0
+        }
+        view-ui.item "large" {
+            text = "Large"
+            font = view-ui.Font (size = 24)
+        }
+    }
+)
+paint-lines := term.virtual-lines paint-buffer
+assert (starts-with paint-lines.1 " ╭━━━━━━┓")
+assert (starts-with paint-lines.4 " ┗━━━━━━╯▒")
+assert (contains-text paint-lines.5 "▒")
+assert (>= paint-tree.children.1.bounds.height 1.5)
+
+; GUI decoration uses geometry and plain labels. Terminal snapshots retain
+; their box-drawing glyphs and text indicators.
+use owl.Ui import [DrawIndicator DrawText]
+chooser := (Disclosure)
+paint-widgets := view-ui.column {
+    view-ui.badge "Ready"
+    view-ui.combo-box "choice" ["One" "Two"] (&+ 0) chooser
+}
+visual-tree := view-ui.draw paint-driver paint-app paint-widgets
+terminal-lines := term.virtual-lines paint-buffer
+assert (contains-text terminal-lines.0 "[Ready]")
+queue := view-ui.draw-queue paint-app visual-tree (tui.default-terminal-theme) (term.style []) nothing true
+badge-text := ""
+indicator-count := 0
+for command (owl.Iterators.items queue.commands) {
+    when (is command DrawIndicator) { indicator-count += 1 }
+    when (is command DrawText) {
+        when (contains-text command.text "Ready") { badge-text @= command.text }
+    }
+}
+assert (== badge-text "Ready")
+assert (== indicator-count 1)
+
+; Graphical popup widths include the rendered glyphs, row padding and scrollbar.
+use owl.UiScene import [frame]
+use owl.UiModel import [Font]
+
+wide-font := #font Font text String -> Extent { Extent (* 1.6 (length text)) 1 }
+cell-text := #text String width Number -> Extent { Extent (length text) 1 }
+unwrapped-view := view-ui.column {
+    view-ui.item (view-ui.label "Two words") { wrap = false }
+}
+unwrapped-tree := frame (ui) unwrapped-view (Viewport 8 3 1) cell-text wide-font
+assert (> unwrapped-tree.children.0.bounds.width 8)
+assert (== unwrapped-tree.children.0.bounds.height 1)
+
+wide-label := "WWWWWWWWWWWW"
+choice-state := Disclosure (open = (&+ true))
+choice-app := (ui)
+choice-view := view-ui.column {
+    view-ui.combo-box "wide"         ["A" wide-label "C" "D" "E" "F" "G"] (&+ 0) choice-state
+}
+choice-tree := frame choice-app choice-view (Viewport 40 12 1) cell-text     wide-font
+choice-popup := choice-tree.children.0.children.0
+assert (>= choice-popup.bounds.width 26)
+assert (== choice-popup.bounds.height 6)
+assert (== choice-popup.children.0.children.1.bounds.width 1)
+
+list-state := Disclosure (open = (&+ true))
+list-view := view-ui.column {
+    view-ui.menu "items" "File" list-state {
+        view-ui.menu-item "first" wide-label list-state #delivery { nothing } "Ctrl+W"
+        view-ui.menu-item "second" "Second" list-state #delivery { nothing }
+        view-ui.menu-item "third" "Third" list-state #delivery { nothing }
+    }
+}
+for rows (range 3 9) {
+    list-app := (ui)
+    list-tree := frame list-app list-view (Viewport 45 rows 1) cell-text wide-font
+    list-menu := list-tree.children.0
+    list-popup := list-menu.children.1
+    assert (>= list-popup.bounds.width 35)
+    list-area := list-popup.children.0
+    when (< rows 4) { list-area @= list-area.children.0 }
+    first-row := list-area.children.0.children.0
+    assert (== first-row.bounds.width (- list-popup.bounds.width (if (< rows 4) 1 else 0)))
+    assert (== first-row.bounds.height 1)
+    view-ui.set-focus list-app list-menu.children.0.key
+    view-ui.dispatch-input list-app (view-ui.key-input "down")
+    assert (== (view-ui.focused-key list-app) first-row.key)
+}

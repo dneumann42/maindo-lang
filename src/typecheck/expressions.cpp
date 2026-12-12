@@ -1,6 +1,6 @@
 #include "checker.hpp"
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 void Checker::note(const Node &node, const Type &type)
 {

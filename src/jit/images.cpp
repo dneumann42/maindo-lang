@@ -8,7 +8,7 @@
 #include <cstdlib>
 #include <mutex>
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -45,7 +45,7 @@ bool project_cache_enabled() { return project_cache_default; }
 // expect to write to the directory it runs in.
 std::filesystem::path eval_cache()
 {
-    if (const auto *run = std::getenv("MAINDO_RUN_CACHE"); run && *run) return run;
+    if (const auto *run = std::getenv("OWL_RUN_CACHE"); run && *run) return run;
     if (project_cache_default)
     {
         std::filesystem::path source;
@@ -86,7 +86,7 @@ Node read_eval_syntax(const SourceText &source, const SourceLibrary *library)
 
 bool keep_eval_ir()
 {
-    const auto *keep = std::getenv("MAINDO_RUN_KEEP_IR");
+    const auto *keep = std::getenv("OWL_RUN_KEEP_IR");
     return keep && std::string_view(keep) == "1";
 }
 
@@ -98,10 +98,10 @@ EvalCache::Image compile_eval_image(const std::string &text)
         scratch.keep_ir = true;
         build_cache::write_ir(scratch.path / "eval.ll", text);
     }
-    // Each image exports maindo_entry. Give it its own symbol namespace,
+    // Each image exports OWL_entry. Give it its own symbol namespace,
     // retained by any values that still reference the compiled code.
     NativeJit jit;
-    auto native = jit.compile(text, "maindo_entry", true);
+    auto native = jit.compile(text, "OWL_entry", true);
     EvalCache::Image image{std::move(native.storage), reinterpret_cast<void *(*)(void *)>(native.entry)};
     // An isolated image can be unloaded when its code is no longer in use.
     image.releasable = true;

@@ -1,7 +1,7 @@
 #include "lowering.hpp"
 #include "../value_abi.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 bool Lowering::integer_definition(const Definition &definition)
 {
@@ -77,7 +77,7 @@ void Lowering::plan_integer_method(const Scope &scope, const Definition &definit
 
 void Lowering::prepare_integer_functions()
 {
-    core = find_module("maindo", "Core");
+    core = find_module("owl", "Core");
     for (const auto &space : spaces)
     {
         Scope scope;
@@ -170,13 +170,13 @@ void Lowering::native_integer_entry(Code &code, const Scope &scope)
     auto &entry = found->second;
     std::vector<IRType> args(entry.names.size(), i64());
     args.push_back(ptr());
-    entry.native = &module.declare("maindo.native-int." + std::to_string(next_integer_function++),
+    entry.native = &module.declare("owl.native-int." + std::to_string(next_integer_function++),
                                    i64(), std::move(args));
     entry.native->make_local();
     auto &guard = integer_guards[entry.plan.operators];
     if (!guard)
     {
-        guard = &module.declare("maindo.native-int.guard." + std::to_string(entry.plan.operators),
+        guard = &module.declare("owl.native-int.guard." + std::to_string(entry.plan.operators),
                                 IRType::integer(1));
         guard->make_local();
     }
@@ -241,9 +241,9 @@ void Lowering::checked_integer_entry(Function &function)
     if (found == integer_functions.end() || !found->second.native) return;
     auto &entry = found->second;
     const auto number = std::to_string(next_integer_function++);
-    entry.checked = &module.declare("maindo.native-int.checked." + number, ptr());
+    entry.checked = &module.declare("owl.native-int.checked." + number, ptr());
     entry.checked->make_local();
-    entry.checked_generation = module.pointer_global("maindo.native-int.valid." + number);
+    entry.checked_generation = module.pointer_global("owl.native-int.valid." + number);
 }
 
 Function *Lowering::integer_primitive(const Primitive &primitive)
@@ -258,7 +258,7 @@ Function *Lowering::integer_primitive(const Primitive &primitive)
         return nullptr;
     auto &cached = integer_primitives[primitive.opcode];
     if (cached) return cached;
-    auto &function = module.declare("maindo.integer." + std::to_string(primitive.opcode),
+    auto &function = module.declare("owl.integer." + std::to_string(primitive.opcode),
                                     ptr(), {ptr(), ptr()});
     cached = &function;
     function.inline_locally();

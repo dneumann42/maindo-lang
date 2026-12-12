@@ -4,7 +4,7 @@
 
 #include <ranges>
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 namespace
 {

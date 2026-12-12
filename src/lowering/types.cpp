@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 void Lowering::version_nominal_types(Node *overlay)
 {
@@ -98,7 +98,7 @@ void Lowering::version_nominal_types(Node *overlay)
             describe(describe, *space, *definition);
             // Class identity depends on the declaration and the declarations it
             // references. Reloading unchanged declarations preserves that identity.
-            names.emplace(std::pair{space, name}, name + "#maindo-" + stable_hash(shape));
+            names.emplace(std::pair{space, name}, name + "#owl-" + stable_hash(shape));
         }
 
     const auto rewrite = [&](const auto &self, const Space &scope, Node &node) -> void {

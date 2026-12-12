@@ -1,13 +1,13 @@
-# Compiler stage benchmarks: the maindo-bench driver plus make shortcuts for
+# Compiler stage benchmarks: the owl-bench driver plus make shortcuts for
 # timing, stage tables, traces, and perf.
 
-BENCH := bin/maindo-bench
+BENCH := bin/owl-bench
 BENCH_DIR := $(BUILD_DIR)/bench
 
 # A corpus with distinct workloads: a large UI program, a TUI demo, a plain
-# program, and the self-hosted CLI (heavy on commands and eval).
-BENCH_FILES := examples/gallery.maindo examples/tui-demo.maindo examples/todo.maindo \
-  tests/ui.maindo src/maindo/cli.maindo
+# program, and the pattern-matching demo (heavy on commands).
+BENCH_FILES := examples/gallery.owl examples/tui-demo.owl examples/todo.owl \
+  src/tests/ui.owl examples/matching.owl
 BENCH_RUNS := 5
 
 $(BENCH): tools/bench.cpp $(CORE_OBJECTS) $(BUILD_FILES)
@@ -24,15 +24,15 @@ bench: $(BENCH)
 
 # Compiler stage totals for the selected mode across the corpus.
 bench-stages: $(BENCH)
-	MAINDO_PROFILE=1 ./$(BENCH) -n $(BENCH_RUNS) -s $(MODE) $(BENCH_FILES)
+	OWL_PROFILE=1 ./$(BENCH) -n $(BENCH_RUNS) -s $(MODE) $(BENCH_FILES)
 
 # Chrome traces (open in https://ui.perfetto.dev) per mode for one file, or
 # make bench-trace FILE=... MODE=... for a specific combination.
-FILE ?= examples/gallery.maindo
+FILE ?= examples/gallery.owl
 MODE ?= frontend
 bench-trace: $(BENCH)
 	@mkdir -p $(BENCH_DIR)
-	MAINDO_PROFILE_JSON=$(BENCH_DIR)/$(MODE).trace.json ./$(BENCH) -n 3 $(MODE) $(FILE)
+	OWL_PROFILE_JSON=$(BENCH_DIR)/$(MODE).trace.json ./$(BENCH) -n 3 $(MODE) $(FILE)
 	@echo "trace: $(BENCH_DIR)/$(MODE).trace.json"
 
 # CPU profile of the compiler process, including LLVM internals.

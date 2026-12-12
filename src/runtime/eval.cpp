@@ -1,20 +1,20 @@
 #include "state.hpp"
 #include "../envs.hpp"
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 extern "C" Box *md_context()
 {
     auto *context = box(Nothing{});
-    context->bindings = std::make_unique<maindo::Bindings>();
+    context->bindings = std::make_unique<owl::Bindings>();
     return context;
 }
 extern "C" void md_bind(Box *context, const char *name, Box *slot)
 {
     context->bindings->emplace_back(name, slot);
 }
-extern "C" void *md_import(const maindo::Bindings *bindings, std::uint64_t index)
+extern "C" void *md_import(const owl::Bindings *bindings, std::uint64_t index)
 {
     return bindings->at(index).second;
 }
@@ -35,7 +35,7 @@ void widen_reference_contents(Type &type)
 }
 }
 
-Type maindo::binding_type(void *slot, bool preserve_callable_signature)
+Type owl::binding_type(void *slot, bool preserve_callable_signature)
 {
     Object scratch;
     const auto &value = inspect(static_cast<Box *>(slot), scratch);
@@ -60,7 +60,7 @@ Type maindo::binding_type(void *slot, bool preserve_callable_signature)
     return type;
 }
 
-maindo::Bindings md_bindings(void *value)
+owl::Bindings md_bindings(void *value)
 {
     auto *context = static_cast<Box *>(value);
     auto bindings = std::move(*context->bindings);
@@ -80,9 +80,9 @@ struct EvalFrame
 thread_local std::vector<EvalFrame> eval_environments;
 }
 
-thread_local maindo::Restoring maindo::restoring = maindo::Restoring::Nothing;
+thread_local owl::Restoring owl::restoring = owl::Restoring::Nothing;
 
-std::shared_ptr<Environment> maindo::runtime_detail::defining_environment(std::uint64_t id)
+std::shared_ptr<Environment> owl::runtime_detail::defining_environment(std::uint64_t id)
 {
     if (const auto found = modules->eval_functions.find(id); found != modules->eval_functions.end())
         return found->second.environment;
@@ -96,24 +96,24 @@ void push_eval_environment(std::shared_ptr<Environment> scope)
 
 void pop_eval_environment() { eval_environments.pop_back(); }
 
-void maindo::save_eval_type_scope(std::uint64_t id, std::shared_ptr<const EvalTypeScope> scope)
+void owl::save_eval_type_scope(std::uint64_t id, std::shared_ptr<const EvalTypeScope> scope)
 {
     modules->eval_type_scopes.emplace(id, std::move(scope));
 }
 
-std::shared_ptr<const maindo::EvalTypeScope> maindo::saved_eval_type_scope(std::uint64_t id)
+std::shared_ptr<const owl::EvalTypeScope> owl::saved_eval_type_scope(std::uint64_t id)
 {
     if (const auto found = modules->eval_type_scopes.find(id); found != modules->eval_type_scopes.end())
         return found->second;
     return {};
 }
 
-void maindo::save_eval_command(std::uint64_t id, Object command)
+void owl::save_eval_command(std::uint64_t id, Object command)
 {
     modules->eval_commands.emplace(id, std::move(command));
 }
 
-Object maindo::saved_eval_command(std::uint64_t id)
+Object owl::saved_eval_command(std::uint64_t id)
 {
     return modules->eval_commands.at(id);
 }
@@ -172,7 +172,7 @@ extern "C" Box *md_eval_global(std::uint64_t id, const char *name, Box *expected
     const auto &environment = modules->eval_functions.at(id).environment;
     auto type = take(expected);
     auto value = environment->find(Symbol{name});
-    if (!value || !maindo::has_type(*value, maindo::as<Type>(type)))
+    if (!value || !owl::has_type(*value, owl::as<Type>(type)))
         throw std::runtime_error("environment binding has changed type: " + std::string(name));
     auto &slots = modules->eval_global_slots[id];
     auto slot = slots.find(std::string_view(name));

@@ -1,2 +1,0 @@
-use maindo.Term import [clear-screen]
-(clear-screen), echo "Ready"

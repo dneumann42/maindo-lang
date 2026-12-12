@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <mutex>
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -15,7 +15,7 @@ using jit_detail::eval_cache;
 NativeJit::Image compile_commands(const std::string &key, const std::function<std::string()> &ir)
 {
     namespace fs = std::filesystem;
-    constexpr std::string_view entry = "maindo_entry";
+    constexpr std::string_view entry = "OWL_entry";
     const auto name = key + ".o";
     // Objects are read through checked descriptors and loaded from memory, so
     // the code that runs is the code that was checked.
@@ -29,13 +29,13 @@ NativeJit::Image compile_commands(const std::string &key, const std::function<st
         }
         catch (const std::runtime_error &) { return std::nullopt; }
     };
-    if (auto image = load_cached(fs::path(MAINDO_COMMAND_DIR), true)) return std::move(*image);
+    if (auto image = load_cached(fs::path(OWL_COMMAND_DIR), true)) return std::move(*image);
 
     const auto compile_in_memory = [&] {
         NativeJit jit;
         return jit.compile(ir(), entry, true);
     };
-    const auto *target = std::getenv("MAINDO_COMMAND_CACHE");
+    const auto *target = std::getenv("OWL_COMMAND_CACHE");
     if (!jit_detail::project_cache_enabled() && (!target || !*target)) return compile_in_memory();
     fs::path directory;
     try { directory = target && *target ? fs::path(target) : eval_cache() / "commands"; }

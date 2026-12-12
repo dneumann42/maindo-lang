@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 bool Lowering::directive(std::string_view name)
 {
@@ -72,7 +72,7 @@ void Lowering::register_definitions(Space &space, const Node &program, bool over
                             ? (native_emission ? native_emission->entry_symbol + "." + name : name)
                             : replacement ? native_emission->entry_symbol + "." + space.key + "." + name
                             : space.linkage_key + "." + name;
-                        entry.function = &module.declare("maindo.fun." + linkage, ptr(), {ptr(), ptr()});
+                        entry.function = &module.declare("owl.fun." + linkage, ptr(), {ptr(), ptr()});
                         if (replacement) entry.function->make_local();
                     }
                 }
@@ -217,7 +217,7 @@ std::string_view Lowering::core_primitive(const Scope &scope, const Node &callee
     const auto name = symbol(callee.children[2]);
     if (name.empty() || !find_primitive(name)) return {};
     const auto *space = module_ref(scope, callee.children[1]);
-    if (!space || space != find_module("maindo", "Core") || space->entries.contains(name)) return {};
+    if (!space || space != find_module("owl", "Core") || space->entries.contains(name)) return {};
     return name;
 }
 
@@ -428,10 +428,10 @@ void Lowering::prepare_modules(const SourceLibrary &library)
                     space.already_linked = true;
                 }
             }
-            space.initialize = &module.declare("maindo.init." + space.linkage_key, ptr());
+            space.initialize = &module.declare("owl.init." + space.linkage_key, ptr());
         }
     }
-    base = find_module("maindo", "Base");
+    base = find_module("owl", "Base");
 }
 
 void Lowering::link_modules(Space &active, LinkPhase phase)
@@ -441,7 +441,7 @@ void Lowering::link_modules(Space &active, LinkPhase phase)
     if (eval_overlay) register_definitions(active, *eval_overlay, true);
     for (auto &space : spaces)
     {
-        space.foreign.emplace("maindo", "maindo");
+        space.foreign.emplace("owl", "owl");
         link_requirements(space, space.program);
     }
     if (eval_overlay) link_requirements(active, *eval_overlay);

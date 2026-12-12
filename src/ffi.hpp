@@ -5,12 +5,12 @@
 #include <string_view>
 #include <vector>
 
-namespace maindo { int ffi_errno() noexcept; }
+namespace owl { int ffi_errno() noexcept; }
 
-namespace maindo::ffi
+namespace owl::ffi
 {
 // Kept at the start of emitted IR so --link-ir uses the same dependencies.
-inline constexpr std::string_view native_library_prefix = "; maindo native-library: ";
+inline constexpr std::string_view native_library_prefix = "; owl native-library: ";
 inline bool valid_library_name(std::string_view name)
 {
     constexpr std::string_view letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
@@ -28,8 +28,8 @@ enum class Kind
     Int64,      // int64_t or C long
     UInt64,     // uint64_t or C size_t
     Pointer,    // void*
-    Text,       // const char*, from a Maindo String
-    Bytes,      // a const void* and its size_t length, from one Maindo String
+    Text,       // const char*, from an owl String
+    Bytes,      // a const void* and its size_t length, from one owl String
     Bool,       // C bool, returned as 0 or 1
     Float,      // float
     Real,       // double

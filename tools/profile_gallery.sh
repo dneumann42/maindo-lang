@@ -7,7 +7,7 @@
 #
 # Workload: the gallery starts, then keys are sent like tools/benchmark_gallery.py
 # (+ - + ... then ctrl-q to quit). Every run also collects the in-program
-# MAINDO_PROFILE stage trace: a Chrome trace (trace.json, open in
+# OWL_PROFILE stage trace: a Chrome trace (trace.json, open in
 # https://ui.perfetto.dev) and a stage table on stderr. Zero compile/eval
 # stages during hover means the stall is in runtime layout/paint, not the
 # language pipeline; use perf.data for the hotspots either way.
@@ -18,10 +18,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MAINDO=bin/maindo
-SOURCE=examples/gallery.maindo
+owl=bin/owl
+SOURCE=examples/gallery.owl
 BINARY=bin/gallery
-OUT=.maindocache/gallery-profile
+OUT=.owlcache/gallery-profile
 RUNS=3
 KEYS=$'+-+\x11'   # widget +-+ interactions plus ctrl-q quit; override with --keys
 LIVE=0
@@ -44,14 +44,14 @@ while [ $# -gt 0 ]; do
 done
 
 mkdir -p "$OUT"
-trace_env=(MAINDO_PROFILE=1 "MAINDO_PROFILE_JSON=$OUT/trace.json")
+trace_env=(OWL_PROFILE=1 "OWL_PROFILE_JSON=$OUT/trace.json")
 
 build_gallery() {
-  [ -x "$MAINDO" ] || { echo "build bin/maindo first (make)" >&2; exit 1; }
+  [ -x "$owl" ] || { echo "build bin/owl first (make)" >&2; exit 1; }
   if [ $REBUILD = 1 ] || [ ! -x "$BINARY" ] || [ "$SOURCE" -nt "$BINARY" ]; then
     echo "== building $BINARY (compiler stage profile below) =="
     # The compiler process itself emits its stage table when profiled.
-    MAINDO_PROFILE=1 "$MAINDO" --build -o "$BINARY.tmp" "$SOURCE"
+    OWL_PROFILE=1 "$owl" --build -o "$BINARY.tmp" "$SOURCE"
     mv "$BINARY.tmp" "$BINARY"
   fi
 }
@@ -69,7 +69,7 @@ perf_check() {
   rm -f "$OUT/probe.perf.data"
   echo "perf record is blocked (kernel.perf_event_paranoid=$paranoid; -1..0 needed for users)." >&2
   echo "  For CPU profiles run once: sudo sysctl kernel.perf_event_paranoid=0" >&2
-  echo "  Continuing with the MAINDO_PROFILE stage trace only." >&2
+  echo "  Continuing with the OWL_PROFILE stage trace only." >&2
   return 1
 }
 

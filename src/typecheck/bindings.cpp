@@ -1,6 +1,6 @@
 #include "checker.hpp"
 
-namespace maindo::typecheck_detail
+namespace owl::typecheck_detail
 {
 Type Checker::bind_local(const std::vector<Node> &p, Scope &scope)
 {

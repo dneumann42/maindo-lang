@@ -12,7 +12,7 @@ LLVM_DIR := $(CACHE_DIR)/deps/$(LLVM_PACKAGE)
 LLVM_BUNDLED := $(LLVM_DIR)/bin/llvm-config
 LLVM_CONFIG ?= $(LLVM_BUNDLED)
 LLVM_DEPENDENCY := $(filter $(LLVM_BUNDLED),$(LLVM_CONFIG))
-# The release names a distribution's static zstd and libxml2. Maindo needs
+# The release names a distribution's static zstd and libxml2. owl needs
 # neither libxml2 nor development packages, only the runtime libraries.
 LLVM_SYSTEM_LIBS := -l:libzstd.so.1 -l:libz.so.1 -lrt -ldl -lm -lpthread
 # The compiler runs Clang and LLD in-process. LLD's LTO initializes every

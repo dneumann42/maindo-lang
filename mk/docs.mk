@@ -1,8 +1,8 @@
-# The searchable handbook, written in Maindo under docs/app/.
+# The searchable handbook, written in owl under docs/app/.
 
 DOCS_DIR := $(dir $(TARGET))docs
 DOCS_PAGE := $(DOCS_DIR)/index.html
-DOCS_APP := $(sort $(wildcard docs/app/*.maindo docs/app/*.js))
+DOCS_APP := $(sort $(wildcard docs/app/*.owl docs/app/*.js))
 
 .PHONY: docs docs-check
 
@@ -15,6 +15,6 @@ $(DOCS_PAGE): $(TARGET) $(DOCS_APP) $(BUILD_FILES)
 	@mkdir -p "$(@D)"
 	@set -eu; tmp=$$(mktemp "$@.XXXXXX"); \
 	trap 'rm -f "$$tmp"' EXIT; \
-	./$(TARGET) --run --no-eval docs/app/main.maindo > "$$tmp"; \
+	./$(TARGET) --run --no-eval docs/app/main.owl > "$$tmp"; \
 	chmod 644 "$$tmp"; \
 	mv "$$tmp" "$@"

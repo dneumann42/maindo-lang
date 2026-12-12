@@ -2,7 +2,7 @@
 
 #include "../runtime.hpp"
 
-namespace maindo::class_detail
+namespace owl::class_detail
 {
 // Built-in type names and the value kinds they recognize directly.
 inline constexpr std::pair<std::string_view, std::string_view> builtin_types[]{

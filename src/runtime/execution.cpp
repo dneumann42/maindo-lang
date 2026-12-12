@@ -9,7 +9,7 @@
 // dynamic evaluation have it.
 extern "C" unsigned md_serve_launch_repl(unsigned port) __attribute__((weak));
 
-namespace maindo::runtime_detail
+namespace owl::runtime_detail
 {
 thread_local Boxes *arena;
 thread_local ModuleState *modules;
@@ -64,21 +64,21 @@ ExecutionLock::ExecutionLock(ModuleState *state)
 ExecutionLock::~ExecutionLock() { active = previous; }
 }
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
-bool maindo::can_call_native(const std::weak_ptr<ModuleState> &program)
+bool owl::can_call_native(const std::weak_ptr<ModuleState> &program)
 {
     return modules && program.lock().get() == modules;
 }
 
-bool maindo::can_access_borrow(const BorrowedRef &ref)
+bool owl::can_access_borrow(const BorrowedRef &ref)
 {
     return ref.owner == std::this_thread::get_id() &&
            ExecutionLock::owns_current_program() && can_call_native(ref.program);
 }
 
-Object maindo::program_arguments()
+Object owl::program_arguments()
 {
     if (!modules) throw std::runtime_error("program arguments require an active program");
     return modules->arguments;
@@ -87,20 +87,20 @@ Object maindo::program_arguments()
 
 namespace
 {
-// With --run --repl-port PORT, MAINDO_REPL_PORT configures an HTTP REPL
+// With --run --repl-port PORT, OWL_REPL_PORT configures an HTTP REPL
 // before the entry point runs. Clear the variable before starting any
 // child processes.
 void serve_requested_repl()
 {
-    const auto *requested = std::getenv("MAINDO_REPL_PORT");
+    const auto *requested = std::getenv("OWL_REPL_PORT");
     if (!requested || !*requested) return;
     const std::string text = requested;
-    unsetenv("MAINDO_REPL_PORT");
+    unsetenv("OWL_REPL_PORT");
     if (!md_serve_launch_repl)
         throw std::runtime_error("--repl-port needs a program built with dynamic evaluation");
     std::size_t used = 0;
     const auto port = std::stoul(text, &used);
-    if (used != text.size() || port > 65535) throw std::runtime_error("MAINDO_REPL_PORT must be a port number");
+    if (used != text.size() || port > 65535) throw std::runtime_error("OWL_REPL_PORT must be a port number");
     const auto listening = md_serve_launch_repl(static_cast<unsigned>(port));
     std::cerr << "HTTP REPL listening on 127.0.0.1:" << listening << std::endl;
 }
@@ -118,8 +118,8 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
     struct RestoreTrace
     {
         std::size_t depth;
-        ~RestoreTrace() { maindo::restore_trace(depth); }
-    } restore_trace{maindo::trace_depth()};
+        ~RestoreTrace() { owl::restore_trace(depth); }
+    } restore_trace{owl::trace_depth()};
     ExecutionLock execution(modules ? modules : local_modules.get());
     Boxes values;
     Installed installed(modules ? modules : local_modules.get(), &values);
@@ -130,14 +130,14 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
     {
         RunningImage frame{nullptr, true, running_image};
         ModuleState *state = modules;
-        std::size_t trace_depth = maindo::trace_depth();
-        maindo::TraceSite trace_site = maindo::trace_site();
+        std::size_t trace_depth = owl::trace_depth();
+        owl::TraceSite trace_site = owl::trace_site();
         ~Unload()
         {
             running_image = frame.previous;
             if (frame.pinned) return;
             // The caller's frame may hold a site in the image's source text.
-            maindo::restore_trace(trace_depth, trace_site);
+            owl::restore_trace(trace_depth, trace_site);
             state->code->erase(const_cast<void *>(frame.image));
         }
     } unload;
@@ -154,46 +154,46 @@ Object run(void *(*entry)(void *), void *bindings, int argc, char **argv,
         if (local_modules) serve_requested_repl();
         return take(static_cast<Box *>(entry(bindings)));
     }
-    catch (const maindo::Raised &) { throw; }
-    catch (const maindo::Diagnostic &) { throw; }
+    catch (const owl::Raised &) { throw; }
+    catch (const owl::Diagnostic &) { throw; }
     catch (const std::exception &error)
     {
-        throw maindo::Diagnostic(error.what(), maindo::stack_trace(), std::current_exception(), true);
+        throw owl::Diagnostic(error.what(), owl::stack_trace(), std::current_exception(), true);
     }
 }
 }
 
-struct maindo::ProgramScope::State
+struct owl::ProgramScope::State
 {
     std::shared_ptr<ModuleState> owned = modules ? nullptr : std::make_shared<ModuleState>();
     Boxes values;
     Installed installed{modules ? modules : owned.get(), arena ? arena : &values};
 };
 
-maindo::ProgramScope::ProgramScope()
+owl::ProgramScope::ProgramScope()
 {
     if (!modules || !arena) state = std::make_unique<State>();
 }
 
-maindo::ProgramScope::~ProgramScope() = default;
+owl::ProgramScope::~ProgramScope() = default;
 
-std::shared_ptr<maindo::EvalCache> &maindo::execution_eval_cache()
+std::shared_ptr<owl::EvalCache> &owl::execution_eval_cache()
 {
     return modules->eval_cache;
 }
 
-Object md_run_eval(void *(*entry)(void *), maindo::Bindings &bindings, std::shared_ptr<void> code,
+Object md_run_eval(void *(*entry)(void *), owl::Bindings &bindings, std::shared_ptr<void> code,
                    bool releasable)
 {
     return run(entry, &bindings, 0, nullptr, std::move(code), releasable);
 }
 
-Object maindo::run_program(void *(*entry)(void *), int argc, char **argv)
+Object owl::run_program(void *(*entry)(void *), int argc, char **argv)
 {
     return run(entry, nullptr, argc, argv, {}, false);
 }
 
 extern "C" void md_run(void *(*entry)(void *), int argc, char **argv)
 {
-    maindo::run_program(entry, argc, argv);
+    owl::run_program(entry, argc, argv);
 }

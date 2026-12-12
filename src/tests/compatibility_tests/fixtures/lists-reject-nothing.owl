@@ -1,0 +1,31 @@
+use owl.Html
+echo (try { [1 nothing] } catch error { error })
+echo (try { append [1] nothing } catch error { error })
+echo (try { owl.Core.list 1 nothing } catch error { error })
+cell := shared [1]
+echo (try { $append-list-ref cell nothing } catch error { error })
+echo (@ cell)
+echo (into-list (items [false 0 ""]))
+echo (
+    Html.fragment {
+        if false "hidden"
+        "visible"
+        p {
+            when false "x"
+            "y"
+        }
+    }
+)
+echo (
+    Html.div {
+        if false "hidden"
+        "visible"
+    }
+)
+struct Point x y
+echo (Point 1 2)
+struct Sample label amount Number
+echo (Sample "a" 2)
+generic describe Object -> String
+method describe value Number { "number" }
+echo (describe 1)

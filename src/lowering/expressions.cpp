@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 bool Lowering::compiler_form(std::string_view name)
 {
@@ -481,7 +481,7 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
     auto callable = null();
     if (target && op.empty())
     {
-        // A module member, such as maindo.Core.+: load it directly rather
+        // A module member, such as owl.Core.+: load it directly rather
         // than building the module's record to look it up.
         if (owner && owner != target->space) ensure(code, scope, *owner);
         callable = entry_value(code, scope, *target);

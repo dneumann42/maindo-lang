@@ -9,7 +9,7 @@
 #include <shared_mutex>
 #include <unordered_set>
 
-namespace maindo::runtime_detail
+namespace owl::runtime_detail
 {
 struct ConstantKey
 {
@@ -44,19 +44,19 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
     std::recursive_mutex execution_mutex;
     List arguments;
     std::map<std::string, Object, std::less<>> commands;
-    std::array<NativeProcedure, maindo::layout_operators.size()> layout_methods{};
-    std::array<NativeProcedure, static_cast<unsigned>(maindo::IntegerOperator::Count)> integer_operators{};
+    std::array<NativeProcedure, owl::layout_operators.size()> layout_methods{};
+    std::array<NativeProcedure, static_cast<unsigned>(owl::IntegerOperator::Count)> integer_operators{};
     std::atomic<unsigned> builtin_shadows{0};
     // Runtime type queries can also run from a host with an idle ProgramScope.
     mutable std::shared_mutex declarations_mutex;
     std::unordered_map<std::string, const Type *, NameHash, std::equal_to<>> types;
     std::vector<std::unique_ptr<const Type>> type_storage;
     std::unordered_map<std::string, ClassRef, NameHash, std::equal_to<>> classes;
-    std::map<const char *, std::map<const char *, std::shared_ptr<const maindo::SourceText>>> sources;
+    std::map<const char *, std::map<const char *, std::shared_ptr<const owl::SourceText>>> sources;
     // Images that ran here. An eval image that left nothing behind that can
     // reach its code is dropped when it returns; see pin_running_image.
     using Code = std::unordered_map<void *, std::shared_ptr<void>>;
-    std::shared_ptr<maindo::EvalCache> eval_cache;
+    std::shared_ptr<owl::EvalCache> eval_cache;
     std::shared_ptr<Code> code;
     std::map<std::string, Box, std::less<>> slots;
     std::unordered_map<std::string, std::unique_ptr<FunctionCell>, NameHash, std::equal_to<>> function_cells;
@@ -71,7 +71,7 @@ struct ModuleState : std::enable_shared_from_this<ModuleState>
     // Stable slots for the environment bindings an eval function reads, by function id.
     std::unordered_map<std::uint64_t, std::map<std::string, Box, std::less<>>> eval_global_slots;
     std::unordered_map<std::uint64_t, Object> eval_commands;
-    std::unordered_map<std::uint64_t, std::shared_ptr<const maindo::EvalTypeScope>> eval_type_scopes;
+    std::unordered_map<std::uint64_t, std::shared_ptr<const owl::EvalTypeScope>> eval_type_scopes;
     std::string_view registration_owner;
     std::vector<std::function<void()>> *reload_undo = nullptr;
     std::map<std::string, std::vector<std::function<void()>>, std::less<>> reload_removals;
@@ -130,13 +130,13 @@ public:
     Installed(ModuleState *state, Boxes *values)
         : previous_modules(std::exchange(modules, state)), previous_arena(std::exchange(arena, values))
     {
-        if (modules != previous_modules) maindo::invalidate_dispatch_cache();
+        if (modules != previous_modules) owl::invalidate_dispatch_cache();
     }
     ~Installed()
     {
         arena = previous_arena;
         if (modules == previous_modules) return;
-        maindo::invalidate_dispatch_cache();
+        owl::invalidate_dispatch_cache();
         modules = previous_modules;
     }
     Installed(const Installed &) = delete;

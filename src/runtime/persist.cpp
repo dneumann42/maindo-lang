@@ -19,7 +19,7 @@
 extern "C" void *md_restore_eval(const char *text, std::uint64_t length, void *environment, std::uint8_t mode)
     __attribute__((weak));
 
-// A binary snapshot of a Maindo value graph.
+// A binary snapshot of an owl value graph.
 //
 // The tree section holds tagged values. Mutable objects (references,
 // environments, classes, generics) and shared immutable containers carry an
@@ -33,7 +33,7 @@ extern "C" void *md_restore_eval(const char *text, std::uint64_t length, void *e
 // directly. The standard library is never copied: its values are saved by
 // their global names and resolve to the loading program's own.
 
-namespace maindo::persist
+namespace owl::persist
 {
 namespace
 {
@@ -290,9 +290,9 @@ void each_named(const Object &options, const auto &visit)
         top(*named);
 }
 
-bool standard_module(std::string_view module) { return module.starts_with("maindo:"); }
+bool standard_module(std::string_view module) { return module.starts_with("owl:"); }
 
-// maindo:Os.path-exists reads as maindo.Os.path-exists.
+// owl:Os.path-exists reads as owl.Os.path-exists.
 std::string qualified(std::string_view key)
 {
     std::string text(key);
@@ -300,7 +300,7 @@ std::string qualified(std::string_view key)
     return text;
 }
 
-// The module part of a module-level key such as maindo:Os.path-exists.
+// The module part of a module-level key such as owl:Os.path-exists.
 std::string_view key_module(std::string_view key)
 {
     const auto colon = key.find(':');
@@ -860,7 +860,7 @@ private:
         if (const auto table = modules->module_code.find(module); table != modules->module_code.end())
         {
             std::istringstream in{table->second};
-            for (const auto &entry : as<List>(maindo::decode(in)).items)
+            for (const auto &entry : as<List>(owl::decode(in)).items)
             {
                 const auto &name = as<String>(as<List>(entry).items.at(0)).text;
                 members.emplace_back(name, FunctionRef{module, name});
@@ -1638,8 +1638,11 @@ private:
         throw std::runtime_error("pickle: corrupt document: unknown identity id");
     }
 
-    Object global(std::uint8_t kind, const std::string &key)
+    Object global(std::uint8_t kind, std::string key)
     {
+        // Version 2 snapshots made before the rename use the old library prefix.
+        constexpr std::string_view old_prefix = "maindo:";
+        if (key.starts_with(old_prefix)) key.replace(0, old_prefix.size(), "owl:");
         if (const auto found = resolved_globals.find(key); found != resolved_globals.end()) return found->second;
         if (!standard_module(key)) throw std::runtime_error("pickle: corrupt document: bad global " + key);
         Object result;
@@ -2202,4 +2205,4 @@ bool close(std::int64_t handle)
     const std::lock_guard lock(registry_mutex());
     return registry().erase(handle) != 0;
 }
-} // namespace maindo::persist
+} // namespace owl::persist

@@ -1,8 +1,8 @@
-// Benchmarks for the Maindo compiler's pipeline stages. Links the compiler as
+// Benchmarks for the owl compiler's pipeline stages. Links the compiler as
 // a library the same way tools/compile_cli.cpp does, so each stage can be
 // timed in isolation and repeated without the CLI's process and cache layers.
 //
-//   bin/maindo-bench [options] mode FILE...
+//   bin/owl-bench [options] mode FILE...
 //
 // Modes (each includes the previous one):
 //   parse       Read(): source text to AST
@@ -17,16 +17,16 @@
 //
 // Options:
 //   -n N        runs per file (default 5; the first run doubles as warm-up)
-//   -e          compile with eval enabled, the way `maindo --run` does
+//   -e          compile with eval enabled, the way `owl --run` does
 //   -o FILE     append machine-readable results as JSON lines
 //   -s          print only the summary line per file
 //
 // Environment:
-//   MAINDO_PROFILE=1          per-stage table from inside the compiler on exit
-//   MAINDO_PROFILE_JSON=PATH  Chrome trace (Perfetto) of the same stages
+//   OWL_PROFILE=1          per-stage table from inside the compiler on exit
+//   OWL_PROFILE_JSON=PATH  Chrome trace (Perfetto) of the same stages
 //
 // With perf, the same runs profile the compiled code itself, including LLVM:
-//   perf record -g -- bin/maindo-bench object-opt examples/gallery.maindo
+//   perf record -g -- bin/owl-bench object-opt examples/gallery.owl
 
 #include "../src/build_cache.hpp"
 #include "../src/eval_internal.hpp"
@@ -83,35 +83,35 @@ std::size_t run_once(const Options &options, const std::string &path, const std:
 {
     if (options.mode == "parse")
     {
-        maindo::profile::Stage stage("benchmark: parse");
+        owl::profile::Stage stage("benchmark: parse");
         const Node program = Read(source, path);
         return program.children.size();
     }
     if (options.mode == "eval")
     {
-        maindo::eval(std::string_view(source));
+        owl::eval(std::string_view(source));
         return source.size();
     }
-    const auto ir = maindo::compile_file(path, options.enable_eval);
+    const auto ir = owl::compile_file(path, options.enable_eval);
     if (options.mode == "link")
     {
-        maindo::build_cache::BuildDirectory scratch(maindo::build_cache::project_cache(path));
+        owl::build_cache::BuildDirectory scratch(owl::build_cache::project_cache(path));
         const auto output = scratch.path / "program";
-        maindo::finish_build(ir, path, {}, output, options.enable_eval, false, false, {});
+        owl::finish_build(ir, path, {}, output, options.enable_eval, false, false, {});
         return std::filesystem::file_size(output);
     }
     if (options.mode == "frontend") return ir.size();
 
     if (options.mode == "jit")
     {
-        maindo::NativeJit jit;
-        const auto image = jit.compile(ir, "maindo_entry");
+        owl::NativeJit jit;
+        const auto image = jit.compile(ir, "OWL_entry");
         if (!image.entry) throw std::runtime_error("JIT entry lookup failed");
         return ir.size();
     }
     const bool optimize = options.mode == "object-opt";
-    const auto object = std::string("/tmp/maindo-bench-") + std::to_string(::getpid()) + ".o";
-    maindo::emit_native_object(ir, object, optimize);
+    const auto object = std::string("/tmp/owl-bench-") + std::to_string(::getpid()) + ".o";
+    owl::emit_native_object(ir, object, optimize);
     std::error_code error;
     const auto size = std::filesystem::file_size(object, error);
     std::filesystem::remove(object, error);
@@ -121,7 +121,7 @@ std::size_t run_once(const Options &options, const std::string &path, const std:
 void usage()
 {
     std::fprintf(stderr,
-        "usage: maindo-bench [options] mode FILE...\n"
+        "usage: owl-bench [options] mode FILE...\n"
         "  modes: parse frontend object object-opt link jit eval repl reload\n"
         "  -n N  runs per file (default 5)   -e  enable eval   -o FILE  JSON lines   -s  quiet\n");
 }
@@ -148,7 +148,7 @@ int main(int argc, char **argv) try
     std::FILE *json = options.json_output ? std::fopen(options.json_output, "ae") : nullptr;
     if (options.json_output && !json)
     {
-        std::fprintf(stderr, "maindo-bench: cannot write %s\n", options.json_output);
+        std::fprintf(stderr, "owl-bench: cannot write %s\n", options.json_output);
         return 2;
     }
 
@@ -163,13 +163,13 @@ int main(int argc, char **argv) try
         const bool reload = options.mode == "reload";
         const std::string source = options.mode == "parse" || options.mode == "eval" || repl
             ? slurp(path) : std::string{};
-        std::optional<maindo::ProgramScope> program;
-        std::optional<maindo::EvalCache::ReplSession> session;
+        std::optional<owl::ProgramScope> program;
+        std::optional<owl::EvalCache::ReplSession> session;
         Environment environment;
-        maindo::Bindings bindings;
+        owl::Bindings bindings;
         std::shared_ptr<const std::string> inspection;
         const auto evaluate = [&](const std::string &input) {
-            maindo::jit_detail::run_repl_input(*session, String{input}, bindings, nullptr,
+            owl::jit_detail::run_repl_input(*session, String{input}, bindings, nullptr,
                                                environment, inspection, "<repl>");
         };
         const auto module = std::filesystem::path(path).stem().string();
@@ -188,7 +188,7 @@ int main(int argc, char **argv) try
             const auto start = Clock::now();
             {
                 const auto *stage = run == 0 ? "benchmark: first run" : "benchmark: repeated run";
-                maindo::profile::Stage sample(stage);
+                owl::profile::Stage sample(stage);
                 if (repl)
                 {
                     evaluate(input);
@@ -214,11 +214,11 @@ int main(int argc, char **argv) try
 
     // Flush the stage report before the exit handler, which stays silent once
     // the counters are drained.
-    maindo::profile::dump();
+    owl::profile::dump();
     return 0;
 }
 catch (const std::exception &error)
 {
-    std::fprintf(stderr, "maindo-bench: %s\n", error.what());
+    std::fprintf(stderr, "owl-bench: %s\n", error.what());
     return 1;
 }

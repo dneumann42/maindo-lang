@@ -1,6 +1,6 @@
 # Compiler and runtime source guide
 
-Maindo is a native compiler with a C++ host and libraries written in Maindo. Compile-time commands transform syntax before type checking. The compiler emits LLVM IR, and the runtime supplies the value, module, and dispatch operations that generated code calls. The same compiler can compile standalone programs or compile new input inside a running program.
+owl is a native compiler with a C++ host and libraries written in owl. Compile-time commands transform syntax before type checking. The compiler emits LLVM IR, and the runtime supplies the value, module, and dispatch operations that generated code calls. The same compiler can compile standalone programs or compile new input inside a running program.
 
 ## How a program runs
 
@@ -18,8 +18,8 @@ Maindo is a native compiler with a C++ host and libraries written in Maindo. Com
 | `lowering/` | Coordinates linking, command expansion, type checking, and generation of LLVM IR. [Guide](lowering/README.md) |
 | `typecheck/` | Infers and validates types in the expanded program, tracking control flow, bindings, calls, and specializations. [Guide](typecheck/README.md) |
 | `runtime/` | Implements the generated-code ABI and manages execution state, native calls, values, and host I/O. [Guide](runtime/README.md) |
-| `maindo/` | Bundled language definitions and libraries, including the CLI, layout, UI, and REPL. [Guide](maindo/README.md) |
-| `ui/` | Native layout and widget-tree acceleration behind the Maindo UI and layout libraries. [Guide](ui/README.md) |
+| `owl/` | Bundled language definitions and libraries, including the CLI, layout, UI, and REPL. [Guide](owl/README.md) |
+| `ui/` | Native layout and widget-tree acceleration behind the owl UI and layout libraries. [Guide](ui/README.md) |
 
 ## Files in this directory
 
@@ -27,7 +27,7 @@ Maindo is a native compiler with a C++ host and libraries written in Maindo. Com
 | --- | --- |
 | `ast.hpp` | Defines `Node` and `Type`, source offsets, and syntax and type helpers shared by the reader, checker, and lowering. |
 | `build_cache.hpp` | Chooses project cache locations, creates private build directories, and manages temporary build artifacts and retained IR. |
-| `cli_request.cpp` | Decodes the request produced by the Maindo CLI, reads input, and routes syntax inspection, compilation, and execution. |
+| `cli_request.cpp` | Decodes the request produced by the owl CLI, reads input, and routes syntax inspection, compilation, and execution. |
 | `cli_request.hpp` | Declares the host entry point for handling the CLI's request. |
 | `compiler.cpp` | Implements LLVM IR construction and serialization, including instructions, basic blocks, functions, and the module that contains them. |
 | `compiler.hpp` | Defines the typed C++ IR-building interface used by lowering and native integer generation. |
@@ -38,14 +38,14 @@ Maindo is a native compiler with a C++ host and libraries written in Maindo. Com
 | `eval_internal.hpp` | Defines internal interfaces shared by the JIT, lowering, and runtime for imported bindings, saved declarations, native emission, and program scopes. |
 | `libraries.cpp` | Discovers project dependencies, loads bundled modules, resolves postfix command visibility, and packs module context for later evaluation. |
 | `libraries.hpp` | Defines source-library, module, declaration, and snapshot data and exposes the loading and packing interfaces. |
-| `main.cpp` | Runs the compiled Maindo CLI, hands its request to the host, and reports top-level diagnostics. |
+| `main.cpp` | Runs the compiled owl CLI, hands its request to the host, and reports top-level diagnostics. |
 | `native_build.cpp` | Emits a standalone object, uses Clang to plan the linker invocation, links with LLD, and optionally runs the result. |
 | `native_int.cpp` | Recognizes eligible integer expressions and procedures and emits unboxed integer operations for guarded fast paths. |
 | `native_int.hpp` | Defines integer operator metadata and the interface for planning and emitting native integer code. |
 | `objects.hpp` | Defines the runtime value representation, including records, lists, callables, classes, and reference ownership. |
 | `primitives.cpp` | Registers primitive names, arities, and signatures and implements the host operations behind them. |
 | `primitives.hpp` | Declares primitive lookup, signature metadata, and execution by opcode. |
-| `reader.cpp` | Parses Maindo syntax and can also produce lossless source parts for the formatter. |
+| `reader.cpp` | Parses owl syntax and can also produce lossless source parts for the formatter. |
 | `reader.hpp` | Declares reader state, source parts, and parsing entry points. |
 | `runtime.hpp` | Declares shared runtime services and supplies helpers for value conversion, references, types, and invocation. |
 | `serialization.cpp` | Encodes and decodes objects, types, and syntax for emitted constants and saved source context. |

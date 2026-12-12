@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 // Keep the original nodes for declaration identity, diagnostics and eval
 // metadata. These edits describe the executable view consumed by lowering.

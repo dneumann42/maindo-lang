@@ -1,7 +1,7 @@
 (() => {
     const root = document.documentElement;
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
-    const storageKey = 'maindo-docs-theme';
+    const storageKey = 'owl-docs-theme';
 
     try {
         const savedTheme = localStorage.getItem(storageKey);

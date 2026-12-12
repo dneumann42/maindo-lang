@@ -15,20 +15,20 @@ case $# in
 esac
 
 package=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-if [ ! -x "$package/bin/maindo" ] ||
-   [ ! -f "$package/lib/maindo/runtime.a" ] ||
-   [ ! -f "$package/lib/maindo/eval.a" ] ||
-   [ ! -d "$package/lib/maindo/llvm" ] ||
-   [ ! -d "$package/lib/maindo/stdlib" ] ||
-   [ ! -f "$package/include/maindo/value_abi.hpp" ] ||
-   [ ! -f "$package/share/maindo/README.md" ]; then
-    printf 'Run this installer from an extracted Maindo release.\n' >&2
+if [ ! -x "$package/bin/owl" ] ||
+   [ ! -f "$package/lib/owl/runtime.a" ] ||
+   [ ! -f "$package/lib/owl/eval.a" ] ||
+   [ ! -d "$package/lib/owl/llvm" ] ||
+   [ ! -d "$package/lib/owl/stdlib" ] ||
+   [ ! -f "$package/include/owl/value_abi.hpp" ] ||
+   [ ! -f "$package/share/owl/README.md" ]; then
+    printf 'Run this installer from an extracted owl release.\n' >&2
     exit 1
 fi
 
-install -d -- "$prefix/bin" "$prefix/lib/maindo" "$prefix/include/maindo" "$prefix/share/maindo"
+install -d -- "$prefix/bin" "$prefix/lib/owl" "$prefix/include/owl" "$prefix/share/owl"
 for directory in lib include share; do
-    cp -R -- "$package/$directory/maindo/." "$prefix/$directory/maindo/"
+    cp -R -- "$package/$directory/owl/." "$prefix/$directory/owl/"
 done
-install -m 755 -- "$package/bin/maindo" "$prefix/bin/maindo"
-printf 'Installed Maindo in %s.\n' "$prefix"
+install -m 755 -- "$package/bin/owl" "$prefix/bin/owl"
+printf 'Installed owl in %s.\n' "$prefix"

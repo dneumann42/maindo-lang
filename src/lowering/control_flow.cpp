@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 void Lowering::cleanup(Code &code, std::size_t depth)
 {

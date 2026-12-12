@@ -1,7 +1,7 @@
 #include "boxes.hpp"
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 namespace
 {
@@ -69,7 +69,7 @@ Box *argument_list(Box **stack, std::uint64_t arity)
 // Named arguments can fill any other slot, regardless of call-site order.
 Box *bind_procedure_arguments(Box *args, const char *signature, std::uint64_t length)
 {
-    const auto &parameters = maindo::as<List>(compiled_constant(signature, length)).items;
+    const auto &parameters = owl::as<List>(compiled_constant(signature, length)).items;
     const bool has_rest = !parameters.empty() && parameters.back().get_if<List>();
     const auto fixed = parameters.size() - has_rest;
     std::vector<std::optional<Object>> bound(fixed);
@@ -82,7 +82,7 @@ Box *bind_procedure_arguments(Box *args, const char *signature, std::uint64_t le
         std::size_t index = 0;
         if (!label.empty())
         {
-            while (index < fixed && maindo::parameter_name(parameters[index]) != label) ++index;
+            while (index < fixed && owl::parameter_name(parameters[index]) != label) ++index;
             if (index == fixed) throw std::runtime_error("unknown named argument: " + std::string(label));
         }
         else if (positional < fixed) index = positional++;
@@ -93,7 +93,7 @@ Box *bind_procedure_arguments(Box *args, const char *signature, std::uint64_t le
         }
         else throw std::runtime_error("wrong function argument count");
         if (bound[index])
-            throw std::runtime_error("duplicate argument: " + std::string(maindo::parameter_name(parameters[index])));
+            throw std::runtime_error("duplicate argument: " + std::string(owl::parameter_name(parameters[index])));
         bound[index] = named ? std::move(item.get_if<Apply>()->arguments[1]) : std::move(item);
     }
     List ordered;
@@ -101,7 +101,7 @@ Box *bind_procedure_arguments(Box *args, const char *signature, std::uint64_t le
     {
         if (bound[i]) ordered.items.push_back(std::move(*bound[i]));
         else if (parameters[i].get_if<Symbol>())
-            throw std::runtime_error("missing required argument: " + std::string(maindo::parameter_name(parameters[i])));
+            throw std::runtime_error("missing required argument: " + std::string(owl::parameter_name(parameters[i])));
         else ordered.items.emplace_back(Apply{std::string(missing_marker), {}});
     }
     if (has_rest) ordered.items.emplace_back(std::move(rest));

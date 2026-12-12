@@ -11,8 +11,8 @@
 static_assert(sizeof(void *) == 8 && sizeof(long) == 8 && sizeof(std::size_t) == 8 &&
               sizeof(int) == 4);
 
-using namespace maindo;
-using namespace maindo::runtime_detail;
+using namespace owl;
+using namespace owl::runtime_detail;
 
 namespace
 {
@@ -63,11 +63,11 @@ extern "C" void *md_ffi_address(void **slot, const char *library, const char *sy
 
 extern "C" void md_ffi_save_errno() noexcept { foreign_errno = errno; }
 
-namespace maindo
+namespace owl
 {
 int ffi_errno() noexcept { return foreign_errno; }
 }
-// The argument conversions read a Maindo number without taking its box, so
+// The argument conversions read an owl number without taking its box, so
 // the lowering can release every argument box once the call has returned.
 
 extern "C" std::int64_t md_ffi_integer(Box *value)

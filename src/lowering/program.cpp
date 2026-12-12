@@ -1,6 +1,6 @@
 #include "lowering.hpp"
 
-namespace maindo::lowering_detail
+namespace owl::lowering_detail
 {
 void Lowering::program_body(Function &function, const Space &space, const Node &program,
                             const Bindings &bindings, const SourceText *document,
@@ -77,7 +77,7 @@ void Lowering::program_body(Function &function, const Space &space, const Node &
 void Lowering::lower_entry(const Space &active, const Bindings &bindings, const Bindings *environment)
 {
     const auto *overlay = eval_overlay;
-    auto &entry = module.declare(native_emission ? native_emission->entry_symbol : "maindo_entry", ptr(), {ptr()});
+    auto &entry = module.declare(native_emission ? native_emission->entry_symbol : "OWL_entry", ptr(), {ptr()});
     native_entry = &entry;
     if (active.initialize && !overlay)
     {

@@ -1,7 +1,7 @@
 #include "detail.hpp"
 #include "methods.hpp"
 
-namespace maindo
+namespace owl
 {
 namespace class_detail
 {
@@ -279,7 +279,7 @@ bool class_detail::generic_class_stable(const GenericRef &generic)
                 if (!stable) break;
             }
     }
-    if (getenv("MAINDO_DISPATCH_DEBUG"))
+    if (getenv("OWL_DISPATCH_DEBUG"))
         fprintf(stderr, "[dispatch] %s: %s\n", generic->name.c_str(), stable ? "stable" : "unstable");
     cache.generation.store(generation, std::memory_order_relaxed);
     cache.flags.store(1u | (stable ? 2u : 0u), std::memory_order_relaxed);

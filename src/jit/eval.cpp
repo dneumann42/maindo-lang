@@ -6,7 +6,7 @@
 
 #include <sstream>
 
-namespace maindo
+namespace owl
 {
 namespace jit_detail
 {

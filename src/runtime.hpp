@@ -14,7 +14,7 @@
 #include <sstream>
 #include <string_view>
 
-namespace maindo
+namespace owl
 {
 enum class BuiltinCheck : unsigned
 {
@@ -340,7 +340,7 @@ inline std::string number_literal(double value)
     const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
                                       value, std::chars_format::fixed);
     if (result.ec != std::errc{})
-        throw std::runtime_error("cannot print number as Maindo source");
+        throw std::runtime_error("cannot print number as owl source");
     return {buffer.data(), result.ptr};
 }
 
@@ -417,7 +417,7 @@ inline std::string display(const Object &value)
     if (auto *pair = value.get_if<Apply>(); pair && pair->ident == "=" && pair->arguments.size() == 2)
         return pair_text(pair->arguments[0], pair->arguments[1]);
     if (value.get_if<Nothing>()) return "nothing";
-    throw std::runtime_error("value cannot be printed as Maindo source");
+    throw std::runtime_error("value cannot be printed as owl source");
 }
 
 bool can_access_borrow(const BorrowedRef &ref);

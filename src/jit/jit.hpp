@@ -6,7 +6,7 @@
 #include <span>
 #include <string_view>
 
-namespace maindo
+namespace owl
 {
 std::string compile_ir(const Node &program, bool enable_eval = true);
 std::string compile_source(std::string_view source, std::string_view filename, bool enable_eval = true);

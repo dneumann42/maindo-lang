@@ -482,7 +482,7 @@ Function::SourceScope::~SourceScope() { function_.source_ = std::move(previous_)
 
 std::string Function::annotate(std::string instruction) const
 {
-  if (!source_.empty()) instruction += " ; maindo " + source_;
+  if (!source_.empty()) instruction += " ; owl " + source_;
   return instruction;
 }
 
@@ -605,7 +605,7 @@ void Module::write(std::ostream &out) const
         for (const auto &allocation : function->entry_allocas_)
           out << "  " << allocation << '\n';
       for (const auto &[result, inputs, source] : block->phis_)
-        out << "  " << result.operand_ << " = phi " << result.type().str() << ' ' << inputs << (source.empty() ? "" : " ; maindo " + source) << '\n';
+        out << "  " << result.operand_ << " = phi " << result.type().str() << ' ' << inputs << (source.empty() ? "" : " ; owl " + source) << '\n';
       for (const auto &instruction : block->instructions_)
         out << "  " << instruction << '\n';
     }

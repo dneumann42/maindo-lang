@@ -1,0 +1,2 @@
+use owl.Term import [clear-screen]
+(clear-screen), echo "Ready"

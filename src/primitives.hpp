@@ -9,7 +9,7 @@
 
 struct Object;
 
-namespace maindo
+namespace owl
 {
 void with_captured_output(std::ostream &stream, const std::function<void()> &action);
 // Writes text to the current program output stream, as write does.

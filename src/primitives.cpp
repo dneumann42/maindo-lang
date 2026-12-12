@@ -25,7 +25,7 @@
 #include <sstream>
 #include <unordered_set>
 
-namespace maindo
+namespace owl
 {
 namespace
 {
@@ -38,7 +38,7 @@ std::vector<std::string> repl_module_names(const std::filesystem::path &root)
     for (std::filesystem::directory_iterator entry(root, error), end; !error && entry != end; entry.increment(error))
     {
         std::error_code status_error;
-        if (entry->path().extension() == ".maindo" && entry->is_regular_file(status_error))
+        if (entry->path().extension() == ".owl" && entry->is_regular_file(status_error))
             names.insert(capital_name(entry->path().stem().string()));
     }
     return {names.begin(), names.end()};
@@ -282,7 +282,7 @@ namespace
 // parameter types -> result type, with lowercase names as type variables.
 // The type checker types the primitives whose column is empty itself.
 // Keep retired slots reserved because generated IR calls primitives by opcode.
-#define MAINDO_PRIMITIVES(X) \
+#define OWL_PRIMITIVES(X) \
     X(List, "list", -1, "") \
     X(CollectionParts, "collection-parts", 2, "Generic Object -> Object") \
     X(Characters, "native-characters", 1, "NativeString -> (List Char)") \
@@ -408,17 +408,17 @@ namespace
 
 enum class Opcode : std::uint32_t
 {
-#define MAINDO_OPCODE(id, name, arity, result) id,
-    MAINDO_PRIMITIVES(MAINDO_OPCODE)
-#undef MAINDO_OPCODE
+#define OWL_OPCODE(id, name, arity, result) id,
+    OWL_PRIMITIVES(OWL_OPCODE)
+#undef OWL_OPCODE
 };
 
 constexpr Primitive primitive_table[]{
-#define MAINDO_PRIMITIVE(id, name, arity, type) {name, arity, static_cast<std::uint32_t>(Opcode::id), type},
-    MAINDO_PRIMITIVES(MAINDO_PRIMITIVE)
-#undef MAINDO_PRIMITIVE
+#define OWL_PRIMITIVE(id, name, arity, type) {name, arity, static_cast<std::uint32_t>(Opcode::id), type},
+    OWL_PRIMITIVES(OWL_PRIMITIVE)
+#undef OWL_PRIMITIVE
 };
-#undef MAINDO_PRIMITIVES
+#undef OWL_PRIMITIVES
 
 static_assert(std::ranges::all_of(primitive_table, [](const Primitive &entry) {
     return entry.arity <= 3;
@@ -634,7 +634,7 @@ std::string mapped_ir(std::string_view ir)
 {
     std::string result;
     std::string_view function, block, shown_function, shown_block, shown_source;
-    constexpr std::string_view marker = " ; maindo ";
+    constexpr std::string_view marker = " ; owl ";
     while (!ir.empty())
     {
         const auto line = ir.substr(0, ir.find('\n'));
@@ -1651,7 +1651,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         const auto name = string_bytes(args[0]);
         std::error_code error;
         for (std::filesystem::directory_iterator entry(root, error), end; !error && entry != end; entry.increment(error))
-            if (entry->path().extension() == ".maindo" && capital_name(entry->path().stem().string()) == name)
+            if (entry->path().extension() == ".owl" && capital_name(entry->path().stem().string()) == name)
                 return String{entry->path().string()};
         return String{};
     }
@@ -1825,39 +1825,39 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::FfiErrno:
         return Int{ffi_errno()};
     case Opcode::PickleEncode:
-        return String{maindo::persist::encode(args[0], args[1])};
+        return String{owl::persist::encode(args[0], args[1])};
     case Opcode::PickleDecode:
     {
         const auto &text = string_bytes(args[0]);
-        return maindo::persist::decode(text, args[1]);
+        return owl::persist::decode(text, args[1]);
     }
     case Opcode::PickleSave:
     {
-        maindo::persist::save(args[0], string_bytes(args[1]), args[2]);
+        owl::persist::save(args[0], string_bytes(args[1]), args[2]);
         return Boolean{true};
     }
     case Opcode::PickleLoad:
-        return maindo::persist::load(string_bytes(args[0]), args[1]);
+        return owl::persist::load(string_bytes(args[0]), args[1]);
     case Opcode::PickleOpen:
-        return Int{maindo::persist::open(string_bytes(args[0]))};
+        return Int{owl::persist::open(string_bytes(args[0]))};
     case Opcode::PickleDescribe:
     {
         const auto *handle = args[0].get_if<Int>();
         if (!handle) throw std::runtime_error("pickle-describe expects a handle");
-        return maindo::persist::describe(handle->value);
+        return owl::persist::describe(handle->value);
     }
     case Opcode::PickleFetch:
     {
         const auto *handle = args[0].get_if<Int>();
         const auto *section = args[1].get_if<Int>();
         if (!handle || !section) throw std::runtime_error("pickle-fetch expects a handle and a section id");
-        return maindo::persist::fetch(handle->value, section->value, args[2]);
+        return owl::persist::fetch(handle->value, section->value, args[2]);
     }
     case Opcode::PickleClose:
     {
         const auto *handle = args[0].get_if<Int>();
         if (!handle) throw std::runtime_error("pickle-close expects a handle");
-        return Boolean{maindo::persist::close(handle->value)};
+        return Boolean{owl::persist::close(handle->value)};
     }
     case Opcode::RetiredFieldSpecification:
     case Opcode::RetiredMakeClass:

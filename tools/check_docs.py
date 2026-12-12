@@ -1,4 +1,4 @@
-"""Run each Maindo example in a fresh directory with optional fixture files."""
+"""Run each owl example in a fresh directory with optional fixture files."""
 
 import json
 import subprocess
@@ -46,9 +46,9 @@ def check_chapter(compiler, chapter, examples):
             fixtures[options["fixture"]] = source
             continue
 
-        with tempfile.TemporaryDirectory(prefix="maindo-docs-") as directory:
+        with tempfile.TemporaryDirectory(prefix="owl-docs-") as directory:
             directory = Path(directory)
-            entry = directory / "main.maindo"
+            entry = directory / "main.owl"
             entry.write_text(source)
             for name in options.get("files", []):
                 (directory / name).write_text(fixtures[name])
@@ -90,4 +90,4 @@ if __name__ == "__main__":
         for chapter, examples in parser.chapters.items()
     )
     if not count:
-        raise SystemExit("No runnable Maindo examples found")
+        raise SystemExit("No runnable owl examples found")

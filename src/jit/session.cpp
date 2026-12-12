@@ -9,7 +9,7 @@
 #include <fstream>
 #include <iterator>
 
-namespace maindo::jit_detail
+namespace owl::jit_detail
 {
 Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bindings &bindings,
                       const Bindings *environment, Environment &scope,
@@ -157,7 +157,7 @@ Object run_repl_input(EvalCache::ReplSession &session, const String &input, Bind
     const auto generation = session.next_generation++;
     candidate_emission.nominal_identities = &session.nominal_identities;
     candidate_emission.context = generation;
-    candidate_emission.entry_symbol = "maindo.repl." + std::to_string(generation);
+    candidate_emission.entry_symbol = "owl.repl." + std::to_string(generation);
     // The module is named among the directives so that the library loads it.
     const auto prefix = in_module.empty() ? candidate_directives
                                           : candidate_directives + "use " + repl_module_argument(in_module) + "\n";
