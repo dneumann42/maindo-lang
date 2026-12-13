@@ -5,7 +5,9 @@
 
 Owl is a compiler and a runtime, it provides a repl and allows the programmer to hotpatch the running application. You can rebind values, replace functions and methods, define new types, and reload modules in a running program from the REPL or Emacs. Owl has an =eval= command that uses LLVM JIT to compile and run the expression, there is no interpreter in Owl.
 
-The language homoiconic and structurally typed. The only supported platform is =linux=, there is no plan for windows or macos support.
+Owl is homoiconic and structurally typed. It runs on Linux.
+
+Use ~:=~ to bind a name, ~=~ to update it, and ~==~ to compare values. A spaced ~:~ builds a pair, as in ~label : "Outside"~. Record fields and match clauses use the same pair syntax.
 
 * Install and run
 
@@ -25,7 +27,7 @@ fun display reading Temperature -> String {
 
 ;; Both values satisfy Temperature because they have the required fields.
 lab := Sensor "Lab" 20
-outside := record [label = "Outside", celsius = 10]
+outside := record [label : "Outside", celsius : 10]
 show := display
 echo (show lab)
 echo (show outside)
