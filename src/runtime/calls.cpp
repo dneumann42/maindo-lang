@@ -95,7 +95,7 @@ std::shared_ptr<const CallableCode> owl::module_function_code(std::string_view m
         if (table == modules->module_code.end()) return nullptr;
         std::istringstream in{table->second};
         std::map<std::string, std::shared_ptr<const CallableCode>, std::less<>> functions;
-        for (const auto &entry : owl::as<List>(decode(in)).items)
+        for (const auto metadata = decode(in); const auto &entry : owl::as<List>(metadata).items)
         {
             const auto &fields = owl::as<List>(entry).items;
             functions.emplace(owl::as<String>(fields.at(0)).text,

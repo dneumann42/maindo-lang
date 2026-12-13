@@ -860,7 +860,7 @@ private:
         if (const auto table = modules->module_code.find(module); table != modules->module_code.end())
         {
             std::istringstream in{table->second};
-            for (const auto &entry : as<List>(owl::decode(in)).items)
+            for (const auto metadata = owl::decode(in); const auto &entry : as<List>(metadata).items)
             {
                 const auto &name = as<String>(as<List>(entry).items.at(0)).text;
                 members.emplace_back(name, FunctionRef{module, name});
