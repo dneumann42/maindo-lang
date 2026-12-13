@@ -358,6 +358,55 @@ fun make-adder n { lambda value { + value n } }
     CHECK_THROWS_WITH(owl::eval(Read("class Bad Self.x Int")), doctest::Contains("class Name [field Type]"));
 }
 
+TEST_CASE("Braced and bracketed records read with the @ reader command")
+{
+    const auto source = R"owl(
+x := 2
+r := @{a : x, b : (+ x 40)}
+assert (== r.a 2)
+assert (== r.b 42)
+assert (== @{a : 1}.a 1)
+assert (== @[a : 1].a 1)
+s := @[a : x]
+assert (== s.a 2)
+assert (is @{} Record)
+assert (is @[] Record)
+fun first value { value.a }
+assert (== (first @{a : 42}) 42)
+assert (== (first @[a : 42]) 42)
+values := [@{a : 1} @[a : 2]]
+assert (== values.0.a 1)
+assert (== values.1.a 2)
+assert (== @[b : 2].b 2)
+mixed := @{3, a : 1}
+assert (== mixed.0 3)
+assert (== mixed.a 1)
+assert (== (eval "@{a : 1}") @{a : 1})
+assert (== (eval "@[a : 1]") @[a : 1])
+assert (== (record {a : 5}).a 5)
+assert (== (record [a : 5]).a 5)
+cell := &+ 40
+assert (== (@ cell) 40)
+assert (== (% 7 2) 1)
+mm := match @{a : 7} {
+    @[a : v] : v
+    _ : 0
+}
+assert (== mm 7)
+nn := match @[a : 8] {
+    @{a : v} : v
+    _ : 0
+}
+assert (== nn 8)
+42
+)owl";
+    CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
+    CHECK_THROWS_WITH(owl::eval(Read("r := @{a : 1}\nr.b")),
+                      doctest::Contains("has no field b"));
+    CHECK_THROWS_WITH(owl::eval(Read("r := @[a : 1]\nr.b")),
+                      doctest::Contains("has no field b"));
+}
+
 TEST_CASE("Printed record source evaluates to the original value")
 {
     const auto value = owl::eval(Read(R"owl(

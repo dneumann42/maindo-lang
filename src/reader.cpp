@@ -741,14 +741,23 @@ Node ReadBlockCommand(Reader &reader, const ReaderCommand &command)
         if (reader.atEof() || IsNewline(chr) || std::string_view(",)]}").contains(chr))
             Fail(reader, start, missingBlock);
         const bool arrow = chr == '-' && Peek(reader, 1) == '>' && !IsSymbolChar(reader, Peek(reader, 2));
-        const bool body = chr == '{' || arrow;
-        auto term = ReadTerm(reader);
+        const bool body = chr == '{' || chr == '[' || arrow;
+        // A braced or bracketed body is read itself, not as a term, so a
+        // following .field suffix belongs to the marker's form, not the body.
+        std::optional<Node> parsed;
+        if (chr == '{' || chr == '[')
+        {
+            Capture group(reader, chr == '{' ? "block" : "list");
+            parsed = ReadDelimitedSequence(reader);
+            group.finish();
+        }
+        auto term = parsed ? std::move(*parsed) : ReadTerm(reader);
         if (!body)
         {
             parts.push_back(std::move(term));
             continue;
         }
-        if (!IsForm(term, "do"))
+        if (!IsForm(term, "do") && !is_list_form(term))
             Fail(reader, term, arrow ? "expected a class and '{' after '->'"
                                      : missingBlock);
         parts.push_back(std::move(term));
@@ -819,7 +828,19 @@ Node ReadPrimary(Reader &reader)
     {
         if (command->marker == '#' && command->target == "lambda" && Peek(reader, 1) == '"')
             Fail(reader, "a Char is written (char \"a\")");
-        return ReadBlockCommand(reader, *command);
+        // Block markers other than lambda start only at a { or [ on the
+        // same line, so (@ x) and (% a b) keep their ordinary symbol reading.
+        bool bracket = command->target == "lambda";
+        if (!bracket)
+        {
+            auto index = reader.index + 1;
+            while (index < reader.source.size() &&
+                   (reader.source[index] == ' ' || reader.source[index] == '\t'))
+                ++index;
+            bracket = index < reader.source.size() &&
+                      (reader.source[index] == '{' || reader.source[index] == '[');
+        }
+        if (bracket) return ReadBlockCommand(reader, *command);
     }
     if (StartsType(reader))
         return ReadTypeLiteral(reader);

@@ -169,7 +169,7 @@ fun matching-rest-marker node -> (| Syntax Nothing) {
 }
 
 ; The key : pattern entries of a record or class pattern. Entries may be
-; written directly or inside one bracketed or parenthesized group.
+; written directly or inside one bracketed, braced, or parenthesized group.
 fun match-entries pattern from -> (List Syntax) {
     entries := []
     index   := from
@@ -178,7 +178,8 @@ fun match-entries pattern from -> (List Syntax) {
         if (== (syntax-kind term) "pair") {
             entries = append (move entries) term
         } else {
-            unless (and (== (syntax-kind term) "list") (list-form term)) {
+            unless (and (== (syntax-kind term) "list")
+                        (or (list-form term) (syntax-head term "do"))) {
                 fail "record and class patterns take key : pattern entries"
             }
             inner := 1

@@ -9,13 +9,17 @@ fun block-forms block -> List {
     move forms
 }
 
-; record builds a record from entries. A bare name : value entry takes the
+; record builds a record from entries. Entries are a list, or a braced
+; block as @{name : value}, or the same entries in a list as
+; @[name : value]. A bare name : value entry takes the
 ; name itself as its symbol key, as (pair (symbol "name") value); every
 ; other entry keeps its place: a pair supplies its key and value, and
 ; anything else takes its position. A non-list argument passes to $record
 ; unchanged, so records built from computed entries keep working.
 command record entries {
-    unless (list-form entries) { ^ `(owl.Core.$record ~entries) }
+    unless (or (list-form entries) (syntax-head entries "do")) {
+        ^ `(owl.Core.$record ~entries)
+    }
     transformed := []
     index       := 1
     while (< index (length entries)) {

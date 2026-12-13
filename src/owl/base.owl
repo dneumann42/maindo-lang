@@ -1,6 +1,7 @@
 reader-command "^" expression return
 reader-command "#" block lambda
 reader-command "$" terms binary-expression
+reader-command "@" block record
 
 include core
 include types

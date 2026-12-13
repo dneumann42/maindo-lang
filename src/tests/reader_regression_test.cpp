@@ -46,6 +46,9 @@ double := %x Number -> Number { ! x plus-by 1 }
     CHECK_THROWS_WITH(Read("reader-command \"^\" block lambda"),
                       "1:16: conflicting reader command for '^'");
     CHECK(Read("!flag").children.at(1).lexeme == "!flag");
+    CHECK(Read("@{a : 1}").children.at(1).children.at(0).lexeme == "record");
+    CHECK(Read("@{a : 1}").children.at(1).children.at(1).children.at(0).lexeme == "do");
+    CHECK(Read("@[a : 1]").children.at(1).children.at(0).lexeme == "record");
 }
 
 TEST_CASE("Binary reader commands honor the owl operator table")

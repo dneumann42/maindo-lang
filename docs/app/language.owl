@@ -138,7 +138,9 @@ assert (not false)
                     ". To compute a key from a binding, use an expression such as "
                     code { "(symbol name)" }
                     ". owl uses the entry's zero-based position as the key for an item without "
-                    "an explicit pair. If you supply a key more than once, the last entry wins."
+                    "an explicit pair. If you supply a key more than once, the last entry wins. "
+                    "The braced form ", code { "@{name : value}" }, ", or the same entries in a bracketed list ",
+                    code { "@[name : value]" }, ", is the same record."
                 }
 
                 p {
@@ -1177,6 +1179,7 @@ assert (== total 42)
                 Handbook.example \
                     "reader-command \"^\" expression return
 reader-command \"#\" block lambda
+reader-command \"@\" block record
 " "{\"no_eval\": true}"
 
                 Handbook.subheading "commands-and-syntax-binary-expressions" \
