@@ -1,0 +1,115 @@
+#+TITLE: Owl README
+#+SUBTITLE: A programming language by Dustin Neumann
+
+* About Owl
+
+Owl is a compiler and a runtime, it provides a repl and allows the programmer to hotpatch the running application. You can rebind values, replace functions and methods, define new types, and reload modules in a running program from the REPL or Emacs. Owl has an =eval= command that uses LLVM JIT to compile and run the expression, there is no interpreter in Owl.
+
+The language homoiconic and structurally typed. The only supported platform is =linux=, there is no plan for windows or macos support.
+
+* Install and run
+
+Download and extract the [[https://github.com/dneumann42/owl-lang/releases][Linux x86-64 release]]. From the extracted directory, run =sudo ./install.sh= to install under =/usr/local=. For a user installation, run =./install.sh "$HOME/.local"= and add =$HOME/.local/bin= to your =PATH=. You can also run =bin/owl= directly from the extracted directory.
+
+To build from source on Linux, run =make= from the repository root. You will need a =C++23= compiler, =curl= and =zstd=. The first build downloads =LLVM 23= (about 1.2 GB). Set =LLVM_CONFIG= to use an existing =LLVM 23= installation with static libraries.
+
+Save this as =demo.owl=:
+
+#+begin_src owl
+struct Sensor label String celsius Number
+class Temperature [label String celsius Number]
+
+fun display reading Temperature -> String {
+    "\(reading.label): \(reading.celsius) C"
+}
+
+;; Both values satisfy Temperature because they have the required fields.
+lab := Sensor "Lab" 20
+outside := record [label = "Outside", celsius = 10]
+show := display
+echo (show lab)
+echo (show outside)
+
+;; Quote the definition as data, then JIT-compile it into the running program.
+patch := '(fun display reading Temperature -> String {
+    fahrenheit := + (* reading.celsius 1.8) 32
+    "\(reading.label): \(fahrenheit) F"
+})
+eval patch
+
+;; The saved function reference calls the new definition with the same data.
+echo (show lab)
+echo (show outside)
+#+end_src
+
+#+RESULTS:
+: Lab: 20 C
+: Outside: 10 C
+: Lab: 68 F
+: Outside: 50 F
+
+#+begin_src sh
+bin/owl --run demo.owl
+bin/owl --build demo.owl -o demo    # build an executable
+bin/owl --emit-ir demo.ll demo.owl  # inspect the LLVM IR
+bin/owl --format demo.owl           # print formatted source
+#+end_src
+
+* Native code and live evaluation
+
+=--build= uses =LLVM= to emit native object code and LDD to link the executable. By default, the executable also embeds the owl compiler. At runtime =eval= accepts source text or parsed syntax, lowers it to =LLVM IR= and uses =LLVM ORC JIT= to compile and load machine in the running process. The evaluated code can read and update local bindings at the call site, use definitions from the current module, and return a value.
+
+#+begin_src owl
+fun add-two base Int -> Int {
+   eval "base @= + base 2"
+   ^ base
+}
+echo (add-two 40)
+#+end_src
+
+#+RESULTS:
+: 42
+
+An optional environment created with =make-environment= keeps top-level bindings between evaluations. The =REPL= uses this to retain definitions across inputs. In a running program, replacing a module function updates its entry in the module state, so existing callers and saved function values use the new definition. Build with =--no-eval= to omit the runtime compiler and call library functions directly.
+
+* How to use the =REPL=
+
+Read, eval, print loop.
+
+Owls repl is a powerful development environment, you can use it to execute simple commands or to build entire applications.
+
+#+begin_src sh
+bin/owl --repl ; Run the repl tui
+bin/owl --gui  ; Run the repl gui
+#+end_src
+
+You can connect to a running project, use =--repl-port= to change the host port.
+
+#+begin_src sh
+(cd examples/project-manager && ../../bin/owl --run main.owl)
+bin/owl --connect 8787
+#+end_src
+
+* Owl ships with a simple gui framework
+
+** Run widget gallery
+
+Owl's gui framework is designed to work both as a terminal user interface and a graphical one. The widget gallery uses the same views, layouts and event handlers with both drivers. Pick the display when you launch it.
+
+#+begin_src sh
+bin/owl --run examples/gallery.owl --gui
+bin/owl --run examples/gallery.owl --tui
+#+end_src
+
+* Examples and handbook
+
+- [[file:examples/type-system.owl][Type system]] covers inference, unions, structural
+  classes, and generic dispatch.
+- [[file:examples/tui-demo.owl][Terminal UI demo]] uses typed components, slots, and
+  events. Run it with =bin/owl --run examples/tui-demo.owl=.
+- [[file:examples/gallery.owl][Widget gallery]] includes editable forms, a sortable
+  table, and dialogs. Run it with =bin/owl --run examples/gallery.owl=.
+
+* Why owl?
+
+Owl is an attempt at making the most uncompromising programming environment possible. Owl takes inspiration from common lisp, I believe common lisp only scratches the surface of what a REPL could be. In Owl the REPL is a full programming environment, you can build entire applications without ever leaving it. I hope that by making the REPL a full integrated development environment that it would lower the barrier to entry.
