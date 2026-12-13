@@ -15,7 +15,7 @@ assert (== (callback) 42)
 
 owner := shared 0
 alias := check-type (eval "owner") &+Number
-alias @= 42, assert (== (@ owner) 42)
+alias = 42, assert (== (@ owner) 42)
 unique-owner := check-type (eval "unique 42") &^Number
 assert (== (@ unique-owner) 42)
 unless (is value Record) { fail "expected a struct" }

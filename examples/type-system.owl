@@ -1,133 +1,189 @@
-; Run from the repository root with bin/owl -r examples/type-system.owl.
-; Read from top to bottom. Each assert checks the behavior described above it.
+; Run from the repository root with bin/owl --run examples/type-system.owl.
+; Work through the small examples first, then follow the shipping quote API.
 
-echo "1. Inference and annotations"
+; 1. Start with inferred types and annotations.
+;
+; The compiler infers Int for 3 and Real for 2.5. Both fit a Number
+; annotation. The is expressions below test the values at runtime.
+quantity := 3
+weight   := 2.5
+assert (is quantity Int), assert (is weight Real)
+assert (is weight Number)
 
-; The inferred classes of 40 and 2.0 are Int and Real, respectively.
-; Int and Real are both subtypes of Number.
-count := 40
-offset := 2.0
-assert (is count Int)
-assert (is offset Real)
-assert (is count Number)
-assert (is offset Number)
-assert (is count Object)
+; Annotations go after a binding or parameter name. The result type follows
+; ->. The compiler checks the arguments at a call and the result in the body.
+fun line-total units Int cents Int -> Int { * units cents }
+subtotal Int := line-total quantity 250
+assert (== subtotal 750)
+; Uncomment to see a compile-time error before any assertions run.
+; invalid-total := line-total "three" 250
 
-; Write a class after a binding or parameter name, and after -> for a result.
-; Values must match the annotation. A (List Number) contains numeric elements.
-readings (List Number) := [40 42]
-fun first-reading values (List Number) -> Number {
-    values.0
+; 2. Give a list an element type and a struct named fields.
+;
+; (List Int) describes the whole collection. The compiler can use its
+; element type when checking an indexed read. The index is used at runtime.
+prices (List Int) := [250 500 750]
+first-price Int := prices.0
+assert (== first-price 250)
+
+; A struct declares the types of its fields and makes a constructor.
+; The compiler checks the constructor arguments by position or by name.
+struct LineItem name String cents Int
+book := LineItem "Book" 750
+pen  := LineItem (cents : 250) (name : "Pen")
+assert (== book.cents (+ pen.cents 500))
+
+; 3. Use a union for input that can take several forms.
+;
+; At compile time, the parameter can be Int, String, or Nothing. A guard
+; that returns early removes Nothing from the remaining paths. The runtime
+; is test gives the compiler a narrower type in each branch.
+class PriceInput (| Int String Nothing)
+fun price-label input PriceInput -> String {
+    when (== input nothing) { ^ "unpriced" }
+    if (is input Int) (interpolate input " cents") else input
 }
-first Number := first-reading readings
-assert (== first 40)
-; Uncomment this line to produce a compile-time type error.
-; invalid Number := "forty"
+assert (== (price-label 250) "250 cents")
+assert (== (price-label "market price") "market price")
+assert (== (price-label nothing) "unpriced")
 
-echo "2. Unions and narrowing"
+; 4. Share a contract between a struct and a record.
+;
+; HasPrice describes a required field. The compiler checks that book and
+; coupon both have it. Extra fields are allowed. For a value of unknown
+; shape, check-type tests its actual fields at runtime and raises on failure.
+class HasPrice [cents Int]
+fun price-of value HasPrice -> Int { value.cents }
+coupon := record [
+    code  : "WELCOME"
+    cents : 100
+]
+assert (== (price-of book) 750)
+assert (== (price-of coupon) 100)
 
-; ReadingInput is an alias for the union of Number, String, and Nothing.
-; A value of any of these three classes is valid as input.
-class ReadingInput (| Number String Nothing)
-fun reading-label input ReadingInput -> String {
-    when (== input nothing) { ^ "missing" }
-    ; This branch narrows input to Number. The remaining case is String.
-    if (is input Number) (tostring input) else input
-}
-assert (== (reading-label 40) "40")
-assert (== (reading-label "pending") "pending")
-assert (== (reading-label nothing) "missing")
+fun decoded-price input Object -> Int { price-of (check-type input HasPrice) }
+assert (== (decoded-price coupon) 100)
 
-; check-type returns the original value on a match and raises an error otherwise.
-fun require-reading input Object -> Number {
-    check-type input Number
-}
-assert (== (require-reading 40) 40)
+; 5. Let a generic operation choose an implementation.
+;
+; A generic declares a signature. Methods supply bodies for argument types.
+; The compiler checks the calls and their result types. Here the type of the
+; value passed at runtime determines which method supplies the description.
+generic describe-value Self -> String
+method describe-value value LineItem -> String { value.name }
+method describe-value value Int -> String { interpolate value " cents" }
 
-echo "3. Record fields and dot access"
+fun receipt-label value (| LineItem Int) -> String { describe-value value }
+assert (== (receipt-label book) "Book")
+assert (== (receipt-label 250) "250 cents")
 
-; Build a record from key = value entries. Bare keys here are symbols.
-; Fields may have different types. Use dot notation to access a field.
-raw := record [label = "outdoors", amount = 40]
-assert (is raw Record)
-assert (== raw.label "outdoors")
-assert (== raw.amount 40)
+; A shipping quote API for a checkout
+;
+; The compiler infers types and checks calls against the API's declarations.
+; At runtime the API validates decoded input, calculates rates, and returns
+; quotes in integer cents.
 
-; A parameterized Record gives the key class first and the value class second.
-units (Record String String) := record ["temperature" = "degrees"]
-assert (== units.("temperature") "degrees")
+; Turn a decoded request into a typed value.
+;
+; A form can supply a weight as text. An API client can supply an integer.
+; The structural RequestFields class accepts any record or struct with the
+; required field, including a decoded record with unrelated fields.
+class WeightInput (| Int String Nothing)
+class RequestFields [weight-grams WeightInput]
+struct Parcel grams Int
 
-echo "4. Struct declarations and constructors"
-
-; This declaration defines the Reading type and its constructor.
-; Constructor arguments must match the field annotations. Pass them by position or name.
-struct Reading label String amount Number
-outdoors := Reading "outdoors" 40
-indoors := Reading (amount = 42) (label = "indoors")
-assert (== outdoors.amount 40)
-assert (== indoors.label "indoors")
-assert (is outdoors Reading)
-assert (== (class-name (value-class outdoors)) "Reading")
-
-; Uncomment this line to produce a type error for the amount argument.
-; invalid-reading := Reading "outdoors" "cold"
-
-echo "5. Structural classes and field requirements"
-
-; HasAmount matches any value with a numeric amount field. Other fields are allowed.
-; Use record or Reading to build the value, then pass it to the same function.
-class HasAmount [amount Number]
-fun amount-of reading HasAmount -> Number {
-    reading.amount
-}
-assert (== (amount-of raw) 40)
-assert (== (amount-of indoors) 42)
-assert (is raw HasAmount)
-assert (is Reading HasAmount)
-assert (not (is (record [label = "pending"]) HasAmount))
-assert (not (is (record [amount = "cold"]) HasAmount))
-
-; Testing a value checks its fields. Testing Reading itself checks its declared fields.
-; A value matches an intersection (& A B) if it matches both A and B.
-class HasLabel [label String]
-class LabeledAmount (& HasLabel HasAmount)
-assert (is raw LabeledAmount)
-assert (is Reading LabeledAmount)
-assert (not (is (record [amount = 40]) LabeledAmount))
-
-echo "6. Generic methods and operation requirements"
-
-; A generic declaration specifies an operation name and signature. A method
-; defines the implementation for a given set of argument classes. Call the generic
-; as a function to dispatch to the most specific applicable method.
-; Self in this signature stands for the receiver type when checking a requirement.
-generic reading-text Self -> String
-method reading-text reading Reading -> String {
-    join-text (join-text reading.label " = ") (tostring reading.amount)
+fun make-parcel input WeightInput -> Parcel {
+    when (== input nothing) { fail "weight is required" }
+    ; At compile time the guard removes Nothing from the remaining cases.
+    ; The is test runs at runtime. It lets the compiler use Int in the
+    ; first branch and String in the second, where number parses the text.
+    grams := if (is input Int) input else (number input)
+    when (not (and (is grams Int) (< 0 grams))) {
+        fail "weight must be a positive integer in grams"
+    }
+    ; The compiler infers grams from the two branches and narrows it to Int
+    ; after the guard. The positive-weight rule is checked at runtime.
+    Parcel grams
 }
 
-; Membership in DisplayableReading requires a numeric amount field and an
-; applicable reading-text method. The method above applies to Reading.
-class DisplayableReading [amount Number] reading-text
-fun display-reading reading DisplayableReading -> String {
-    reading-text reading
+fun decode-parcel payload Object -> Parcel {
+    ; Object is the boundary for decoded data with an unknown shape.
+    ; check-type checks the actual value at runtime and raises on mismatch.
+    ; Its result gives the compiler a RequestFields value for field access.
+    request := check-type payload RequestFields
+    make-parcel request.weight-grams
 }
-assert (supports indoors reading-text)
-assert (is Reading DisplayableReading)
-assert (== (display-reading indoors) "indoors = 42")
-; The fields of raw match Reading, so the same reading-text method applies.
-assert (is raw Reading)
-assert (is raw DisplayableReading)
-assert (== (display-reading raw) "outdoors = 40")
-assert (not (is (record [amount = 40]) DisplayableReading))
 
-; Methods can specialize more than one argument. Use the same syntax to extend
-; an existing generic such as +. The selected method depends on both arguments.
-method + reading Reading adjustment Number -> Reading {
-    Reading reading.label (+ reading.amount adjustment)
+; Uncomment this call to see the compiler reject a String for Parcel.grams
+; before any request is handled.
+; invalid := Parcel "1250"
+
+; Let rate providers implement a shared contract.
+;
+; Self stands for the provider type in the generic's signature. A provider
+; needs both a String carrier field and a shipping-cents method.
+generic shipping-cents Self Parcel -> Int
+class RateProvider [carrier String] shipping-cents
+
+struct GroundRate carrier String base-cents Int surcharge-cents Int
+struct FlatRate carrier String cents Int
+struct ShippingQuote carrier String cents Int
+
+method shipping-cents rate GroundRate parcel Parcel -> Int {
+    if (<= parcel.grams 1000) rate.base-cents else {
+        + rate.base-cents rate.surcharge-cents
+    }
 }
-adjusted := + outdoors 2
-assert (== adjusted.amount 42)
-assert (== (+ 40 2) 42)
 
-echo "All type-system examples passed."
+method shipping-cents rate FlatRate parcel Parcel -> Int { rate.cents }
+
+fun quote-parcel provider RateProvider parcel Parcel -> ShippingQuote {
+    ; The compiler can check this call from RateProvider's contract.
+    ; At runtime the provider supplied to quote-parcel determines which method
+    ; runs here. The same call handles GroundRate and FlatRate.
+    ShippingQuote provider.carrier (shipping-cents provider parcel)
+}
+
+; Quote a request against a list of providers.
+;
+; The list can contain different implementations of RateProvider. The
+; compiler checks the element types at the call site and the function's
+; result annotation inside its body.
+fun quote-request providers (List RateProvider) payload Object -> (List ShippingQuote) {
+    parcel := decode-parcel payload
+    quotes := []
+    for provider (items providers) {
+        quotes = append (move quotes) (quote-parcel provider parcel)
+    }
+    quotes
+}
+
+ground := GroundRate (carrier : "Ground") (base-cents : 500) \
+    (surcharge-cents : 200)
+; This record has FlatRate's declared fields, so its method applies too.
+express   := record [
+    carrier : "Express"
+    cents   : 1100
+]
+providers := [ground express]
+
+; Simulate decoded form data. The API only needs the weight field.
+request := record [
+    order-id     : "OW-1042"
+    weight-grams : "1250"
+]
+quotes  := quote-request providers request
+for result (items quotes) { echo result.carrier "  " result.cents " cents" }
+assert (== quotes.0.cents 700)
+assert (== quotes.1.cents 1100)
+assert (== (quote-request providers (record [weight-grams : 750])).0.cents 500)
+
+; Both payloads can be passed as Object. The first has the wrong shape.
+; The second passes the shape check, but its weight fails validation.
+bad-shape := try { quote-request providers (record [order-id : "OW-1042"]) } \
+    catch error { error }
+assert (error-details bad-shape)
+bad-weight := try {
+    quote-request providers (record [weight-grams : "heavy"])
+} catch error { error }
+assert (== bad-weight "weight must be a positive integer in grams")

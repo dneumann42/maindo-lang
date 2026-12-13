@@ -61,7 +61,7 @@ bin/owl --format demo.owl           # print formatted source
 
 #+begin_src owl
 fun add-two base Int -> Int {
-   eval "base @= + base 2"
+   eval "base = + base 2"
    ^ base
 }
 echo (add-two 40)

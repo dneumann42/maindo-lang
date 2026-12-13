@@ -46,16 +46,16 @@ fun binary-operator-index table (List BinaryOperator) spelling String -> Int {
 }
 
 fun register-binary-operator spelling String precedence Int operation \
-    Callable (right-associative = false) {
+    Callable (right-associative : false) {
         when (or (== spelling "") (< precedence 0)) {
             fail \
                 "a binary operator needs a spelling and a nonnegative precedence"
         }
         entry := binary-entry spelling precedence operation right-associative
         index := binary-operator-index binary-operators spelling
-        if (< index 0) { binary-operators @= append binary-operators entry } \
+        if (< index 0) { binary-operators = append binary-operators entry } \
             else {
-                binary-operators @= check-type \
+                binary-operators = check-type \
                     (replace-at binary-operators index entry) \
                     (List BinaryOperator)
             }
@@ -84,8 +84,8 @@ fun binary-value operands (List Callable) operators (List BinaryOperator) \
             right     := binary-value operands operators (+ cursor 1) \
                 entry.precedence entry.right-associative
             operation := entry.operation
-            value @= operation value right.value
-            cursor @= right.cursor
+            value = operation value right.value
+            cursor = right.cursor
         }
         BinaryValue value cursor
     }
@@ -96,7 +96,7 @@ fun evaluate-binary-expression operands (List Callable) spellings \
         operators (List BinaryOperator) := []
         index := 0
         while (< index (length spellings)) {
-            operators @= append (move operators) \
+            operators = append (move operators) \
                 (binary-operator table spellings.(index))
             index += 1
         }
@@ -136,10 +136,10 @@ fun binary-form tail (List Syntax) first Syntax -> Syntax {
         unless (== (syntax-kind operator) "symbol") {
             fail "expected a binary operator between operands"
         }
-        operators @= append (move operators) (syntax-atom-text operator)
+        operators = append (move operators) (syntax-atom-text operator)
         index += 1
         operand := binary-operand tail.(index)
-        operands @= append (move operands) `(lambda { ~operand })
+        operands = append (move operands) `(lambda { ~operand })
         index += 1
     }
     `(owl.Binary.evaluate-binary-expression [~@operands] [~@operators])
@@ -172,7 +172,7 @@ command binary-expression forms... {
     expression := binary-form rest first
     when (== (length rest) 0) {
         unless (binary-group first) { ^ expression }
-        rest @= check-type (block-forms first) (List Syntax)
+        rest = check-type (block-forms first) (List Syntax)
     }
     `(owl.Core.check-type ~expression ~(binary-result-type rest))
 }

@@ -15,18 +15,18 @@ class TranscriptLine [text String]
 fun transcript-text output (List TranscriptLine) start Number rows Number -> String {
     parts := []
     for index (range start (smaller (length output) (+ start rows))) {
-        when (> index start) { parts @= append (move parts) "\n" }
-        parts @= append (move parts) output.(index).text
+        when (> index start) { parts = append (move parts) "\n" }
+        parts = append (move parts) output.(index).text
     }
     concat-text parts
 }
 
 widget repl-heading title String -> Widget {
     box {
-        text   = title
-        role   = title-role
-        height = 1
-        wrap   = false
+        text   : title
+        role   : title-role
+        height : 1
+        wrap   : false
     }
 }
 
@@ -34,25 +34,25 @@ widget repl-heading title String -> Widget {
 ; and otherwise the main keys.
 widget repl-shortcuts width Number status String -> Widget {
     box {
-        text   = cond {
-            (not (== status "")) = status
-            (>= width 72)        = \
+        text   : cond {
+            (not (== status "")) : status
+            (>= width 72)        : \
                 "M-RET Run  M-p/M-n History  C-x C-s Save  C-x C-b Modules  C-x C-c Exit"
-            (>= width 46)        = "M-RET Run  M-p/M-n History  C-x C-s Save"
-            true                 = "M-RET Run  C-x C-s Save"
+            (>= width 46)        : "M-RET Run  M-p/M-n History  C-x C-s Save"
+            true                 : "M-RET Run  C-x C-s Save"
         }
-        role   = if (== status "") muted-role else heading-role
-        height = 1
-        wrap   = false
+        role   : if (== status "") muted-role else heading-role
+        height : 1
+        wrap   : false
     }
 }
 
 widget repl-transcript text String rows Number -> Widget {
     box {
-        width  = (grow)
-        height = rows
-        text   = text
-        wrap   = false
+        width  : (grow)
+        height : rows
+        text   : text
+        wrap   : false
     }
 }
 
@@ -60,36 +60,36 @@ widget repl-transcript text String rows Number -> Widget {
 ; and Alt+Return submits. Without a keymap it is a field that
 ; Return submits, for reading a line of input.
 widget repl-input id String value &+String editor EditorState width Number \
-    (prefix String = "") (rows Number = 1) \
-    (keymap (| Keymap Nothing) = nothing) -> Widget {
+    (prefix String : "") (rows Number : 1) \
+    (keymap (| Keymap Nothing) : nothing) -> Widget {
         field-width := - width (length prefix)
         row {
-            height = rows
+            height : rows
             when (not (== prefix "")) {
                 box {
-                    width  = length prefix
-                    height = 1
-                    text   = prefix
-                    role   = heading-role
-                    wrap   = false
+                    width  : length prefix
+                    height : 1
+                    text   : prefix
+                    role   : heading-role
+                    wrap   : false
                 }
             }
             if (== keymap nothing) {
-                text-field id value field-width (state = editor) \
-                    (tab-index = 1)
+                text-field id value field-width (state : editor) \
+                    (tab-index : 1)
             } else {
                 code-editor id value editor field-width rows \
-                    (tab-index = 1) (keymap = keymap)
+                    (tab-index : 1) (keymap : keymap)
             }
         }
     }
 
 widget read-prompt text String -> Widget {
     box {
-        role   = title-role
-        text   = text
-        height = 1
-        wrap   = false
+        role   : title-role
+        text   : text
+        height : 1
+        wrap   : false
     }
 }
 

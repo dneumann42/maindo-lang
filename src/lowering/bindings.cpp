@@ -16,7 +16,8 @@ void Lowering::reach(Code &code, const Scope &scope, const Entry &entry)
 void Lowering::compile_function(const Entry &entry)
 {
     const auto *document = entry.definition->document;
-    const auto &form = expanded_definitions.emplace_back(expand(*entry.space, *entry.form, document));
+    const auto source = document ? std::make_shared<const SourceText>(*document) : nullptr;
+    const auto &form = expanded_definitions.emplace_back(expand(*entry.space, *entry.form, source));
     auto definition = define(form.children, 2);
     definition.space = entry.space;
     definition.document = document;

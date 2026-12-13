@@ -45,7 +45,11 @@ std::string Lowering::compile(const SourceLibrary &library, const Bindings &bind
     {
         // Command libraries expand bodies on demand as lowering reaches them.
         profile::Stage stage("expand overlay");
-        if (eval_overlay) expanded_overlay = expand(active, std::move(expanded_overlay), eval_document);
+        if (eval_overlay)
+        {
+            const auto document = eval_document ? std::make_shared<const SourceText>(*eval_document) : nullptr;
+            expanded_overlay = expand(active, std::move(expanded_overlay), document);
+        }
     }
     else
     {

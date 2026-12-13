@@ -17,13 +17,13 @@ method length2 v Vec3 -> Number { + (* v.x v.x) (* v.y v.y) }
 samples := []
 index := 0
 while (< index 64) {
-    samples @= append (move samples) index
+    samples = append (move samples) index
     index += 1
 }
 payload := "seed"
 round := 0
 while (< round 8) {
-    payload @= concat-text [payload payload]
+    payload = concat-text [payload payload]
     round += 1
 }
 
@@ -33,9 +33,9 @@ environment-define env "base" 40
 eval "fun double { * base 2 }" env
 
 state := record [
-    samples = samples, payload = payload, counter = counter, weak = (&! counter),
-    add = (make-adder 2), helper = helper, fact = fact, bump = bump, peek = peek,
-    point = (Vec3 3 4), length2 = length2, env = env
+    samples : samples, payload : payload, counter : counter, weak : (&! counter),
+    add : (make-adder 2), helper : helper, fact : fact, bump : bump, peek : peek,
+    point : (Vec3 3 4), length2 : length2, env : env
 ]
 assert (pickle.save state path)
 echo (concat-text ["saved " (to-text (length (read-source-file path))) " bytes"])

@@ -51,7 +51,7 @@ file, in this case `Main`.
    Emacs saves the file and reloads the `Templates` module. The new template
    appears in the **Template** menu. `C-c C-c` on the `templates` form works
    too.
-5. In `main.owl`, press `C-c :` and enter `name @= "demo", (create-project)`.
+5. In `main.owl`, press `C-c :` and enter `name = "demo", (create-project)`.
    The command runs in `Main` and creates the project. You can also enter these
    lines in the REPL at the `Main> ` prompt.
 

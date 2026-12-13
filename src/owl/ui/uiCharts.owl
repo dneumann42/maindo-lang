@@ -6,7 +6,7 @@ use owl.Layout import [infinity]
 
 struct ChartLine [
     label String, values (List Object)
-    visible &+Boolean = (&+ true)
+    visible &+Boolean : (&+ true)
 ]
 
 fun finite value Number -> Boolean {
@@ -19,19 +19,19 @@ fun chart-range series (List ChartLine) {
     count      := 0
     for line (items series) {
         when (@ line.visible) {
-            count @= LayoutResolve.larger count (length line.values)
+            count = LayoutResolve.larger count (length line.values)
             for value (items line.values) {
                 when (and (is value Number) (finite value)) {
-                    low-value @= LayoutResolve.smaller low-value value
-                    high-value @= LayoutResolve.larger high-value value
+                    low-value = LayoutResolve.smaller low-value value
+                    high-value = LayoutResolve.larger high-value value
                 }
             }
         }
     }
     record [
-        low   = low-value
-        high  = high-value
-        count = count
+        low   : low-value
+        high  : high-value
+        count : count
     ]
 }
 
@@ -67,12 +67,12 @@ fun chart-text series (List ChartLine) bounds width Number height Number \
         symbols := ["●" "◆" "▲" "■"]
         result  := []
         for y (range 0 height) {
-            when (> y 0) { result @= append (move result) "\n" }
+            when (> y 0) { result = append (move result) "\n" }
             for x (range 0 width) {
                 sample := if (== width 1) (- bounds.count 1) else \
                     (/ (* x (- bounds.count 1)) (- width 1))
                 glyph  := if (== y (chart-point 0 bounds height)) "─" else " "
-                when (== x hover) { glyph @= "┆" }
+                when (== x hover) { glyph = "┆" }
                 index := 0
                 for line (items series) {
                     when (@ line.visible) {
@@ -80,11 +80,11 @@ fun chart-text series (List ChartLine) bounds width Number height Number \
                         when (
                             and (is value Number) (finite value)
                                 (== y (chart-point value bounds height))
-                        ) { glyph @= symbols.(% index (length symbols)) }
+                        ) { glyph = symbols.(% index (length symbols)) }
                     }
                     index += 1
                 }
-                result @= append (move result) glyph
+                result = append (move result) glyph
             }
         }
         concat-text result
@@ -106,27 +106,27 @@ fun chart-legend-text line ChartLine unit String sample Number history Number ->
     interpolate (if (@ line.visible) "[x] " else "[ ] ") line.label suffix
 }
 
-fun line-chart id String series (List ChartLine) (width Number = 32) \
-    (height Number = 8) (unit String = "") -> Widget {
+fun line-chart id String series (List ChartLine) (width Number : 32) \
+    (height Number : 8) (unit String : "") -> Widget {
         width  := LayoutResolve.larger 1 (// width 1)
         height := LayoutResolve.larger 1 (// height 1)
         bounds := chart-range series
         column {
-            id   = id
-            role = panel-role
+            id   : id
+            role : panel-role
             box {
-                id   = "plot"
-                wrap = false
+                id   : "plot"
+                wrap : false
                 event pointer-move delivery { nothing }
-                width  = width
-                height = height
-                face   = #app plot {
+                width  : width
+                height : height
+                face   : #app plot {
                     chart-text series bounds width height \
                         (chart-hover app plot)
                 }
             }
             row {
-                gap = 1
+                gap : 1
                 do {
                     legend := []
                     for index (range 0 (length series)) {
@@ -134,8 +134,8 @@ fun line-chart id String series (List ChartLine) (width Number = 32) \
                         control := checkbox (tostring index) line.label \
                             line.visible
                         item    := owl.UiWidgetDsl.item control {
-                            text = chart-legend-text line unit -1 bounds.count
-                            face = #app entry {
+                            text : chart-legend-text line unit -1 bounds.count
+                            face : #app entry {
                                 path   := widget-path (scene app) entry.key
                                 plot   := path.2.children.0
                                 column := chart-hover app plot
@@ -151,7 +151,7 @@ fun line-chart id String series (List ChartLine) (width Number = 32) \
                                 chart-legend-text line unit sample bounds.count
                             }
                         }
-                        legend @= append (move legend) item
+                        legend = append (move legend) item
                     }
                     move legend
                 }

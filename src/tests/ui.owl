@@ -16,7 +16,7 @@ method to-widget value Label -> Widget { view-ui.label value.text }
 
 struct Sink values &+List
 method handle-event sink Sink delivery EventDelivery -> Nothing {
-    sink.values @= append (@ sink.values) (view-ui.payload delivery)
+    sink.values = append (@ sink.values) (view-ui.payload delivery)
     nothing
 }
 
@@ -26,7 +26,7 @@ method measure-text driver Headless text String width Number -> Extent {
     Extent (length text) 1
 }
 method present driver Headless app Ui tree Mounted -> Nothing {
-    driver.shows @= + (@ driver.shows) 1
+    driver.shows = + (@ driver.shows) 1
     nothing
 }
 method next-input driver Headless -> (| Input Nothing) { nothing }
@@ -42,9 +42,9 @@ lost           := view-ui.define-event "NobodyListening"
 body           := view-ui.slot (
     with value {
         view-ui.item "leaf" {
-            id = "stable", emits report
+            id : "stable", emits report
             after-layout model node {
-                reported-depth @= view-ui.event-depth model
+                reported-depth = view-ui.event-depth model
                 assert (== node.key (view-ui.current-widget-key model))
                 assert (view-ui.emit-from model node.key report value)
             }
@@ -87,7 +87,7 @@ make-tree := lambda prepend {
     view-ui.column {
         if prepend (view-ui.label "extra")
         view-ui.label "implicit"
-        view-ui.item "keyed" { id = "same" }
+        view-ui.item "keyed" { id : "same" }
     }
 }
 first     := view-ui.render-frame (Headless shows) app (make-tree false)
@@ -100,16 +100,16 @@ driver  := tui.terminal-driver buffer
 clicks  := &+ 0
 checked := &+ false
 text    := &+ ""
-action  := lambda delivery { clicks @= + (@ clicks) 1 }
+action  := lambda delivery { clicks = + (@ clicks) 1 }
 view    := lambda {
     view-ui.column {
-        padding = 1
+        padding : 1
         event view-ui.changed delivery {
-            values @= append (@ values) (view-ui.change-payload delivery).id
+            values = append (@ values) (view-ui.change-payload delivery).id
         }
         view-ui.label "界 title"
         view-ui.row {
-            gap = 1
+            gap : 1
             view-ui.button "a" "A" action
             view-ui.button "b" "B" action 2
             view-ui.checkbox "c" "C" checked 1
@@ -119,7 +119,7 @@ view    := lambda {
     }
 }
 
-tree @= tui.draw driver app (view)
+tree = tui.draw driver app (view)
 assert (starts-with (term.virtual-lines buffer).1 " 界 title")
 row := tree.children.1
 a   := row.children.0.key
@@ -138,8 +138,8 @@ assert (view-ui.focused app a)
 view-ui.dispatch-input app (view-ui.key-input "shift-tab")
 assert (view-ui.focused app b)
 
-tree @= tui.draw driver app (view)
-d @= tree.children.1.children.3
+tree = tui.draw driver app (view)
+d = tree.children.1.children.3
 point-x := + d.bounds.x 0.5
 point-y := + d.bounds.y 0.5
 view-ui.dispatch-input app \
@@ -161,14 +161,14 @@ term.queue-virtual-key buffer "" "backspace"
 assert (tui.step driver app (view))
 assert (== (@ text) "")
 term.term-resize buffer 12 6
-tree @= tui.draw driver app (view)
+tree = tui.draw driver app (view)
 assert (== tree.bounds.width 12)
 assert (== (length (term.virtual-lines buffer)) 6)
 
 mouse := tui.decode-input (
     record [
-        name = "mouse"
-        text = (join-text (byte 27) "[<0;4;3M")
+        name : "mouse"
+        text : (join-text (byte 27) "[<0;4;3M")
     ]
 )
 unless (is mouse Input) { fail "expected pointer input" }
@@ -178,8 +178,8 @@ assert (
     == (
         tui.decode-input (
             record [
-                name = "mouse"
-                text = "bad"
+                name : "mouse"
+                text : "bad"
             ]
         )
     ) nothing
@@ -190,7 +190,7 @@ assert (== (view-ui.focused-key app) "")
 
 ; Named components can take typed slots and decorate an existing widget.
 view-ui.widget settings id String body Callable -> Widget {
-    view-ui.item (view-ui.card-panel "Settings" body) { id = id }
+    view-ui.item (view-ui.card-panel "Settings" body) { id : id }
 }
 
 tab          := &+ 0
@@ -220,7 +220,7 @@ build        := lambda {
 }
 
 term.term-resize buffer 40 22
-tree @= view-ui.draw driver app (build)
+tree = view-ui.draw driver app (build)
 tabs := tree.children.1
 assert (== tabs.widget.id "tabs")
 view-ui.set-focus app tabs.key
@@ -261,7 +261,7 @@ view-ui.dispatch-input app (
         (+ panel.bounds.y 0.5) 1 1
 )
 assert (== (@ offset) 1)
-tree @= view-ui.draw driver app (build)
+tree = view-ui.draw driver app (build)
 assert (== tree.children.5.children.0.children.0.widget.text "Second")
 
 assert (
@@ -276,11 +276,11 @@ table-offset := &+ 0
 table-view := lambda {
     view-ui.data-table "table" [(view-ui.TableColumn "Item" 10)] 3 (
         lambda index col { view-ui.label items.(index) }
-    ) table-sort table-offset (rows = 1) (order = [2 0 1]) (
-        compare = lambda left right col { fail "table order was recomputed" }
+    ) table-sort table-offset (rows : 1) (order : [2 0 1]) (
+        compare : lambda left right col { fail "table order was recomputed" }
     )
 }
-tree @= view-ui.draw driver app (table-view)
+tree = view-ui.draw driver app (table-view)
 table-panel := tree.children.1
 assert (== table-panel.children.0.children.0.widget.id "2")
 view-ui.dispatch-input app (
@@ -288,7 +288,7 @@ view-ui.dispatch-input app (
         (+ table-panel.bounds.y 0.5) 1 1
 )
 assert (== (@ table-offset) 1)
-tree @= view-ui.draw driver app (table-view)
+tree = view-ui.draw driver app (table-view)
 assert (== tree.children.1.children.0.children.0.widget.id "0")
 
 samples := view-ui.ChartLine "Samples" [-2 2 4]
@@ -301,7 +301,7 @@ assert (== (view-ui.chart-point -2 bounds 5) 4)
 assert (== (view-ui.days-in-month 2000 2) 29)
 assert (== (view-ui.days-in-month 2100 2) 28)
 date := CalendarDate (&+ 2024) (&+ 2) (&+ 29)
-tree @= view-ui.draw driver app (view-ui.date-picker "date" date)
+tree = view-ui.draw driver app (view-ui.date-picker "date" date)
 year := tree.children.0.children.1
 view-ui.set-focus app year.key
 view-ui.dispatch-input app (view-ui.key-input "up")
@@ -311,7 +311,7 @@ assert (== (@ date.day) 28)
 source := view-ui.rope "one\ntwo"
 view-ui.rope-replace source 4 7 "three"
 assert (== (view-ui.rope-text source) "one\nthree")
-tree @= view-ui.draw driver app \
+tree = view-ui.draw driver app \
     (view-ui.rope-editor "source" source editor 14 3)
 view-ui.set-focus app tree.children.0.key
 view-ui.dispatch-input app (view-ui.key-input "ctrl-x")
@@ -331,7 +331,7 @@ assert (
 
 struct CounterView calls &+Number
 method build-view provider CounterView app Ui -> Widget {
-    provider.calls @= + (@ provider.calls) 1
+    provider.calls = + (@ provider.calls) 1
     view-ui.label "Typed view"
 }
 
@@ -359,7 +359,7 @@ scroll-view   := lambda {
                         (lambda delivery { nothing })
                     view-ui.button "third" "Third" (
                         lambda delivery {
-                            scroll-clicks @= + (@ scroll-clicks) 1
+                            scroll-clicks = + (@ scroll-clicks) 1
                         }
                     )
                 }
@@ -382,7 +382,7 @@ view-ui.dispatch-input scroll-app \
     (view-ui.pointer-input view-ui.pointer-up 1.5 1.5)
 assert (== (@ scroll-clicks) 1)
 view-ui.dispatch-input scroll-app \
-    (view-ui.pointer-input view-ui.wheel-event 1.5 1.5 (delta = -1))
+    (view-ui.pointer-input view-ui.wheel-event 1.5 1.5 (delta : -1))
 assert (== (@ scroll-offset) 0)
 
 ; Popup placement, composition, and input use the same mounted geometry.
@@ -403,28 +403,28 @@ overlay-view    := lambda {
         }
         event view-ui.changed delivery {
             choice := (view-ui.change-payload delivery).value
-            when (is choice Number) { reported-choice @= choice }
+            when (is choice Number) { reported-choice = choice }
         }
         view-ui.button "open" "Open" \
-            (lambda delivery { modal @= true, opened @= + (@ opened) 1 })
+            (lambda delivery { modal = true, opened = + (@ opened) 1 })
         view-ui.label "Background"
         view-ui.spacer 1 4
         view-ui.combo-box "picker" ["One" "Two" "Three"] picked menu
         view-ui.label "Unmoved"
     }
     if (@ modal) (
-        view-ui.dialog page "confirm" 16 5 (lambda { modal @= false }) (
+        view-ui.dialog page "confirm" 16 5 (lambda { modal = false }) (
             lambda columns rows {
                 view-ui.column {
                     emits modal-event
                     event modal-event delivery {
-                        modal-delivered @= true, view-ui.reemit delivery
+                        modal-delivered = true, view-ui.reemit delivery
                     }
                     view-ui.button "first" "Confirm" #_ {
                         assert (not (view-ui.emit modal-event nothing))
                     }
                     view-ui.button "last" "Cancel" \
-                        (lambda delivery { modal @= false })
+                        (lambda delivery { modal = false })
                     view-ui.label "UnbreakableAndWiderThanDialog"
                 }
             }
@@ -437,7 +437,7 @@ select          := overlay-tree.children.3
 following       := overlay-tree.children.4.bounds
 view-ui.set-focus overlay-app select.key
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
-overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
+overlay-tree = view-ui.draw overlay-driver overlay-app (overlay-view)
 assert (== overlay-tree.children.4.bounds following)
 entry := (view-ui.overlays overlay-app).0
 popup := view-ui.find-widget overlay-app entry.key
@@ -447,7 +447,7 @@ assert (== popup.children.0.children.1.bounds.width 0)
 assert (== popup.children.0.children.0.bounds.width popup.bounds.width)
 assert \
     (starts-with (term.virtual-lines overlay-buffer).(popup.bounds.y) " › One")
-second @= popup.children.0.children.0.children.1
+second = popup.children.0.children.0.children.1
 x := + second.bounds.x 0.5
 y := + second.bounds.y 0.5
 view-ui.dispatch-input overlay-app \
@@ -461,12 +461,12 @@ assert (== (length (view-ui.overlays overlay-app)) 0)
 
 view-ui.set-focus overlay-app trigger.key
 view-ui.dispatch-input overlay-app (view-ui.key-input "enter")
-overlay-tree @= view-ui.draw overlay-driver overlay-app (overlay-view)
-entry @= (view-ui.overlays overlay-app).0
-popup @= view-ui.find-widget overlay-app entry.key
+overlay-tree = view-ui.draw overlay-driver overlay-app (overlay-view)
+entry = (view-ui.overlays overlay-app).0
+popup = view-ui.find-widget overlay-app entry.key
 when (== popup nothing) { fail "expected a mounted overlay" }
-body @= popup.children.0.children.0
-first @= body.children.0
+body = popup.children.0.children.0
+first = body.children.0
 last  := body.children.1
 right := - (+ popup.bounds.x popup.bounds.width) 1
 assert (
@@ -494,7 +494,7 @@ assert (== (view-ui.focused-key overlay-app) trigger.key)
 view-ui.widget report-source amount Number -> Widget {
     emits WidgetReport [amount Number]
     view-ui.box {
-        id = "report-source"
+        id : "report-source"
         after-layout model entry {
             assert (
                 view-ui.emit event-WidgetReport (WidgetReport amount)
@@ -510,7 +510,7 @@ view-ui.widget report-parent source Widget received &+Number -> Widget {
     }
     event event-WidgetReport delivery {
         report := check-type (view-ui.payload delivery) WidgetReport
-        received @= report.amount
+        received = report.amount
         view-ui.set-payload delivery (WidgetReport (+ report.amount 1))
         view-ui.reemit delivery
     }
@@ -521,7 +521,7 @@ received := &+ 0
 view-ui.widget report-root source Widget delivered &+Number -> Widget {
     event event-WidgetReport delivery {
         report := check-type (view-ui.payload delivery) WidgetReport
-        delivered @= report.amount
+        delivered = report.amount
     }
     view-ui.column { source }
 }
@@ -541,7 +541,7 @@ assert (
 )
 invalid := false
 try { view-ui.emit-from app source-key event-WidgetReport 7 } catch error {
-    invalid @= true
+    invalid = true
 }
 assert invalid
 assert (== (view-ui.event-depth app) 0)
@@ -555,7 +555,7 @@ lines-text    := &+ "a\nb"
 line-text     := &+ "c"
 commit-tree   := view-ui.draw commit-driver commit-app (
     view-ui.handle-events {
-        event view-ui.committed delivery { commits @= + (@ commits) 1 }
+        event view-ui.committed delivery { commits = + (@ commits) 1 }
         view-ui.multiline-field "lines" lines-text (EditorState) 10 3
         view-ui.text-field "line" line-text 10
     }
@@ -573,7 +573,7 @@ assert (== (@ line-text) "c")
 editor-pointer-app := (ui)
 editor-pointer-state := (EditorState)
 editor-pointer := view-ui.draw commit-driver editor-pointer-app (
-    view-ui.text-field "pointer" (&+ "abcdef") 10 (state = editor-pointer-state)
+    view-ui.text-field "pointer" (&+ "abcdef") 10 (state : editor-pointer-state)
 )
 assert (not (
     view-ui.dispatch-input editor-pointer-app
@@ -600,14 +600,14 @@ caret-driver := tui.terminal-driver (term.virtual-term-buffer 32 4)
 caret-text   := &+ "hello"
 caret-state  := (EditorState)
 caret-tree   := view-ui.draw caret-driver caret-app \
-    (view-ui.text-field "caret" caret-text 8 (state = caret-state))
+    (view-ui.text-field "caret" caret-text 8 (state : caret-state))
 caret-field  := caret-tree
 view-ui.set-focus caret-app caret-field.key
 view-ui.select-text caret-state 3 3
 assert (== (view-ui.widget-face caret-app caret-field) "hello")
 cell := check-type (view-ui.widget-caret caret-app caret-field) Caret
 assert (and (== cell.column 3) (== cell.row 0) cell.bar)
-caret-text @= "abcdefghijkl"
+caret-text = "abcdefghijkl"
 view-ui.select-text caret-state 12 12
 assert (== (view-ui.widget-face caret-app caret-field) "fghijkl")
 assert (
@@ -655,7 +655,7 @@ emacs-commits := &+ 0
 emacs-tree    := view-ui.draw emacs-driver emacs-app (
     view-ui.handle-events {
         event view-ui.committed delivery {
-            emacs-commits @= + (@ emacs-commits) 1
+            emacs-commits = + (@ emacs-commits) 1
         }
         view-ui.code-editor "emacs" emacs-text emacs-state 30 5
     }
@@ -676,7 +676,7 @@ type-text := lambda text String {
     nothing
 }
 reset     := lambda text String caret Number {
-    emacs-text @= text
+    emacs-text = text
     view-ui.select-text emacs-state caret caret
     nothing
 }
@@ -766,12 +766,12 @@ requested   := &+ ""
 custom-tree := view-ui.draw emacs-driver emacs-app (
     view-ui.handle-events {
         event view-ui.editor-command delivery {
-            requested @= (
+            requested = (
                 check-type (view-ui.payload delivery) EditorCommandRequest
             ).name
         }
         view-ui.code-editor "custom" emacs-text emacs-state 30 5 \
-            (keymap = custom-map)
+            (keymap : custom-map)
     }
 )
 view-ui.set-focus emacs-app custom-tree.children.0.children.0.key
@@ -784,7 +784,7 @@ field-commits := &+ 0
 field-tree    := view-ui.draw emacs-driver emacs-app (
     view-ui.handle-events {
         event view-ui.committed delivery {
-            field-commits @= + (@ field-commits) 1
+            field-commits = + (@ field-commits) 1
         }
         view-ui.text-field "field" field-text 10
     }
@@ -832,7 +832,7 @@ plain-app    := (ui)
 plain-buffer := term.virtual-term-buffer 20 4
 plain-driver := tui.terminal-driver plain-buffer
 plain-tree   := view-ui.draw plain-driver plain-app (
-    view-ui.code-editor "plain" frame-text (EditorState) 6 3 (border = false)
+    view-ui.code-editor "plain" frame-text (EditorState) 6 3 (border : false)
 )
 assert (== plain-tree.widget.name "code-editor")
 assert (starts-with (term.virtual-lines plain-buffer).0 "abc")
@@ -843,17 +843,17 @@ paint-buffer := term.virtual-term-buffer 18 9
 paint-driver := tui.terminal-driver paint-buffer
 paint-tree := view-ui.draw paint-driver paint-app (
     view-ui.column {
-        padding = 1
+        padding : 1
         view-ui.item "asymmetric" {
-            width = 8
-            height = 4
-            border-thickness = 2
-            rounding = view-ui.Corners 1 0 0.8 0
-            box-shadow = view-ui.BoxShadow 1 1 0
+            width : 8
+            height : 4
+            border-thickness : 2
+            rounding : view-ui.Corners 1 0 0.8 0
+            box-shadow : view-ui.BoxShadow 1 1 0
         }
         view-ui.item "large" {
-            text = "Large"
-            font = view-ui.Font (size = 24)
+            text : "Large"
+            font : view-ui.Font (size : 24)
         }
     }
 )
@@ -880,7 +880,7 @@ indicator-count := 0
 for command (owl.Iterators.items queue.commands) {
     when (is command DrawIndicator) { indicator-count += 1 }
     when (is command DrawText) {
-        when (contains-text command.text "Ready") { badge-text @= command.text }
+        when (contains-text command.text "Ready") { badge-text = command.text }
     }
 }
 assert (== badge-text "Ready")
@@ -893,14 +893,14 @@ use owl.UiModel import [Font]
 wide-font := #font Font text String -> Extent { Extent (* 1.6 (length text)) 1 }
 cell-text := #text String width Number -> Extent { Extent (length text) 1 }
 unwrapped-view := view-ui.column {
-    view-ui.item (view-ui.label "Two words") { wrap = false }
+    view-ui.item (view-ui.label "Two words") { wrap : false }
 }
 unwrapped-tree := frame (ui) unwrapped-view (Viewport 8 3 1) cell-text wide-font
 assert (> unwrapped-tree.children.0.bounds.width 8)
 assert (== unwrapped-tree.children.0.bounds.height 1)
 
 wide-label := "WWWWWWWWWWWW"
-choice-state := Disclosure (open = (&+ true))
+choice-state := Disclosure (open : (&+ true))
 choice-app := (ui)
 choice-view := view-ui.column {
     view-ui.combo-box "wide"         ["A" wide-label "C" "D" "E" "F" "G"] (&+ 0) choice-state
@@ -911,7 +911,7 @@ assert (>= choice-popup.bounds.width 26)
 assert (== choice-popup.bounds.height 6)
 assert (== choice-popup.children.0.children.1.bounds.width 1)
 
-list-state := Disclosure (open = (&+ true))
+list-state := Disclosure (open : (&+ true))
 list-view := view-ui.column {
     view-ui.menu "items" "File" list-state {
         view-ui.menu-item "first" wide-label list-state #delivery { nothing } "Ctrl+W"
@@ -926,7 +926,7 @@ for rows (range 3 9) {
     list-popup := list-menu.children.1
     assert (>= list-popup.bounds.width 35)
     list-area := list-popup.children.0
-    when (< rows 4) { list-area @= list-area.children.0 }
+    when (< rows 4) { list-area = list-area.children.0 }
     first-row := list-area.children.0.children.0
     assert (== first-row.bounds.width (- list-popup.bounds.width (if (< rows 4) 1 else 0)))
     assert (== first-row.bounds.height 1)

@@ -85,7 +85,7 @@ command bind forms... {
     spec    := forms.1
     library := ""
     symbol  := ""
-    when (== (syntax-kind spec) "string") { symbol @= syntax-atom-text spec }
+    when (== (syntax-kind spec) "string") { symbol = syntax-atom-text spec }
     when (== (syntax-kind spec) "list") {
         when (not (== (length spec) 3)) {
             ^ fail "bind's symbol is text or (library symbol)"
@@ -93,8 +93,8 @@ command bind forms... {
         when (not (and (== (syntax-kind spec.1) "string") (== (syntax-kind spec.2) "string"))) {
             ^ fail "bind expects literal library and symbol text"
         }
-        library @= syntax-atom-text spec.1
-        symbol @= syntax-atom-text spec.2
+        library = syntax-atom-text spec.1
+        symbol = syntax-atom-text spec.2
     }
     when (== symbol "") { ^ fail "bind needs the C symbol" }
     declared := forms.2
@@ -125,11 +125,11 @@ command bind forms... {
         when (== (foreign-argument kind) nothing) {
             ^ fail (concat-text ["unknown foreign argument kind: " kind])
         }
-        parameters @= append (move parameters) \
+        parameters = append (move parameters) \
             (syntax-annotate parameter (foreign-argument kind))
-        arguments @= append (move arguments) parameter
-        kinds @= append (move kinds) kind
-        index @= number-add index 2
+        arguments = append (move arguments) parameter
+        kinds = append (move kinds) kind
+        index = number-add index 2
     }
     signature := concat-text [(join-with (move kinds) ",") "->" result]
     body      := syntax-annotate \

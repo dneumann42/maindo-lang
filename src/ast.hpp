@@ -117,7 +117,7 @@ struct Node
 
 inline const Node &parameter_binding(const Node &node)
 {
-    if (node.type == Node::Type::List && node.lexeme == "=" && node.children.size() == 3)
+    if (node.type == Node::Type::List && node.lexeme == ":" && node.children.size() == 3)
         return node.children[1];
     return node;
 }

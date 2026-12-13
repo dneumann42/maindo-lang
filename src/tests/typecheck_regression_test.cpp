@@ -13,8 +13,8 @@ fun f c Boolean -> Int {
     when x {
         while (< i 2) {
             unless x { ^ "bad" }
-            x @= false
-            i @= + i 1
+            x = false
+            i += 1
         }
     }
     0
@@ -28,8 +28,8 @@ fun f c Boolean -> Int {
     when x {
         while (< i 2) {
             unless x { ^ 5 }
-            x @= false
-            i @= + i 1
+            x = false
+            i += 1
         }
     }
     0
@@ -83,7 +83,7 @@ TEST_CASE("Eval cannot change the type of a binding of the code that runs it")
 fun f -> Int {
     x := 1
     r := eval "& x"
-    r @= "s"
+    r = "s"
     x
 }
 (f)
@@ -99,11 +99,11 @@ fun f -> Int {
     CHECK(owl::eval(std::string_view(R"owl(
 fun f -> Int {
     x := 1
-    eval "x @= 9"
+    eval "x = 9"
     r := eval "& x"
-    r @= + x 1
+    r = + x 1
     caught := try {
-        r @= "s"
+        r = "s"
         0
     } catch e { 1 }
     + x caught
@@ -142,14 +142,14 @@ TEST_CASE("Moving an annotated module binding explains why it is rejected")
 {
     CHECK_THROWS_WITH(owl::eval(std::string_view(R"owl(
 held (List Int) := []
-held @= append (move held) 1
+held = append (move held) 1
 )owl")), doctest::Contains("cannot move held"));
     CHECK(owl::eval(std::string_view(R"owl(
 held (| (List Int) Nothing) := []
-held @= append (move held) 1
+held = append (move held) 1
 fun local -> (List Int) {
     items (List Int) := []
-    items @= append (move items) 2
+    items = append (move items) 2
     items
 }
 + (length held) (length (local))

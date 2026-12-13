@@ -26,30 +26,30 @@ TEST_CASE("A nested field write through a reference to its own record replaces t
 {
     // The write frees the records on the field path while they are being updated.
     CHECK(owl::eval(Read(R"(
-        r := record [inner = (record [self = (as 0 Object), pad = [1 2 3]]), more = [4 5]]
+        r := record [inner : (record [self : (as 0 Object), pad : [1 2 3]]), more : [4 5]]
         b := & r
-        r.inner.self @= b
-        r.inner.self @= 5
+        r.inner.self = b
+        r.inner.self = 5
         r
     )")) == Object{Int{5}});
     CHECK(owl::eval(Read(R"(
-        r := record [self = (as 0 Object), pad = [1 2 3]]
+        r := record [self : (as 0 Object), pad : [1 2 3]]
         b := & r
-        r.self @= b
-        r.self @= 5
+        r.self = b
+        r.self = 5
         r
     )")) == Object{Int{5}});
     // Through a borrowed binding, and replacing rather than writing through.
     CHECK(owl::eval(Read(R"(
-        r := record [inner = (record [self = (as 0 Object)])]
+        r := record [inner : (record [self : (as 0 Object)])]
         b := & r
-        r.inner.self @= b
+        r.inner.self = b
         alias := & r
-        alias.inner.self @= 7
+        alias.inner.self = 7
         assert (== r 7)
-        q := record [inner = (record [self = (as 0 Object)])]
+        q := record [inner : (record [self : (as 0 Object)])]
         c := & q
-        q.inner.self @= c
+        q.inner.self = c
         $set-field q.inner.self 3
         q.inner.self
     )")) == Object{Int{3}});
@@ -63,8 +63,8 @@ TEST_CASE("Eval functions read and write environment bindings through stable slo
         eval "fun bump n {
           i := 0
           while (< i n) {
-            counter @= + counter 1
-            i @= + i 1
+            counter += 1
+            i += 1
           }
           counter
         }" env
@@ -87,8 +87,8 @@ TEST_CASE("Closures and functions created by eval outlive many later evals")
         i := 0
         total := 0
         while (< i 12) {
-          total @= + total (check-type (eval (concat-text ["(+ " (tostring i) " (length [1 2 3])) "])) Int)
-          i @= + i 1
+          total += (check-type (eval (concat-text ["(+ " (tostring i) " (length [1 2 3])) "])) Int)
+          i += 1
         }
         assert (== total 102)
         assert (== (f 1) 1001)
@@ -117,10 +117,10 @@ method size x String -> Object { length x }
 i := 0
 total := 0
 while (< i 2000) {
-  total @= + total (size i)
-  total @= + total (size "ab")
-  when (== i 0) { total @= + total 1 }
-  i @= + i 1
+  total += (size i)
+  total += (size "ab")
+  when (== i 0) { total += 1 }
+  i += 1
 }
 total
 )owl";

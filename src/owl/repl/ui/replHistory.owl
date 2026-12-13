@@ -7,7 +7,7 @@ use owl.ReplPrompt import [repl-transcript transcript-text]
 
 widget history-actions model ReplScreen index Number card ReplCard -> Widget {
     row {
-        height = 1
+        height : 1
         when card.result.editable { button "copy" "Copy" #delivery { model.copy index } }
         when card.result.editable { button "delete" "Delete" #delivery { model.delete index } }
         when (and (>= model.width 26) (not (== card.result.ir ""))) {
@@ -18,7 +18,7 @@ widget history-actions model ReplScreen index Number card ReplCard -> Widget {
 
 widget inspection-actions model ReplScreen -> Widget {
     row {
-        height = 1
+        height : 1
         button "close-ir" "History" model.close-ir
         button "ir-mode" (if model.full-ir "Mapped IR" else "Full IR") model.toggle-ir
     }
@@ -43,8 +43,8 @@ widget result-card model ReplScreen index Number card ReplCard first \
         output-first := larger 0 (- first output-top)
         output-last  := smaller (length card.output) (- last output-top)
         body         := column {
-            width  = card-width model.width
-            height = body-rows
+            width  : card-width model.width
+            height : body-rows
             when (and (<= first card.edge) (> last card.edge)) {
                 history-actions model index card
             }
@@ -54,7 +54,7 @@ widget result-card model ReplScreen index Number card ReplCard first \
                         transcript-text card.source source-first
                             (- source-last source-first)
                     ) (- source-last source-first)
-                ) { role = heading-role }
+                ) { role : heading-role }
             }
             when (> output-last output-first) {
                 repl-transcript (
@@ -70,9 +70,9 @@ widget result-card model ReplScreen index Number card ReplCard first \
             if framed (repl-panel model.width (- last first) selected body) \
                 else body
         ) {
-            id        = interpolate "evaluation-" index
-            height    = - last first
-            focusable = card.result.editable
+            id        : interpolate "evaluation-" index
+            height    : - last first
+            focusable : card.result.editable
         }
     }
 
@@ -87,8 +87,8 @@ fun result-end model ReplScreen index Number -> Number {
 widget result-cards model ReplScreen -> Widget {
     top := @ model.offset
     column {
-        width  = model.width
-        height = model.rows
+        width  : model.width
+        height : model.rows
         do {
             bottom   := + top model.rows
             children := []
@@ -97,8 +97,8 @@ widget result-cards model ReplScreen -> Widget {
             limit    := count
             while (< index limit) {
                 middle := // (+ index limit) 2
-                if (<= (result-end model middle) top) { index @= + middle 1 } \
-                    else { limit @= middle }
+                if (<= (result-end model middle) top) { index = + middle 1 } \
+                    else { limit = middle }
             }
             while (and (< index count) (< (result-start model index) bottom)) {
                 start := result-start model index
@@ -106,7 +106,7 @@ widget result-cards model ReplScreen -> Widget {
                 end   := result-end model index
                 first := larger 0 (- top start)
                 last  := - (smaller end bottom) start
-                children @= append (move children) \
+                children = append (move children) \
                     (result-card model index card first last)
                 index += 1
             }
@@ -120,12 +120,12 @@ widget inspected-card model ReplScreen -> Widget {
     inside      := - model.rows (* 2 edge)
     source-rows := if (>= inside 3) 1 else 0
     body        := column {
-        width  = - model.width (* 2 edge)
-        height = inside
+        width  : - model.width (* 2 edge)
+        height : inside
         inspection-actions model
         when (> source-rows 0) {
             item (repl-transcript model.inspection-source 1) {
-                role = heading-role
+                role : heading-role
             }
         }
         when (> inside (+ 1 source-rows)) {

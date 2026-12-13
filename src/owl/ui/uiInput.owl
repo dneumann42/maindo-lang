@@ -15,7 +15,7 @@ fun reveal-focus app Ui key String {
             delta  := if (< bounds.y top) (- bounds.y top) else \
                 (- (+ bounds.y bounds.height) bottom)
             when (or (< bounds.y top) (> delta 0)) {
-                offset @= + (@ offset) delta
+                offset = + (@ offset) delta
                 bounds.y -= delta
             }
         }
@@ -26,7 +26,7 @@ fun reveal-focus app Ui key String {
 fun set-focus app Ui key String {
     previous := @ app.focus
     when (== key previous) { ^ nothing }
-    app.focus @= key
+    app.focus = key
     when (not (== key "")) { reveal-focus app key }
     when (not (== previous "")) { send-to app previous lost-focus key }
     when (and (not (== key "")) (== (@ app.focus) key)) {
@@ -40,11 +40,11 @@ fun blur app Ui { set-focus app "" }
 fun focusables app Ui entry -> (List Mounted) {
     when (or (== entry nothing) (not entry.widget.enabled)) { ^ [] }
     result := []
-    when entry.widget.focusable { result @= append (move result) entry }
+    when entry.widget.focusable { result = append (move result) entry }
     for child (items entry.children) {
         when (not (is-overlay app child.key)) {
             for candidate (items (focusables app child)) {
-                result @= append (move result) candidate
+                result = append (move result) candidate
             }
         }
     }
@@ -64,8 +64,8 @@ fun tab-order entries (List Mounted) -> (List Mounted) {
                         (<= ordered.(index).widget.tab-index rank)
                 ) { index += 1 }
             }
-            when (== rank 0) { index @= length ordered }
-            ordered @= insert-at ordered index entry
+            when (== rank 0) { index = length ordered }
+            ordered = insert-at ordered index entry
         }
     }
     move ordered
@@ -75,13 +75,13 @@ fun move-focus app Ui direction Number {
     overlay := active-modal app
     root    := scene app
     when (and (not (== overlay nothing)) overlay.spec.modal) {
-        root @= find-widget app overlay.key
+        root = find-widget app overlay.key
     }
     entries := focusables app root
     current := @ app.focus
     known   := or (== current "") \
         (and (not (== root nothing)) (== current root.key))
-    for entry (items entries) { when (== entry.key current) { known @= true } }
+    for entry (items entries) { when (== entry.key current) { known = true } }
     when (not known) { ^ nothing }
     ordered := tab-order entries
     count   := length ordered
@@ -90,7 +90,7 @@ fun move-focus app Ui direction Number {
     index := 0
     for entry (items ordered) {
         when (== entry.key current) {
-            next @= % (+ (+ index direction) count) count
+            next = % (+ (+ index direction) count) count
         }
         index += 1
     }
@@ -130,12 +130,12 @@ fun input-focus path (List Mounted) boundary String -> String {
     ""
 }
 
-fun key-input name String (text String = "") -> Input {
+fun key-input name String (text String : "") -> Input {
     Input key-event name text
 }
-fun pointer-input kind EventKind x Number y Number (button Number = 0) \
-    (delta Number = 0) -> Input {
-        Input kind (x = x) (y = y) (button = button) (delta = delta)
+fun pointer-input kind EventKind x Number y Number (button Number : 0) \
+    (delta Number : 0) -> Input {
+        Input kind (x : x) (y : y) (button : button) (delta : delta)
     }
 
 fun send-input app Ui key String kind EventKind value overlay -> Boolean {
@@ -152,7 +152,7 @@ fun send-input app Ui key String kind EventKind value overlay -> Boolean {
     ; Limit the inherited route as well, so nested emissions stay in the modal.
     scoped := []
     for entry (items route) {
-        scoped @= append (move scoped) entry
+        scoped = append (move scoped) entry
         when (== entry.key overlay.key) {
             ^ dispatch-route app (move scoped) key kind value
         }
@@ -200,10 +200,10 @@ fun dispatch-key app Ui input Input -> Boolean {
     root := scene app
     when (== root nothing) { ^ false }
     key := @ app.focus
-    if (== overlay nothing) { when (== key "") { key @= root.key } } else {
+    if (== overlay nothing) { when (== key "") { key = root.key } } else {
         scope := if overlay.spec.modal overlay.key else overlay.owner
         when (== (length (widget-path (find-widget app scope) key)) 0) {
-            key @= scope
+            key = scope
         }
     }
     when (send-input app key key-event input overlay) { ^ true }
@@ -227,15 +227,15 @@ fun dispatch-input app Ui input Input -> Boolean {
     }
     root := scene app
     when (== root nothing) { ^ false }
-    app.pointer @= input
+    app.pointer = input
     overlay      := top-overlay app
     primary-down := and (== input.kind.identity pointer-down.identity) \
         (== input.button 0)
     boundary     := ""
     target       := nothing
-    if (== overlay nothing) { target @= hit app root input.x input.y } else {
-        boundary @= if overlay.spec.modal overlay.key else overlay.owner
-        target @= hit app (find-widget app overlay.key) input.x input.y
+    if (== overlay nothing) { target = hit app root input.x input.y } else {
+        boundary = if overlay.spec.modal overlay.key else overlay.owner
+        target = hit app (find-widget app overlay.key) input.x input.y
         when (and (== target nothing) (not overlay.spec.modal)) {
             owner := find-widget app overlay.owner
             ; Check the ordinary hit so clipped or covered anchors cannot receive input.
@@ -245,29 +245,29 @@ fun dispatch-input app Ui input Input -> Boolean {
                 and (not (== ordinary nothing)) (not (== owner nothing))
                     (contains-point owner.bounds input.x input.y)
                     (> (length (widget-path owner ordinary.key)) 0)
-            ) { target @= ordinary }
+            ) { target = ordinary }
         }
         when (and (== target nothing) primary-down) {
-            app.hover @= "", app.pressed @= ""
+            app.hover = "", app.pressed = ""
             when (not overlay.spec.modal) { dismiss-overlay app overlay }
             ^ true
         }
     }
     key := if (== target nothing) "" else target.key
-    app.hover @= key
+    app.hover = key
     releasing := and (== input.kind.identity pointer-up.identity) \
         (== input.button 0)
     candidate := if (or primary-down releasing) \
         (input-focus (widget-path root key) boundary) else ""
     when primary-down {
-        app.pressed @= candidate
+        app.pressed = candidate
         when (
             or (== overlay nothing) (not overlay.spec.modal)
                 (not (== candidate ""))
         ) { set-focus app candidate }
     }
     captured := @ app.pressed
-    when releasing { app.pressed @= "" }
+    when releasing { app.pressed = "" }
     recipient := if (
         and (not (== captured "")) (
             one-of input.kind.identity [
@@ -277,11 +277,11 @@ fun dispatch-input app Ui input Input -> Boolean {
     ) captured else key
     handled   := false
     when (not (== recipient "")) {
-        handled @= send-input app recipient input.kind input overlay
+        handled = send-input app recipient input.kind input overlay
     }
     when (and releasing (not (== captured "")) (== captured candidate)) {
         when (send-input app captured activated input overlay) {
-            handled @= true
+            handled = true
         }
     }
     handled

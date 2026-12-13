@@ -202,16 +202,16 @@ TEST_SUITE("Reader")
 
     TEST_CASE("reads a list literal term by term")
     {
-        const auto mixed = Read("[a = 1 b]").children.at(1);
+        const auto mixed = Read("[a : 1 b]").children.at(1);
         REQUIRE(mixed.children.size() == 3);
-        CHECK(mixed.children.at(1).lexeme == "=");
+        CHECK(mixed.children.at(1).lexeme == ":");
         CHECK(mixed.children.at(1).children.at(2).lexeme == "1");
         CHECK(mixed.children.at(2).lexeme == "b");
 
         CHECK(Read("[a b, c d]").children.at(1).children.size() == 5);
         CHECK(Read("[a\n b\n c]").children.at(1).children.size() == 4);
 
-        const auto typed = Read("[x Int = 0, y Int]").children.at(1);
+        const auto typed = Read("[x Int : 0, y Int]").children.at(1);
         REQUIRE(typed.children.size() == 4);
         REQUIRE(typed.children.at(1).children.at(1).annotation);
         CHECK(type_text(*typed.children.at(1).children.at(1).annotation) == "Int");
@@ -271,7 +271,7 @@ TEST_SUITE("Reader")
     {
         const auto ast = Read(R"owl(
             record [1 2, 3
-                text = "Hello, \(person.name)!\n"
+                text : "Hello, \(person.name)!\n"
             ]
         )owl");
 
@@ -282,7 +282,7 @@ TEST_SUITE("Reader")
         CHECK(list.at(2).lexeme == "2");
         CHECK(list.at(3).lexeme == "3");
         const auto &tuple = list.at(4).children;
-        CHECK(tuple.at(0).lexeme == "=");
+        CHECK(tuple.at(0).lexeme == ":");
         CHECK(tuple.at(1).lexeme == "text");
         const auto &parts = tuple.at(2).children;
         CHECK(parts.at(0).lexeme == "interpolate");
@@ -322,17 +322,17 @@ TEST_SUITE("Reader")
     }
 }
 
-TEST_CASE("Parenthesized postfix equals keeps its origin through the rewrite")
+TEST_CASE("Parenthesized postfix colon keeps its origin through the rewrite")
 {
-    Reader reader{.source = "(z = + 10 10)"};
+    Reader reader{.source = "(z : + 10 10)"};
     const auto postfix = ReadExpr(reader);
     REQUIRE(postfix.has_value());
     REQUIRE(postfix->children.size() == 3);
-    CHECK(postfix->children[0].lexeme == "=");
+    CHECK(postfix->children[0].lexeme == ":");
     CHECK(postfix->children[1].lexeme == "z");
     CHECK(postfix->children[2].children.front().lexeme == "+");
 
-    Reader prefix_reader{.source = "(= z (+ 10 10))"};
+    Reader prefix_reader{.source = "(: z (+ 10 10))"};
     const auto prefix = ReadExpr(prefix_reader);
     REQUIRE(prefix.has_value());
     CHECK(postfix->children == prefix->children);

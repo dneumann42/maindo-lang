@@ -21,8 +21,8 @@ command if condition then rest... {
         nested := []
         index  := 2
         while (< index (length rest)) {
-            nested @= append (move nested) rest.(index)
-            index @= number-add index 1
+            nested = append (move nested) rest.(index)
+            index = number-add index 1
         }
         ^ `($if ~condition ~then (owl.Control.if ~@nested))
     }
@@ -38,13 +38,13 @@ command cond block {
     while (< 0 index) {
         clause := block.(index)
         when (not (== (length clause) 3)) {
-            ^ fail "cond expects condition = body"
+            ^ fail "cond expects condition : body"
         }
-        when (not (== clause.0 '=)) { ^ fail "cond expects condition = body" }
+        when (not (== clause.0 ':)) { ^ fail "cond expects condition : body" }
         ; A true clause ends the chain because subsequent clauses are unreachable.
-        result @= if (== clause.1 'true) clause.2 else \
+        result = if (== clause.1 'true) clause.2 else \
             `($if ~(clause.1) ~(clause.2) ~result)
-        index @= number-subtract index 1
+        index = number-subtract index 1
     }
     result
 }
@@ -65,9 +65,9 @@ command and forms... {
     index  := number-subtract (length forms) 1
     result := forms.(index)
     while (< 0 index) {
-        index @= number-subtract index 1
+        index = number-subtract index 1
         value := fresh-name 'value
-        result @= `{
+        result = `{
             $bind ~value ~(forms.(index))
             $if ~value ~result ~value
         }
@@ -81,9 +81,9 @@ command or forms... {
     index  := number-subtract (length forms) 1
     result := forms.(index)
     while (< 0 index) {
-        index @= number-subtract index 1
+        index = number-subtract index 1
         value := fresh-name 'value
-        result @= `{
+        result = `{
             $bind ~value ~(forms.(index))
             $if ~value ~value ~result
         }

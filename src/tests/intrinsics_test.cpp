@@ -7,7 +7,7 @@
 
 TEST_CASE("Typed method lambdas keep annotations on optional bindings")
 {
-    const auto lambda = owl::eval(std::string_view("typed-method-lambda ['example '(value = 42) 'Int '{ value }]"));
+    const auto lambda = owl::eval(std::string_view("typed-method-lambda ['example '(value : 42) 'Int '{ value }]"));
     const auto &parameter = owl::as<Node>(lambda).children.at(1);
     const auto &binding = parameter_binding(parameter);
     REQUIRE(binding.annotation);
@@ -19,13 +19,13 @@ TEST_CASE("Syntax reflection reports kinds and types")
     const auto source = R"owl(
 assert (== (syntax-kind 'x) "symbol")
 assert (== (syntax-kind '(List Int)) "type")
-assert (== (syntax-kind '(x = 1)) "pair")
+assert (== (syntax-kind '(x : 1)) "pair")
 assert (== (syntax-kind '(f x)) "list")
 assert (== (syntax-kind '"text") "string")
 assert (== (syntax-type '(List Int)) (List Int))
 assert (== (syntax-type 'x) nothing)
 assert (== (make-type "List" [Int]) (List Int))
-assert (== (syntax-type (syntax-annotate '(x = 1) Int).1) Int)
+assert (== (syntax-type (syntax-annotate '(x : 1) Int).1) Int)
 42
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
@@ -225,7 +225,7 @@ TEST_CASE("Evaluated programs share an optional environment")
         eval "counter := 40" environment
         assert (== (eval "+ counter 2" environment) 42)
         ; Assignments to imported names update the environment too.
-        eval "counter @= + counter 1" environment
+        eval "counter += 1" environment
         assert (== (eval "counter" environment) 41)
         assert (== (environment-names environment) [(symbol "counter")])
     )") == Object{Nothing{}});
@@ -260,7 +260,7 @@ TEST_CASE("Evaluated programs share an optional environment")
 TEST_CASE("Rendered lambda values can be evaluated again")
 {
     CHECK(owl::eval(R"(
-        original := record [action = (lambda (value Number = 40) -> Number { + value 2 })]
+        original := record [action : (lambda (value Number : 40) -> Number { + value 2 })]
         restored := eval (tostring original)
         unless (is restored Record) { fail "expected a record" }
         defaulted := check-type restored.action Callable
@@ -318,7 +318,7 @@ assert (== (tostring rune) "🙂")
 assert (== (tostring [rune]) "[(char \"🙂\")]")
 assert (== (eval (to-source rune)) rune)
 assert (== (eval '(char "\0")) (char 0))
-assert (== (record [((char "🙂") = 7)]).(char 128578) 7)
+assert (== (record [((char "🙂") : 7)]).(char 128578) 7)
 assert (== (into-list (items "é界")) [(char "é") (char "界")])
 assert (== "rune: \(rune)" "rune: 🙂")
 rune
@@ -361,7 +361,7 @@ TEST_CASE("String membership uses characters and size and lists reflect their el
         assert (== (class-name (class-of xs.(- i 1))) "(| Int String)")
         counter := &+ 0
         fun change-counter -> Int {
-            counter @= 1
+            counter = 1
             42
         }
         assert (== (class-name (class-of (change-counter))) "Int")

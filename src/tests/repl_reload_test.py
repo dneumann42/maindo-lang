@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory(prefix="owl-reload-") as directory:
             source.write_text('export [number]\nfun number -> Int { "wrong type" }\n')
             assert "String" in enter(process, "reload Counter")
             expect(process, "(counter.number)", "41")
-            source.write_text("export [renamed]\nvalue := 40\nvalue @= 42\nfun renamed { value }\n")
+            source.write_text("export [renamed]\nvalue := 40\nvalue = 42\nfun renamed { value }\n")
             expect(process, "reload Counter", "nothing")
             expect(process, "(counter.renamed)", "42")
             assert "does not export number" in enter(process, "(counter.number)")
@@ -228,14 +228,14 @@ def check_interactive_http(process, port, token):
 
 def check_program_http(process, port, token):
     expect(process, "", "0")
-    assert http_eval(port, "counter @= 42", token)[0] == 200
+    assert http_eval(port, "counter = 42", token)[0] == 200
     expect(process, "", "42")
-    assert http_eval(port, 'behavior @= (lambda x String -> String { x })', token)[0] == 422
-    status, body = http_eval(port, "behavior @= (lambda x Number -> Number { * x 2 })", token)
+    assert http_eval(port, 'behavior = (lambda x String -> String { x })', token)[0] == 422
+    status, body = http_eval(port, "behavior = (lambda x Number -> Number { * x 2 })", token)
     assert status == 200, body
     expect(process, "", "84")
     expect(process, "wait", "")
-    assert http_eval(port, "counter @= 3", token)[0] == 200
+    assert http_eval(port, "counter = 3", token)[0] == 200
     assert response(process) == "6"
     assert http_eval(port, "reset-session", token) == (200, "nothing")
     assert http_eval(port, "@ counter", token) == (200, "3")
@@ -261,13 +261,13 @@ def check_connected_http(executable, folder, program, program_port):
             token = header.removeprefix("Authorization: Bearer ").strip()
 
             # Typed input runs in the program, which reads the reference.
-            expect(repl, "counter @= 7", "nothing")
+            expect(repl, "counter = 7", "nothing")
             expect(program, "", "7")
             # References that hold strings and integers accept new literals.
-            expect(repl, 'label @= "total"', "nothing")
+            expect(repl, 'label = "total"', "nothing")
             expect(repl, "@ label", "total")
             # Editor input reaches the program through the REPL.
-            assert http_eval(port, "counter @= 5\n@ counter", token) == (200, "5")
+            assert http_eval(port, "counter = 5\n@ counter", token) == (200, "5")
             expect(program, "", "5")
             # Several directives in one input stay in effect.
             assert http_eval(port, "use owl.Text as tx\nuse owl.Core as cr", token) == (200, "nothing")
@@ -375,8 +375,8 @@ with tempfile.TemporaryDirectory(prefix="owl-staged-") as directory:
     (folder / "main.owl").write_text(
         "use owl.ReplEdits import [StagedChange stage-input definition-text save-changes]\n"
         "staged (List StagedChange) := []\n"
-        'staged @= stage-input staged "Shapes" "fun area w Number h Number -> Number { + w h }\\nsize := 3"\n'
-        'staged @= stage-input staged "Shapes" "fun perimeter w Number h Number -> Number { * 2 (+ w h) }"\n'
+        'staged = stage-input staged "Shapes" "fun area w Number h Number -> Number { + w h }\\nsize := 3"\n'
+        'staged = stage-input staged "Shapes" "fun perimeter w Number h Number -> Number { * 2 (+ w h) }"\n'
         "echo (length staged)\n"
         'echo (definition-text "Shapes" "area" staged)\n'
         "echo (length (save-changes staged).remaining)\n"

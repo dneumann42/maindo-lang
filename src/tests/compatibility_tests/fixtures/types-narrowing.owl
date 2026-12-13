@@ -9,8 +9,8 @@ fun length-or-zero value (| String Nothing) -> Int {
 }
 fun first-word value (| String Nothing) -> String {
     cond {
-        (== value nothing) = "none"
-        true               = value
+        (== value nothing) : "none"
+        true               : value
     }
 }
 fun both value (| Int String Nothing) -> Int {

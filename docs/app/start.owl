@@ -18,7 +18,7 @@ chapters := [
                 p {
                     "owl can transform code during compilation. A "
                     a {
-                        href = "#commands-and-syntax"
+                        href : "#commands-and-syntax"
                         "command"
                     }
                     " can take its arguments as source expressions and return syntax that "
@@ -89,7 +89,7 @@ echo \"Hello, \" name \"!\"
                         "owl’s CLI is written in owl. Its source and the bundled library "
                         "modules live in ", code { "src/owl/" }, ". See "
                         a {
-                            href = "#declare-a-command-line"
+                            href : "#declare-a-command-line"
                             "command-line declarations"
                         }
                         " for the ", code { "owl.Cligen" }, " parser it uses."
@@ -102,7 +102,7 @@ echo \"Hello, \" name \"!\"
         Handbook.chapter "quick-reference" "Quick reference" (
             Html.fragment {
                 div {
-                    class = "table-scroll"
+                    class : "table-scroll"
                     table {
                         thead { tr { th { "Task" }, th { "owl" } } }
                         tbody {
@@ -122,7 +122,7 @@ echo \"Hello, \" name \"!\"
                                 td { "Bind or update a name" }
                                 td {
                                     code { "total := 42" }, ", then "
-                                    code { "total @= + total 1" }
+                                    code { "total += 1" }
                                 }
                             }
                             tr {
@@ -145,7 +145,7 @@ echo \"Hello, \" name \"!\"
                                 td { "Give a parameter a default" }
                                 td {
                                     code {
-                                        "fun add n (step Number = 1) { + n step }"
+                                        "fun add n (step Number : 1) { + n step }"
                                     }
                                 }
                             }
@@ -162,7 +162,7 @@ echo \"Hello, \" name \"!\"
                             }
                             tr {
                                 td { "Write through a reference" }
-                                td { code { "@= alias 42" } }
+                                td { code { "= alias 42" } }
                             }
                             tr {
                                 td { "Keep source as data" }
@@ -183,10 +183,10 @@ echo \"Hello, \" name \"!\"
                 p {
                     "A newline or comma separates forms. A backslash continues a line. A "
                     "semicolon starts a comment. See the "
-                    a { href = "#grammar", "surface grammar" }
+                    a { href : "#grammar", "surface grammar" }
                     " for the complete syntax and "
                     a {
-                        href = "#compiler-tools-and-repl"
+                        href : "#compiler-tools-and-repl"
                         "compiler tools"
                     }
                     " for command-line switches."

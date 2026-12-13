@@ -420,10 +420,10 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
         return *emit_call(code, live(*target) ? live_trampoline(*target) : *target->function, {args, null()});
     }
 
-    if (op == "=")
+    if (op == ":")
     {
-        // = only builds pairs: (key = value). A symbol key is the name itself.
-        check(!node.lexeme.empty(), "= builds a pair (key = value); compare with ==");
+        // A bare symbol in a pair is its own key.
+        check(node.lexeme == ":", ": requires postfix pair syntax (key : value)");
         arity(2);
         const auto key = symbol(p[1]).empty() ? expression(code, scope, p[1])
                                              : constant(code, Symbol{p[1].lexeme});

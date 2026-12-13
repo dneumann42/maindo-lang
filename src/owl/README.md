@@ -39,3 +39,11 @@ runtime.
 | `repl/` | Presents run-time compilation as a line-oriented, terminal, or SDL3 REPL. [Guide](repl/README.md) |
 
 Commands in these modules run during expansion. Their generated forms then go through the same checking and lowering as the surrounding program. Ordinary library functions run as compiled code and call C++ primitives when they need host services. See the [compiler and runtime guide](../README.md).
+
+Commands that accept a block can call `checked-block-forms block message` to
+validate its `do` head and get the body as a list of syntax nodes. Use
+`syntax-terms form` to match a plain form against list patterns such as
+`['check label condition]`. It returns `nothing` for atoms, pairs, and postfix
+syntax. `fail-at node message` reports an error at the node's source location
+when available. See the [checklist example](../../examples/checklist.owl) for
+all three in use.

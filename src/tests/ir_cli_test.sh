@@ -9,9 +9,9 @@ mkdir -p "$fixture/project/.git" "$fixture/project/src"
 source="$fixture/project/src/main.owl"
 cache="$fixture/project/.owlcache"
 cat > "$source" <<'owl'
-fun total first (second = 22) { + first second }
+fun total first (second : 22) { + first second }
 assert (== (total 20) 42)
-echo (total (second = 20) (first = 22))
+echo (total (second : 20) (first : 22))
 owl
 
 # Compilation works with external compilers unavailable.
@@ -171,10 +171,10 @@ grep -F -- 'unknown option --unknown' "$fixture/error" >/dev/null
 cat > "$fixture/format-input" <<'owl'
 ; keep this comment
 x  := (+ 2 3)
-long-name  :=  record [a = 1, width = (+ 2 3)]
+long-name  :=  record [a : 1, width : (+ 2 3)]
 
-fun render (value = 42) {
-echo  ((value)), echo (value = 20)
+fun render (value : 42) {
+echo  ((value)), echo (value : 20)
 echo value "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz"
 echo "prefix \(echo "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz") suffix"
 }
@@ -188,9 +188,9 @@ cmp "$fixture/before-ast" "$fixture/after-ast"
 grep -Fx '; keep this comment' "$fixture/formatted" >/dev/null
 grep -Fx 'x         := + 2 3' "$fixture/formatted" >/dev/null
 grep -Fx 'long-name := record [' "$fixture/formatted" >/dev/null
-grep -Fx '    a     = 1' "$fixture/formatted" >/dev/null
-grep -Fx '    width = (+ 2 3)' "$fixture/formatted" >/dev/null
-grep -Fx '    echo ((value)), echo (value = 20)' "$fixture/formatted" >/dev/null
+grep -Fx '    a     : 1' "$fixture/formatted" >/dev/null
+grep -Fx '    width : (+ 2 3)' "$fixture/formatted" >/dev/null
+grep -Fx '    echo ((value)), echo (value : 20)' "$fixture/formatted" >/dev/null
 grep -F ' \' "$fixture/formatted" >/dev/null
 awk 'length > 79 { exit 1 }' "$fixture/formatted"
 
@@ -302,7 +302,7 @@ owl
 "$owl" --run - <<'owl'
 value Number := 42
 ; Evaluated code may assign a binding it receives only a value of its type.
-caught := try { eval "value @= \"text\"" } catch error { error }
+caught := try { eval "value = \"text\"" } catch error { error }
 unless (is caught Tuple) { fail "expected an eval error" }
 assert (== caught.0 'runtime-error)
 assert (== value 42)
@@ -369,7 +369,7 @@ owl
 
 # The repl keeps definitions in an environment shared by every eval.
 repl="$fixture/repl"
-printf 'counter := 40\n+ counter 2\ncounter @= + counter 1\ncounter\n' |
+printf 'counter := 40\n+ counter 2\ncounter = + counter 1\ncounter\n' |
     "$owl" --repl > "$repl" 2>&1
 grep -q '^>> nothing$' "$repl" &&
     grep -q '^>> 42$' "$repl" &&
@@ -389,7 +389,7 @@ fun answer { ^ 101 }
 (answer)
 (original)
 counter := 50
-fun step { counter @= + counter 1 }
+fun step { counter += 1 }
 (step)
 counter
 fun produce input { ^ (+ input 1) }
@@ -410,7 +410,7 @@ grep -q '^>> 100$' "$repl" &&
 "$owl" --run - <<'owl'
 scope := (make-environment)
 other := (make-environment)
-assert (== (eval "counter := 40\nfun increment { counter @= + counter 1\n^ counter }\n(increment)\ncounter" scope) 41)
+assert (== (eval "counter := 40\nfun increment { counter += 1\n^ counter }\n(increment)\ncounter" scope) 41)
 increment := eval "increment" scope
 environment-define other "increment" increment
 assert (== (eval "(increment)" other) 42)
@@ -444,7 +444,7 @@ assert (== (calculate 2) 11)
 assert (== (40 plus-by 2) 42)
 postfix-command plus-by left right { `(+ ~left ~right) }
 
-state := record [(value = 40)]
+state := record [(value : 40)]
 state.value += 2
 assert (== state.value 42)
 owl
@@ -461,10 +461,10 @@ use owl.Css
 
 fun stylesheet accent {
     Css.css {
-        .card { --accent = accent }
-        #hero { margin = 0 }
+        .card { --accent : accent }
+        #hero { margin : 0 }
         media "print" {
-            ".card > p" { color = "black" }
+            ".card > p" { color : "black" }
         }
     }
 }
@@ -480,15 +480,15 @@ use owl.Html
 
 fun page name {
     Html.html {
-        lang = "en"
+        lang : "en"
         head {
-            meta { charset = "utf-8" }
+            meta { charset : "utf-8" }
             title { name }
             style { "p > a { color: teal; }" }
         }
         body {
-            input { disabled = true, required = false, aria-hidden = false }
-            custom-element { data-name = name }
+            input { disabled : true, required : false, aria-hidden : false }
+            custom-element { data-name : name }
             p { [name (Html.tag "br" {})], (if false "hidden"), "next" }
         }
     }
@@ -498,7 +498,7 @@ make-doctype := Html.doctype
 assert (== (tostring (make-doctype)) "<!doctype html>")
 assert (== (tostring (page "<&")) "<html lang=\"en\"><head><meta charset=\"utf-8\"><title>&lt;&amp;</title><style>p > a { color: teal; }</style></head><body><input disabled aria-hidden=\"false\"><custom-element data-name=\"&lt;&amp;\"></custom-element><p>&lt;&amp;<br>next</p></body></html>")
 assert (== (tostring (Html.fragment { (Html.comment "a note"), hr {} })) "<!--a note--><hr>")
-assert (== (tostring (Html.tag "IMG" { alt = "test" })) "<IMG alt=\"test\">")
+assert (== (tostring (Html.tag "IMG" { alt : "test" })) "<IMG alt=\"test\">")
 assert (== (tostring (Html.fragment { textarea { "\n<&" } })) "<textarea>\n\n&lt;&amp;</textarea>")
 assert (== (tostring (try { Html.fragment { br { "invalid" } } } catch err { err })) "br cannot have children")
 assert (== (tostring (try { Html.fragment { script { "</ScRiPt>" } } } catch err { err })) "closing tag in script text")
@@ -567,7 +567,7 @@ assert (== (number-multiply (real-power 2.0 -300) (real-power 2.0 300)) 1.0)
 assert (== (length "") 0)
 assert (== (length "界界") 2)
 assert (== (join-text "a\0" "b") "a\0b")
-assert (== (record [short = "value"]).short "value")
+assert (== (record [short : "value"]).short "value")
 
 values := [1 2]
 extended := append values 3
@@ -636,7 +636,7 @@ fun sum n Int -> Int {
     total Int := 0
     while (< index n) {
         when (== (% index 2) 0) { total += index }
-        index @= next index
+        index = next index
     }
     total
 }
@@ -664,7 +664,7 @@ assert (== (error-details (identity raised)) (error-details raised))
 
 counter := 0
 fun update-counter n Int -> Int {
-    counter @= n
+    counter = n
     n
 }
 assert (== (update-counter 42) 42)

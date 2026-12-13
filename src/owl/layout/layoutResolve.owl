@@ -49,7 +49,7 @@ fun resolve-axis size Size before Length after Length viewport Viewport -> Resol
         (resolve-length after viewport) (&+ 0.0) (&+ 0.0) (&+ 0.0)
 }
 
-fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
+fun resolve-tree node Node viewport Viewport (root Boolean : false) -> Work {
     when (and (not (== node.content nothing)) (> (length node.children) 0)) {
         fail "Only a layout leaf can have measurable content"
     }
@@ -57,7 +57,7 @@ fun resolve-tree node Node viewport Viewport (root Boolean = false) -> Work {
     count    := length node.children
     index    := 0
     while (< index count) {
-        children @= append (move children) \
+        children = append (move children) \
             (resolve-tree node.children.(index) viewport)
         index += 1
     }

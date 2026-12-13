@@ -37,7 +37,7 @@ when (not (== (file-size file) 14)) { ^ fail "file-size" }
 when (not (file-exists file)) { ^ fail "file-exists" }
 when (directory-exists file) { ^ fail "a file is not a directory" }
 collision := false
-try { create-directory file } catch reason { collision @= true }
+try { create-directory file } catch reason { collision = true }
 when (not collision) { ^ fail "mkdir must reject an existing file" }
 
 reader := open-input-file file
@@ -62,7 +62,7 @@ try {
     }
 } catch error {
     when (not (== error "escaped body")) { ^ fail "with-input-file re-raises" }
-    raised @= true
+    raised = true
 }
 when (not raised) { ^ fail "with-input-file ran the body" }
 
@@ -91,7 +91,7 @@ cat >> "$work/ffi.owl" <<'EOF'
 failed := false
 try {
     remove-directory (concat-text [base "/one/two"])
-} catch reason { failed @= true }
+} catch reason { failed = true }
 when (not failed) { ^ fail "remove-directory reports a full directory" }
 delete-file final
 when (not (remove-directory deep)) { ^ fail "remove-directory on the leaf" }
@@ -128,7 +128,7 @@ local-return := with-buffer space 16 { ^ "returned from buffer body" }
 when (not (== local-return "returned from buffer body")) { ^ fail "buffer body return" }
 
 rejected := false
-try { c-strdup (concat-text ["before" (byte 0) "after"]) } catch problem { rejected @= true }
+try { c-strdup (concat-text ["before" (byte 0) "after"]) } catch problem { rejected = true }
 when (not rejected) { ^ fail "embedded null in cstr" }
 
 cwd := with-buffer space 4096 {
@@ -149,7 +149,7 @@ when (not (ends-with message "No such file or directory")) {
 missing := false
 try {
     c-nothing 1
-} catch reason { missing @= true }
+} catch reason { missing = true }
 when (not missing) { ^ fail "missing symbol reported" }
 when (not (== (my-pow 3 3) 27)) { ^ fail "calls still work" }
 EOF
@@ -172,7 +172,7 @@ while (< index 40000) {
     when (not (== (read-file path) "payload repeated for pressure")) {
         ^ fail "roundtrip"
     }
-    index @= + index 1
+    index += 1
 }
 EOF
 "$owl" -b --no-eval "$work/ffi-memory.owl" -o "$work/ffi-memory-bin" > /dev/null

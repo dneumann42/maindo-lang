@@ -22,9 +22,9 @@ true
 
 TEST_CASE("Reader errors point at the offending term")
 {
-    CHECK_THROWS_WITH(Read("y := 1\n@= 5"), "2:1: assignment operator requires a left operand");
+    CHECK_THROWS_WITH(Read("y := 1\n= 5"), "2:1: assignment operator requires a left operand");
     CHECK_THROWS_WITH(Read("f (^)"), "1:4: expected an expression after '^'");
-    CHECK_THROWS_WITH(Read("x := 1 = 2 = "), "1:12: expected an expression after '='");
+    CHECK_THROWS_WITH(Read("x := 1 : 2 : "), "1:12: expected an expression after ':'");
 }
 
 TEST_CASE("File-scope reader commands invoke ordinary commands")
@@ -138,8 +138,25 @@ TEST_CASE("List lines ending in a brace block can be bare calls")
 ])"));
     CHECK(Read("[row {}, column {}]") == Read("[(row {}) (column {})]"));
     CHECK(Read("[a b\nrow\n{}]") == Read("[a b, row, {}]"));
-    CHECK(Read("[a = {} b]") == Read("[(a = {}) b]"));
-    CHECK(Read("[a = {}]") == Read("[(a = {})]"));
-    CHECK(Read("[a\n=\n1 b]") == Read("[(a = 1) b]"));
-    CHECK(Read("[a =\nrow {}]") == Read("[(a = row) {}]"));
+    CHECK(Read("[a : {} b]") == Read("[(a : {}) b]"));
+    CHECK(Read("[a : {}]") == Read("[(a : {})]"));
+    CHECK(Read("[a\n:\n1 b]") == Read("[(a : 1) b]"));
+    CHECK(Read("[a :\nrow {}]") == Read("[(a : row) {}]"));
+}
+
+TEST_CASE("A colon inside a symbol stays part of the symbol")
+{
+    const auto program = Read("id: := 40\nid: = + id: 2\nkey : id:");
+    const auto &binding = program.children.at(1);
+    const auto &assignment = program.children.at(2);
+    const auto &pair = program.children.at(3);
+    CHECK(binding.children.at(1).lexeme == "id:");
+    CHECK(assignment.children.at(0).lexeme == "=");
+    CHECK(assignment.lexeme.empty());
+    CHECK(pair.children.at(0).lexeme == ":");
+    CHECK(pair.lexeme == ":");
+    CHECK(pair.children.at(2).lexeme == "id:");
+    CHECK(owl::syntax_text(assignment, true) == "(id: = (+ id: 2))");
+    CHECK(owl::syntax_text(pair, true) == "(key : id:)");
+    CHECK(Read("record [id: 1]") != Read("record [id : 1]"));
 }

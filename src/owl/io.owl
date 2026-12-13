@@ -2,9 +2,9 @@ command interpolate forms... {
     parts := []
     index := 0
     while (< index (length forms)) {
-        parts @= append (move parts) \
+        parts = append (move parts) \
             `(owl.Tostring.tostring ~(forms.(index)))
-        index @= number-add index 1
+        index += 1
     }
     `(owl.Core.concat-text [~@parts])
 }
@@ -22,9 +22,9 @@ command exec block {
     index := 0
     while (< index (length parts)) {
         part := parts.(index)
-        words @= append (move words) \
+        words = append (move words) \
             (if (< 0 (length part)) part else (syntax-atom-text part))
-        index @= number-add index 1
+        index += 1
     }
     `(owl.Core.exec-words (owl.Core.list ~@words))
 }
@@ -32,8 +32,8 @@ command exec block {
 ; A stream is a record of its read and write operations.
 fun stream read-operation write-operation {
     record [
-        read  = read-operation
-        write = write-operation
+        read  : read-operation
+        write : write-operation
     ]
 }
 
@@ -54,7 +54,7 @@ fun stream-read input { (input.read) }
 
 fun stream-write output text String { output.write text }
 
-fun read-line (prompt String = "") { read-input-line prompt }
+fun read-line (prompt String : "") { read-input-line prompt }
 
 stdin  := stream #{ (read-line) } #text { fail "stdin is read-only" }
 stdout := stream #{ fail "stdout is write-only" } #text { write text }

@@ -1,6 +1,6 @@
 ; owl project manager. Creates small owl projects from templates and
 ; lists the projects in ./workspace. It serves an HTTP REPL so you can
-; redefine any of its functions and values while it runs. See README.md.
+; redefine any of its functions and values while it runs. See README.org.
 
 use owl.Ui as ui
 use owl.Ui import [Disclosure EditorState]
@@ -30,10 +30,10 @@ fun refresh-projects -> Nothing {
     listing := exec-words ["ls" "-1" workspace]
     found (List String) := []
     for entry (items (lines listing)) {
-        when (not (== entry "")) { found @= append (move found) entry }
+        when (not (== entry "")) { found = append (move found) entry }
     }
-    projects @= move found
-    when (>= (@ selected) (length (@ projects))) { selected @= -1 }
+    projects = move found
+    when (>= (@ selected) (length (@ projects))) { selected = -1 }
     nothing
 }
 
@@ -54,25 +54,25 @@ fun find-index values (List String) value String -> Number {
 fun create-project -> Nothing {
     project := trim-text (@ name)
     cond {
-        (not (valid-name project)) = {
-            status @= "Enter a project name without slashes."
+        (not (valid-name project)) : {
+            status = "Enter a project name without slashes."
         }
-        (one-of project (@ projects)) = {
-            status @= interpolate project " already exists."
+        (one-of project (@ projects)) : {
+            status = interpolate project " already exists."
         }
-        (not (< (@ template-index) (length templates))) = {
-            status @= "Choose a template."
+        (not (< (@ template-index) (length templates))) : {
+            status = "Choose a template."
         }
-        true = {
+        true : {
             exec-words ["mkdir" "-p" (project-path project)]
             output := open-file-stream \
                 (interpolate (project-path project) "/main.owl") "w"
             stream-write output (template-source (@ template-index) project)
             (refresh-projects)
-            selected @= find-index (@ projects) project
-            name @= ""
+            selected = find-index (@ projects) project
+            name = ""
             ui.select-text name-editor 0 0
-            status @= interpolate "Created " project " from " \
+            status = interpolate "Created " project " from " \
                 templates.(@ template-index).name "."
         }
     }
@@ -92,7 +92,7 @@ fun project-details -> Object {
         do {
             rows := []
             for line (items (lines source)) {
-                rows @= append (move rows) (ui.caption line)
+                rows = append (move rows) (ui.caption line)
             }
             move rows
         }
@@ -110,8 +110,8 @@ fun project-list -> Object {
                     (interpolate (project-label project) " ◂") else \
                     (project-label project)
                 button  := ui.button (interpolate "project-" row) text \
-                    #delivery { selected @= row }
-                buttons @= append (move buttons) button
+                    #delivery { selected = row }
+                buttons = append (move buttons) button
             }
             move buttons
         }
@@ -121,12 +121,12 @@ fun project-list -> Object {
 fun new-project-form -> Object {
     names (List String) := []
     for template (items templates) {
-        names @= append (move names) template.name
+        names = append (move names) template.name
     }
     ui.column {
         ui.labeled "Name" {
-            ui.text-field "name" name 24 (placeholder = "my-project") \
-                (state = name-editor)
+            ui.text-field "name" name 24 (placeholder : "my-project") \
+                (state : name-editor)
         }
         ui.labeled "Template" {
             ui.combo-box "template" names template-index template-picker
@@ -140,16 +140,16 @@ fun new-project-form -> Object {
 
 fun view -> Object {
     ui.column {
-        padding = 1
-        gap     = 1
+        padding : 1
+        gap     : 1
         ui.heading title
         ui.row {
-            gap   = 2
-            width = (grow)
+            gap   : 2
+            width : (grow)
             ui.card "Projects" { (project-list) }
             ui.column {
-                gap   = 1
-                width = (grow)
+                gap   : 1
+                width : (grow)
                 ui.card "New project" { (new-project-form) }
                 ui.card "Source" { (project-details) }
             }
@@ -168,8 +168,8 @@ fun requested-port arguments (List String) -> Int {
 }
 
 port := start-http-repl (requested-port (argv)) (make-environment)
-status @= interpolate "REPL on 127.0.0.1:" port ". Ctrl+Q quits."
+status = interpolate "REPL on 127.0.0.1:" port ". Ctrl+Q quits."
 (refresh-projects)
 ; The view is a function value, so a new definition of view takes effect
 ; on the next frame.
-run-app #viewport { (view) } (title = "Project Manager") (quit-key = "ctrl-q")
+run-app #viewport { (view) } (title : "Project Manager") (quit-key : "ctrl-q")

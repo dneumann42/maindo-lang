@@ -24,7 +24,7 @@ Node Lowering::statement(const Space &space, Node node) const
     return entry && entry->definition->parameters.empty() ? call : node;
 }
 
-Node Lowering::expand(const Space &space, Node node, const SourceText *document, unsigned depth)
+Node Lowering::expand(const Space &space, Node node, const std::shared_ptr<const SourceText> &document, unsigned depth)
 {
     if (node.type != Node::Type::List || node.children.empty()) return node;
     const auto op = head(node);
@@ -48,8 +48,8 @@ Node Lowering::expand(const Space &space, Node node, const SourceText *document,
     return node;
 }
 
-void Lowering::expand_top(const Space &space, Node form, const SourceText *document, std::vector<Node> &out,
-                          unsigned depth)
+void Lowering::expand_top(const Space &space, Node form, const std::shared_ptr<const SourceText> &document,
+                          std::vector<Node> &out, unsigned depth)
 {
     form = statement(space, std::move(form));
     if (const auto *entry = command_entry(space, form); entry && !is_command_declaration(head(form)))
@@ -94,11 +94,12 @@ Node Lowering::expand_program(const Space &space, const Node &program, const Sou
     const bool block = head(program) == "do";
     Node expanded{Node::Type::List, block ? program.lexeme : std::string{},
                   {block ? program.children.front() : Node{Node::Type::Symbol, "do", {}}}, program.offset};
+    const auto source = document ? std::make_shared<const SourceText>(*document) : nullptr;
     if (block)
         for (std::size_t i = 1; i < program.children.size(); ++i)
-            expand_top(space, program.children[i], document, expanded.children);
+            expand_top(space, program.children[i], source, expanded.children);
     else
-        expand_top(space, program, document, expanded.children);
+        expand_top(space, program, source, expanded.children);
     for (std::size_t i = 1; i < expanded.children.size(); ++i)
         check_type_declarations(expanded.children[i], document);
     if (!block && expanded.children.size() == 2) return std::move(expanded.children[1]);
@@ -111,7 +112,8 @@ void Lowering::locate(Node &node, std::uint32_t offset)
     for (auto &child : node.children) locate(child, offset);
 }
 
-Node Lowering::run_command(const Entry &entry, const Node &form, const SourceText *document, unsigned depth)
+Node Lowering::run_command(const Entry &entry, const Node &form, const std::shared_ptr<const SourceText> &document,
+                           unsigned depth)
 {
     Node result;
     const auto located = !document || document->name.empty() ? std::string{}
@@ -119,7 +121,7 @@ Node Lowering::run_command(const Entry &entry, const Node &form, const SourceTex
           source_position(document->text, form.offset) + ")\n";
     try
     {
-        expand_call(entry, form, depth, result);
+        expand_call(entry, form, document, depth, result);
     }
     catch (const Diagnostic &error)
     {
@@ -135,7 +137,8 @@ Node Lowering::run_command(const Entry &entry, const Node &form, const SourceTex
     return result;
 }
 
-void Lowering::expand_call(const Entry &entry, const Node &form, unsigned depth, Node &result)
+void Lowering::expand_call(const Entry &entry, const Node &form, const std::shared_ptr<const SourceText> &document,
+                           unsigned depth, Node &result)
 {
     check(depth < 256, "command expansion nesting limit exceeded");
     const auto &parameters = entry.definition->parameters;
@@ -144,11 +147,11 @@ void Lowering::expand_call(const Entry &entry, const Node &form, unsigned depth,
     const auto given = form.children.size() - 1;
     check(rest ? given >= fixed : given == fixed, "wrong argument count for command " + entry.name);
     std::vector<Object> arguments;
-    for (std::size_t i = 0; i < fixed; ++i) arguments.emplace_back(form.children[i + 1]);
+    for (std::size_t i = 0; i < fixed; ++i) arguments.emplace_back(form.children[i + 1], document);
     if (rest)
     {
         List extra;
-        for (std::size_t i = fixed; i < given; ++i) extra.items.emplace_back(form.children[i + 1]);
+        for (std::size_t i = fixed; i < given; ++i) extra.items.emplace_back(form.children[i + 1], document);
         arguments.emplace_back(std::move(extra));
     }
     const auto closure = command_closure(entry);

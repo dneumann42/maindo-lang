@@ -26,7 +26,7 @@ widget module-panel tree (List ModuleRow) selected String offset &+Number \
                 and (== (input-payload delivery).name "escape")
                     (not (== (@ query) ""))
             ) {
-                query @= ""
+                query = ""
                 select-text search-editor 0 0
                 emit-from delivery.app delivery.current \
                     event-ModuleSearched (ModuleSearched "")
@@ -53,12 +53,12 @@ widget module-panel tree (List ModuleRow) selected String offset &+Number \
         list-rows      := module-list-rows rows width
         inside-width   := - width (* 2 edge)
         body           := column {
-            width  = inside-width
-            height = inside
+            width  : inside-width
+            height : inside
             (module-panel-heading)
             when (> inside 1) {
                 text-field "module-search" query inside-width \
-                    (placeholder = "⌕ Search definitions") (state = search-editor)
+                    (placeholder : "⌕ Search definitions") (state : search-editor)
             }
             when (and (> inside 2) (not (== selected ""))) {
                 module-actions selected
@@ -85,7 +85,7 @@ widget command-button id String title String line String -> Widget {
 
 widget module-panel-heading -> Widget {
     row {
-        height = 1
+        height : 1
         repl-heading "Modules"
         command-button "refresh-modules" "Refresh" ""
     }
@@ -94,7 +94,7 @@ widget module-panel-heading -> Widget {
 widget module-actions selected String -> Widget {
     argument := $repl-module-argument selected
     row {
-        height = 1
+        height : 1
         command-button "use-module" "Use" (join-text "use " argument)
         command-button "reload-module" "Reload" (join-text "reload " argument)
         command-button "include-module" "Include" (join-text "include " argument)
@@ -103,15 +103,15 @@ widget module-actions selected String -> Widget {
 
 widget module-list tree (List ModuleRow) offset &+Number width Number rows Number -> Widget {
     row {
-        width  = width
-        height = rows
+        width  : width
+        height : rows
         column {
-            width = (grow)
+            width : (grow)
             do {
                 start := @ offset
                 children := []
                 for index (range start (smaller (length tree) (+ start rows))) {
-                    children @= append (move children) (module-entry tree.(index) index)
+                    children = append (move children) (module-entry tree.(index) index)
                 }
                 move children
             }
@@ -122,14 +122,14 @@ widget module-list tree (List ModuleRow) offset &+Number width Number rows Numbe
 
 widget module-entry entry ModuleRow index Number -> Widget {
     content := cond {
-        (not (== entry.item "")) = item (
+        (not (== entry.item "")) : item (
             text-link (interpolate "definition-" entry.module "-" index) entry.text \
                 #delivery EventDelivery {
                     emit-from delivery.app delivery.current event-DefinitionChosen \
                         (DefinitionChosen entry.module entry.item)
                 }
         ) { emits event-DefinitionChosen }
-        (not (== entry.module "")) = item (
+        (not (== entry.module "")) : item (
             text-link (join-text "module-" entry.module) entry.text #delivery EventDelivery {
                 emit-from delivery.app delivery.current event-ModuleToggled \
                     (ModuleToggled entry.module)
@@ -138,16 +138,16 @@ widget module-entry entry ModuleRow index Number -> Widget {
             emits event-ModuleToggled
             ; The terminal shows the marker in the text. The GUI replaces it
             ; with a drawn disclosure indicator.
-            indicator   = entry.expanded
-            visual-text = if (== entry.label "") nothing else entry.label
+            indicator   : entry.expanded
+            visual-text : if (== entry.label "") nothing else entry.label
         }
-        true = box { text = entry.text }
+        true : box { text : entry.text }
     }
     item content {
-        width   = (grow)
-        height  = 1
-        wrap    = false
-        role    = entry.role
-        padding = Edges (px 0) (px entry.indent) (px 0) (px 0)
+        width   : (grow)
+        height  : 1
+        wrap    : false
+        role    : entry.role
+        padding : Edges (px 0) (px entry.indent) (px 0) (px 0)
     }
 }

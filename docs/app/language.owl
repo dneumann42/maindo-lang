@@ -35,7 +35,7 @@ chapters := [
                         "Use "
                         code { "name := expression" }
                         " to introduce a binding in the current scope and "
-                        code { "name @= expression" }
+                        code { "name = expression" }
                         " to update it. Assignments return "
                         code { "nothing" }
                         ". A name introduced inside a block stays local to that block, and the block "
@@ -50,7 +50,7 @@ chapters := [
 
                     Handbook.example \
                         "total := + 40 1
-total @= + total 1            ; Change an existing binding.
+total += 1            ; Change an existing binding.
 echo \"Total: \" total          ; Total: 42
 echo \"Built from \" \\
     (+ 20 22)                 ; Built from 42
@@ -66,9 +66,9 @@ assert (== nothing nothing)
                         code { "+ 20 22" }, " for addition and "
                         code { "== total 42" }
                         " to compare values. The separate "
-                        code { "=" }
+                        code { ":" }
                         " syntax builds a pair, as in "
-                        code { "(name = value)" }
+                        code { "(name : value)" }
                         ". The same syntax spells parameter defaults and, written directly in a call, "
                         "named arguments."
                     }
@@ -130,11 +130,11 @@ assert (not false)
                     "To build a record, pass "
                     code { "record" }
                     " a list of entries. Each "
-                    code { "key = value" }
+                    code { "key : value" }
                     " is a pair, and a bare name on the left becomes a symbol key. In a list, "
-                    "each side of ", code { "=" }
+                    "each side of ", code { ":" }
                     " is one term, so write "
-                    code { "record [total = (+ a b)]" }
+                    code { "record [total : (+ a b)]" }
                     ". To compute a key from a binding, use an expression such as "
                     code { "(symbol name)" }
                     ". owl uses the entry's zero-based position as the key for an item without "
@@ -158,7 +158,7 @@ assert (== (length more) 3)
 assert (== more.0 20)
 assert (== more.2 22)
 
-person := record [name = \"Ada\", age = 42]
+person := record [name : \"Ada\", age : 42]
 key := symbol \"age\"
 assert (== person.name \"Ada\")
 assert (== person.(key) 42)
@@ -235,7 +235,7 @@ assert (== (to-source \"Ada\") \"\\\"Ada\\\"\")
 
                 Handbook.example \
                     "entry := pair (symbol \"name\") \"Ada\"
-mixed := record [entry, \"second\", (\"name\" = \"string key\")]
+mixed := record [entry, \"second\", (\"name\" : \"string key\")]
 assert (== entry.1 \"Ada\")
 assert (== mixed.name \"Ada\")
 assert (== mixed.1 \"second\")
@@ -304,7 +304,7 @@ assert (== (replace-text \"a-b-c\" \"-\" \", \") \"a, b, c\")
 assert (== (lines \"one\\ntwo\\n\") [\"one\" \"two\"])
 shouted := []
 for character (items \"héllo\") {
-    shouted @= append (move shouted) (if (== character (char \"l\")) (char \"L\") else character)
+    shouted = append (move shouted) (if (== character (char \"l\")) (char \"L\") else character)
 }
 assert (== (concat-text shouted) \"héLLo\")
 assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
@@ -323,7 +323,7 @@ assert (== (join-with [1 2 3] \", \") \"1, 2, 3\")
                         " requires an ", code { "amount" }
                         " field of classification "
                         code { "Number" }, ". The record "
-                        code { "record [amount = 42]" }
+                        code { "record [amount : 42]" }
                         " satisfies ", code { "HasAmount" }, "."
                     }
 
@@ -495,7 +495,7 @@ assert (== (describe nothing) \"nothing\")
 
 fun sum values... Int -> Int {
     result := 0
-    for value (items values) { result @= + result value }
+    for value (items values) { result += value }
     result
 }
 assert (== (sum 20 22) 42)
@@ -509,7 +509,7 @@ assert (== (sum 20 22) 42)
 
                     p {
                         "For a record literal, the compiler tracks each field from its "
-                        code { "name = value" }
+                        code { "name : value" }
                         " entries and rejects a read of a missing field. If the key is computed, the "
                         "result can belong to any of the record's field classes."
                     }
@@ -586,11 +586,11 @@ assert (is true Bool)
                         "struct Quantity amount Number unit String
 class HasAmount [amount Number]
 
-value := Quantity 40 (unit = \"items\")
+value := Quantity 40 (unit : \"items\")
 assert (== value.amount 40)
 assert (== (class-name (class-of value)) \"Quantity\")
 assert (is value HasAmount)
-assert (is (record [amount = 42]) HasAmount)
+assert (is (record [amount : 42]) HasAmount)
 " "{\"no_eval\": true}"
 
                     p {
@@ -689,7 +689,7 @@ method describe-amount value (& HasAmount HasUnit) -> String {
     interpolate value.amount \" \" value.unit
 }
 
-plain := record [amount = 42]
+plain := record [amount : 42]
 measured := Quantity 42 \"items\"
 assert (== (amount-of 42) 42)
 assert (== (amount-of plain) 42)
@@ -770,16 +770,16 @@ assert (== (into-list (items Justify)) [Start Center End])
                     code { "cond" }
                     " checks the clauses in a block from top to bottom and returns the body of "
                     "the first truthy clause. If no clause matches, it returns "
-                    code { "nothing" }, ". Use ", code { "true = body" }
+                    code { "nothing" }, ". Use ", code { "true : body" }
                     " as a fallback."
                 }
 
                 Handbook.example \
                     "name := \"Ada\"
 reply := cond {
-    (== name \"Ada\") = \"Hello, Ada!\"
-    (== name \"\") = \"Who are you?\"
-    true = \"Hello!\"
+    (== name \"Ada\") : \"Hello, Ada!\"
+    (== name \"\") : \"Who are you?\"
+    true : \"Hello!\"
 }
 assert (== reply \"Hello, Ada!\")
 "
@@ -827,7 +827,7 @@ assert (== reply \"Hello, Ada!\")
 
                 Handbook.example \
                     "result := try {
-    raise ('value-error = \"Expected a name\")
+    raise ('value-error : \"Expected a name\")
 } catch error {
     if (is error Tuple) error.1 else error
 }
@@ -840,7 +840,7 @@ assert (error-details missing)
                 Handbook.example \
                     "count := 0
 while (< count 3) {
-    count @= + count 1
+    count += 1
 }
 when (== count 3) { echo \"Counted to three\" }
 assert (== (if (> count 2) \"many\" else \"few\") \"many\")
@@ -882,7 +882,7 @@ assert (not (or))
 
                 p {
                     "Write "
-                    code { "(parameter = expression)" }
+                    code { "(parameter : expression)" }
                     " for a default. At the call site, positional arguments bind the leading "
                     "parameters and named arguments fill the remaining parameter positions in "
                     "any order. A required parameter can be supplied by name. Omitted defaults "
@@ -891,7 +891,7 @@ assert (not (or))
 
                 p {
                     "A named argument is call syntax: only an argument written as "
-                    code { "(name = expression)" }
+                    code { "(name : expression)" }
                     ", with a bare name on the left, names a parameter. A pair held in a "
                     "variable or returned by a call is an ordinary value and fills the next "
                     "positional parameter."
@@ -900,20 +900,20 @@ assert (not (or))
                 Handbook.example \
                     "fun show value { value }
 
-setting := (name = 1)
+setting := (name : 1)
 assert (== (show setting) setting)
-assert (== (show (value = 1)) 1)
+assert (== (show (value : 1)) 1)
 "
 
                 Handbook.example \
-                    "fun price base (fee = 2) (total = (+ base fee)) {
+                    "fun price base (fee : 2) (total : (+ base fee)) {
     when (< base 0) { ^ nothing }
     return total
 }
 
 assert (== (price 40) 42)
-assert (== (price 39 (total = 42) (fee = 3)) 42)
-assert (== (price (base = 40)) 42)
+assert (== (price 39 (total : 42) (fee : 3)) 42)
+assert (== (price (base : 40)) 42)
 assert (== (price -1) nothing)
 
 fun make-adder amount {
@@ -943,7 +943,7 @@ assert (== (add-two 40) 42)
                     "fun apply f value { f value }
 
 assert (== (apply #n { * n 2 } 21) 42)
-assert (== (apply #n Number (step = 2) -> Number { + n step } 40) 42)
+assert (== (apply #n Number (step : 2) -> Number { + n step } 40) 42)
 answer := #{ 42 }
 assert (== (answer) 42)
 count := #values... { length values }
@@ -1056,9 +1056,9 @@ when-not false { echo (sum value 1 1) }  ; 42
 
                 p {
                     "Dynamic ", code { "eval" }, " raises a "
-                    code { "('syntax-error = message)" }
+                    code { "('syntax-error : message)" }
                     " tuple if the source cannot be parsed and a "
-                    code { "('runtime-error = message)" }
+                    code { "('runtime-error : message)" }
                     " tuple if the code cannot be compiled or run. Invalid input to "
                     code { "read" }
                     " also raises a tuple whose first element is "
@@ -1084,7 +1084,7 @@ assert (== (callback 40) 42)
                     "Evaluated code runs in the same process and can modify reachable state. "
                     "Functions, references, and structs returned by "
                     code { "eval" }, " remain usable. See "
-                    a { href = "#evaluation", "How evaluation works" }
+                    a { href : "#evaluation", "How evaluation works" }
                     " for details."
                 }
 
@@ -1145,14 +1145,14 @@ assert (== total 42)
                     "command in the base module: "
                     code { ":=" }
                     " defines a variable. The postfix command "
-                    code { "@=" }, " calls "
+                    code { "=" }, " calls "
                     code { "set target value" }
                     " to update a binding or a field such as "
                     code { "point.x" }
                     ". The base module also declares "
-                    code { "=" }
+                    code { ":" }
                     " so the reader knows its postfix spelling, but the compiler implements it: "
-                    code { "(key = value)" }, " builds a pair and "
+                    code { "(key : value)" }, " builds a pair and "
                     code { "(== a b)" }, " compares."
                 }
 
@@ -1324,7 +1324,7 @@ echo arguments
     #{
         value := @ current
         when (< value 0) { ^ nothing }
-        current @= (- value 1)
+        current = (- value 1)
         value
     }
 }
@@ -1344,7 +1344,7 @@ assert (== (into-list (countdown 3)) [3 2 1 0])
                         code { "&T" }
                         " accepts a borrowed reference to a value that satisfies "
                         code { "T" }, ". Use ", code { "@" }, " and "
-                        code { "@=" }
+                        code { "=" }
                         " to read and replace the value. Field access and field assignment through "
                         "a borrowed reference operate on the original binding. Inside a branch that "
                         "narrows a binding with "
@@ -1355,10 +1355,10 @@ assert (== (into-list (countdown 3)) [3 2 1 0])
                     }
 
                     Handbook.example \
-                        "struct Reader [index Number = 0]
+                        "struct Reader [index Number : 0]
 
 fun next reader &Reader {
-    reader.index @= + reader.index 1
+    reader.index += 1
 }
 
 reader := Reader 0
@@ -1387,7 +1387,7 @@ assert (== reader.index 1)
                         " to create a mutable cell with copyable owners. "
                         code { "@ ref" }
                         " reads a copy of its contents. "
-                        code { "ref @= value" }
+                        code { "ref = value" }
                         " replaces the contents. All shared owners see the same updates. Use "
                         code { "ref @@= other" }
                         " to replace the stored reference, or assign "
@@ -1408,7 +1408,7 @@ assert (== reader.index 1)
                         "counter := &+ 40
 alias := counter
 observer := &! counter
-alias @= (+ (@ counter) 2)
+alias = (+ (@ counter) 2)
 assert (== (@ counter) 42)
 counter @@= nothing
 held := lock observer
@@ -1433,7 +1433,7 @@ assert (== (lock observer) nothing)
 
                     Handbook.example \
                         "fun update cell {
-    cell @= (+ (@ cell) 2)
+    cell = (+ (@ cell) 2)
     move cell
 }
 
@@ -1541,10 +1541,10 @@ assert (== (stream-read buffer) nothing)
 
 output := open-file-stream \"tutorial-output.txt\" \"w\"
 output.write \"first\\n\"
-output @= nothing
-output @= open-file-stream \"tutorial-output.txt\" \"a\"
+output = nothing
+output = open-file-stream \"tutorial-output.txt\" \"a\"
 stream-write output \"second\\n\"
-output @= nothing
+output = nothing
 input := open-file-stream \"tutorial-output.txt\" \"r\"
 assert (== (stream-read input) \"first\")
 assert (== (stream-read input) \"second\")
@@ -1644,7 +1644,7 @@ print \"Ready\"
                 Handbook.example \
                     "use owl.Pickle as pickle
 greet := #name String { concat-text [\"hello \" name] }
-assert (pickle.save (record [say = greet]) \"/tmp/greeting.mdo\")
+assert (pickle.save (record [say : greet]) \"/tmp/greeting.mdo\")
 saved := check-type (pickle.load \"/tmp/greeting.mdo\") Record
 say := check-type saved.say (String -> Object)
 assert (== (say \"world\") \"hello world\")
@@ -1655,7 +1655,7 @@ assert (== (say \"world\") \"hello world\")
 scores := []
 index := 0
 while (< index 1000) {
-    scores @= append (move scores) index
+    scores = append (move scores) index
     index += 1
 }
 assert (pickle.save scores \"/tmp/scores.mdo\")

@@ -33,7 +33,7 @@ nothing
 "
 
                 div {
-                    class = "table-scroll"
+                    class : "table-scroll"
                     table {
                         thead { tr { th { "Task" }, th { "Command" } } }
                         tbody {
@@ -162,7 +162,7 @@ nothing
                     code { "-" }
                     " to read from stdin. The formatter retains comments, targets 79 columns, "
                     "indents by four spaces, and aligns runs of "
-                    code { ":=" }, " and ", code { "=" }
+                    code { ":=" }, ", ", code { "=" }, ", and ", code { ":" }
                     " forms. It uses commas for compact forms and backslash continuations when "
                     "breaking long forms. If a literal, token, or comment is too wide to split,"
                     " its line can exceed the target width."
@@ -187,13 +187,13 @@ nothing
 
 raw := \"fun greet who {\\necho \\\"Hello, \\\" who\\n}\\n\"
 rules := record [
-    width = 26
-    indent = 2
-    compact-width = 0
-    compact = #part { false }
-    align-width = 0
-    align = #part { nothing }
-    remove-parens = false
+    width : 26
+    indent : 2
+    compact-width : 0
+    compact : #part { false }
+    align-width : 0
+    align : #part { nothing }
+    remove-parens : false
 ]
 custom := format-source-with raw \"<example>\" rules
 assert (== custom \"fun greet who {\\n  echo \\\"Hello, \\\" who\\n}\\n\")
@@ -290,7 +290,7 @@ assert (== (record [entry]).amount 42)
                     }
 
                     div {
-                        class = "table-scroll"
+                        class : "table-scroll"
                         table {
                             thead { tr { th { "Area" }, th { "Operations" } } }
                             tbody {
@@ -311,7 +311,7 @@ assert (== (record [entry]).amount 42)
                                 tr {
                                     td { "Comparison" }
                                     td {
-                                        code { "<" }, ", ", code { "=" }
+                                        code { "<" }, ", ", code { "==" }
                                         ", and "
                                         code { "number-less-or-equal" }
                                     }
@@ -330,7 +330,7 @@ assert (== (record [entry]).amount 42)
                                         " lists a string's characters, and "
                                         code { "concat-text parts" }
                                         " joins a list of strings and characters. "
-                                        a { href = "#text", "owl.Text" }
+                                        a { href : "#text", "owl.Text" }
                                         " builds the rest of the text functions on these two."
                                     }
                                 }
@@ -450,7 +450,7 @@ assert (== (try { raise-value 42 } catch value { value }) 42)
                 }
 
                 div {
-                    class = "table-scroll"
+                    class : "table-scroll"
                     table {
                         thead { tr { th { "Function" }, th { "Result" } } }
                         tbody {
@@ -633,7 +633,7 @@ assert (== (evaluate-first (+ base 2)) 42)
                 }
 
                 div {
-                    class = "table-scroll"
+                    class : "table-scroll"
                     table {
                         thead { tr { th { "Input" }, th { "What happens" } } }
                         tbody {
@@ -694,7 +694,7 @@ assert (== (eval code) 42)
 
                 Handbook.example \
                     "fun update value {
-    eval \"value @= + value 2\"
+    eval \"value += 2\"
     value
 }
 
@@ -772,7 +772,7 @@ assert (== (environment-names environment) [(symbol \"value\")])
                     "cell := &+ 40
 alias := check-type (eval \"cell\") &+Number
 callback := check-type (eval \"#value { + value 2 }\") (Number -> Object)
-alias @= (check-type (callback (@ cell)) Number)
+alias = (check-type (callback (@ cell)) Number)
 assert (== (@ cell) 42)
 "
 
@@ -828,7 +828,7 @@ assert (== result.1 \"unknown name: missing-name\")
                 p {
                     "Use the "
                     a {
-                        href = "#compatibility-tests"
+                        href : "#compatibility-tests"
                         "compiler compatibility suite"
                     }
                     " to compare owl CLI behavior with the recorded reference."
@@ -898,7 +898,7 @@ int main()
 {
     const auto syntax = Read(\"+ 20 22\", \"<embedded>\");
     const auto result = owl::eval(syntax);
-    if (const auto *number = result.get_if<Int>())
+    if (const auto *number : result.get_if<Int>())
         std::cout << number->value << '\\n';
 }
 "
@@ -930,7 +930,7 @@ int main()
                     }
 
                     div {
-                        class = "table-scroll"
+                        class : "table-scroll"
                         table {
                             thead { tr { th { "Syntax" }, th { "Meaning" } } }
                             tbody {
@@ -1046,10 +1046,10 @@ method is-character self Vec3 { true }
 generic describe Self -> String
 method describe self (& Algebraic Character) { name self }
 
-a := Vec3 10 20 (z = 30)
+a := Vec3 10 20 (z : 30)
 b := Vec3 30 20 10
 assert (is a Point)
-assert (is (record [x = 1, y = 2]) Point)
+assert (is (record [x : 1, y : 2]) Point)
 assert (is Vec3 (& Algebraic Character))
 assert (== (describe a) \"Vec3\")
 assert (== (+ a b) (Vec3 40 40 40))
@@ -1057,7 +1057,7 @@ assert (== (- a b) (Vec3 -20 0 20))
 assert (== (* a b) (Vec3 300 400 300))
 assert (== (/ a a) (Vec3 1 1 1))
 
-labels (Record String String) := record [(\"name\" = \"Vec3\")]
+labels (Record String String) := record [(\"name\" : \"Vec3\")]
 "
 
                     p {
@@ -1362,7 +1362,7 @@ python3 src/tests/compatibility_tests/run.py bin/owl --case 'diagnostic-*' --cas
                     }
 
                     div {
-                        class = "table-scroll"
+                        class : "table-scroll"
                         table {
                             thead {
                                 tr {
@@ -1542,29 +1542,30 @@ comment             = \";\", { ? any source character except CR and LF ? } ;
    A bracket literal produces (list ...). A line or comma-delimited segment
    beginning with a bare symbol and ending in a brace block is one call item,
    as in [row {}]. Use separate lines for a symbol and block that are separate
-   items. A postfix command takes precedence, so [a = 1 b] holds (= a 1) and b.
+   items. A postfix command takes precedence, so [a : 1 b] holds (: a 1) and b.
    A Char is built
    with (char \"a\"), which the compiler turns into a constant.
 
    If the second term is a symbol registered as a postfix command, the reader
    requires at least one term on the right and rewrites the form to
    (operator left right). The right-hand terms are combined recursively.
-   The default registry includes :=, @=, @@=, and =. The postfix form of =
-   is recognized inside parentheses and retains its postfix origin.
+   The default registry includes :=, =, @@=, and :. A spaced : builds a pair
+   and retains its postfix origin inside parentheses. The colon in id: is
+   part of the symbol.
    A leading ^ wraps the remaining form as (return ...).
 
-   A class expression directly before := or = annotates the binding, as in
+   A class expression directly before := annotates the binding, as in
    (:= x (List Number) value). Write an arrow and a class before the opening
    brace to annotate the result, as in fun greet -> String { ^ \"Hello\" }.
 
-   In fun and lambda parameter lists, (name = expression) supplies a
-   default. A call can supply (name = expression) to bind a parameter by
+   In fun and lambda parameter lists, (name : expression) supplies a
+   default. A call can supply (name : expression) to bind a parameter by
    name. Positional arguments bind the leading parameters in order.
    Supplied expressions run in call order. Missing defaults run in parameter
    order in the procedure scope, with earlier parameters already bound.
-   = only builds pairs; compare values with (== left right).
+   Write = to update an existing target and (== left right) to compare values.
    A term starting with # reads as (lambda parameters... body): #x { body },
-   #{ body }, or #x Number (y = 1) -> Number { body }. The parameters stay on
+   #{ body }, or #x Number (y : 1) -> Number { body }. The parameters stay on
    the line of the #, and the block ends the term, so terms after it belong
    to the enclosing form. # inside a symbol, as in a#b, is part of the name.
    At definition sites, a parameter is a name optionally followed by a

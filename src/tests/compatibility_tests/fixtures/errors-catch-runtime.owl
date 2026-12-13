@@ -5,7 +5,7 @@ assert (
         (check-type missing String)
 )
 ; Invalid values with unknown static types fail at run time.
-plain := check-type (record [a = 1]) Record
+plain := check-type (record [a : 1]) Record
 echo (try { plain.b } catch error { error })
 generic speak Self -> String
 fun send operation Generic value { operation value }

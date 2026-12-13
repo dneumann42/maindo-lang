@@ -1,7 +1,7 @@
 include uiModel
 
 fun define-event name String \
-    (validate (| (Object -> Object) Nothing) = nothing) -> EventKind {
+    (validate (| (Object -> Object) Nothing) : nothing) -> EventKind {
         EventKind name validate
     }
 
@@ -45,12 +45,12 @@ fun set-payload delivery EventDelivery value {
     when (and (not (== validator nothing)) (not (validator value))) {
         fail (interpolate "Invalid payload for " delivery.kind.name)
     }
-    state.payload @= value, delivery.state @= state, nothing
+    state.payload = value, delivery.state = state, nothing
 }
 
 fun reemit delivery EventDelivery {
     state := @ delivery.state
-    state.bubble @= true, delivery.state @= state, nothing
+    state.bubble = true, delivery.state = state, nothing
 }
 
 fun ui -> Ui {
@@ -123,15 +123,15 @@ fun with-route app Ui entries (List Mounted) dispatching Boolean action \
         saved           := @ app.route
         was-dispatching := @ app.dispatching
         previous-app    := @ active-event-app
-        app.route @= move entries
-        app.dispatching @= dispatching
-        active-event-app @= app
+        app.route = move entries
+        app.dispatching = dispatching
+        active-event-app = app
         failure := nothing
         failed  := false
-        try { (action) } catch error { failure @= error, failed @= true }
-        app.route @= move saved
-        app.dispatching @= was-dispatching
-        active-event-app @= previous-app
+        try { (action) } catch error { failure = error, failed = true }
+        app.route = move saved
+        app.dispatching = was-dispatching
+        active-event-app = previous-app
         when failed { raise failure }
         nothing
     }
@@ -142,7 +142,7 @@ fun invoke-handler app Ui route (List Mounted) at Number handler EventHandler \
     delivery EventDelivery {
         outer := []
         for index (range at (length route)) {
-            outer @= append (move outer) route.(index)
+            outer = append (move outer) route.(index)
         }
         with-route app (move outer) true \
             #{ handle-event handler.action delivery }
@@ -159,7 +159,7 @@ fun matching-handler handlers (List EventHandler) kind EventKind {
 }
 
 fun dispatch-route app Ui route (List Mounted) source String kind EventKind \
-    value (boundary String = "") -> Boolean {
+    value (boundary String : "") -> Boolean {
         state    := &+ (EventState nothing false)
         delivery := EventDelivery kind source source state app
         set-payload delivery value
@@ -169,16 +169,16 @@ fun dispatch-route app Ui route (List Mounted) source String kind EventKind \
         index    := 0
         while (and (not consumed) (< index (length route))) {
             entry := route.(index)
-            path @= append (move path) entry.key
+            path = append (move path) entry.key
             handler := matching-handler entry.widget.handlers kind
             when (not (== handler nothing)) {
-                handled @= append (move handled) entry.key
-                current := @ state, current.bubble @= false, state @= current
+                handled = append (move handled) entry.key
+                current := @ state, current.bubble = false, state = current
                 invoke-handler app route index handler \
                     (EventDelivery kind source entry.key state app)
-                consumed @= not (@ state).bubble
+                consumed = not (@ state).bubble
             }
-            index @= if (== entry.key boundary) (length route) else (+ index 1)
+            index = if (== entry.key boundary) (length route) else (+ index 1)
         }
         $append-list-ref app.events \
             (EventRecord kind source (move path) (move handled) consumed)
@@ -215,7 +215,7 @@ fun emit-current kind EventKind value -> Boolean {
             start   := if (and (== index 0) (@ app.dispatching)) 1 else index
             targets := []
             for at (range start (length route)) {
-                targets @= append (move targets) route.(at)
+                targets = append (move targets) route.(at)
             }
             ^ dispatch-route app (move targets) entry.key kind value
         }
@@ -224,8 +224,8 @@ fun emit-current kind EventKind value -> Boolean {
 }
 
 fun emit target (| EventKind Ui) key-or-value \
-    (kind (| EventKind Nothing) = nothing) \
-    (value Object = nothing) -> Boolean {
+    (kind (| EventKind Nothing) : nothing) \
+    (value Object : nothing) -> Boolean {
         when (is target EventKind) { ^ emit-current target key-or-value }
         emit-at target (check-type key-or-value String) \
             (check-type kind EventKind) value

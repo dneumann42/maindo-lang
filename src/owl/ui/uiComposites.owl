@@ -5,15 +5,15 @@ use owl.Layout import [grow]
 use owl.LayoutResolve import [larger]
 
 fun card-panel title String body Callable \
-    (actions (| Callable Nothing) = nothing) -> Widget {
+    (actions (| Callable Nothing) : nothing) -> Widget {
         column {
-            padding = 1
-            gap     = 1
-            role    = panel-role
+            padding : 1
+            gap     : 1
+            role    : panel-role
             row {
-                width = (grow)
-                role  = bar-role
-                gap   = 1
+                width : (grow)
+                role  : bar-role
+                gap   : 1
                 heading title
                 when (not (== actions nothing)) { (actions) }
             }
@@ -30,7 +30,7 @@ command card title body {
     }
 }
 
-fun stat-card title String value Object (hint String = "") -> Widget {
+fun stat-card title String value Object (hint String : "") -> Widget {
     card-panel title #{
         column {
             heading (tostring value)
@@ -47,7 +47,7 @@ command card-row block {
 command section title body {
     `(
         owl.UiWidgetDsl.column {
-            gap = 1
+            gap : 1
             owl.UiControls.heading ~title 2
             ~(owl.UiWidgetDsl.widget-code "section-body" 'owl.LayoutModel.layout-y body)
         }
@@ -93,7 +93,7 @@ command list-card id body {
 ; A block of siblings is collected for composite widget slots.
 fun widgets-of values List -> (List Widget) {
     children := []
-    for value (items values) { children @= add-widget (move children) value }
+    for value (items values) { children = add-widget (move children) value }
     move children
 }
 
@@ -105,11 +105,11 @@ fun menu-targets app Ui menu Mounted -> (List Mounted) {
     when (< (length menu.children) 2) { ^ [] }
     candidates := []
     area := menu.children.1.children.0
-    when (== area.widget.scroll-offset nothing) { area @= area.children.0 }
+    when (== area.widget.scroll-offset nothing) { area = area.children.0 }
     for child (items area.children.0.children) {
         entries := focusables app child
         when (> (length entries) 0) {
-            candidates @= append (move candidates) entries.0
+            candidates = append (move candidates) entries.0
         }
     }
     move candidates
@@ -119,69 +119,69 @@ fun menu-key delivery EventDelivery state Disclosure {
     key  := (input-payload delivery).name
     menu := current-entry delivery
     cond {
-        (== key "escape")          = {
-            state.open @= false, state.cursor @= -1
+        (== key "escape")          : {
+            state.open = false, state.cursor = -1
             set-focus delivery.app menu.children.0.key
         }
-        (one-of key ["down" "up"]) = {
-            state.open @= true, state.cursor @= 0
+        (one-of key ["down" "up"]) : {
+            state.open = true, state.cursor = 0
             entries := menu-targets delivery.app menu
             count   := length entries
             when (> count 0) {
                 current := focused-key delivery.app
                 index   := -1
                 for i (range 0 count) {
-                    when (== current entries.(i).key) { index @= i }
+                    when (== current entries.(i).key) { index = i }
                 }
                 next := if (== key "down") (% (+ index 1) count) else (
                     if (< index 0) (- count 1) else
                         (% (+ (- index 1) count) count)
                 )
                 set-focus delivery.app entries.(next).key
-                state.cursor @= -1
+                state.cursor = -1
             }
         }
-        true                       = { reemit delivery }
+        true                       : { reemit delivery }
     }
 }
 
 fun menu-control id String title String state Disclosure content \
-    (| Widget Nothing) (nested Boolean = false) -> Widget {
-        when (not (@ state.open)) { state.offset @= 0 }
+    (| Widget Nothing) (nested Boolean : false) -> Widget {
+        when (not (@ state.open)) { state.offset = 0 }
         anchor := item "menu" {
-            id        = id
-            direction = Layout.layout-y
-            role      = panel-role
+            id        : id
+            direction : Layout.layout-y
+            role      : panel-role
             event key-event delivery { menu-key delivery state }
             event lost-focus delivery {
-                when (not (focus-within delivery)) { state.open @= false }
+                when (not (focus-within delivery)) { state.open = false }
                 reemit delivery
             }
             after-layout app entry {
                 when (and (@ state.open) (>= (@ state.cursor) 0)) {
                     targets := menu-targets app entry
                     when (> (length targets) 0) { set-focus app targets.0.key }
-                    state.cursor @= -1
+                    state.cursor = -1
                 }
             }
             item (
                 button "toggle" \
                     (interpolate title (if (@ state.open) " ▴" else " ▾")) \
                     #delivery {
-                        state.open @= not (@ state.open)
-                        state.cursor @= -1
+                        state.open = not (@ state.open)
+                        state.cursor = -1
                     }
             ) {
-                wrap = false
-                visual-text = title
-                indicator = (@ state.open)
+                wrap : false
+                visual-text : title
+                indicator : (@ state.open)
             }
         }
         when nested {
-            anchor.layout.width @= (Layout.grow)
+            anchor.layout.width = (Layout.grow)
             toggle := anchor.children.0
-            toggle.layout.width @= (Layout.grow)
-            anchor.children @= [toggle]
+            toggle.layout.width = (Layout.grow)
+            anchor.children = [toggle]
         }
         when (or (== content nothing) (== (length content.children) 0)) {
             ^ anchor
@@ -190,18 +190,18 @@ fun menu-control id String title String state Disclosure content \
             width := + 4 (text-column title 0)
             for child (items content.children) {
                 face := if (== child.name "menu") child.children.0 else child
-                width @= larger width (+ 3 (text-width face))
+                width = larger width (+ 3 (text-width face))
             }
             width
         }
         measured-width := #measure (Font String -> Extent) -> Number {
             width-for #face { (widget-text-metrics face 0 measure).width }
         }
-        items-panel := item content { width = (grow) }
+        items-panel := item content { width : (grow) }
         count := length content.children
         popover anchor "items" \
             (width-for #face { text-column face.text 0 }) count \
-            #{ state.open @= false, state.offset @= 0 } #columns rows {
+            #{ state.open = false, state.offset = 0 } #columns rows {
                 scroll-area "items" rows state.offset #{ items-panel } (< rows count)
             } measured-width
     }
@@ -235,11 +235,11 @@ command tool-bar block {
 }
 
 fun menu-item id String title String state Disclosure action \
-    (EventDelivery -> Object) (shortcut String = "") -> Widget {
+    (EventDelivery -> Object) (shortcut String : "") -> Widget {
         face := if (== shortcut "") title else \
             (interpolate title "  " shortcut)
         entry := button id face #delivery {
-            state.open @= false
+            state.open = false
             for ancestor \
                 (items (widget-path (scene delivery.app) delivery.current)) {
                     when (== ancestor.widget.name "menu") {
@@ -249,7 +249,7 @@ fun menu-item id String title String state Disclosure action \
                 }
             action delivery
         }
-        item entry { width = (grow), wrap = false }
+        item entry { width : (grow), wrap : false }
     }
 
 fun menu-separator -> Widget { caption "──────" }

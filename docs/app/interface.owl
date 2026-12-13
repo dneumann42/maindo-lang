@@ -23,7 +23,7 @@ chapters := [
                     code { "ui.row" }, ". Use ", code { "ui.box" }
                     " for a leaf, or ", code { "ui.item" }
                     " to create a named node or add properties to an existing widget. Properties use "
-                    code { "name = value" }, " syntax. Use ", code { "grow" }
+                    code { "name : value" }, " syntax. Use ", code { "grow" }
                     " from ", code { "owl.Layout" }
                     " to occupy available space. A child can be a widget, a list of widgets, or "
                     code { "nothing" }, "."
@@ -40,13 +40,13 @@ use owl.Layout import [grow]
 
 ui.widget panel title String body Callable -> Widget {
     ui.item (ui.card-panel title body) {
-        width = (grow)
+        width : (grow)
     }
 }
 
 tree := panel \"Status\" (ui.slot (with {
     ui.row {
-        gap = 1
+        gap : 1
         ui.label \"Build\"
         ui.badge \"Passing\"
     }
@@ -82,10 +82,10 @@ picker := (ui.Disclosure)
 
 form := ui.column {
     ui.checkbox \"enabled\" \"Enabled\" enabled
-    ui.text-field \"name\" text (placeholder = \"Name\") (state = editor)
-    ui.int-number-field \"quantity\" quantity (minimum = 1) (maximum = 20)
+    ui.text-field \"name\" text (placeholder : \"Name\") (state : editor)
+    ui.int-number-field \"quantity\" quantity (minimum : 1) (maximum : 20)
     ui.combo-box \"priority\" [\"Normal\" \"Urgent\"] choice picker
-    ui.button \"clear\" \"Clear name\" #delivery { text @= \"\" }
+    ui.button \"clear\" \"Clear name\" #delivery { text = \"\" }
 }
 assert (== (length form.children) 5)
 "
@@ -172,8 +172,8 @@ columns := [(ui.TableColumn \"Units\" 10)]
 tree := ui.column {
     ui.data-table \"inventory\" columns (length units) #row column {
         ui.table-text units.(row) columns.(column).width
-    } sort offset (compare = #left right column { - units.(left) units.(right) })
-    ui.line-chart \"volume\" [(ui.ChartLine \"Units\" units)] (width = 24) (height = 5)
+    } sort offset (compare : #left right column { - units.(left) units.(right) })
+    ui.line-chart \"volume\" [(ui.ChartLine \"Units\" units)] (width : 24) (height : 5)
 }
 assert (== (length tree.children) 2)
 "
@@ -187,12 +187,12 @@ view := #{
     page := ui.column {
         ui.tool-bar {
             ui.menu \"file\" \"File\" file-menu {
-                ui.menu-item \"clear\" \"Clear…\" file-menu #delivery { confirm @= true }
+                ui.menu-item \"clear\" \"Clear…\" file-menu #delivery { confirm = true }
             }
         }
         ui.label \"Inventory\"
     }
-    close := #{ confirm @= false }
+    close := #{ confirm = false }
     if (@ confirm) {
         ui.dialog page \"confirm\" 24 6 close #columns rows {
             ui.column {
@@ -203,7 +203,7 @@ view := #{
     } else page
 }
 assert (== (view).overlay nothing)
-confirm @= true
+confirm = true
 assert (not (== (view).overlay nothing))
 "
                 p {
@@ -258,13 +258,13 @@ use owl.Ui as ui
 use owl.Ui import [Widget]
 
 ui.widget search query &+String submitted &+String -> Widget {
-    event ui.committed { submitted @= (@ query) }
+    event ui.committed { submitted = (@ query) }
     event ui.key-event delivery {
         key := (ui.input-payload delivery).name
-        if (== key \"escape\") { query @= \"\" } else { ui.reemit delivery }
+        if (== key \"escape\") { query = \"\" } else { ui.reemit delivery }
     }
     ui.column {
-        ui.text-field \"query\" query (placeholder = \"Search\")
+        ui.text-field \"query\" query (placeholder : \"Search\")
     }
 }
 
@@ -336,7 +336,7 @@ chosen := &+ 0
 page := ui.handle-events {
     event event-TicketChosen delivery {
         ticket := check-type (ui.payload delivery) TicketChosen
-        chosen @= ticket.number
+        chosen = ticket.number
     }
     (displayed-tickets)
 }
@@ -394,11 +394,11 @@ count := &+ 0
 view := #{
     ui.column {
         ui.heading (interpolate \"Count \" (@ count))
-        ui.button \"add\" \"Add one\" #delivery { count @= (+ (@ count) 1) }
+        ui.button \"add\" \"Add one\" #delivery { count = (+ (@ count) 1) }
     }
 }
 
-tui.run-terminal view (quit-key = \"ctrl-q\")
+tui.run-terminal view (quit-key : \"ctrl-q\")
 "
                 Handbook.subheading "tui-testing" \
                     "Test drawing and input without a terminal"
@@ -421,13 +421,13 @@ use owl.Tui as tui
 
 buffer := term.virtual-term-buffer 32 6
 theme := #{ term.join-style (term.rgb 243 247 255) (term.on-rgb 28 38 55) }
-driver := tui.terminal-driver buffer (base-style = theme)
+driver := tui.terminal-driver buffer (base-style : theme)
 app := (ui.ui)
 count := &+ 0
 view := #{
     ui.column {
         ui.label (interpolate \"Count \" (@ count))
-        ui.button \"add\" \"Add one\" #delivery { count @= (+ (@ count) 1) }
+        ui.button \"add\" \"Add one\" #delivery { count = (+ (@ count) 1) }
     }
 }
 

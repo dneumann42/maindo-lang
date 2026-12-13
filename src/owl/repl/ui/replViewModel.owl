@@ -2,7 +2,7 @@ import owl.Ui
 use owl.LayoutResolve import [larger]
 use owl.ReplPrompt import [TranscriptLine]
 
-struct ReplResult [prompt String source String output String ir String (editable Boolean = false)]
+struct ReplResult [prompt String source String output String ir String (editable Boolean : false)]
 struct ReplCard [
     start Number edge Number result ReplResult source (List TranscriptLine) output \
         (List TranscriptLine)
@@ -24,11 +24,11 @@ fun panel-edge width Number rows Number -> Number {
 ; stroke in the terminal, an accent title surface in the GUI.
 widget repl-panel width Number rows Number selected Boolean body Widget -> Widget {
     column {
-        width            = width
-        height           = rows
-        role             = if selected title-role else panel-role
-        padding          = 1
-        border-thickness = if selected 2 else 1
+        width            : width
+        height           : rows
+        role             : if selected title-role else panel-role
+        padding          : 1
+        border-thickness : if selected 2 else 1
         body
     }
 }
@@ -59,8 +59,8 @@ fun repl-read-transcript results (List ReplResult) replacing Number shown String
         for index (range 0 (length results)) {
             unless (== index replacing) {
                 entry := results.(index)
-                parts @= append (move parts) (interpolate entry.prompt entry.source "\n" entry.output)
-                unless (ends-with entry.output "\n") { parts @= append (move parts) "\n" }
+                parts = append (move parts) (interpolate entry.prompt entry.source "\n" entry.output)
+                unless (ends-with entry.output "\n") { parts = append (move parts) "\n" }
             }
         }
         concat-text (append (move parts) (interpolate shown line "\n" output))

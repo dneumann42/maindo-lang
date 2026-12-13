@@ -19,8 +19,8 @@ fun loop n Int -> Int {
     s := 0
     i := 0
     while (< i n) {
-        s @= + s (g i 1)
-        i @= + i 1
+        s += (g i 1)
+        i += 1
     }
     s
 }
@@ -45,7 +45,7 @@ assert (== (f 5) 500)
 ; A generic rebound to another one is seen by methods that call it.
 generic other Self Object -> Object
 method other a Int b Int -> Int { - a b }
-h @= other
+h = other
 assert (== (f 5) 4)
 
 generic k Self Object -> Object

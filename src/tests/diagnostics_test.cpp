@@ -98,3 +98,33 @@ command invalid { missing }
         CHECK(error.details.find("expanding invalid (macro.owl:3:1)") != std::string::npos);
     }
 }
+
+TEST_CASE("Commands can point to malformed syntax inside a block")
+{
+    const auto source = R"owl(command inspect forms... {
+    for entry (items (checked-block-forms forms.0 "expected a block")) {
+        match (syntax-terms entry) {
+            ['check label condition] : true
+            _ : fail-at entry "expected check label condition"
+        }
+    }
+    'nothing
+}
+inspect {
+    check "valid" true
+    check "missing condition"
+}
+)owl";
+    try
+    {
+        owl::compile_source(source, "checklist.owl");
+        FAIL("expected a compilation diagnostic");
+    }
+    catch (const owl::Diagnostic &error)
+    {
+        CHECK(std::string_view(error.what()) == "expected check label condition");
+        CHECK(error.details.find("checklist.owl:12:5") != std::string::npos);
+        CHECK(error.details.find("check \"missing condition\"") != std::string::npos);
+        CHECK(error.details.find("expanding inspect (checklist.owl:10:1)") != std::string::npos);
+    }
+}

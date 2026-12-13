@@ -1,0 +1,149 @@
+; Build a release checklist with a custom command.
+; Run from the repo root with bin/owl --run examples/checklist.owl.
+
+; The command generates ordinary Owl code that constructs these values.
+struct ChecklistItem label String ready Boolean required Boolean
+struct ChecklistSection title String checks (List ChecklistItem)
+struct ReleaseChecklist title String sections (List ChecklistSection)
+struct ChecklistSummary ready Int total Int blockers Int
+
+fun checklist-summary report ReleaseChecklist -> ChecklistSummary {
+    ready    := 0
+    total    := 0
+    blockers := 0
+    for section (items report.sections) {
+        for check (items section.checks) {
+            total += 1
+            if check.ready { ready += 1 } else {
+                when check.required { blockers += 1 }
+            }
+        }
+    }
+    ChecklistSummary ready total blockers
+}
+
+fun print-checklist report ReleaseChecklist {
+    echo report.title
+    for section (items report.sections) {
+        echo "\n" section.title
+        for check (items section.checks) {
+            mark := cond {
+                check.ready    : "[x]"
+                check.required : "[ ]"
+                true           : "[!]"
+            }
+            echo "  " mark " " check.label
+        }
+    }
+    summary := checklist-summary report
+    verdict := if (== summary.blockers 0) "Ready" else "Blocked"
+    echo "\n" verdict " (" summary.ready " of " summary.total " checks passed)"
+}
+
+; Like src/owl/html.owl, this command reads the forms inside braces at
+; compile time. Backtick quotes the generated code, ~ inserts caller
+; expressions, and ~@ splices generated statements into a block.
+fun checklist-body-code block Syntax checks Syntax -> Syntax {
+    statements := []
+    for entry (
+        items (checked-block-forms block "expected a checklist body in braces")
+    ) {
+        statement := checklist-entry-code entry checks
+        statements = append (move statements) statement
+    }
+    `{ ~@statements }
+}
+
+fun checklist-item-code checks Syntax label Syntax condition Syntax required \
+    Boolean -> Syntax {
+        `(
+            $set ~checks (
+                append (move ~checks)
+                    (ChecklistItem ~label ~condition ~required)
+            )
+        )
+    }
+
+; syntax-terms turns the head and operands into a list. Owl.Matching's
+; match checks the head and arity together and binds the named operands.
+fun checklist-entry-code entry Syntax checks Syntax -> Syntax {
+    match (syntax-terms entry) {
+        ['check label condition]    : checklist-item-code checks label \
+            condition true
+        ['advisory label condition] : checklist-item-code checks label \
+            condition false
+        ['when condition block]     : \
+            `(when ~condition ~(checklist-body-code block checks))
+        ['each name iterator block] : {
+            unless (== (syntax-kind name) "symbol") {
+                fail-at name "expected a loop variable name after each"
+            }
+            `(for ~name ~iterator ~(checklist-body-code block checks))
+        }
+        _                           : fail-at entry \
+            "expected check label condition, advisory label condition, when condition { ... }, or each name iterator { ... }"
+    }
+}
+
+fun checklist-section-code entry Syntax -> Syntax {
+    match (syntax-terms entry) {
+        ['section title block] : {
+            ; A fresh accumulator keeps the expansion from shadowing caller names.
+            checks := fresh-name 'checks
+            body   := checklist-body-code block checks
+            `(
+                ChecklistSection ~title {
+                    $bind ~checks [], ~body, move ~checks
+                }
+            )
+        }
+        _                      : fail-at entry "expected section title { ... }"
+    }
+}
+
+command checklist title block {
+    sections := []
+    for entry \
+        (items (checked-block-forms block "expected a block of sections")) {
+            sections = append (move sections) (checklist-section-code entry)
+        }
+    `(ReleaseChecklist ~title [~@sections])
+}
+
+struct BuildTarget name String tested Boolean reproducible Boolean
+
+; when and each can nest. They expand into ordinary Owl control flow, so
+; the iterator, labels, and conditions are evaluated as the report is built.
+; Checks inside a false when are skipped. Advisory failures don't block release.
+fun release-review title String checks (List BuildTarget) production Boolean \
+    signed (-> Boolean) -> ReleaseChecklist {
+        checklist title {
+            section "Quality" {
+                each target (items checks) {
+                    check (interpolate target.name " smoke tests passed") \
+                        target.tested
+                    when production {
+                        check (
+                            interpolate target.name " build is reproducible"
+                        ) target.reproducible
+                    }
+                }
+                advisory "Release notes translated" false
+            }
+            section "Distribution" {
+                check "Package uploaded" true
+                when production { check "Package signed" (signed) }
+            }
+        }
+    }
+
+targets := [(BuildTarget "Linux" true true) (BuildTarget "macOS" true true)]
+staging := release-review "Release 1.4.0 / staging" targets false \
+    #{ fail "signing check ran in staging" }
+live    := release-review "Release 1.4.0 / production" targets true #{ false }
+
+assert (== (checklist-summary staging).blockers 0)
+assert (== (checklist-summary live).blockers 1)
+assert (== (checklist-summary staging).total 4)
+assert (== (checklist-summary live).total 7)
+print-checklist staging, echo "", print-checklist live

@@ -16,7 +16,7 @@ fun help { echo "Enter owl code to evaluate it. Type q or quit to exit." }
 
 environment-define environment "help" help
 
-fun connect-remote port Int -> Nothing { remote @= port }
+fun connect-remote port Int -> Nothing { remote = port }
 
 fun remote-port -> (| Int Nothing) { @ remote }
 
@@ -40,7 +40,7 @@ fun repl-modules -> (List String) {
     unless (is port Int) { ^ ($repl-modules) }
     names (List String) := []
     try {
-        names @= lines (remote-module-text port "join-with ($repl-modules) \"\\n\"")
+        names = lines (remote-module-text port "join-with ($repl-modules) \"\\n\"")
     } catch error { nothing }
     names
 }
@@ -54,7 +54,7 @@ fun repl-module-exports name String -> (| (List (List String)) String) {
     source := interpolate "exports := $repl-module-exports " (to-source name) "\n" \
         "if (is exports String) (join-text \"!\" exports) else {\n" \
         "    rows := []\n" \
-        "    for entry (items exports) { rows @= append rows (join-with entry \"\\t\") }\n" \
+        "    for entry (items exports) { rows = append rows (join-with entry \"\\t\") }\n" \
         "    join-with rows \"\\n\"\n" "}"
     try {
         text := remote-module-text port source
@@ -63,7 +63,7 @@ fun repl-module-exports name String -> (| (List (List String)) String) {
         for line (items (lines text)) {
             fields := split-text line "\t"
             unless (== (length fields) 2) { ^ "Invalid module export in browser reply" }
-            rows @= append (move rows) fields
+            rows = append (move rows) fields
         }
         rows
     } catch error { tostring error }
@@ -115,7 +115,7 @@ fun input-module input String -> InputModule {
     ) { end += 1 }
     code := trim-left (slice-text rest end (length rest))
     when (starts-with code ",") {
-        code @= trim-left (slice-text code 1 (length code))
+        code = trim-left (slice-text code 1 (length code))
     }
     InputModule (slice-text rest 0 end) code
 }
@@ -132,7 +132,7 @@ fun select-module line String -> (| Boolean Nothing) {
     unless (starts-with text "in-module") { ^ nothing }
     name := trim-text (slice-text text (length "in-module") (length text))
     when (== name "") {
-        current-module @= ""
+        current-module = ""
         echo "Evaluating in the REPL"
         ^ true
     }
@@ -145,7 +145,7 @@ fun select-module line String -> (| Boolean Nothing) {
         echo "no project module " name "; modules: " (join-with modules " ")
         ^ false
     }
-    current-module @= name
+    current-module = name
     echo "Evaluating in " name "; in-module alone returns to the REPL"
     true
 }
@@ -174,7 +174,7 @@ fun evaluate input String -> Boolean {
         } catch error { echo error, false }
     } else { evaluate-in environment line }
     when (and ok (one-of (trim-text input) ["(reset-session)" "reset-session"])) {
-        current-module @= ""
+        current-module = ""
     }
     ok
 }
@@ -191,7 +191,7 @@ fun start-http-repl port Int scope Environment -> Int {
 http-handler (&+ (String -> Boolean)) := &+ evaluate
 
 fun handle-http-input handler (String -> Boolean) -> Nothing {
-    http-handler @= handler
+    http-handler = handler
 }
 
 fun serve-local-repl-over-http port Int -> Int {

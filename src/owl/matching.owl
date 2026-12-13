@@ -2,16 +2,16 @@
 ; the names each pattern matches, and produces the matching clause's body:
 ;
 ;     match response {
-;         (or nothing _)         = "missing"
-;         n Number if (> n 40)   = "large"
-;         [first tail...]        = tail
-;         Reading (label = text) = text
-;         record [id = value]    = value
-;         _                      = 0
+;         (or nothing _)         : "missing"
+;         n Number if (> n 40)   : "large"
+;         [first tail...]        : tail
+;         Reading (label : text) : text
+;         record [id : value]    : value
+;         _                      : 0
 ;     }
 ;
-; A clause is pattern = body, the cond spelling. A body with several
-; statements is a block: pattern = { ... }. Clauses try in order. Each
+; A clause is pattern : body, the cond spelling. A body with several
+; statements is a block: pattern : { ... }. Clauses try in order. Each
 ; clause binds its names only when every test of its pattern passes, and a
 ; failed clause falls through to the next. The subject is evaluated once.
 ; When no clause matches, match raises a MatchFailure holding the value, so
@@ -25,9 +25,9 @@
 ;   1 "text" 'sym     literals compared with ==, including nothing and true
 ;   (expression)      any code compared with ==, such as (char "a")
 ;   [a b rest... c]   lists; name... binds the middle, _... ignores it
-;   (key = value)     a pair value, matched by its two parts
-;   record [k = p]    any record with field k matching pattern p
-;   Type (k = p ...)  values of class Type, matched field by field
+;   (key : value)     a pair value, matched by its two parts
+;   record [k : p]    any record with field k matching pattern p
+;   Type (k : p ...)  values of class Type, matched field by field
 ;   (or p q ...)      first arm that matches; each binds the body's names
 ;   (p if guard)      pattern p, then guard, with p's names in scope
 ;   (p @ name)        pattern p, with the matched value also in name
@@ -43,8 +43,8 @@ fun matching-slice items List start Number back Number -> List {
     index  := start
     finish := - (length items) back
     while (< index finish) {
-        result @= append (move result) items.(index)
-        index @= + index 1
+        result = append (move result) items.(index)
+        index += 1
     }
     move result
 }
@@ -75,7 +75,7 @@ fun matching-field-key value Object key String -> (| Symbol String Nothing) {
                 }
             }
         }
-        index @= + index 1
+        index += 1
     }
     nothing
 }
@@ -95,10 +95,10 @@ fun matching-index-code target index {
     syntax-form [[(symbol "[]") target index]]
 }
 
-; The pattern and body of a clause, written pattern = body. Clauses whose
-; pattern or body spans several terms, such as Reading (label = text) or a
+; The pattern and body of a clause, written pattern : body. Clauses whose
+; pattern or body spans several terms, such as Reading (label : text) or a
 ; body that is a call to a command, keep those terms flat in one form, so
-; the terms are regrouped around the = that separates pattern and body.
+; the terms are regrouped around the : that separates pattern and body.
 fun match-clause clause -> (List Syntax) {
     when (== (syntax-kind clause) "pair") {
         when (== (length clause) 3) { ^ [clause.1, clause.2] }
@@ -106,30 +106,30 @@ fun match-clause clause -> (List Syntax) {
     }
     index := number-subtract (length clause) 1
     while (< 0 index) {
-        when (== clause.(index) '=) { ^ match-split clause index }
-        index @= number-subtract index 1
+        when (== clause.(index) ':) { ^ match-split clause index }
+        index = number-subtract index 1
     }
     match-error clause
 }
 
-; Rebuild the pattern, the terms before the =, and the body terms after it.
+; Rebuild the pattern, the terms before the :, and the body terms after it.
 ; Each syntax-form part is a list of nodes to splice, so single terms are
 ; collected in one-element lists before regrouping.
 fun match-split clause split -> (List Syntax) {
     parts := []
     index := 0
     while (< index split) {
-        parts @= append (move parts) [clause.(index)]
-        index @= number-add index 1
+        parts = append (move parts) [clause.(index)]
+        index = number-add index 1
     }
     pattern := if (== split 1) clause.0 else (syntax-form parts)
     tail    := []
-    index @= number-add split 1
+    index = number-add split 1
     while (< index (length clause)) {
-        tail @= append (move tail) [clause.(index)]
-        index @= number-add index 1
+        tail = append (move tail) [clause.(index)]
+        index = number-add index 1
     }
-    unless (< 0 (length tail)) { fail "match expects a body after =" }
+    unless (< 0 (length tail)) { fail "match expects a body after :" }
     body := if (== (length tail) 1) tail.0.0 else (syntax-form tail)
     [pattern, body]
 }
@@ -137,7 +137,7 @@ fun match-split clause split -> (List Syntax) {
 fun match-error clause {
     fail (
         concat-text [
-            "match expects clauses of the form pattern = body (got kind="
+            "match expects clauses of the form pattern : body (got kind="
             (syntax-kind clause) " len=" (to-text (length clause)) "]"
         ]
     )
@@ -159,7 +159,7 @@ fun matching-rest-marker node -> (| Syntax Nothing) {
     nothing
 }
 
-; The key = pattern entries of a record or class pattern. Entries may be
+; The key : pattern entries of a record or class pattern. Entries may be
 ; written directly or inside one bracketed or parenthesized group.
 fun match-entries pattern from -> (List Syntax) {
     entries := []
@@ -167,22 +167,22 @@ fun match-entries pattern from -> (List Syntax) {
     while (< index (length pattern)) {
         term := pattern.(index)
         if (== (syntax-kind term) "pair") {
-            entries @= append (move entries) term
+            entries = append (move entries) term
         } else {
             unless (and (== (syntax-kind term) "list") (list-form term)) {
-                fail "record and class patterns take key = pattern entries"
+                fail "record and class patterns take key : pattern entries"
             }
             inner := 1
             while (< inner (length term)) {
                 entry := term.(inner)
                 unless (== (syntax-kind entry) "pair") {
-                    fail "record and class patterns take key = pattern entries"
+                    fail "record and class patterns take key : pattern entries"
                 }
-                entries @= append (move entries) entry
-                inner @= number-add inner 1
+                entries = append (move entries) entry
+                inner = number-add inner 1
             }
         }
-        index @= number-add index 1
+        index = number-add index 1
     }
     move entries
 }
@@ -214,7 +214,7 @@ fun match-code pattern target then else -> Syntax {
     when (== kind "type") {
         ^ `($if (owl.Core.is ~target ~pattern) ~then ~else)
     }
-    ; A (key = value) pair pattern matches a pair value by its two parts.
+    ; A (key : value) pair pattern matches a pair value by its two parts.
     when (== kind "pair") {
         first      := fresh-name 'first
         second     := fresh-name 'second
@@ -321,8 +321,8 @@ fun match-arms pattern target then else -> Syntax {
     index  := number-subtract (length pattern) 1
     while (< 0 index) {
         arm := pattern.(index)
-        result @= match-code arm target then (move result)
-        index @= number-subtract index 1
+        result = match-code arm target then (move result)
+        index = number-subtract index 1
     }
     move result
 }
@@ -341,30 +341,30 @@ fun match-list pattern target then else -> Syntax {
         name := matching-rest-marker term
         if name {
             when marker { fail "a list pattern has one ... marker" }
-            marker @= true, rest @= name
+            marker = true, rest = name
         } else {
-            if marker { tails @= append (move tails) term } else {
-                heads @= append (move heads) term
+            if marker { tails = append (move tails) term } else {
+                heads = append (move heads) term
             }
         }
-        index @= number-add index 1
+        index = number-add index 1
     }
     fixed := number-add (length heads) (length tails)
     body  := then
     ; Trailing elements, outermost first, indexed back from the end.
     length-temp := fresh-name 'length
-    index @= number-subtract (length tails) 1
+    index = number-subtract (length tails) 1
     while (< -1 index) {
         element  := fresh-name 'element
         offset   := number-add index 1
         from-end := `(owl.Core.- ~length-temp ~offset)
         access   := matching-index-code target from-end
         inner    := match-code tails.(index) element (move body) else
-        body @= `{ $bind ~element ~access, ~inner }
-        index @= number-subtract index 1
+        body = `{ $bind ~element ~access, ~inner }
+        index = number-subtract index 1
     }
     when (< 0 (length tails)) {
-        body @= `{
+        body = `{
             $bind ~length-temp (owl.Core.length ~target)
             ~body
         }
@@ -375,16 +375,16 @@ fun match-list pattern target then else -> Syntax {
             owl.Matching.matching-slice ~target ~(length heads)
                 ~(length tails)
         )
-        body @= `{ $local ~rest ~slice, ~body }
+        body = `{ $local ~rest ~slice, ~body }
     }
     ; Leading elements, outermost first.
-    index @= number-subtract (length heads) 1
+    index = number-subtract (length heads) 1
     while (< -1 index) {
         element := fresh-name 'element
         access  := matching-index-code target index
         inner   := match-code heads.(index) element (move body) else
-        body @= `{ $bind ~element ~access, ~inner }
-        index @= number-subtract index 1
+        body = `{ $bind ~element ~access, ~inner }
+        index = number-subtract index 1
     }
     ; A class test precedes the length check, so a value the checker saw
     ; as anything, like a record field, narrows before it is measured.
@@ -422,7 +422,7 @@ fun match-record pattern target then else {
         cast   := `(owl.Core.unsafe-as ~target ~any-record)
         access := matching-index-code cast keyv
         test   := `(owl.Matching.matching-field-key ~target ~key)
-        body @= `{
+        body = `{
             $bind ~keyv ~test
             (
                 $if (owl.Core.== ~keyv nothing) ~else {
@@ -430,7 +430,7 @@ fun match-record pattern target then else {
                 }
             )
         }
-        index @= number-subtract index 1
+        index = number-subtract index 1
     }
     `($if (owl.Core.is ~target ~records) ~body ~else)
 }
@@ -447,8 +447,8 @@ fun match-class pattern target then else -> Syntax {
         field  := fresh-name 'field
         access := matching-field-code target entry.1
         inner  := match-code entry.2 field (move body) else
-        body @= `{ $bind ~field ~access, ~inner }
-        index @= number-subtract index 1
+        body = `{ $bind ~field ~access, ~inner }
+        index = number-subtract index 1
     }
     head := pattern.0
     `($if (owl.Core.is ~target ~head) ~body ~else)
@@ -459,17 +459,17 @@ fun match-class pattern target then else -> Syntax {
 ; of the chain when no clause matched.
 command match forms... {
     unless (< 1 (length forms)) {
-        ^ fail "match expects a value and clauses of the form pattern = body"
+        ^ fail "match expects a value and clauses of the form pattern : body"
     }
     last    := number-subtract (length forms) 1
     clauses := []
     if (syntax-head forms.(last) "do") {
-        clauses @= block-forms forms.(last)
+        clauses = block-forms forms.(last)
     } else {
         index := 1
         while (< index (length forms)) {
-            clauses @= append (move clauses) forms.(index)
-            index @= number-add index 1
+            clauses = append (move clauses) forms.(index)
+            index = number-add index 1
         }
     }
     unless (< 0 (length clauses)) { fail "match expects at least one clause" }
@@ -478,8 +478,8 @@ command match forms... {
     index   := number-subtract (length clauses) 1
     while (< -1 index) {
         pair := match-clause clauses.(index)
-        result @= match-code pair.0 subject pair.1 (move result)
-        index @= number-subtract index 1
+        result = match-code pair.0 subject pair.1 (move result)
+        index = number-subtract index 1
     }
     `{
         $bind ~subject ~(forms.0)

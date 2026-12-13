@@ -23,7 +23,7 @@ install: $(TARGET) $(runtime_archive) $(eval_archive)
 	  install -D -m 644 "$$source" "$(DESTDIR)$(PREFIX)/lib/owl/stdlib/$${source#src/owl/}"; \
 	done
 	install -D -m 644 src/value_abi.hpp "$(DESTDIR)$(PREFIX)/include/owl/value_abi.hpp"
-	install -D -m 644 README.md "$(DESTDIR)$(PREFIX)/share/owl/README.md"
+	install -D -m 644 README.org "$(DESTDIR)$(PREFIX)/share/owl/README.org"
 	install -d "$(DESTDIR)$(PREFIX)/share/owl/fonts/inter"
 	install -m 644 assets/fonts/inter/* "$(DESTDIR)$(PREFIX)/share/owl/fonts/inter/"
 	install -m 755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/owl"

@@ -38,7 +38,7 @@ fun add-widget children (List Widget) value -> (List Widget) {
     when (is value List) {
         index := 0
         while (< index (length value)) {
-            children @= add-widget (move children) value.(index)
+            children = add-widget (move children) value.(index)
             index += 1
         }
         ^ move children
@@ -48,13 +48,13 @@ fun add-widget children (List Widget) value -> (List Widget) {
 
 fun widget-base value direction Axis -> Widget {
     when (is value WidgetLike) { ^ to-widget value }
-    Widget value (layout = (Node (direction = direction)))
+    Widget value (layout : (Node (direction : direction)))
 }
 
 fun event-handler? value -> Boolean { is value EventHandler }
 
 ; The widget commands run while the program compiles. In a widget block,
-; name = value sets a property, event KIND PARAM BODY adds a handler, emits KIND
+; name : value sets a property, event KIND PARAM BODY adds a handler, emits KIND
 ; declares an event, after-layout PARAM PARAM BODY sets a hook, and any other
 ; form is a child widget or handler.
 fun widget-code name direction block {
@@ -71,10 +71,10 @@ fun widget-code name direction block {
         form      := block.(index)
         size      := length form
         statement := cond {
-            (and (== size 3) (== form.0 '=)) = {
+            (and (== size 3) (== form.0 ':)) : {
                 widget-property-code result (syntax-symbol-name form.1) form.2
             }
-            (and (== size 3) (== form.0 'event)) = {
+            (and (== size 3) (== form.0 'event)) : {
                 ignored := fresh-name 'delivery
                 `(
                     $set ~handlers (
@@ -85,7 +85,7 @@ fun widget-code name direction block {
                     )
                 )
             }
-            (and (== size 4) (== form.0 'event)) = {
+            (and (== size 4) (== form.0 'event)) : {
                 `(
                     $set ~handlers (
                         owl.Core.append (move ~handlers) (
@@ -95,19 +95,19 @@ fun widget-code name direction block {
                     )
                 )
             }
-            (and (== size 2) (== form.0 'emits)) = {
+            (and (== size 2) (== form.0 'emits)) : {
                 `(
                     $set ~declared
                         (owl.Core.append (move ~declared) ~(form.1))
                 )
             }
-            (and (== size 4) (== form.0 'after-layout)) = {
+            (and (== size 4) (== form.0 'after-layout)) : {
                 `(
                     $set-field ~result.after-layout
                         (lambda ~(form.1) ~(form.2) ~(form.3))
                 )
             }
-            true = {
+            true : {
                 value := fresh-name 'value
                 `{
                     $bind ~value ~form
@@ -123,8 +123,8 @@ fun widget-code name direction block {
                 }
             }
         }
-        statements @= append (move statements) statement
-        index @= number-add index 1
+        statements = append (move statements) statement
+        index = number-add index 1
     }
     `{
         $bind ~result (owl.UiWidgetDsl.widget-base ~name ~direction)
@@ -155,7 +155,7 @@ command widget forms... {
     sections     := []
     body         := []
     for index (range 0 (- count 1)) {
-        signature @= append (move signature) forms.(index)
+        signature = append (move signature) forms.(index)
     }
     for form (items (block-forms block)) {
         if (and (> (length form) 0) (== form.0 'emits)) {
@@ -168,19 +168,19 @@ command widget forms... {
                 event-name := syntax-symbol-name kind
                 event-kind := symbol (join-text "event-" event-name)
                 fields     := form.2
-                declarations @= append (move declarations) \
+                declarations = append (move declarations) \
                     `(struct ~kind ~fields)
-                declarations @= append (move declarations) `(
+                declarations = append (move declarations) `(
                     $bind ~event-kind (
                         owl.UiEvents.define-event ~event-name
                             #value { owl.Core.is value ~kind }
                     )
                 )
-                kind @= event-kind
+                kind = event-kind
             }
             when (one-of kind emitted) { ^ fail "Duplicate emits declaration" }
-            emitted @= append (move emitted) kind
-            sections @= append (move sections) `(emits ~kind)
+            emitted = append (move emitted) kind
+            sections = append (move sections) `(emits ~kind)
         } else if (and (> (length form) 0) (== form.0 'event)) {
             size := length form
             when (or (< size 3) (> size 4)) {
@@ -190,9 +190,9 @@ command widget forms... {
             when (one-of kind handled) {
                 ^ fail "Duplicate widget event handler"
             }
-            handled @= append (move handled) kind
-            sections @= append (move sections) form
-        } else { body @= append (move body) form }
+            handled = append (move handled) kind
+            sections = append (move sections) form
+        } else { body = append (move body) form }
     }
     when (== (length body) 0) {
         ^ fail (join-text "Missing widget body for " name)

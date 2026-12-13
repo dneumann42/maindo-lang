@@ -37,11 +37,11 @@ fun dispatch parsed {
     display-mode := or options.gui options.tui
     repl-mode := or options.repl options.connect (and display-mode (not options.run))
     actions   := 0
-    when repl-mode { actions @= + actions 1 }
-    when options.run { actions @= + actions 1 }
-    when options.build { actions @= + actions 1 }
-    when options.ast { actions @= + actions 1 }
-    when options.format { actions @= + actions 1 }
+    when repl-mode { actions += 1 }
+    when options.run { actions += 1 }
+    when options.build { actions += 1 }
+    when options.ast { actions += 1 }
+    when options.format { actions += 1 }
     when (> actions 1) {
         fail "choose one of --repl or --gui, --run, --build, --ast, or --format"
     }
@@ -106,7 +106,7 @@ fun dispatch parsed {
         }
     }
     output := options.output
-    when (and options.build (not output)) { output @= "a.out" }
+    when (and options.build (not output)) { output = "a.out" }
     when (and (== options.ir "-") (or options.run output)) {
         fail "linking requires an IR file"
     }
@@ -124,19 +124,19 @@ fun dispatch parsed {
     }
     program-args := parsed.rest
     when display-mode {
-        program-args @= append (move program-args) (if options.gui "--gui" else "--tui")
+        program-args = append (move program-args) (if options.gui "--gui" else "--tui")
     }
     record [
-        source       = (or options.source "-")
-        ast          = options.ast
-        run          = options.run
-        eval-enabled = (not options.no-eval)
-        output       = (or output "")
-        ir           = (or options.ir "")
-        keep-ir      = options.keep-ir
-        link-ir      = options.link-ir
-        arguments    = program-args
-        repl-port    = (if (is run-port String) run-port else "")
+        source       : (or options.source "-")
+        ast          : options.ast
+        run          : options.run
+        eval-enabled : (not options.no-eval)
+        output       : (or output "")
+        ir           : (or options.ir "")
+        keep-ir      : options.keep-ir
+        link-ir      : options.link-ir
+        arguments    : program-args
+        repl-port    : (if (is run-port String) run-port else "")
     ]
 }
 

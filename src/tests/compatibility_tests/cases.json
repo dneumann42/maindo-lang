@@ -1099,7 +1099,7 @@
     "steps": [
       {
         "args": [],
-        "stdin": "counter := 40\n+ counter 2\ncounter @= + counter 1\ncounter\n",
+        "stdin": "counter := 40\n+ counter 2\ncounter = + counter 1\ncounter\n",
         "cache": true
       }
     ]
@@ -1734,7 +1734,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f x { x }\nf (y = 1)\n"
+        "stdin": "fun f x { x }\nf (y : 1)\n"
       }
     ]
   },
@@ -1746,7 +1746,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f x { x }\nf (x = 1) (x = 2)\n"
+        "stdin": "fun f x { x }\nf (x : 1) (x : 2)\n"
       }
     ]
   },
@@ -1758,7 +1758,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f x { x }\nf 1 (x = 2)\n"
+        "stdin": "fun f x { x }\nf 1 (x : 2)\n"
       }
     ]
   },
@@ -1770,7 +1770,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f x (y = 2) { x }\nf (y = 1)\n"
+        "stdin": "fun f x (y : 2) { x }\nf (y : 1)\n"
       }
     ]
   },
@@ -1782,7 +1782,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f x (x = 1) { x }\n(f)\n"
+        "stdin": "fun f x (x : 1) { x }\n(f)\n"
       }
     ]
   },
@@ -1866,7 +1866,7 @@
           "--run",
           "-"
         ],
-        "stdin": "struct Empty\nempty-class := value-class (Empty)\nstruct empty-class (record [extra = 1])\n"
+        "stdin": "struct Empty\nempty-class := value-class (Empty)\nstruct empty-class (record [extra : 1])\n"
       }
     ]
   },
@@ -2995,7 +2995,7 @@
           "-",
           "-"
         ],
-        "stdin": "fun pair-values first (second = first) { list first second }\nalias := pair-values\necho (pair-values 20 (second = 22))\necho (alias (second = 32) (first = 10))\n",
+        "stdin": "fun pair-values first (second : first) { list first second }\nalias := pair-values\necho (pair-values 20 (second : 22))\necho (alias (second : 32) (first : 10))\n",
         "save_stdout_ir": "stdout.ll"
       },
       {
@@ -3019,7 +3019,7 @@
           "-",
           "-"
         ],
-        "stdin": "fun make-default {\n    echo \"default evaluated\"\n    42\n}\nfun optional (value = (make-default)) { value }\necho (optional 7)\necho (optional)\n",
+        "stdin": "fun make-default {\n    echo \"default evaluated\"\n    42\n}\nfun optional (value : (make-default)) { value }\necho (optional 7)\necho (optional)\n",
         "save_stdout_ir": "stdout.ll"
       },
       {
@@ -3185,7 +3185,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun f {\n    nothing := 0\n    out := []\n    for x (items [1 2]) { out @= append out x }\n    out\n}\necho (f)\n"
+        "stdin": "fun f {\n    nothing := 0\n    out := []\n    for x (items [1 2]) { out = append out x }\n    out\n}\necho (f)\n"
       }
     ]
   },
@@ -3500,7 +3500,7 @@
           "--run",
           "-"
         ],
-        "stdin": "fun g {\n  x := 1\n  i := 0\n  while (< i 2) {\n    y Int := x\n    print y\n    x @= \"a\"\n    i @= number-add i 1\n  }\n}\n(g)\n"
+        "stdin": "fun g {\n  x := 1\n  i := 0\n  while (< i 2) {\n    y Int := x\n    print y\n    x = \"a\"\n    i = number-add i 1\n  }\n}\n(g)\n"
       }
     ]
   },
@@ -3536,7 +3536,7 @@
           "--run",
           "-"
         ],
-        "stdin": "generic magnitude Self -> Number\nclass Measurable magnitude\nfun m v Measurable -> Number { magnitude v }\nprint (m (record [a = 1]))\n"
+        "stdin": "generic magnitude Self -> Number\nclass Measurable magnitude\nfun m v Measurable -> Number { magnitude v }\nprint (m (record [a : 1]))\n"
       }
     ]
   },
@@ -3548,7 +3548,7 @@
           "--run",
           "-"
         ],
-        "stdin": "struct P x Number\ngeneric getx Self -> Number\nmethod getx v P -> Number { v.x }\nprint (getx (record [x = 5]))\n"
+        "stdin": "struct P x Number\ngeneric getx Self -> Number\nmethod getx v P -> Number { v.x }\nprint (getx (record [x : 5]))\n"
       }
     ]
   },

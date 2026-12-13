@@ -11,7 +11,7 @@ state   := 0
 payload := shared 42
 try {
     try {
-        state @= 1, descend 40 payload
+        state = 1, descend 40 payload
         fail "continued after raise"
     } catch error { assert (== state 1), raise error }
 } catch error {

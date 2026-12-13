@@ -5,7 +5,7 @@ using namespace owl::runtime_detail;
 
 namespace
 {
-// Private markers in a callee's argument list. Values only build "=" pairs,
+// Private markers in a callee's argument list. Values only build pairs,
 // so no value a program makes can be taken for either marker.
 constexpr std::string_view named_marker = "named argument";
 constexpr std::string_view missing_marker = "missing argument";
@@ -29,7 +29,7 @@ extern "C" void md_push(Box *args, Box *value)
 {
     args->value.push_list(take(value));
 }
-// Lowering emits this only for an argument written (name = value).
+// Lowering emits this only for an argument written (name : value).
 extern "C" void md_push_named(Box *args, const char *name, std::uint64_t length, Box *value)
 {
     args->value.push_list(Apply{std::string(named_marker), {Symbol{std::string(name, length)}, take(value)}});

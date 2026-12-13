@@ -6,7 +6,7 @@ fun draw todos {
         item := todos.(i)
         mark := if item.done "x" else " "
         echo "\(+ i 1). [\(mark)] \(item.text)"
-        i @= + i 1
+        i += 1
     }
     echo ""
     echo "a: add   t: toggle   d: delete   q: quit"
@@ -19,15 +19,15 @@ fun edit todos action target {
         item     := todos.(i)
         selected := == (+ i 1) target
         when (and selected (== action "t")) {
-            item @= record [
-                text = item.text
-                done = (not item.done)
+            item = record [
+                text : item.text
+                done : (not item.done)
             ]
         }
         when (not (and selected (== action "d"))) {
-            result @= append result item
+            result = append result item
         }
-        i @= + i 1
+        i += 1
     }
     ^ result
 }
@@ -41,11 +41,11 @@ while true {
     when (== action "a") {
         text := read-line "Task: "
         when (not (== text nothing)) {
-            todos @= (
+            todos = (
                 append (@ todos) (
                     record [
-                        text = text
-                        done = false
+                        text : text
+                        done : false
                     ]
                 )
             )
@@ -54,7 +54,7 @@ while true {
     when (or (== action "t") (== action "d")) {
         target := read-line "Task number: "
         when (not (== target nothing)) {
-            todos @= edit (@ todos) action (number target)
+            todos = edit (@ todos) action (number target)
         }
     }
 }

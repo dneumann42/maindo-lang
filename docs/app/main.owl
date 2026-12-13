@@ -7,16 +7,16 @@ use reference
 use theme
 
 fun anchor id String title String {
-    Html.tag "a" { href = join-text "#" id, title }
+    Html.tag "a" { href : join-text "#" id, title }
 }
 
 fun section-link entry { Html.tag "li" { anchor entry.id entry.title } }
 
 fun navigation group {
     Html.tag "div" {
-        class = "nav-group"
+        class : "nav-group"
         Html.p {
-            class = "nav-label"
+            class : "nav-label"
             group.title
         }
         Html.tag "ul" { render-all group.entries section-link }
@@ -25,14 +25,14 @@ fun navigation group {
 
 fun article group-title String entry {
     Html.tag "article" {
-        id           = entry.id
-        data-chapter = group-title
+        id           : entry.id
+        data-chapter : group-title
         Html.tag "h2" {
             entry.title
             Html.tag "a" {
-                class      = "permalink"
-                href       = join-text "#" entry.id
-                aria-label = interpolate "Link to " entry.title
+                class      : "permalink"
+                href       : join-text "#" entry.id
+                aria-label : interpolate "Link to " entry.title
                 "#"
             }
         }
@@ -44,8 +44,8 @@ fun render-all groups List render {
     result := []
     index  := 0
     while (< index (length groups)) {
-        result @= append (move result) (render groups.(index))
-        index @= + index 1
+        result = append (move result) (render groups.(index))
+        index += 1
     }
     move result
 }
@@ -53,48 +53,48 @@ fun render-all groups List render {
 groups := [
     (
         record [
-            title   = "Start here"
-            entries = Start.chapters
+            title   : "Start here"
+            entries : Start.chapters
         ]
     )
     (
         record [
-            title   = "Language guide"
-            entries = Language.chapters
+            title   : "Language guide"
+            entries : Language.chapters
         ]
     )
     (
         record [
-            title   = "Libraries"
-            entries = Modules.chapters
+            title   : "Libraries"
+            entries : Modules.chapters
         ]
     )
     (
         record [
-            title   = "User interfaces"
-            entries = Interface.chapters
+            title   : "User interfaces"
+            entries : Interface.chapters
         ]
     )
     (
         record [
-            title   = "Reference"
-            entries = Reference.chapters
+            title   : "Reference"
+            entries : Reference.chapters
         ]
     )
 ]
 
 echo (doctype) "\n" (
     Html.html {
-        lang = "en"
+        lang : "en"
         head {
-            meta { charset = "utf-8" }
+            meta { charset : "utf-8" }
             meta {
-                name    = "viewport"
-                content = "width=device-width, initial-scale=1"
+                name    : "viewport"
+                content : "width=device-width, initial-scale=1"
             }
             meta {
-                name    = "description"
-                content = \
+                name    : "description"
+                content : \
                     "Learn owl and look up its syntax, compiler, and bundled libraries."
             }
             title { "owl Documentation" }
@@ -103,79 +103,79 @@ echo (doctype) "\n" (
         }
         body {
             a {
-                class = "skip"
-                href  = "#main"
+                class : "skip"
+                href  : "#main"
                 "Skip to content"
             }
             header {
-                class = "site-header"
+                class : "site-header"
                 div {
-                    class = "header-inner"
+                    class : "header-inner"
                     a {
-                        href  = "#main"
-                        class = "brand"
+                        href  : "#main"
+                        class : "brand"
                         "owl docs"
                     }
                     div {
-                        class  = "search"
-                        hidden = true
+                        class  : "search"
+                        hidden : true
                         label {
-                            for   = "search"
-                            class = "sr-only"
+                            for   : "search"
+                            class : "sr-only"
                             "Search documentation"
                         }
                         input {
-                            id            = "search"
-                            type          = "search"
-                            placeholder   = "Search documentation…"
-                            autocomplete  = "off"
-                            aria-controls = "results"
+                            id            : "search"
+                            type          : "search"
+                            placeholder   : "Search documentation…"
+                            autocomplete  : "off"
+                            aria-controls : "results"
                         }
                         kbd { "/" }
                     }
                     label {
-                        class  = "theme-switch"
-                        hidden = true
+                        class  : "theme-switch"
+                        hidden : true
                         input {
-                            id   = "dark-mode"
-                            type = "checkbox"
-                            role = "switch"
+                            id   : "dark-mode"
+                            type : "checkbox"
+                            role : "switch"
                         }
                         "Dark mode"
                     }
                 }
             }
             div {
-                class = "layout"
+                class : "layout"
                 nav {
-                    aria-label = "Documentation chapters"
+                    aria-label : "Documentation chapters"
                     render-all groups navigation
                 }
                 main {
-                    id       = "main"
-                    tabindex = -1
+                    id       : "main"
+                    tabindex : -1
                     section {
-                        id     = "results"
-                        hidden = true
+                        id     : "results"
+                        hidden : true
                         h1 { "Search results" }
                         p {
-                            id   = "search-status"
-                            role = "status"
+                            id   : "search-status"
+                            role : "status"
                         }
-                        ol { id = "matches" }
+                        ol { id : "matches" }
                     }
                     div {
-                        id = "handbook"
+                        id : "handbook"
                         div {
                             h1 { "owl documentation" }
                             div {
-                                class = "actions"
+                                class : "actions"
                                 a {
-                                    href = "#build-and-run-your-first-program"
+                                    href : "#build-and-run-your-first-program"
                                     "Write your first program"
                                 }
                                 a {
-                                    href = "#quick-reference"
+                                    href : "#quick-reference"
                                     "Quick reference"
                                 }
                             }

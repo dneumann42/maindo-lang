@@ -19,11 +19,11 @@ chapters := [
 use owl.Css
 
 stylesheet := Css.css {
-    p { color = \"navy\" }
+    p { color : \"navy\" }
 }
 
 echo (doctype) (Html.html {
-    lang = \"en\"
+    lang : \"en\"
     head {
         title { \"owl example\" }
         style { stylesheet }
@@ -52,7 +52,7 @@ echo (doctype) (Html.html {
                 }
 
                 p {
-                    "Write attributes as ", code { "name = value" }
+                    "Write attributes as ", code { "name : value" }
                     ". A value of ", code { "nothing" }
                     " leaves the attribute out. For a boolean attribute such as "
                     code { "disabled" }, ", use ", code { "true" }
@@ -87,7 +87,7 @@ echo (doctype) (Html.html {
                     code { "Css.css" }
                     " joins a block of rules into a stylesheet string. Write each declaration "
                     "as "
-                    code { "property = value" }
+                    code { "property : value" }
                     ". Use a quoted selector for punctuation, spaces, or selector lists. "
                     code { "Css.rule selector { ... }" }
                     " emits a single rule and can compute its selector. A "
@@ -102,14 +102,14 @@ echo (doctype) (Html.html {
                     "use owl.Css
 
 sheet := Css.css {
-    \".layout > main\" { display = \"grid\" }
+    \".layout > main\" { display : \"grid\" }
     media \"(max-width: 48rem)\" {
-        \".layout > main\" { display = \"block\" }
+        \".layout > main\" { display : \"block\" }
     }
 }
 
 assert (starts-with sheet \".layout > main\")
-assert (== (Css.rule \"p\" { margin = 0 }) \"p {\\n    margin: 0;\\n}\\n\")
+assert (== (Css.rule \"p\" { margin : 0 }) \"p {\\n    margin: 0;\\n}\\n\")
 "
             }
         )
@@ -349,8 +349,8 @@ lines := with-input-file input \"handbook-ffi2/log.txt\" {
     collected := []
     line := (input.read)
     while line {
-        collected @= append (move collected) line
-        line @= (input.read)
+        collected = append (move collected) line
+        line = (input.read)
     }
     collected
 }
@@ -374,7 +374,7 @@ remove-directory \"handbook-ffi2\"
                 }
 
                 div {
-                    class = "table-scroll"
+                    class : "table-scroll"
                     table {
                         thead {
                             tr {
@@ -489,24 +489,24 @@ remove-directory \"handbook-ffi2\"
                 p {
                     "For examples, see "
                     a {
-                        href = "#modules-and-libraries"
+                        href : "#modules-and-libraries"
                         "modules and libraries"
                     }
                     ", "
-                    a { href = "#html-and-css", "HTML and CSS" }
+                    a { href : "#html-and-css", "HTML and CSS" }
                     ", "
                     a {
-                        href = "#terminal"
+                        href : "#terminal"
                         "terminal styles and buffers"
                     }
                     ", "
                     a {
-                        href = "#foreign-bindings"
+                        href : "#foreign-bindings"
                         "foreign bindings and the file system"
                     }
                     ", and "
                     a {
-                        href = "#declare-a-command-line"
+                        href : "#declare-a-command-line"
                         "command-line declarations"
                     }
                     "."

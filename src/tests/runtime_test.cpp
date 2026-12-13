@@ -27,11 +27,11 @@ TEST_CASE("A closure called after its program ended raises an error")
 
 TEST_CASE("Field assignment rejects a unique reference like record construction")
 {
-    CHECK_THROWS_WITH(owl::eval(Read("u := &^ 1\nr := record [a = 0]\nr.a @= move u")),
+    CHECK_THROWS_WITH(owl::eval(Read("u := &^ 1\nr := record [a : 0]\nr.a = move u")),
                       "unique reference must be moved");
-    CHECK_THROWS_WITH(owl::eval(Read("u := &^ 1\nr := record [a = [0]]\nr.a @= [(move u)]")),
+    CHECK_THROWS_WITH(owl::eval(Read("u := &^ 1\nr := record [a : [0]]\nr.a = [(move u)]")),
                       "unique reference must be moved");
-    CHECK(owl::eval(Read("r := record [a = 0, b = (record [c = 1])]\nr.b.c @= 42\nr.b.c")) ==
+    CHECK(owl::eval(Read("r := record [a : 0, b : (record [c : 1])]\nr.b.c = 42\nr.b.c")) ==
           Object{Number{42}});
 }
 
@@ -40,7 +40,7 @@ TEST_CASE("An eval environment rejects rebinding a name to a unique reference")
     CHECK_THROWS(owl::eval(Read(R"owl(
 scope := (make-environment)
 eval "x := 1" scope
-eval "x @= &^ 5" scope
+eval "x = &^ 5" scope
 )owl")));
 }
 
@@ -48,11 +48,11 @@ TEST_CASE("Rest parameters bind fixed arguments by the regular rule")
 {
     CHECK(owl::eval(Read("fun g a b rest... { [a b rest] }\ng 1 2 3 4")) ==
           Object{List{{Number{1}, Number{2}, List{{Number{3}, Number{4}}}}}});
-    CHECK(owl::eval(Read("fun g a b rest... { [a b rest] }\ng 1 (b = 2)")) ==
+    CHECK(owl::eval(Read("fun g a b rest... { [a b rest] }\ng 1 (b : 2)")) ==
           Object{List{{Number{1}, Number{2}, List{}}}});
-    CHECK_THROWS_WITH(owl::eval(Read("fun g a b rest... { [a b rest] }\ng 2 (a = 1)")),
+    CHECK_THROWS_WITH(owl::eval(Read("fun g a b rest... { [a b rest] }\ng 2 (a : 1)")),
                       "duplicate argument a");
-    CHECK_THROWS_WITH(owl::eval(Read("fun f a b { [a b] }\nf 2 (a = 1)")),
+    CHECK_THROWS_WITH(owl::eval(Read("fun f a b { [a b] }\nf 2 (a : 1)")),
                       "duplicate argument a");
 }
 
@@ -62,7 +62,7 @@ TEST_CASE("Concurrent C++ calls serialize updates to a program's globals")
     const auto step = owl::eval(std::string_view(R"owl(
 counter := &+ 0
 fun step {
-    counter @= (+ (@ counter) 1)
+    counter = (+ (@ counter) 1)
     @ counter
 }
 step

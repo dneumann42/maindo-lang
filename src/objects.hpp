@@ -94,6 +94,9 @@ struct Symbol
     bool operator==(const Symbol &) const = default;
 };
 
+// Preserve the serialized tag of a pair across surface syntax changes.
+inline constexpr char pair_value_tag[] = "=";
+
 struct Apply
 {
     std::string ident;

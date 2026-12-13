@@ -2,8 +2,8 @@ use helpers
 ; A parenthesized path calls the value at the path, as (name) calls name.
 echo (helpers.greeting)
 r := record [
-    title = "plain"
-    shout = (lambda { "called" })
+    title : "plain"
+    shout : (lambda { "called" })
 ]
 echo (join-text r.title "!")
 echo (join-text (r.shout) "!")

@@ -41,18 +41,18 @@ use owl.UiLaunch import [run-app]
 
 run-app #viewport {
     column {
-        padding = 2
+        padding : 2
         box {
-            padding = 1
-            border-thickness = 1
-            rounding = Corners 1 0 0.5 1
-            box-shadow = BoxShadow (x = 1) (y = 1) (opacity = 0.5)
+            padding : 1
+            border-thickness : 1
+            rounding : Corners 1 0 0.5 1
+            box-shadow : BoxShadow (x : 1) (y : 1) (opacity : 0.5)
             item (heading "Members") {
-                font = Font (size = 20) (bold = true)
+                font : Font (size : 20) (bold : true)
             }
         }
     }
-} (title = "Members")
+} (title : "Members")
 ```
 
 `Corners` takes top-left, top-right, bottom-right, and bottom-left radii in
@@ -76,4 +76,4 @@ translucent window background with rounded surfaces and raised and sunken
 bevels. Compositors such as Sway can show the desktop through the window
 background. The gallery's theme picker changes the accent. Apps can also pass
 an RGB accent to change the title gradient, selection, and focus colors with
-`(gui-theme = #{ owl.Sdl3.chicago-theme [0 72 128] })`.
+`(gui-theme : #{ owl.Sdl3.chicago-theme [0 72 128] })`.

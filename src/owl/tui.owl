@@ -21,11 +21,11 @@ export [
 ; A driver's base style is a function of no arguments returning a style or a theme.
 struct TerminalDriver [
     buffer TermBuffer
-    base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing
+    base-style (| (-> (| Style TerminalTheme)) Nothing) : nothing
 ]
 
 fun terminal-driver buffer TermBuffer \
-    (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> TerminalDriver {
+    (base-style (| (-> (| Style TerminalTheme)) Nothing) : nothing) -> TerminalDriver {
         TerminalDriver buffer base-style
     }
 
@@ -43,7 +43,7 @@ method measure-text driver TerminalDriver text String width Number -> Extent {
     lines  := wrap-lines text width
     widest := 0
     for line (items lines) {
-        when (> line.width widest) { widest @= line.width }
+        when (> line.width widest) { widest = line.width }
     }
     Extent widest (length lines)
 }
@@ -83,12 +83,12 @@ fun border-surfaces box DrawBox clip Clip row Number -> (List Surface) {
         (border-corner radius.bottom-right "╯" "┘" "┛" size)
     sides := []
     for y (range (larger (+ top 1) clip.top) (smaller (- bottom 1) clip.bottom)) {
-        sides @= append (move sides) (record [text = vertical])
+        sides = append (move sides) (record [text : vertical])
     }
     y := larger (+ top 1) clip.top
     [
-        (Surface clip left top style false [(record [text = first])] [])
-        (Surface clip left (- bottom 1) style false [(record [text = last])] [])
+        (Surface clip left top style false [(record [text : first])] [])
+        (Surface clip left (- bottom 1) style false [(record [text : last])] [])
         (Surface clip left y style false sides [])
         (Surface clip (- right 1) y style false sides [])
     ]
@@ -100,10 +100,10 @@ fun shadow-surface bounds Rect parent Clip spread Number row Number style Style 
     clip := cell-clip area parent
     clip.top -= row, clip.bottom -= row
     width := larger 0 (- clip.right clip.left)
-    line := record [text = (repeat-text glyph width)]
+    line := record [text : (repeat-text glyph width)]
     lines := []
     for y (range clip.top clip.bottom) {
-        lines @= append (move lines) line
+        lines = append (move lines) line
     }
     Surface clip clip.left clip.top style false lines []
 }
@@ -113,17 +113,17 @@ fun terminal-surfaces queue DrawQueue row Number height Number -> (List Surface)
     out (List Surface) := []
     for command (items queue.commands) {
         cond {
-            (is command DrawBox) = {
+            (is command DrawBox) : {
                 clip := cell-clip command.clip screen
                 clip.top -= row, clip.bottom -= row
                 when command.solid {
-                    out @= append (move out) (Surface clip 0 0 command.style true [] [])
+                    out = append (move out) (Surface clip 0 0 command.style true [] [])
                 }
                 for surface (items (border-surfaces command clip row)) {
-                    out @= append (move out) surface
+                    out = append (move out) surface
                 }
             }
-            (is command DrawShadow) = {
+            (is command DrawShadow) : {
                 shadow := command.shadow
                 when (> shadow.opacity 0) {
                     bounds := command.bounds
@@ -131,25 +131,25 @@ fun terminal-surfaces queue DrawQueue row Number height Number -> (List Surface)
                     parent := cell-clip command.clip screen
                     style := term.join-style queue.background term.dim
                     when (> shadow.blur 0) {
-                        out @= append (move out) (
+                        out = append (move out) (
                             shadow-surface bounds parent (+ shadow.spread shadow.blur) row style "░"
                         )
                     }
                     glyph := if (> shadow.opacity 0.65) "▓" else (if (> shadow.opacity 0.35) "▒" else "░")
-                    out @= append (move out) (
+                    out = append (move out) (
                         shadow-surface bounds parent shadow.spread row style glyph
                     )
                 }
             }
-            (is command DrawText) = {
+            (is command DrawText) : {
                 clip := cell-clip command.clip screen
                 clip.top -= row, clip.bottom -= row
                 style := command.style
-                when command.font.bold { style @= term.join-style style term.bold }
-                when command.font.italic { style @= term.join-style style term.italic }
-                out @= append (move out) (
+                when command.font.bold { style = term.join-style style term.bold }
+                when command.font.italic { style = term.join-style style term.italic }
+                out = append (move out) (
                     Surface clip (edge command.x) (- (edge command.y) row) style false \
-                        [(record [text = command.text])] []
+                        [(record [text : command.text])] []
                 )
             }
         }
@@ -239,7 +239,7 @@ fun mouse-input text String {
         for character (items digits) {
             when (not (is-digit character)) { ^ nothing }
         }
-        fields @= append (move fields) (number digits)
+        fields = append (move fields) (number digits)
     }
     when (not (== (length fields) 3)) { ^ nothing }
     flags  := fields.0
@@ -254,10 +254,10 @@ fun mouse-input text String {
     ; A release at row 0 stands for the last reported position.
     when (and (== row 0) (== suffix (char "m"))) {
         last   := @ mouse-last
-        column @= last.0
-        row    @= last.1
+        column = last.0
+        row    = last.1
     }
-    when (not (== row 0)) { mouse-last @= [column row] }
+    when (not (== row 0)) { mouse-last = [column row] }
     button := % flags 4
     x      := - column 0.5
     y      := - row 0.5
@@ -275,11 +275,11 @@ fun mouse-input text String {
 
 fun decode-input key Key {
     cond {
-        (one-of key.name ["eof" "unknown"]) = nothing
-        (== key.name "mouse") = mouse-input key.text
-        (== key.name "paste") = view-ui.key-input "paste" \
+        (one-of key.name ["eof" "unknown"]) : nothing
+        (== key.name "mouse") : mouse-input key.text
+        (== key.name "paste") : view-ui.key-input "paste" \
             (screen-text key.text)
-        true                  = view-ui.key-input key.name key.text
+        true                  : view-ui.key-input key.name key.text
     }
 }
 
@@ -293,7 +293,7 @@ method next-input driver TerminalDriver -> (| Input Nothing) {
 }
 
 fun with-terminal-driver action (TerminalDriver -> Nothing) \
-    (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) {
+    (base-style (| (-> (| Style TerminalTheme)) Nothing) : nothing) {
         buffer := native-term-buffer true
         driver := terminal-driver buffer base-style
         term.with-raw-mode #{
@@ -304,7 +304,7 @@ fun with-terminal-driver action (TerminalDriver -> Nothing) \
                 term.term-write buffer (term.ansi "?1006h")
                 term.term-write buffer (term.ansi "?2004h")
                 action driver
-            } catch error { failure @= error }
+            } catch error { failure = error }
             term.term-write buffer (term.ansi "?2004l")
             term.term-write buffer (term.ansi "?1006l")
             term.term-write buffer (term.ansi "?1003l")
@@ -316,9 +316,9 @@ fun with-terminal-driver action (TerminalDriver -> Nothing) \
         }
     }
 
-fun run-terminal view View (quit-key String = "ctrl-c") \
-    (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) \
-    (reuse-hover Boolean = false) {
+fun run-terminal view View (quit-key String : "ctrl-c") \
+    (base-style (| (-> (| Style TerminalTheme)) Nothing) : nothing) \
+    (reuse-hover Boolean : false) {
         with-terminal-driver \
             #driver { view-ui.run driver (ui) view quit-key reuse-hover } \
             base-style
@@ -344,6 +344,6 @@ fun draw driver UiDriver app Ui view WidgetLike -> Mounted {
 fun step driver UiDriver app Ui view WidgetLike -> Boolean {
     view-ui.step driver app view
 }
-fun run driver UiDriver app Ui view View (quit-key String = "ctrl-c") {
+fun run driver UiDriver app Ui view View (quit-key String : "ctrl-c") {
     view-ui.run driver app view quit-key
 }

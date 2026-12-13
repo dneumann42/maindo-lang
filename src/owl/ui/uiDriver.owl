@@ -22,8 +22,8 @@ fun step driver UiDriver app Ui view WidgetLike -> Boolean {
 
 ; Reuse the mounted tree on passive hover when the view depends on model
 ; changes and handled events, and hover only affects its presentation.
-fun run driver UiDriver app Ui provider View (quit-key String = "ctrl-c") \
-    (reuse-hover Boolean = false) {
+fun run driver UiDriver app Ui provider View (quit-key String : "ctrl-c") \
+    (reuse-hover Boolean : false) {
         draw driver app (build-view provider app)
         while true {
             input := next-input driver
@@ -34,7 +34,7 @@ fun run driver UiDriver app Ui provider View (quit-key String = "ctrl-c") \
                 )
             ) { ^ nothing }
             if (== input.name "resize") {
-                app.hover @= "", app.pressed @= ""
+                app.hover = "", app.pressed = ""
                 draw driver app (build-view provider app)
             } else {
                 hover   := @ app.hover
@@ -45,7 +45,7 @@ fun run driver UiDriver app Ui provider View (quit-key String = "ctrl-c") \
                     when (not (== hover (@ app.hover))) {
                         tree := scene app
                         if (and reuse-hover (not (== tree nothing))) {
-                            app.events @= [], present driver app tree
+                            app.events = [], present driver app tree
                         } else { draw driver app (build-view provider app) }
                     }
                 } else { draw driver app (build-view provider app) }

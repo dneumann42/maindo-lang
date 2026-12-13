@@ -5,14 +5,14 @@
 ;
 ; &+ value allocates a mutable cell and returns a strong reference to it.
 ; Assigning a shared reference to another binding, or passing it to a function,
-; copies the handle. Both handles own the same cell. `alias @= value` replaces the
+; copies the handle. Both handles own the same cell. `alias = value` replaces the
 ; value in that cell, so all owners see the update.
 ;
 ; @ returns a copy of the stored value. For a number or string you
 ; get that value. If the stored value is itself a shared reference, the copy
 ; is another strong owner of the inner cell.
 
-fun increment counter { counter @= + (@ counter) 1 }
+fun increment counter { counter = + (@ counter) 1 }
 
 owner := &+ 40
 alias := owner
@@ -36,7 +36,7 @@ assert (== (lock observer) nothing)
 
 ; Unique ownership
 ;
-; &^ value allocates a cell with one owner. Use @ and @=
+; &^ value allocates a cell with one owner. Use @ and =
 ; directly on its binding. owl accesses the cell through the binding
 ; while performing the operation, so these operations work without copying
 ; the owner. @ still copies the payload, so it cannot extract an
@@ -47,7 +47,7 @@ assert (== (lock observer) nothing)
 ; returning it from a local binding. The cell remains alive under its new
 ; owner. Each call below transfers the same cell rather than creating one.
 
-fun update-and-return cell { cell @= + (@ cell) 1, ^ move cell }
+fun update-and-return cell { cell = + (@ cell) 1, ^ move cell }
 
 original := &^ 40
 assert (== (@ original) 40)
@@ -108,7 +108,7 @@ assert (== (lock watch-inner) nothing)
 
 parent := &+ nothing
 child  := &+ (&! parent)
-parent @= child, watch-child := &! child, child @@= nothing
+parent = child, watch-child := &! child, child @@= nothing
 
 when true {
     ; A cell holding cells has no type of its own, so each step checks one.

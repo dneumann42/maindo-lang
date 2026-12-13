@@ -85,7 +85,7 @@ TEST_CASE("Pickle round-trips scalar and collection values")
         values := [42, -7, 3.5, "text", (symbol "sym"), (char "e"), true]
         copy := check-type (pickle.from-bytes (pickle.to-bytes values)) List
         assert (== copy values)
-        nested := record [a = [1 2 [3 {4 = "five"}]], b = (record [c = 0.5])]
+        nested := record [a : [1 2 [3 {4 : "five"}]], b : (record [c : 0.5])]
         assert (== (pickle.from-bytes (pickle.to-bytes nested)) nested)
     )owl");
 }
@@ -93,7 +93,7 @@ TEST_CASE("Pickle round-trips scalar and collection values")
 TEST_CASE("Pickle keeps keys, tuples, types, and syntax intact")
 {
     pickle(R"owl(
-        values := [7.0 0 (char "z") (record [1 = "int key", "str" = 2])
+        values := [7.0 0 (char "z") (record [1 : "int key", "str" : 2])
                    (pair 1 2) (make-type "List" [Int]) '(a b (c 1))]
         copy := check-type (pickle.from-bytes (pickle.to-bytes values)) List
         assert (== copy values)
@@ -104,14 +104,14 @@ TEST_CASE("Pickle restores closures and the functions a record holds")
 {
     pickle(R"owl(
         adder := (lambda n Number (lambda x { + x n }))
-        state := record [scale = adder, shout = (lambda text String { concat-text [text "!"] })]
+        state := record [scale : adder, shout : (lambda text String { concat-text [text "!"] })]
         copy := check-type (pickle.from-bytes (pickle.to-bytes state)) Record
         scale := check-type copy.scale (Number -> Object)
         five := check-type (scale 5) (Number -> Object)
         assert (== (five 10) 15)
         shout := check-type copy.shout (String -> Object)
         assert (== (shout "hi") "hi!")
-        lookup := (lambda table Record { lambda key Symbol { check-type table.(key) Number } }) (record [a = 1, b = 2])
+        lookup := (lambda table Record { lambda key Symbol { check-type table.(key) Number } }) (record [a : 1, b : 2])
         restored := check-type (pickle.from-bytes (pickle.to-bytes lookup)) (Symbol -> Number)
         assert (== (restored (symbol "b")) 2)
     )owl");
@@ -129,7 +129,7 @@ TEST_CASE("Pickle keeps a function's identity where the graph repeats it")
 TEST_CASE("Pickle restores defaults and rest parameters")
 {
     pickle(R"owl(
-        with-default := (lambda (x Number = 7) { + x 1 })
+        with-default := (lambda (x Number : 7) { + x 1 })
         rest := (lambda xs... { length xs })
         probe := #ignored { [(with-default) (with-default 1) (rest 1 2 3)] }
         copy := check-type (pickle.from-bytes (pickle.to-bytes probe)) (Object -> Object)
@@ -150,7 +150,7 @@ TEST_CASE("Pickle preserves shared references, their aliasing, and cycles")
         assert (== (read-ref cell) [1 2])
 
         loop := &+ []
-        $append-list-ref loop (record [self = loop, number = 7])
+        $append-list-ref loop (record [self : loop, number : 7])
         back := check-type (pickle.from-bytes (pickle.to-bytes loop)) SharedRef
         entry := check-type (check-type (read-ref back) List).0 Record
         assert (== entry.number 7)
@@ -198,7 +198,7 @@ TEST_CASE("Pickle refuses borrowed references")
 TEST_CASE("Pickle saves the standard library by name")
 {
     pickle(R"owl(
-        state := record [probe = owl.Os.path-exists, binary = owl.Binary, show = owl.Tostring.tostring]
+        state := record [probe : owl.Os.path-exists, binary : owl.Binary, show : owl.Tostring.tostring]
         copy := check-type (pickle.from-bytes (pickle.to-bytes state)) Record
         live := check-type copy.probe (String -> Boolean)
         assert (live "/")
@@ -228,11 +228,11 @@ TEST_CASE("Pickle names host functions through :named")
         problem := try (pickle.to-bytes streams.0) catch raised-value { raised-value }
         assert (!= (find-text (check-type problem String) "host function") nothing)
         host := streams.0
-        names := record [reader = host]
-        bytes := pickle.to-bytes [host] (named = names)
+        names := record [reader : host]
+        bytes := pickle.to-bytes [host] (named : names)
         missing := try (pickle.from-bytes bytes) catch raised-value { raised-value }
         assert (!= (find-text (check-type missing String) "pass it in :named") nothing)
-        copy := check-type (pickle.from-bytes bytes (named = names)) List
+        copy := check-type (pickle.from-bytes bytes (named : names)) List
         assert (== copy.0 host)
     )owl");
 }
@@ -253,11 +253,11 @@ TEST_CASE("Pickle restores functions with the module values they read, in a new 
         adders := []
         index := 0
         while (< index 50) {
-            adders @= append (move adders) (make-adder index)
+            adders = append (move adders) (make-adder index)
             index += 1
         }
-        assert (pickle.save (record [helper = helper, fact = fact, ping = ping, bump = bump, peek = peek,
-                                     adders = adders]) )owl" + document.text() + R"owl()
+        assert (pickle.save (record [helper : helper, fact : fact, ping : ping, bump : bump, peek : peek,
+                                     adders : adders]) )owl" + document.text() + R"owl()
     )owl");
     pickle(R"owl(
         state := check-type (pickle.load )owl" + document.text() + R"owl() Record
@@ -306,7 +306,7 @@ TEST_CASE("Pickle restores classes and generics with their methods, in a new pro
         thing := make-generic "thing" 1
         register-typed-method thing [(make-type "Int" [])] (lambda x Int { if (<= x 0) { 100 } else { + 1 (thing (- x 1)) } })
         origin := (Vec3 0 0)
-        assert (pickle.save (record [p = (Vec3 3 4), len = length2, thing = thing, corners = [origin origin]])
+        assert (pickle.save (record [p : (Vec3 3 4), len : length2, thing : thing, corners : [origin origin]])
                             )owl" + document.text() + R"owl()
     )owl");
     pickle(R"owl(
@@ -314,9 +314,9 @@ TEST_CASE("Pickle restores classes and generics with their methods, in a new pro
         assert (== (class-name (value-class state.p)) "Vec3")
         len := check-type state.len Generic
         assert (== (len state.p) 25)
-        built := owl.Core.make-struct (value-class state.p) (record [x = 6, y = 8])
+        built := owl.Core.make-struct (value-class state.p) (record [x : 6, y : 8])
         assert (== (len built) 100)
-        assert (== (tostring state.p) "(Vec3 (x = 3) (y = 4))")
+        assert (== (tostring state.p) "(Vec3 (x : 3) (y : 4))")
         thing := check-type state.thing Generic
         assert (== (thing 3) 103)
         corners := check-type state.corners List
@@ -461,17 +461,17 @@ TEST_CASE("Pickle stores large buffers as sections and queries them alone")
         words := []
         index := 0
         while (< index 400) {
-            numbers @= append (move numbers) index
-            words @= append (move words) (to-text index)
+            numbers = append (move numbers) index
+            words = append (move words) (to-text index)
             index += 1
         }
         blob := "seed"
         fill := 0
         while (< fill 7) {
-            blob @= concat-text [blob blob]
+            blob = concat-text [blob blob]
             fill += 1
         }
-        assert (pickle.save (record [numbers = numbers, words = words, text = blob]) )owl" +
+        assert (pickle.save (record [numbers : numbers, words : words, text : blob]) )owl" +
            document.text() + R"owl()
         handle := pickle.open )owl" + document.text() + R"owl(
         sections := check-type (pickle.describe handle).sections List
@@ -482,11 +482,11 @@ TEST_CASE("Pickle stores large buffers as sections and queries them alone")
             section := check-type sections.(position) Record
             when (== section.kind (symbol "run")) {
                 when (== section.dtype (symbol "int")) {
-                    int-run @= check-type section.id Int
+                    int-run = check-type section.id Int
                     assert (== section.min 0)
                     assert (== section.max 399)
                 }
-                when (== section.dtype (symbol "string")) { string-run @= check-type section.id Int }
+                when (== section.dtype (symbol "string")) { string-run = check-type section.id Int }
             }
             position += 1
         }

@@ -3,7 +3,7 @@ use owl.Term import [key-name]
 import owl.Cligen
 include owl.Css
 
-assert (== (rule "p" { margin = 0 }) "p {\n    margin: 0;\n}\n")
+assert (== (rule "p" { margin : 0 }) "p {\n    margin: 0;\n}\n")
 
 ; HTML children after a nothing child are kept.
 echo (
@@ -21,8 +21,8 @@ echo (
 )
 
 ; hidden is a boolean attribute.
-echo (Html.div { hidden = true, "a" })
-echo (Html.div { hidden = false, "b" })
+echo (Html.div { hidden : true, "a" })
+echo (Html.div { hidden : false, "b" })
 
 ; Ctrl-Space sends a NUL byte; only an empty read is end of input.
 echo (key-name (byte 0)), echo (key-name "")

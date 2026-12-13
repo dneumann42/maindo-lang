@@ -8,8 +8,8 @@ method items values List {
         current := @ index
         when (not (< current end)) { ^ nothing }
         value := values.(current)
-        when (== value nothing) { index @= end, ^ nothing }
-        index @= + current 1, value
+        when (== value nothing) { index = end, ^ nothing }
+        index = + current 1, value
     }
 }
 
@@ -22,7 +22,7 @@ fun range start Number end Number {
         current := @ cursor
         when (not (< current end)) { ^ nothing }
         next := + current 1
-        cursor @= if (< current next) next else end
+        cursor = if (< current next) next else end
         current
     }
 }
@@ -61,8 +61,8 @@ fun tail values List {
     result := []
     index  := 1
     while (< index (length values)) {
-        result @= append (move result) values.(index)
-        index @= + index 1
+        result = append (move result) values.(index)
+        index += 1
     }
     move result
 }
@@ -72,8 +72,8 @@ fun drop-last values List {
     index  := 0
     limit  := - (length values) 1
     while (< index limit) {
-        result @= append (move result) values.(index)
-        index @= + index 1
+        result = append (move result) values.(index)
+        index += 1
     }
     move result
 }
@@ -85,10 +85,10 @@ fun replace-at values List index Number value {
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (== cursor index) { result @= append (move result) value } else {
-            result @= append (move result) values.(cursor)
+        if (== cursor index) { result = append (move result) value } else {
+            result = append (move result) values.(cursor)
         }
-        cursor @= + cursor 1
+        cursor += 1
     }
     move result
 }
@@ -100,10 +100,10 @@ fun insert-at values List index Number value {
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (== cursor index) { result @= append (move result) value }
-        result @= append (move result) values.(cursor)
-        cursor @= + cursor 1
+        if (== cursor index) { result = append (move result) value }
+        result = append (move result) values.(cursor)
+        cursor += 1
     }
-    if (== index (length values)) { result @= append (move result) value }
+    if (== index (length values)) { result = append (move result) value }
     move result
 }

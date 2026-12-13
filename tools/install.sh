@@ -21,7 +21,7 @@ if [ ! -x "$package/bin/owl" ] ||
    [ ! -d "$package/lib/owl/llvm" ] ||
    [ ! -d "$package/lib/owl/stdlib" ] ||
    [ ! -f "$package/include/owl/value_abi.hpp" ] ||
-   [ ! -f "$package/share/owl/README.md" ]; then
+   [ ! -f "$package/share/owl/README.org" ]; then
     printf 'Run this installer from an extracted owl release.\n' >&2
     exit 1
 fi

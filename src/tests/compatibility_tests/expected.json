@@ -345,7 +345,7 @@
   "serialization-record": [
     {
       "exit": 0,
-      "stdout": "(record [(\"text key\" = (record [(0 = 42)])) (7 = (symbol \"two words\")) (scale = 0.3333333333333333) (special = [(/ 0 0) (/ 1 0) (/ -1 0)]) (z = [\"a\\\"b\" \"\\\\(\" \"\\n\" true '(+ 1 2) 'xs.0])])\ntrue\n",
+      "stdout": "(record [(\"text key\" : (record [(0 : 42)])) (7 : (symbol \"two words\")) (scale : 0.3333333333333333) (special : [(/ 0 0) (/ 1 0) (/ -1 0)]) (z : [\"a\\\"b\" \"\\\\(\" \"\\n\" true '(+ 1 2) 'xs.0])])\ntrue\n",
       "stderr": ""
     }
   ],
@@ -823,14 +823,14 @@
   "reader-ast-stdin": [
     {
       "exit": 0,
-      "stdout": "(do (:= value (List Number) ((. (. owl Core) list) 1 2.5 -3)) (:= item (record ((. (. owl Core) list) (= a \"a\\n\") (= b (quote (f x)))))) (fun sample arg (= default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (= default 42)) (echo (quote (. item b))))\n",
+      "stdout": "(do (:= value (List Number) ((. (. owl Core) list) 1 2.5 -3)) (:= item (record ((. (. owl Core) list) (: a \"a\\n\") (: b (quote (f x)))))) (fun sample arg (: default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (: default 42)) (echo (quote (. item b))))\n",
       "stderr": ""
     }
   ],
   "reader-ast-file": [
     {
       "exit": 0,
-      "stdout": "(do (:= value (List Number) ((. (. owl Core) list) 1 2.5 -3)) (:= item (record ((. (. owl Core) list) (= a \"a\\n\") (= b (quote (f x)))))) (fun sample arg (= default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (= default 42)) (echo (quote (. item b))))\n",
+      "stdout": "(do (:= value (List Number) ((. (. owl Core) list) 1 2.5 -3)) (:= item (record ((. (. owl Core) list) (: a \"a\\n\") (: b (quote (f x)))))) (fun sample arg (: default 1) (do (echo (interpolate \"value: \" (. item a))) (return (+ arg default))) Number) (sample ([] value 0) (: default 42)) (echo (quote (. item b))))\n",
       "stderr": ""
     }
   ],
@@ -935,27 +935,27 @@
   "format-layout": [
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = (+ 2 3)\n]\n\nfun render (value = 42) {\n    echo ((value)), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = (+ 2 3)\n]\n\nfun render (value = 42) {\n    echo ((value)), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     = 1\n    width = (+ 2 3)\n]\n\nfun render (value = 42) {\n    echo ((value)), echo (value = 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo ((value))) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (: a 1) (: width (+ 2 3))))) (fun render (: value 42) (do (echo ((value))) (echo (: value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (= a 1) (= width (+ 2 3))))) (fun render (= value 42) (do (echo ((value))) (echo (= value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (: a 1) (: width (+ 2 3))))) (fun render (: value 42) (do (echo ((value))) (echo (: value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
       "stderr": ""
     }
   ],
@@ -1033,7 +1033,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: cond expects condition = body\n<stdin>:1:1\n 1 | cond { + 1 2 }\n   | ^\nSource trace\n  at expanding cond (<stdin>:1:1)\n"
+      "stderr": "owl: cond expects condition : body\n<stdin>:1:1\n 1 | cond { + 1 2 }\n   | ^\nSource trace\n  at expanding cond (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-invalid-catch": [
@@ -1054,35 +1054,35 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: unknown named argument y for f\n<stdin>:2:8\n 1 | fun f x { x }\n 2 | f (y = 1)\n   |        ^\nSource trace\n  at type check (<stdin>:2:8)\n"
+      "stderr": "owl: unknown named argument y for f\n<stdin>:2:8\n 1 | fun f x { x }\n 2 | f (y : 1)\n   |        ^\nSource trace\n  at type check (<stdin>:2:8)\n"
     }
   ],
   "diagnostic-duplicate-named": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: duplicate argument x\n<stdin>:2:16\n 1 | fun f x { x }\n 2 | f (x = 1) (x = 2)\n   |                ^\nSource trace\n  at type check (<stdin>:2:16)\n"
+      "stderr": "owl: duplicate argument x\n<stdin>:2:16\n 1 | fun f x { x }\n 2 | f (x : 1) (x : 2)\n   |                ^\nSource trace\n  at type check (<stdin>:2:16)\n"
     }
   ],
   "diagnostic-duplicate-positional-named": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: duplicate argument x\n<stdin>:2:10\n 1 | fun f x { x }\n 2 | f 1 (x = 2)\n   |          ^\nSource trace\n  at type check (<stdin>:2:10)\n"
+      "stderr": "owl: duplicate argument x\n<stdin>:2:10\n 1 | fun f x { x }\n 2 | f 1 (x : 2)\n   |          ^\nSource trace\n  at type check (<stdin>:2:10)\n"
     }
   ],
   "diagnostic-missing-required": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: missing argument x for f\n<stdin>:2:1\n 1 | fun f x (y = 2) { x }\n 2 | f (y = 1)\n   | ^\nSource trace\n  at type check (<stdin>:2:1)\n"
+      "stderr": "owl: missing argument x for f\n<stdin>:2:1\n 1 | fun f x (y : 2) { x }\n 2 | f (y : 1)\n   | ^\nSource trace\n  at type check (<stdin>:2:1)\n"
     }
   ],
   "diagnostic-duplicate-parameter": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: duplicate parameter\n<stdin>:1:1\n 1 | fun f x (x = 1) { x }\n   | ^\n 2 | (f)\nSource trace\n  at definition (<stdin>:1:1)\n"
+      "stderr": "owl: duplicate parameter\n<stdin>:1:1\n 1 | fun f x (x : 1) { x }\n   | ^\n 2 | (f)\nSource trace\n  at definition (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-unique-copy": [
@@ -1131,7 +1131,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: undeclared field in class Empty: extra\n<stdin>:3:1\n 2 | empty-class := value-class (Empty)\n 3 | struct empty-class (record [extra = 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:3:1)\n"
+      "stderr": "owl: undeclared field in class Empty: extra\n<stdin>:3:1\n 2 | empty-class := value-class (Empty)\n 3 | struct empty-class (record [extra : 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:3:1)\n"
     }
   ],
   "diagnostic-runtime-assert": [
@@ -1871,7 +1871,7 @@
   "text-api": [
     {
       "exit": 0,
-      "stdout": "characters: [(char \"a\") (char \"\u00e9\") (char \"\u754c\") (char \"\ud83d\ude42\")]\ncharacters empty: []\nconcat: \"a\u00e9\u754c\"\nconcat empty: \"\"\njoin-text char: \"a\u00e9\"\njoin-with: \"1\u2192two\u21923\u2192false\"\njoin-with empty: \"\"\nrepeat: \"\u00e9\u00e9\u00e9\"\nrepeat zero: \"\"\nslice: \"\u00e9l\"\nslice to end: \"llo\"\nslice clamped: \"h\u00e9llo\"\nslice reversed: \"\"\nslice empty: \"\"\nsplit: [\"a\" \"b\" \"\" \"c\"]\nsplit ends: [\"\" \"a\" \"\"]\nsplit empty: [\"\"]\nsplit multibyte: [\"a\" \"b\" \"\" \"c\"]\nsplit longer separator: [\"abc\"]\nsplit whole: [\"\" \"\"]\nfind: 6\nfind empty needle: 0\nfind missing: nothing\nfind in empty: nothing\nfind last: 2\ncontains: [true false true]\nstarts-with: [true false true false]\nends-with: [true false true true]\ntrim: \"a b\"\ntrim sides: [\"a  \" \"  a\"]\ntrim blank: [\"\" \"\"]\ntrim keeps non-ascii space: \"\u00a0a\u00a0\"\ncase: [\"hello \u00c4\u00d6 123\" \"HELLO \u00e4\u00f6 Z\" \"\"]\nreplace: \"a+b+c\"\nreplace growing: \"bbbbbb\"\nreplace multibyte: \"ueber ueber\"\nreplace at ends: \"a\"\nreplace missing: \"abc\"\nlines: [\"a\" \"b\" \"\" \"c\"]\nlines final newline: [\"a\"]\nlines empty: [[] [\"\"] [\"\"]]\nsort: [\"\" \"B\" \"a\" \"a\" \"ab\" \"b\" \"\u00e9\"]\nless-than: [true false true false]\ndrop-last: [\"ab\" \"\"]\ntrim-line-ending: [\"ab\" \"\"]\nitems: 4\nitems empty: []\nrecord order: (record [(a = 2) (b = 1) (\u00e9 = 3)])\ninterpolate: \"x1c\u00e9\"\nsplit: split-text expects a nonempty separator\nreplace: replace-text expects a nonempty text to replace\n",
+      "stdout": "characters: [(char \"a\") (char \"\u00e9\") (char \"\u754c\") (char \"\ud83d\ude42\")]\ncharacters empty: []\nconcat: \"a\u00e9\u754c\"\nconcat empty: \"\"\njoin-text char: \"a\u00e9\"\njoin-with: \"1\u2192two\u21923\u2192false\"\njoin-with empty: \"\"\nrepeat: \"\u00e9\u00e9\u00e9\"\nrepeat zero: \"\"\nslice: \"\u00e9l\"\nslice to end: \"llo\"\nslice clamped: \"h\u00e9llo\"\nslice reversed: \"\"\nslice empty: \"\"\nsplit: [\"a\" \"b\" \"\" \"c\"]\nsplit ends: [\"\" \"a\" \"\"]\nsplit empty: [\"\"]\nsplit multibyte: [\"a\" \"b\" \"\" \"c\"]\nsplit longer separator: [\"abc\"]\nsplit whole: [\"\" \"\"]\nfind: 6\nfind empty needle: 0\nfind missing: nothing\nfind in empty: nothing\nfind last: 2\ncontains: [true false true]\nstarts-with: [true false true false]\nends-with: [true false true true]\ntrim: \"a b\"\ntrim sides: [\"a  \" \"  a\"]\ntrim blank: [\"\" \"\"]\ntrim keeps non-ascii space: \"\u00a0a\u00a0\"\ncase: [\"hello \u00c4\u00d6 123\" \"HELLO \u00e4\u00f6 Z\" \"\"]\nreplace: \"a+b+c\"\nreplace growing: \"bbbbbb\"\nreplace multibyte: \"ueber ueber\"\nreplace at ends: \"a\"\nreplace missing: \"abc\"\nlines: [\"a\" \"b\" \"\" \"c\"]\nlines final newline: [\"a\"]\nlines empty: [[] [\"\"] [\"\"]]\nsort: [\"\" \"B\" \"a\" \"a\" \"ab\" \"b\" \"\u00e9\"]\nless-than: [true false true false]\ndrop-last: [\"ab\" \"\"]\ntrim-line-ending: [\"ab\" \"\"]\nitems: 4\nitems empty: []\nrecord order: (record [(a : 2) (b : 1) (\u00e9 : 3)])\ninterpolate: \"x1c\u00e9\"\nsplit: split-text expects a nonempty separator\nreplace: replace-text expects a nonempty text to replace\n",
       "stderr": ""
     }
   ],
@@ -2092,7 +2092,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: expected Measurable, got (Record a Int)\n<stdin>:4:10\n 3 | fun m v Measurable -> Number { magnitude v }\n 4 | print (m (record [a = 1]))\n   |          ^\nSource trace\n  at type check (<stdin>:4:10)\n"
+      "stderr": "owl: expected Measurable, got (Record a Int)\n<stdin>:4:10\n 3 | fun m v Measurable -> Number { magnitude v }\n 4 | print (m (record [a : 1]))\n   |          ^\nSource trace\n  at type check (<stdin>:4:10)\n"
     }
   ],
   "typecheck-record-struct-dispatch": [
@@ -2126,7 +2126,7 @@
   "errors-catch-runtime": [
     {
       "exit": 1,
-      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:14:13\n 13 | echo (try { check-type \"text\" Number } catch error { error })\n 14 | fun inner { [].0 }\n    |             ^\n 15 | echo (\nStack trace (most recent call first)\n  at inner (<stdin>:14:13)\n  at Main (<stdin>:16:17)\n\n('runtime-error = \"list index 0 out of range (size 0)\")\n",
+      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:14:13\n 13 | echo (try { check-type \"text\" Number } catch error { error })\n 14 | fun inner { [].0 }\n    |             ^\n 15 | echo (\nStack trace (most recent call first)\n  at inner (<stdin>:14:13)\n  at Main (<stdin>:16:17)\n\n('runtime-error : \"list index 0 out of range (size 0)\")\n",
       "stderr": "owl: integer division by zero\n<stdin>:21:13\n 20 | echo (try { eval \"[].0\" } catch error { error })\n 21 | echo (try { number-floor-divide 1 0 } catch error { \"caught a fault\" })\n    |             ^\nStack trace (most recent call first)\n  at Main (<stdin>:21:13)\n"
     }
   ],
@@ -2196,7 +2196,7 @@
   "module-reach-eval": [
     {
       "exit": 0,
-      "stdout": "42\n('runtime-error = \"unknown module other; available modules: Main Numbers\")\n",
+      "stdout": "42\n('runtime-error : \"unknown module other; available modules: Main Numbers\")\n",
       "stderr": ""
     }
   ],

@@ -43,7 +43,7 @@ inline std::string_view head(const Node &node)
 
 inline bool pair_form(const Node &node)
 {
-    return node.type == Node::Type::List && node.lexeme == "=" && node.children.size() == 3;
+    return node.type == Node::Type::List && node.lexeme == ":" && node.children.size() == 3;
 }
 
 // A closure type identifies a specific function body available to the checker.

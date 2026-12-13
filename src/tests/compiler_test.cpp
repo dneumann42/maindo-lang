@@ -72,7 +72,7 @@ TEST_CASE("Shared aliases, unique moves, and weak expiry work in compiled code")
 owner := shared 1
 observer := weak owner
 alias := owner
-alias @= 7
+alias = 7
 assert (== (@ owner) 7)
 owner @@= nothing
 assert (not (== (lock observer) nothing))
@@ -81,7 +81,7 @@ assert (== (lock observer) nothing)
 first := unique 40
 second := move first
 assert (== first nothing)
-second @= (+ (@ second) 2)
+second = (+ (@ second) 2)
 @ second
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
@@ -91,8 +91,8 @@ second @= (+ (@ second) 2)
 TEST_CASE("Borrowed reference parameters mutate the caller's binding")
 {
     CHECK(owl::eval(Read(R"owl(
-struct Reader [index Number = 0]
-fun next reader (Ref Reader) { reader.index @= + reader.index 1 }
+struct Reader [index Number : 0]
+fun next reader (Ref Reader) { reader.index = + reader.index 1 }
 reader := Reader 40
 copy := reader
 alias (Ref Reader) := ref reader
@@ -113,7 +113,7 @@ fun escaped {
     CHECK_THROWS(owl::eval(Read(R"owl(
 value Number := 42
 alias := ref value
-alias @= "wrong"
+alias = "wrong"
 )owl")));
 }
 
@@ -130,7 +130,7 @@ assert (== (to-source &!Number) "&!Number")
 base Number := 40
 borrow &Number := & base
 assert (is borrow &Number)
-borrow @= 40
+borrow = 40
 held := lock observer
 unless held { fail "the owner is gone" }
 + (@ held) (@ cell)
@@ -156,7 +156,7 @@ TEST_CASE("The owl prelude provides lazy conditionals and logic")
     const auto source = R"owl(
 calls := shared 0
 fun counted calls value {
-    calls @= (+ (@ calls) 1)
+    calls = (+ (@ calls) 1)
     value
 }
 assert (== (if true 42 else (fail "else evaluated")) 42)
@@ -184,10 +184,10 @@ TEST_CASE("The owl cond command splices only the selected clause at runtime")
     const auto source = R"owl(
 fun choose value {
     picked := cond {
-        (== value 1) = { ^ 21 }
-        (== value 2) = nothing
-        (== value 3) = { fail "unexpected branch" }
-        true = 42
+        (== value 1) : { ^ 21 }
+        (== value 2) : nothing
+        (== value 3) : { fail "unexpected branch" }
+        true : 42
     }
     assert (not (== value 1))
     picked
@@ -197,14 +197,14 @@ assert (== (choose 2) nothing)
 assert (== (choose 4) 42)
 assert (== (cond {}) nothing)
 cond {
-    false = (fail "unexpected branch")
-    true = (+ 20 22)
-    (fail "unexpected condition") = 0
+    false : (fail "unexpected branch")
+    true : (+ 20 22)
+    (fail "unexpected condition") : 0
 }
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
     CHECK(owl::compile_ir(Read(source), false).find("md_eval") == std::string::npos);
-    CHECK_THROWS_WITH(owl::eval(Read("cond { + 1 2 }")), "cond expects condition = body");
+    CHECK_THROWS_WITH(owl::eval(Read("cond { + 1 2 }")), "cond expects condition : body");
 }
 
 TEST_CASE("owl raises preserve values and unwind to the nearest catch")
@@ -223,7 +223,7 @@ state := 0
 payload := shared 42
 try {
     try {
-        state @= 1
+        state = 1
         descend 40 payload
         fail "continued after raise"
     } catch error {
@@ -290,13 +290,13 @@ TEST_CASE("For consumes any iterator up to the first nothing")
 {
     const auto source = R"owl(
 seen := shared []
-save := lambda value { seen @= (append (@ seen) value) }
+save := lambda value { seen = (append (@ seen) value) }
 for value (items [false 0]) { save value }
 for value (range 2 5) { save value }
 for value (items []) { fail "called for empty iterator" }
 calls := shared 0
 custom := lambda {
-    calls @= (+ (@ calls) 1)
+    calls = (+ (@ calls) 1)
     if (== (@ calls) 1) "last" else nothing
 }
 assert (== (for value custom { save value }) nothing)
@@ -325,18 +325,18 @@ assert (== (first-match) 2)
 TEST_CASE("Pair lists stay lists, record builds records, and classes list their fields")
 {
     const auto source = R"owl(
-pairs := [x = 1, y = 2]
+pairs := [x : 1, y : 2]
 assert (is pairs List)
 assert (== (length pairs) 2)
-assert (is (list (x = 1) (y = 2)) List)
-point := record [x = 1, y = 2]
+assert (is (list (x : 1) (y : 2)) List)
+point := record [x : 1, y : 2]
 assert (is point Record)
 assert (== point.y 2)
 assert (== (record pairs) point)
 
 class Point [x Number, y Number]
 assert (is point Point)
-assert (not (is (record [x = 1]) Point))
+assert (not (is (record [x : 1]) Point))
 
 generic area Self -> Number
 struct Square x Number side Number
@@ -352,7 +352,7 @@ fun make-adder n { lambda value { + value n } }
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
     CHECK(owl::eval(Read("fun char text { 7 }, char \"a\"")) == Object{Number{7}});
-    CHECK_THROWS_WITH(owl::eval(Read("class Bad [x Int = 0]")),
+    CHECK_THROWS_WITH(owl::eval(Read("class Bad [x Int : 0]")),
                       doctest::Contains("a class field takes no default"));
     CHECK_THROWS_WITH(owl::eval(Read("class Bad [x]")), doctest::Contains("class field x requires a type"));
     CHECK_THROWS_WITH(owl::eval(Read("class Bad Self.x Int")), doctest::Contains("class Name [field Type]"));
@@ -362,11 +362,11 @@ TEST_CASE("Printed record source evaluates to the original value")
 {
     const auto value = owl::eval(Read(R"owl(
 record [
-    z = ["a\"b" "\\(" "\n" true '(+ 1 2) 'xs.0]
-    "text key" = (record [42])
-    7 = (symbol "two words")
-    scale = (/ 1 3)
-    special = [(/ 0 0) (/ 1 0) (/ -1 0)]
+    z : ["a\"b" "\\(" "\n" true '(+ 1 2) 'xs.0]
+    "text key" : (record [42])
+    7 : (symbol "two words")
+    scale : (/ 1 3)
+    special : [(/ 0 0) (/ 1 0) (/ -1 0)]
 ]
 )owl"));
     const auto source = owl::display(value);
@@ -403,25 +403,25 @@ stream-read alias
 TEST_CASE("Functions bind named arguments and evaluate omitted defaults")
 {
     const auto source = R"owl(
-fun vec3 x (y = 69) (z = 20) {
-    record [x = x, y = y, z = z]
+fun vec3 x (y : 69) (z : 20) {
+    record [x : x, y : y, z : z]
 }
-point := vec3 10 (z = 20) (y = 3)
+point := vec3 10 (z : 20) (y : 3)
 assert (== point.x 10)
 assert (== point.y 3)
 assert (== point.z 20)
-default-point := vec3 (x = 10)
+default-point := vec3 (x : 10)
 assert (== default-point.y 69)
 assert (== default-point.z 20)
 assert (== (vec3 10 3 20) point)
-assert (== (eval '(vec3 10 (z = 20) (y = 3))) point)
+assert (== (eval '(vec3 10 (z : 20) (y : 3))) point)
 alias := vec3
-assert (== (alias (z = 20) (y = 3) (x = 10)) point)
+assert (== (alias (z : 20) (y : 3) (x : 10)) point)
 
-fun flags first (second = first) { list first second }
+fun flags first (second : first) { list first second }
 assert (== (flags (== 2 2)) [true true])
-assert (== (flags true (second = false)) [true false])
-assert (== (to-source '(flags true (second = false))) "'(flags true (second = false))")
+assert (== (flags true (second : false)) [true false])
+assert (== (to-source '(flags true (second : false))) "'(flags true (second : false))")
 42
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
@@ -432,20 +432,20 @@ TEST_CASE("Struct declarations accept field lists and inline default values")
     const auto source = R"owl(
 struct Reader [
     source String
-    index Number = 0
+    index Number : 0
     parts (List String)
 ]
 struct InlineReader \
     source String \
-    (index Number = 0)
+    (index Number : 0)
 
-reader := Reader "source" (parts = ["part"])
+reader := Reader "source" (parts : ["part"])
 assert (== reader.source "source")
 assert (== reader.index 0)
 assert (== reader.parts ["part"])
 assert (== (Reader "source" 3 ["part"]).index 3)
 assert (== (InlineReader "source").index 0)
-(InlineReader "source" (index = 42)).index
+(InlineReader "source" (index : 42)).index
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
 }
@@ -535,7 +535,7 @@ TEST_CASE("struct from a class and record requires every declared field")
     const auto source = R"owl(
 struct Point x Int y Int
 p := Point 1 2
-struct (class-of p) (record [x = 1])
+struct (class-of p) (record [x : 1])
 )owl";
     CHECK_THROWS_WITH(owl::eval(std::string_view(source)), "missing field: y");
 }
@@ -579,27 +579,27 @@ assert (== (** (OperatorValue 2) 3).amount 8)
 TEST_CASE("Field assignment updates records through their bindings")
 {
     const auto source = R"owl(
-settings := record [nested = (record [amount = 1])]
+settings := record [nested : (record [amount : 1])]
 original := settings
-settings.nested.amount @= 100
-settings.enabled @= true
+settings.nested.amount = 100
+settings.enabled = true
 assert (== original.nested.amount 1)
 assert (== settings.nested.amount 100)
 assert settings.enabled
 
-typed (Record Symbol Number) := record [count = 1]
-typed.count @= 2
+typed (Record Symbol Number) := record [count : 1]
+typed.count = 2
 struct Counter count Number
 counter := Counter 1
-counter.count @= typed.count
+counter.count = typed.count
 + settings.nested.amount counter.count
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{102}});
     CHECK_THROWS_WITH(owl::eval(std::string_view(
-        "a (Record Symbol Number) := record [b = 1]\na.b @= \"text\"")),
+        "a (Record Symbol Number) := record [b : 1]\na.b = \"text\"")),
         "expected Number, got String");
     CHECK_THROWS_WITH(owl::eval(std::string_view(
-        "a := record []\na.b.c @= 1")), "record key not found: b");
+        "a := record []\na.b.c = 1")), "record key not found: b");
 }
 
 TEST_CASE("Tostring dispatches through nested collections and struct defaults")
@@ -608,21 +608,21 @@ TEST_CASE("Tostring dispatches through nested collections and struct defaults")
 struct Sample value Int
 struct Empty []
 assert (== (tostring (Empty)) "(Empty)")
-assert (== (tostring (Sample 42)) "(Sample (value = 42))")
+assert (== (tostring (Sample 42)) "(Sample (value : 42))")
 assert (is (Sample 42) ToString)
 assert (is [false 42 "text"] (List ToString))
 assert (is (List Number) ToString)
 assert (is (Record Symbol Number) ToString)
 assert (== (tostring [false 42 "text"]) "[false 42 \"text\"]")
-assert (== (tostring (record [value = [false 42]])) "(record [(value = [false 42])])")
-assert (== (tostring (record [z = (char "a"), a = "text"])) "(record [(a = \"text\") (z = (char \"a\"))])")
+assert (== (tostring (record [value : [false 42]])) "(record [(value : [false 42])])")
+assert (== (tostring (record [z : (char "a"), a : "text"])) "(record [(a : \"text\") (z : (char \"a\"))])")
 assert (== (tostring (shared 42)) "<shared reference>")
 assert (== (tostring (unique 42)) "<unique reference>")
 assert (== (tostring [[(unique 42)]]) "[[<unique reference>]]")
 
 method tostring self Sample { "custom" }
 assert (== (tostring [(Sample 42)]) "[custom]")
-assert (== "value: \((record [sample = (Sample 42)]))" "value: (record [(sample = custom)])")
+assert (== "value: \((record [sample : (Sample 42)]))" "value: (record [(sample : custom)])")
 42
 )owl";
     CHECK(owl::eval(std::string_view(source)) == Object{Number{42}});
@@ -632,18 +632,18 @@ TEST_CASE("Named values run in call order and defaults run only when omitted")
 {
     const auto source = R"owl(
 fun mark log value {
-    log @= (append (@ log) value)
+    log = (append (@ log) value)
     value
 }
 fun make log offset {
-    lambda first (second = mark log (+ first offset)) (third = fail "third was supplied") {
+    lambda first (second : mark log (+ first offset)) (third : fail "third was supplied") {
         list first second third
     }
 }
 log := shared []
 call := make log 10
-assert (== (call (mark log 1) (third = mark log 3)) [1 11 3])
-assert (== (call 0 (third = mark log 4) (second = mark log 5)) [0 5 4])
+assert (== (call (mark log 1) (third : mark log 3)) [1 11 3])
+assert (== (call 0 (third : mark log 4) (second : mark log 5)) [0 5 4])
 assert (== (@ log) [1 3 11 4 5])
 42
 )owl";
@@ -652,22 +652,22 @@ assert (== (@ log) [1 3 11 4 5])
 
 TEST_CASE("Functions report invalid named arguments")
 {
-    CHECK_THROWS_WITH(owl::eval(Read("fun f x { x }\nf (y = 1)")), "unknown named argument y for f");
-    CHECK_THROWS_WITH(owl::eval(Read("fun f x { x }\nf (x = 1) (x = 2)")), "duplicate argument x");
-    CHECK_THROWS_WITH(owl::eval(Read("fun f x { x }\nf 1 (x = 2)")), "duplicate argument x");
-    CHECK_THROWS_WITH(owl::eval(Read("fun f x (y = 2) { x }\nf (y = 1)")), "missing argument x for f");
-    CHECK_THROWS_WITH(owl::eval(Read("fun f x (x = 1) { x }\n(f)")), "duplicate parameter");
-    CHECK(owl::eval(Read("fun f x { x }\nf (1 = 2)")) ==
+    CHECK_THROWS_WITH(owl::eval(Read("fun f x { x }\nf (y : 1)")), "unknown named argument y for f");
+    CHECK_THROWS_WITH(owl::eval(Read("fun f x { x }\nf (x : 1) (x : 2)")), "duplicate argument x");
+    CHECK_THROWS_WITH(owl::eval(Read("fun f x { x }\nf 1 (x : 2)")), "duplicate argument x");
+    CHECK_THROWS_WITH(owl::eval(Read("fun f x (y : 2) { x }\nf (y : 1)")), "missing argument x for f");
+    CHECK_THROWS_WITH(owl::eval(Read("fun f x (x : 1) { x }\n(f)")), "duplicate parameter");
+    CHECK(owl::eval(Read("fun f x { x }\nf (1 : 2)")) ==
           owl::eval(Read("pair 1 2")));
 }
 
 TEST_CASE("Generated IR binds named arguments for direct and indirect calls")
 {
     const auto program = Read(R"owl(
-fun pair first (second = first) { list first second }
+fun pair first (second : first) { list first second }
 alias := pair
-pair 20 (second = 22)
-alias (second = 22) (first = 20)
+pair 20 (second : 22)
+alias (second : 22) (first : 20)
 )owl");
     const auto ir = owl::compile_ir(program, false);
     CHECK(ir == owl::compile_ir(program, false));
@@ -696,7 +696,7 @@ TEST_CASE("Generated IR guards default expressions with an argument presence che
 {
     const auto ir = owl::compile_ir(Read(R"owl(
 fun make-default { 42 }
-fun optional (value = (make-default)) { value }
+fun optional (value : (make-default)) { value }
 (optional)
 )owl"), false);
     const auto begin = ir.find("define ptr @\"owl.fun.optional\"");
@@ -745,7 +745,7 @@ TEST_CASE("Local reference storage is preserved when a reference can escape")
     CHECK(owl::eval(Read(R"owl(
 fun local-write value {
     private := &+ value
-    private @= + (@ private) 1
+    private = + (@ private) 1
     @ private
 }
 fun escaped value {
@@ -754,7 +754,7 @@ fun escaped value {
 }
 fun exposed {
     reference := &+ 0
-    eval "reference @= 42"
+    eval "reference = 42"
     @ reference
 }
 assert (== (local-write 41) 42)
@@ -784,10 +784,10 @@ TEST_CASE("Symbolic reference operations preserve ownership semantics")
     CHECK(owl::eval(Read(R"owl(
 owner := shared 1
 alias := owner
-alias @= 20
+alias = 20
 assert (== (@ owner) 20)
 cell := unique 21
-cell @= (+ (@ cell) 1)
+cell = (+ (@ cell) 1)
 + (@ owner) (@ cell)
 )owl")) == Object{Number{42}});
 }
@@ -802,12 +802,12 @@ x := 1
     assert (== x 41)
 }
 assert (== x 1)
-fun hello r &Int { r @= 32 }
+fun hello r &Int { r = 32 }
 hello (ref x)
 assert (== x 32)
 owner := shared 1
-holder := record [nested = (record [cell = owner])]
-holder.nested.cell @= 2
+holder := record [nested : (record [cell : owner])]
+holder.nested.cell = 2
 assert (== (@ owner) 2)
 holder.nested.cell @@= shared 42
 assert (== (@ owner) 2)
@@ -815,23 +815,23 @@ assert (== (@ owner) 2)
 )owl")) == Object{Number{42}});
 
     CHECK_THROWS(owl::eval(Read("x := 1\nx := 2")));
-    CHECK_THROWS(owl::eval(Read("missing @= 2")));
-    CHECK_THROWS(owl::eval(Read("x := 1\n@= x 2")));
-    CHECK_THROWS(owl::eval(Read("x := shared 1\nx @= \"wrong\"")));
+    CHECK_THROWS(owl::eval(Read("missing = 2")));
+    CHECK_THROWS(owl::eval(Read("x := 1\n= x 2")));
+    CHECK_THROWS(owl::eval(Read("x := shared 1\nx = \"wrong\"")));
     CHECK_THROWS(owl::eval(Read("x := shared 1\nx @@= 2")));
 }
 
 TEST_CASE("Type guards constrain writes and writable borrows")
 {
     CHECK(owl::eval(Read(R"owl(
-fun hello r &Int { r @= 32 }
+fun hello r &Int { r = 32 }
 x (| Int String) := 0
 when (is x Int) { hello (ref x) }
 x
 )owl")) == Object{Number{32}});
 
     CHECK(owl::eval(Read(R"owl(
-fun update r &Int { r @= 42 }
+fun update r &Int { r = 42 }
 fun run x (| Int String) {
     if (is x Int) { update (& x), x } else { x }
 }
@@ -841,17 +841,17 @@ run 0
 
     CHECK(owl::eval(Read(R"owl(
 x (| Int String) := 0
-when (is x Int) { x @= 1, assert (== x 1) }
-x @= "text"
+when (is x Int) { x = 1, assert (== x 1) }
+x = "text"
 == x "text"
 )owl")) == Object{Boolean{true}});
 
-    const std::string setup = "fun hello r &Int { r @= 32 }\nx (| Int String) := 0\n";
-    CHECK_THROWS_WITH(owl::eval(Read(setup + "when (is x Int) { x @= \"text\" }")), "expected Int, got String");
+    const std::string setup = "fun hello r &Int { r = 32 }\nx (| Int String) := 0\n";
+    CHECK_THROWS_WITH(owl::eval(Read(setup + "when (is x Int) { x = \"text\" }")), "expected Int, got String");
     CHECK_THROWS_WITH(owl::eval(Read(setup + "hello (ref x)")), "expected &Int, got &(| Int String)");
     CHECK_THROWS_WITH(owl::eval(Read(setup + "alias := ref x\nwhen (is x Int) { hello (ref x) }")),
                       "expected &Int, got &(| Int String)");
-    CHECK_THROWS_WITH(owl::eval(Read(setup + "alias := if (is x Int) { ref x } else { nothing }\nx @= \"text\"")),
+    CHECK_THROWS_WITH(owl::eval(Read(setup + "alias := if (is x Int) { ref x } else { nothing }\nx = \"text\"")),
                       "expected Int, got String");
 }
 
@@ -859,7 +859,7 @@ TEST_CASE("Into-list evaluates its iterator expression once and consumes the rem
 {
     const auto source = R"owl(
 fun counted calls {
-    calls @= (+ (@ calls) 1)
+    calls = (+ (@ calls) 1)
     items [false 0 ""]
 }
 calls := shared 0
@@ -987,7 +987,7 @@ assert (== (callback) 42)
 
 owner := shared 0
 alias := check-type (eval "owner") &+Number
-alias @= 42
+alias = 42
 assert (== (@ owner) 42)
 unique-owner := check-type (eval "unique 42") &^Number
 assert (== (@ unique-owner) 42)
@@ -1108,7 +1108,7 @@ assert (== (first) 10)
 assert (== (second) 32)
 
 fun in-env scope {
-    eval "total @= + total 1" scope
+    eval "total = + total 1" scope
 }
 left := (make-environment)
 right := (make-environment)
@@ -1188,8 +1188,8 @@ TEST_CASE("A # term reads as a lambda that ends at its block")
     same("f #x { x }", "f (lambda x { x })");
     same("f #{ 1 } 2", "f (lambda { 1 }) 2");
     same("f # x y { + x y }", "f (lambda x y { + x y })");
-    same("f #ctx Number (n = 1) rest... -> Number { n } (k = 2)",
-         "f (lambda ctx Number (n = 1) rest... -> Number { n }) (k = 2)");
+    same("f #ctx Number (n : 1) rest... -> Number { n } (k : 2)",
+         "f (lambda ctx Number (n : 1) rest... -> Number { n }) (k : 2)");
     same("f #x \\\n y { x }", "f (lambda x y { x })");
     same("f #x {\n    x\n} after", "f (lambda x { x }) after");
     same("items := [#{ 1 } #x { x }]", "items := [(lambda { 1 }) (lambda x { x })]");
@@ -1204,7 +1204,7 @@ TEST_CASE("A # term reads as a lambda that ends at its block")
 
     const auto source = R"owl(
 fun apply f value { f value }
-add := #a (b = 2) { + a b }
+add := #a (b : 2) { + a b }
 total := apply #n Number -> Number {
     + n 1
 } 40

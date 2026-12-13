@@ -8,40 +8,40 @@ use owl.Layout
 use owl.Layout import [column row box pt grow center end]
 
 tree := column {
-    id = "window"
-    padding = (pt 0.5)
-    gap = 8
+    id : "window"
+    padding : (pt 0.5)
+    gap : 8
 
     row {
-        id = "toolbar"
-        width = (grow)
-        height = (pt 2)
-        gap = 8
-        align = center
+        id : "toolbar"
+        width : (grow)
+        height : (pt 2)
+        gap : 8
+        align : center
 
         box {
-            id = "menu"
-            width = 48
-            height = 24
+            id : "menu"
+            width : 48
+            height : 24
         }
         box {
-            id = "title"
-            width = 96
-            height = 24
-            justify-self = center
+            id : "title"
+            width : 96
+            height : 24
+            justify-self : center
         }
         box {
-            id = "settings"
-            width = 64
-            height = 24
-            justify-self = end
+            id : "settings"
+            width : 64
+            height : 24
+            justify-self : end
         }
     }
 
     box {
-        id = "body"
-        width = (grow)
-        height = (grow)
+        id : "body"
+        width : (grow)
+        height : (grow)
     }
 }
 

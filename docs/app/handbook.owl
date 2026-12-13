@@ -4,25 +4,25 @@ use owl.Html
 
 fun chapter id String title String content {
     record [
-        id      = id
-        title   = title
-        content = content
+        id      : id
+        title   : title
+        content : content
     ]
 }
 
-fun subheading id String title String { Html.tag "h3" { id = id, title } }
+fun subheading id String title String { Html.tag "h3" { id : id, title } }
 
-fun snippet language String source String (options = nothing) {
+fun snippet language String source String (options : nothing) {
     Html.tag "pre" {
-        tabindex = 0
+        tabindex : 0
         Html.tag "code" {
-            class        = join-text "language-" language
-            data-example = options
+            class        : join-text "language-" language
+            data-example : options
             source
         }
     }
 }
 
-fun example source String (options String = "{}") {
+fun example source String (options String : "{}") {
     snippet "owl" source options
 }

@@ -21,8 +21,8 @@ widget repl-screen model ReplScreen -> Widget {
         handle-event model.commands delivery
     }
     column {
-        width   = (grow)
-        padding = Edges (px 0) (px model.inset) (px 0) (px model.inset)
+        width   : (grow)
+        padding : Edges (px 0) (px model.inset) (px 0) (px model.inset)
         when model.header {
             repl-menu-bar model.input-width model.staged \
                 (if model.modules-only "History" else "Modules") \
@@ -36,7 +36,7 @@ widget repl-screen model ReplScreen -> Widget {
 
 widget workspace-panes model ReplScreen -> Widget {
     row {
-        gap = 1
+        gap : 1
         when (and (not model.modules-only) (> model.rows 0)) {
             history-pane model
         }
@@ -46,12 +46,12 @@ widget workspace-panes model ReplScreen -> Widget {
 
 widget history-pane model ReplScreen -> Widget {
     row {
-        id = "result-view"
+        id : "result-view"
         on wheel-event model.wheel
         cond {
-            (not (== model.inspection nothing)) = inspected-card model
-            (> (length model.cards) 0) = result-cards model
-            true = empty-history model.width model.rows
+            (not (== model.inspection nothing)) : inspected-card model
+            (> (length model.cards) 0) : result-cards model
+            true : empty-history model.width model.rows
         }
         when (> model.input-width 1) { history-scrollbar model }
     }
@@ -60,8 +60,8 @@ widget history-pane model ReplScreen -> Widget {
 widget empty-history width Number rows Number -> Widget {
     edge := card-inset width
     body := column {
-        width  = - width (* 2 edge)
-        height = - rows (* 2 edge)
+        width  : - width (* 2 edge)
+        height : - rows (* 2 edge)
         caption "Run an expression to start your history"
     }
     if (> edge 0) (repl-panel width rows false body) else body
@@ -69,10 +69,10 @@ widget empty-history width Number rows Number -> Widget {
 
 widget history-scrollbar model ReplScreen -> Widget {
     column {
-        width = 1
+        width : 1
         when (not (== model.inspection nothing)) {
             edge := panel-edge model.width model.rows
-            box { height = - model.rows (+ model.scroll-rows edge) }
+            box { height : - model.rows (+ model.scroll-rows edge) }
         }
         scrollbar "result-scrollbar" model.offset model.count model.scroll-rows
     }

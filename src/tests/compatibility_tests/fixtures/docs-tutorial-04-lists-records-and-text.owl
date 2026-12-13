@@ -5,8 +5,8 @@ assert (== (length more) 3)
 assert (== more.0 20), assert (== more.2 22)
 
 person := record [
-    name = "Ada"
-    age  = 42
+    name : "Ada"
+    age  : 42
 ]
 key    := symbol "age"
 assert (== person.name "Ada")

@@ -15,7 +15,7 @@ echo "1. Forms, values, and bindings"
 
 ; Newlines and commas separate forms. Parentheses delimit calls, including
 ; zero-argument calls. A block evaluates to its final expression.
-amount := 40, amount @= + amount 2
+amount := 40, amount += 2
 assert (== amount 42)
 assert (== { local := 40, + local 2 } 42)
 assert (== (do 40 41 42) 42)
@@ -28,7 +28,7 @@ assert (is nothing Nothing)
 assert (is (char "é") Char)
 assert (is "é" String)
 assert (is (symbol "amount") Symbol)
-entry := ('amount = 42)
+entry := ('amount : 42)
 assert (is entry Tuple)
 assert (== entry.1 42)
 assert (== "Answer: \(+ 40 2)\n" "Answer: 42\n")
@@ -51,12 +51,12 @@ assert (== (length values) 3)
 index := 1
 assert (== values.(+ index 1) 22)
 
-sample := record [label = "owl", data = (record [amount = 40])]
+sample := record [label : "owl", data : (record [amount : 40])]
 key := symbol "amount"
 sample.data.amount += 2
 assert (== sample.data.(key) 42)
 assert (== (eval (to-source sample)) sample)
-labels (Record String String) := record ["language" = "owl"]
+labels (Record String String) := record ["language" : "owl"]
 assert (== labels.("language") "owl")
 
 ; String operations include Unicode character iteration and source serialization.
@@ -78,9 +78,9 @@ unless (== counter 42) { fail "unexpected counter" }
 assert (== (if false "first" else if true "second" else "third") "second")
 assert (== (if false "skipped") nothing)
 category := cond {
-    (< counter 0) = "negative"
-    (== counter 42) = "answer"
-    true = "other"
+    (< counter 0) : "negative"
+    (== counter 42) : "answer"
+    true : "other"
 }
 assert (== category "answer")
 assert (== (and false (fail "unreachable")) false)
@@ -90,7 +90,7 @@ counter /= 2
 assert (== counter 20)
 
 ; raise accepts an arbitrary value. fail produces a runtime error with details.
-caught := try { raise ('invalid = 42) } catch error { error }
+caught := try { raise ('invalid : 42) } catch error { error }
 assert (is caught Tuple)
 assert (== (check-type caught Tuple).1 42)
 message := try { fail "missing input" } catch error { error }
@@ -107,12 +107,12 @@ fun typed-factorial n Int -> Int {
 assert (== (typed-factorial 5) 120)
 
 ; Defaults can reference earlier parameters. Named arguments can be reordered.
-fun price base Number (fee = 2) (total = (+ base fee)) {
+fun price base Number (fee : 2) (total : (+ base fee)) {
     when (< base 0) { return nothing }
     total
 }
 assert (== (price 40) 42)
-assert (== (price (fee = 3) (base = 39)) 42)
+assert (== (price (fee : 3) (base : 39)) 42)
 assert (== (price -1) nothing)
 
 fun sum values... Int -> Int {
@@ -161,8 +161,8 @@ class HasAmount [amount Number]
 class HasLabel [label String]
 class LabeledAmount (& HasLabel HasAmount)
 
-reading := Reading "sensor" (amount = 40)
-raw := record [label = "sensor", amount = 42]
+reading := Reading "sensor" (amount : 40)
+raw := record [label : "sensor", amount : 42]
 assert (is reading Reading)
 assert (is raw LabeledAmount)
 assert (is Reading HasAmount)
@@ -197,13 +197,13 @@ assert (== (into-list next) [1 2 3])
 assert (== (into-list next) [])
 assert (== (into-list (items [false 0 ""])) [false 0 ""])
 collected := []
-for value (range 40 43) { collected @= append collected value }
+for value (range 40 43) { collected = append collected value }
 assert (== collected [40 41 42])
 fun one-shot value {
     pending := shared true
     #{
         unless (@ pending) { ^ nothing }
-        pending @= false
+        pending = false
         value
     }
 }
@@ -214,14 +214,14 @@ echo "8. Borrowed, shared, weak, and unique references"
 
 number-cell Number := 40
 borrow := & number-cell
-borrow @= 41
-number-cell @= 42
+borrow = 41
+number-cell = 42
 assert (== (@ borrow) 42)
 
 owner := &+ 40
 alias := owner
 observer &!Number := &! owner
-alias @= 42
+alias = 42
 assert (== (@ owner) 42)
 owner @@= nothing
 held := lock observer
@@ -250,7 +250,7 @@ command doubled-once expression {
 }
 
 define-here answer 40
-when-not false { answer @= add-forms answer 2 }
+when-not false { answer = add-forms answer 2 }
 assert (== answer 42)
 assert (== (replace-head (- 40 2)) 42)
 visits := 0
@@ -276,7 +276,7 @@ assert (== (eval (list '+ base 2)) 42)
 environment := (make-environment)
 environment-define environment "base" 41
 assert (== (eval "+ base 1" environment) 42)
-eval "base @= + base 1" environment
+eval "base += 1" environment
 assert (== (eval "base" environment) 42)
 assert (== base 40)
 fun local-eval base Number { eval "+ base 2" }
@@ -330,10 +330,10 @@ when (and (> (length arguments) 0) (== arguments.0 "--stdin")) {
 ; File streams accept "r", "w", or "a". Use the system null device on Linux.
 file-output := open-file-stream "/dev/null" "w"
 file-output.write "discarded\n"
-file-output @= nothing
+file-output = nothing
 file-input := open-file-stream "/dev/null" "r"
 assert (== (stream-read file-input) nothing)
-file-input @= nothing
+file-input = nothing
 
 parser := command-line {
     flag "verbose" ["--verbose" "-v"] "Print progress"

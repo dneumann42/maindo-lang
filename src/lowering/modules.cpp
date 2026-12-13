@@ -104,8 +104,8 @@ const Entry *Lowering::own(const Space &space, std::string_view name) const
 const Entry *Lowering::resolve(const Scope &scope, std::string_view name) const
 {
     const auto *entry = find_entry(scope, name);
-    // Base declares = only for its postfix spelling; the compiler implements it.
-    if (entry && base && entry == own(*base, "=")) return nullptr;
+    // Base declares : only for its postfix spelling; the compiler implements it.
+    if (entry && base && entry == own(*base, ":")) return nullptr;
     // A command runs before its program, so a program's module values do not
     // exist yet; in a command, those names are ordinary locals.
     if (entry && compile_time && entry->is_value() && !builtin_library(entry->space->source->library))

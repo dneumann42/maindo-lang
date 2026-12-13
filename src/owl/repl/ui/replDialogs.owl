@@ -4,11 +4,11 @@ use owl.LayoutResolve import [larger]
 widget session-screen screen Widget mode String path &+String editor EditorState \
     dismiss (-> Object) load-file (-> Object) reset (-> Object) -> Widget {
     cond {
-        (== mode "load") = dialog screen "load-session" 48 7 dismiss \
+        (== mode "load") : dialog screen "load-session" 48 7 dismiss \
             #columns rows { load-session-dialog columns path editor dismiss load-file }
-        (== mode "reset") = dialog screen "reset-session" 50 7 dismiss \
+        (== mode "reset") : dialog screen "reset-session" 50 7 dismiss \
             #columns rows { reset-session-dialog dismiss reset }
-        true = screen
+        true : screen
     }
 }
 
@@ -23,7 +23,7 @@ widget load-session-dialog columns Number path &+String editor EditorState \
     column {
         label "Load file into the REPL"
         caption "Path relative to the evaluator’s project"
-        text-field "session-path" path (larger 1 (- columns 2)) (state = editor)
+        text-field "session-path" path (larger 1 (- columns 2)) (state : editor)
         row {
             button "load-file" "Load" #delivery { (load-file) }
             button "cancel" "Cancel" #delivery { (dismiss) }

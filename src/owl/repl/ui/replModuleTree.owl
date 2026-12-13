@@ -8,9 +8,9 @@ struct ModuleExpansion [name String, exports (| (List (List String)) String)]
 ; disclosure marker, so the GUI draws the indicator instead, and its indent
 ; in layout cells.
 struct ModuleRow [
-    text String role WidgetRole (module String = "") item String = ""
-    (indent Number = 0) (expanded (| Boolean Nothing) = nothing)
-    (label String = "")
+    text String role WidgetRole (module String : "") item String : ""
+    (indent Number : 0) (expanded (| Boolean Nothing) : nothing)
+    (label String : "")
 ]
 class ModuleLine [text String, width Number]
 
@@ -18,7 +18,7 @@ fun module-lines text String width Number -> (List ModuleLine) {
     soft (List ModuleLine) := $terminal-lines text width
     lines (List ModuleLine) := []
     for line (items soft) {
-        if (<= line.width width) { lines @= append (move lines) line } else {
+        if (<= line.width width) { lines = append (move lines) line } else {
             parts := []
             cells := 0
             for character (items (characters line.text)) {
@@ -26,21 +26,21 @@ fun module-lines text String width Number -> (List ModuleLine) {
                     (concat-text [character]) nothing
                 span := glyph.0.width
                 when (and (> cells 0) (> (+ cells span) width)) {
-                    lines @= append (move lines) (
+                    lines = append (move lines) (
                         record [
-                            text  = (concat-text parts)
-                            width = cells
+                            text  : (concat-text parts)
+                            width : cells
                         ]
                     )
-                    parts @= [], cells @= 0
+                    parts = [], cells = 0
                 }
-                parts @= append (move parts) character
+                parts = append (move parts) character
                 cells += span
             }
-            lines @= append (move lines) (
+            lines = append (move lines) (
                 record [
-                    text  = (concat-text parts)
-                    width = cells
+                    text  : (concat-text parts)
+                    width : cells
                 ]
             )
         }
@@ -77,14 +77,14 @@ fun module-tree names (List String) expanded (List ModuleExpansion) selected \
                 when (is all List) {
                     for entry (items all) {
                         when (matches entry.0 query) {
-                            hits @= append (move hits) entry
+                            hits = append (move hits) entry
                         }
                     }
                 }
                 cond {
-                    (> (length hits) 0)  = { details @= hits }
-                    (matches name query) = { nothing }
-                    true                 = { shown @= false }
+                    (> (length hits) 0)  : { details = hits }
+                    (matches name query) : { nothing }
+                    true                 : { shown = false }
                 }
             }
             when shown {
@@ -97,29 +97,29 @@ fun module-tree names (List String) expanded (List ModuleExpansion) selected \
                 mark := if (> changes 0) (interpolate " ●" changes) else ""
                 label := interpolate name mark
                 if (== details nothing) {
-                    tree @= append (move tree) (
+                    tree = append (move tree) (
                         ModuleRow (interpolate "▸ " label) role name "" 0
                             false label
                     )
                 } else {
-                    tree @= append (move tree) (
+                    tree = append (move tree) (
                         ModuleRow (interpolate "▾ " label) role name "" 0
                             true label
                     )
                     entry-width := larger 1 (- width 2)
                     if (is details String) {
-                        tree @= append (move tree) (
+                        tree = append (move tree) (
                             ModuleRow "Cannot inspect module" heading-role
                                 "" "" 1
                         )
                         for line (items (module-lines details entry-width)) {
-                            tree @= append (move tree) (
+                            tree = append (move tree) (
                                 ModuleRow line.text muted-role "" "" 1
                             )
                         }
                     } else {
                         when (== (length details) 0) {
-                            tree @= append (move tree) (
+                            tree = append (move tree) (
                                 ModuleRow "No exports" muted-role "" "" 1
                             )
                         }
@@ -133,7 +133,7 @@ fun module-tree names (List String) expanded (List ModuleExpansion) selected \
                             for line (items (
                                 module-lines label-text entry-width
                             )) {
-                                tree @= append (move tree) (
+                                tree = append (move tree) (
                                     ModuleRow line.text item-role name \
                                         entry.0 1
                                 )
@@ -141,7 +141,7 @@ fun module-tree names (List String) expanded (List ModuleExpansion) selected \
                             for line (items (
                                 module-lines entry.1 entry-width
                             )) {
-                                tree @= append (move tree) (
+                                tree = append (move tree) (
                                     ModuleRow line.text muted-role "" "" 2
                                 )
                             }

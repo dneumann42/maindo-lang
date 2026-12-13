@@ -3,8 +3,8 @@ fun block-forms block -> List {
     forms := []
     index := 1
     while (< index (length block)) {
-        forms @= append (move forms) block.(index)
-        index @= number-add index 1
+        forms = append (move forms) block.(index)
+        index = number-add index 1
     }
     move forms
 }
@@ -22,8 +22,8 @@ command generic forms... {
     types     := []
     index     := 1
     while (< index (number-subtract count 2)) {
-        types @= append (move types) forms.(index)
-        index @= number-add index 1
+        types = append (move types) forms.(index)
+        index = number-add index 1
     }
     `(
         $bind ~operation (
@@ -60,8 +60,8 @@ command method forms... {
     parameters := []
     index      := 2
     while (< index (length forms)) {
-        parameters @= append (move parameters) forms.(index)
-        index @= number-add index 1
+        parameters = append (move parameters) forms.(index)
+        index = number-add index 1
     }
     `(owl.Core.register-method ~(forms.1) ~(forms.0) (lambda ~@parameters))
 }
@@ -141,7 +141,7 @@ fun one-of value Object options List -> Boolean {
     index := 0
     while (< index (length options)) {
         when (== value options.(index)) { ^ true }
-        index @= number-add index 1
+        index = number-add index 1
     }
     false
 }
@@ -153,10 +153,10 @@ fun number-power left Number right Number -> Number {
         exponent := right
         while (> exponent 0) {
             when (not (== (number-remainder exponent 2) 0)) {
-                result @= number-multiply result base
+                result *= base
             }
-            exponent @= number-floor-divide exponent 2
-            when (> exponent 0) { base @= number-multiply base base }
+            exponent = number-floor-divide exponent 2
+            when (> exponent 0) { base *= base }
         }
         ^ result
     }
@@ -195,13 +195,34 @@ fun syntax-head node label String -> Boolean {
         (== (syntax-atom-text node.0) label)
 }
 
+; The head and operands of a plain form, suitable for a match list pattern.
+; Atoms, pairs, and postfix syntax return nothing.
+fun syntax-terms form Syntax -> (| (List Syntax) Nothing) {
+    unless (== (syntax-kind form) "list") { ^ nothing }
+    terms := []
+    index := 0
+    while (< index (length form)) {
+        terms = append (move terms) form.(index)
+        index = number-add index 1
+    }
+    move terms
+}
+
+; The body of a do block, with a caller-supplied diagnostic for other forms.
+fun checked-block-forms form Syntax message String -> (List Syntax) {
+    unless (and (== (syntax-kind form) "list") (syntax-head form "do")) {
+        fail-at form message
+    }
+    check-type (block-forms form) (List Syntax)
+}
+
 ; A list literal: [a b] reads as (owl.Core.list a b).
 fun list-form node -> Boolean {
     or (syntax-head node "list") \
         (and (< 0 (length node)) (== node.0 'owl.Core.list))
 }
 
-; The symbol a parameter binds: x in both x and (x = default).
+; The symbol a parameter binds: x in both x and (x : default).
 fun parameter-binding parameter {
     when (and (== (syntax-kind parameter) "pair") (== (length parameter) 3)) {
         ^ parameter.1
@@ -266,31 +287,31 @@ fun enum-declarations forms (List Syntax) -> List {
                 ]
             )
         }
-        types @= append (move types) (node-type member)
-        result @= append (move result) \
+        types = append (move types) (node-type member)
+        result = append (move result) \
             (type-binding (syntax-atom-text member) member family)
-        index @= number-add index 1
+        index = number-add index 1
     }
     ; A one-member enum still has its own type object and dispatch identity.
-    result @= append (move result) \
+    result = append (move result) \
         (type-binding label declared (make-type "Union" types))
     values := symbol (concat-text ["$enum-" label])
-    result @= append (move result) `($bind ~values ~members)
+    result = append (move result) `($bind ~values ~members)
     meta := make-type "Type" [(node-type declared)]
     last := members.(number-subtract (length members) 1)
-    result @= append (move result) \
+    result = append (move result) \
         (enum-method `owl.Core.low meta members.1 declared)
-    result @= append (move result) \
+    result = append (move result) \
         (enum-method `owl.Core.high meta last declared)
-    result @= append (move result) (
+    result = append (move result) (
         enum-method `owl.Iterators.items meta
             `(owl.Iterators.items ~values) nothing
     )
-    result @= append (move result) (
+    result = append (move result) (
         enum-method `owl.Core.next declared
             `(owl.Core.$enum-step ~values member 1) declared
     )
-    result @= append (move result) (
+    result = append (move result) (
         enum-method `owl.Core.prev declared
             `(owl.Core.$enum-step ~values member -1) declared
     )
@@ -305,7 +326,7 @@ fun $enum-ord members List member -> Int {
     index := 0
     while (< index (length members)) {
         when (== members.(index) member) { ^ index }
-        index @= number-add index 1
+        index = number-add index 1
     }
     fail "value is not an enum member"
 }
@@ -339,9 +360,9 @@ fun class-fields listed -> List {
         }
         annotation := syntax-type field
         if (not (== annotation nothing)) {
-            annotation @= syntax-at annotation field
+            annotation = syntax-at annotation field
         } else {
-            index @= number-add index 1
+            index = number-add index 1
             unless (and (< index (length listed)) (type-node listed.(index))) {
                 fail (
                     concat-text [
@@ -350,11 +371,11 @@ fun class-fields listed -> List {
                     ]
                 )
             }
-            annotation @= listed.(index)
+            annotation = listed.(index)
         }
-        result @= append (move result) \
+        result = append (move result) \
             `(list ~(syntax-atom-text field) ~annotation)
-        index @= number-add index 1
+        index = number-add index 1
     }
     move result
 }
@@ -392,14 +413,14 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     members := []
     index   := 1
     while (< index (length forms)) {
-        members @= append (move members) forms.(index)
-        index @= number-add index 1
+        members = append (move members) forms.(index)
+        index = number-add index 1
     }
     when (and constructor (== (length members) 1) (list-form members.0)) {
-        listed := members.0, members @= [], index @= 1
+        listed := members.0, members = [], index = 1
         while (< index (length listed)) {
-            members @= append (move members) listed.(index)
-            index @= number-add index 1
+            members = append (move members) listed.(index)
+            index = number-add index 1
         }
     }
 
@@ -407,7 +428,7 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     requirements := []
     parameters   := []
     entries      := []
-    index @= 0
+    index = 0
     while (< index (length members)) {
         member := members.(index)
         when (
@@ -422,8 +443,8 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
             listed-fields := class-fields member
             field-index   := 0
             while (< field-index (length listed-fields)) {
-                fields @= append (move fields) listed-fields.(field-index)
-                field-index @= number-add field-index 1
+                fields = append (move fields) listed-fields.(field-index)
+                field-index = number-add field-index 1
             }
         } else {
             field := if constructor { parameter-binding member } else {
@@ -436,26 +457,26 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
                 parameter  := member
                 annotation := 'false
                 if (not (== (syntax-type field) nothing)) {
-                    annotation @= syntax-at (syntax-type field) field
+                    annotation = syntax-at (syntax-type field) field
                 } else {
                     following := number-add index 1
                     when (
                         and (< following (length members))
                             (type-node members.(following))
                     ) {
-                        index @= following
-                        annotation @= members.(index)
-                        parameter @= syntax-annotate member annotation
+                        index = following
+                        annotation = members.(index)
+                        parameter = syntax-annotate member annotation
                     }
                 }
-                parameters @= append (move parameters) parameter
-                fields @= append (move fields) \
+                parameters = append (move parameters) parameter
+                fields = append (move fields) \
                     `(list ~(syntax-atom-text field) ~annotation)
                 reference := symbol (syntax-atom-text field)
-                entries @= append (move entries) `(~reference = ~reference)
-            } else { requirements @= append (move requirements) field }
+                entries = append (move entries) `(~reference : ~reference)
+            } else { requirements = append (move requirements) field }
         }
-        index @= number-add index 1
+        index = number-add index 1
     }
 
     label       := syntax-atom-text declared
@@ -503,16 +524,16 @@ fun method-parameters forms (List Syntax) {
             and (< (number-add following 1) (length forms))
                 (type-node forms.(following))
         ) {
-            index @= following
-            annotation @= syntax-type forms.(index)
+            index = following
+            annotation = syntax-type forms.(index)
         }
-        result @= append (move result) (
+        result = append (move result) (
             record [
-                parameter  = parameter
-                annotation = annotation
+                parameter  : parameter
+                annotation : annotation
             ]
         )
-        index @= number-add index 1
+        index = number-add index 1
     }
     move result
 }
@@ -523,8 +544,8 @@ fun typed-method-syntax forms (List Syntax) -> Boolean {
     entries := method-parameters forms
     index   := 0
     while (< index (length entries)) {
-        when entries.(index).annotation { typed @= true }
-        index @= number-add index 1
+        when entries.(index).annotation { typed = true }
+        index = number-add index 1
     }
     typed
 }
@@ -535,9 +556,9 @@ fun method-types forms (List Syntax) -> List {
     entries := method-parameters forms
     index   := 0
     while (< index (length entries)) {
-        types @= append (move types) \
+        types = append (move types) \
             (or entries.(index).annotation (make-type "Object" []))
-        index @= number-add index 1
+        index = number-add index 1
     }
     move types
 }
@@ -550,9 +571,9 @@ fun typed-method-lambda forms (List Syntax) {
     while (< index (length entries)) {
         parameter  := entries.(index).parameter
         annotation := entries.(index).annotation
-        when annotation { parameter @= syntax-annotate parameter annotation }
-        parameters @= append (move parameters) parameter
-        index @= number-add index 1
+        when annotation { parameter = syntax-annotate parameter annotation }
+        parameters = append (move parameters) parameter
+        index = number-add index 1
     }
     when (== (length forms) 0) { fail "expected a method form" }
     `(lambda ~@parameters ~(forms.(number-subtract (length forms) 1)))
@@ -564,8 +585,8 @@ fun present-list-code forms (List Syntax) {
     code  := '[]
     index := 0
     while (< index (length forms)) {
-        code @= `(owl.Core.keep-present ~code ~(forms.(index)))
-        index @= number-add index 1
+        code = `(owl.Core.keep-present ~code ~(forms.(index)))
+        index = number-add index 1
     }
     code
 }

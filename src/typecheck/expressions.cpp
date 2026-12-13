@@ -61,7 +61,7 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
             {"$repl-module-exports", {1, 1}}, {"$bind", {2, 2}}, {"$set-field", {2, 2}},
             {"$set", {2, 2}}, {"$rebind", {2, 2}}, {"$local", {2, 2}}, {"return", {1, 1}}, {"$if", {2, 3}}, {"$while", {2, 2}}, {"catch-raised", {3, 3}},
             {"move", {1, 1}}, {"ref", {1, 1}}, {"&", {1, 1}}, {"read-ref", {1, 1}}, {"@", {1, 1}},
-            {"write-ref", {2, 2}}, {"@=", {2, 2}}};
+            {"write-ref", {2, 2}}};
         if (const auto arity = forms.find(op); arity != forms.end() && !definition(p.front()) &&
             (p.size() - 1 < arity->second.first || p.size() - 1 > arity->second.second))
             fail(node, "wrong argument count for " + std::string(op));
@@ -113,7 +113,7 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
             for (std::size_t i = 1; i < p.size(); ++i) expression(p[i], scope);
             return scope.dead ? never : object;
         }
-        if (op == "=" && node.lexeme == "=" && p.size() == 3)
+        if (op == ":" && node.lexeme == ":" && p.size() == 3)
         {
             if (symbol(p[1]).empty()) expression(p[1], scope);
             expression(p[2], scope);

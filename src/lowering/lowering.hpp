@@ -64,11 +64,11 @@ inline void check(bool condition, std::string_view message)
 
 inline bool pair_form(const Node &node)
 {
-    return node.type == Node::Type::List && node.lexeme == "=" &&
-           node.children.size() == 3 && head(node) == "=";
+    return node.type == Node::Type::List && node.lexeme == ":" &&
+           node.children.size() == 3 && head(node) == ":";
 }
 
-// A call argument written as (name = value) with a bare symbol key names a
+// A call argument written as (name : value) with a bare symbol key names a
 // parameter. Any other argument, including a pair value, is positional.
 inline std::string_view argument_name(const Node &node)
 {
@@ -420,11 +420,11 @@ private:
     // Only such commands: a value with a command's name stays a value.
     Node statement(const Space &space, Node node) const;
 
-    Node expand(const Space &space, Node node, const SourceText *document, unsigned depth = 0);
+    Node expand(const Space &space, Node node, const std::shared_ptr<const SourceText> &document, unsigned depth = 0);
 
     // At file scope a command may return a block of declarations; its forms
     // join the file instead of opening a scope.
-    void expand_top(const Space &space, Node form, const SourceText *document, std::vector<Node> &out,
+    void expand_top(const Space &space, Node form, const std::shared_ptr<const SourceText> &document, std::vector<Node> &out,
                     unsigned depth = 0);
 
     Node expand_program(const Space &space, const Node &program, const SourceText *document);
@@ -432,9 +432,10 @@ private:
     // Use the call location for diagnostics on generated syntax without a location.
     static void locate(Node &node, std::uint32_t offset);
 
-    Node run_command(const Entry &entry, const Node &form, const SourceText *document, unsigned depth);
+    Node run_command(const Entry &entry, const Node &form, const std::shared_ptr<const SourceText> &document, unsigned depth);
 
-    void expand_call(const Entry &entry, const Node &form, unsigned depth, Node &result);
+    void expand_call(const Entry &entry, const Node &form, const std::shared_ptr<const SourceText> &document,
+                     unsigned depth, Node &result);
 
     // The commands a body runs while compiling: calls outside quoted syntax.
     static void compile_time_calls(const Node &node, std::set<std::string_view> &names);
@@ -448,7 +449,7 @@ private:
     // compiled-in modules carry these names.
     static bool builtin_library(std::string_view name) { return name == "owl"; }
 
-    bool hidden(const Entry &entry) const { return base && &entry == own(*base, "="); }
+    bool hidden(const Entry &entry) const { return base && &entry == own(*base, ":"); }
 
     Object command_closure(const Entry &entry);
 

@@ -31,26 +31,26 @@ evenly Distribution := next around
 
 fun cross axis Axis -> Axis { if (== axis layout-x) layout-y else layout-x }
 
-struct Length [value Number, unit Unit = pixels]
+struct Length [value Number, unit Unit : pixels]
 zero-length := Length 0
 infinity    := / 1.0 0.0
 
 struct Size [
-    kind SizeKind = fit-size
-    basis Length = zero-length
-    weight Number = 1
-    minimum Length = zero-length
-    maximum (| Length Nothing) = nothing
+    kind SizeKind : fit-size
+    basis Length : zero-length
+    weight Number : 1
+    minimum Length : zero-length
+    maximum (| Length Nothing) : nothing
 ]
 
 struct Edges [
-    top Length = zero-length
-    left Length = zero-length
-    bottom Length = zero-length
-    right Length = zero-length
+    top Length : zero-length
+    left Length : zero-length
+    bottom Length : zero-length
+    right Length : zero-length
 ]
 
-struct Viewport [width Number, height Number, text-size Number = 16]
+struct Viewport [width Number, height Number, text-size Number : 16]
 struct Extent width Number height Number
 struct Rect x Number y Number width Number height Number
 
@@ -63,15 +63,15 @@ method measure callback (Number -> Extent) width Number -> Extent {
 }
 
 struct Node [
-    id String = ""
-    direction Axis = layout-x
-    width Size = (Size), height Size = (Size), padding Edges = (Edges)
-    gap Length = zero-length, align Place = start
-    justify (| Place Distribution) = start
-    align-self (| Place Nothing) = nothing
-    justify-self (| Place Nothing) = nothing
-    content (| Measurable Nothing) = nothing
-    children (List Node) = []
+    id String : ""
+    direction Axis : layout-x
+    width Size : (Size), height Size : (Size), padding Edges : (Edges)
+    gap Length : zero-length, align Place : start
+    justify (| Place Distribution) : start
+    align-self (| Place Nothing) : nothing
+    justify-self (| Place Nothing) : nothing
+    content (| Measurable Nothing) : nothing
+    children (List Node) : []
 ]
 
 struct Placement id String bounds Rect children (List Placement)
@@ -83,9 +83,9 @@ fun pt value Number -> Length { Length value text-units }
 
 fun fixed length Length -> Size { Size fixed-size length }
 fit := (Size)
-fun grow (weight Number = 1) -> Size { Size grow-size (weight = weight) }
+fun grow (weight Number : 1) -> Size { Size grow-size (weight : weight) }
 
-fun limits size Size minimum Length (maximum (| Length Nothing) = nothing) -> Size {
+fun limits size Size minimum Length (maximum (| Length Nothing) : nothing) -> Size {
     Size size.kind size.basis size.weight minimum maximum
 }
 
@@ -93,9 +93,9 @@ fun inset length Length -> Edges { Edges length length length length }
 
 fun to-px length Length viewport Viewport -> Number {
     cond {
-        (== length.unit pixels)      = length.value
-        (== length.unit view-width)  = * length.value (/ viewport.width 100)
-        (== length.unit view-height) = * length.value (/ viewport.height 100)
-        true                         = * length.value viewport.text-size
+        (== length.unit pixels)      : length.value
+        (== length.unit view-width)  : * length.value (/ viewport.width 100)
+        (== length.unit view-height) : * length.value (/ viewport.height 100)
+        true                         : * length.value viewport.text-size
     }
 }

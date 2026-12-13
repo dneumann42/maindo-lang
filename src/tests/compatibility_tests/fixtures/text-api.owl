@@ -67,9 +67,9 @@ show "items" count
 show "items empty" (into-list (items ""))
 show "record order" (
     record [
-        b = 1
-        a = 2
-        é = 3
+        b : 1
+        a : 2
+        é : 3
     ]
 )
 show "interpolate" (interpolate "x" 1 (char "c") "é")

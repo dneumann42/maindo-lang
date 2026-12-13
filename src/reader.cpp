@@ -346,7 +346,7 @@ Node Combine(Reader &reader, std::vector<Node> terms, bool parenthesized = false
         terms.erase(terms.begin());
         return Form(command.target, {Combine(reader, std::move(terms))}, offset);
     }
-    if (!terms.empty() && (IsNamed(terms.front(), "@=") || IsNamed(terms.front(), "@@=")))
+    if (!terms.empty() && (IsNamed(terms.front(), "=") || IsNamed(terms.front(), "@@=")))
         Fail(reader, terms.front(), "assignment operator requires a left operand");
     if (grouping == Grouping::Postfix)
     {
@@ -354,8 +354,8 @@ Node Combine(Reader &reader, std::vector<Node> terms, bool parenthesized = false
             Fail(reader, terms[1], "expected an expression after '" + terms[1].lexeme + "'");
         Node left = std::move(terms[0]);
         Node command = std::move(terms[1]);
-        // The marker distinguishes infix pairs from a prefix call to '='.
-        const auto marker = IsNamed(command, "=") ? "=" : "";
+        // Keep the postfix origin of a pair for syntax consumers.
+        const auto marker = IsNamed(command, ":") ? ":" : "";
         terms.erase(terms.begin(), terms.begin() + 2);
         Node right = Combine(reader, std::move(terms));
         terms.clear();
@@ -406,7 +406,7 @@ Node Template(const Reader &reader, const Node &node)
                 run.push_back(Template(reader, child));
         }
         flush();
-        result = Form(node.lexeme == "=" ? "syntax-pair" : "syntax-form", {list_form(std::move(parts), node.offset)});
+        result = Form(node.lexeme == ":" ? "syntax-pair" : "syntax-form", {list_form(std::move(parts), node.offset)});
     }
     result.offset = node.offset;
     if (node.annotation)

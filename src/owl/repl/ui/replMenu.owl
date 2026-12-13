@@ -10,7 +10,7 @@ widget repl-menu-bar width Number staged Number modules-label String \
     (String -> Nothing) -> Widget {
         emits SaveRequested [count Number]
         tool-bar {
-            height = 1
+            height : 1
             when (>= width 64) { repl-heading (repl-title) }
             item (
                 button "save"
@@ -20,8 +20,8 @@ widget repl-menu-bar width Number staged Number modules-label String \
                             event-SaveRequested (SaveRequested staged)
                     }
             ) {
-                enabled = > staged 0
-                tooltip = "Write staged definitions to their files (^S)"
+                enabled : > staged 0
+                tooltip : "Write staged definitions to their files (^S)"
                 emits event-SaveRequested
             }
             button "toggle-modules" modules-label toggle-modules
@@ -37,7 +37,7 @@ widget repl-menu-bar width Number staged Number modules-label String \
                 menu-item "exit-repl" "Exit REPL" session-menu \
                     #delivery { session-action "exit" }
             }
-            box { width = (grow) }
+            box { width : (grow) }
             status-badge staged
         }
     }
@@ -46,14 +46,14 @@ widget status-badge staged Number -> Widget {
     item (
         badge (
             cond {
-                (== staged 0) = "✓ saved"
-                (== staged 1) = "● 1 staged"
-                true          = interpolate "● " staged " staged"
+                (== staged 0) : "✓ saved"
+                (== staged 1) : "● 1 staged"
+                true          : interpolate "● " staged " staged"
             }
         )
     ) {
-        role    = if (> staged 0) badge-role else muted-role
-        tooltip = if (> staged 0) \
+        role    : if (> staged 0) badge-role else muted-role
+        tooltip : if (> staged 0) \
             "Definitions that run but are not in their files" else \
             "The running program matches its files"
     }

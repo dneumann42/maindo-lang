@@ -105,12 +105,12 @@ fun create-directories path String -> Boolean {
     index   := 0
     while (< index (length parts)) {
         part := parts.(index)
-        index @= number-add index 1
+        index += 1
         when (not (== part "")) {
-            current @= if (== current "/") (concat-text [current part]) else \
+            current = if (== current "/") (concat-text [current part]) else \
                 (if (== current "") part else (concat-text [current "/" part]))
             status := c-mkdir current directory-mode
-            if (== status 0) { created @= true } else {
+            if (== status 0) { created = true } else {
                 when (not (== (c-errno) error-exists)) {
                     report-failure (concat-text ["create directory " current])
                 }
@@ -160,7 +160,7 @@ fun slurp file Number -> String {
             taken := c-fread buffer 1 read-size file
             code  := (c-errno)
             when (< 0 taken) {
-                pieces @= append (move pieces) (check-type (c-bytes buffer taken) String)
+                pieces = append (move pieces) (check-type (c-bytes buffer taken) String)
             }
             when (not (== (c-ferror file) 0)) { report-error "file read" code }
             when (not (== (c-feof file) 0)) { ^ join-with (move pieces) "" }
@@ -238,7 +238,7 @@ fun open-input-file path String {
     when (== file 0) { report-failure (concat-text ["open " path]) }
     live   := &+ true
     record [
-        read  = (
+        read  : (
             check-type (
                 lambda {
                     when (not (@ live)) { ^ fail "file stream is closed" }
@@ -246,17 +246,17 @@ fun open-input-file path String {
                 }
             ) (-> (| String Nothing))
         )
-        write = (
+        write : (
             check-type
                 (lambda text String { fail "input file stream is read-only" })
                 (String -> Nothing)
         )
-        flush = (check-type (lambda { nothing }) (-> Nothing))
-        close = (
+        flush : (check-type (lambda { nothing }) (-> Nothing))
+        close : (
             check-type (
                 lambda {
                     when (@ live) {
-                        live @= false
+                        live = false
                         when (== (c-fclose file) -1) {
                             report-failure (concat-text ["close " path])
                         }
@@ -273,11 +273,11 @@ fun open-writable path String mode String {
     when (== file 0) { report-failure (concat-text ["open " path]) }
     live := &+ true
     record [
-        read  = (
+        read  : (
             check-type (lambda { fail "output file stream is write-only" })
                 (-> (| String Nothing))
         )
-        write = (
+        write : (
             check-type (
                 lambda text String {
                     when (not (@ live)) { ^ fail "file stream is closed" }
@@ -285,7 +285,7 @@ fun open-writable path String mode String {
                 }
             ) (String -> Nothing)
         )
-        flush = (
+        flush : (
             check-type (
                 lambda {
                     when (not (@ live)) { ^ fail "file stream is closed" }
@@ -295,11 +295,11 @@ fun open-writable path String mode String {
                 }
             ) (-> Nothing)
         )
-        close = (
+        close : (
             check-type (
                 lambda {
                     when (@ live) {
-                        live @= false
+                        live = false
                         when (== (c-fclose file) -1) {
                             report-failure (concat-text ["close " path])
                         }
@@ -366,10 +366,10 @@ fun read-directory directory Number -> (List String) {
         name := c-text (pointer-offset entry directory-name-offset)
         when name {
             when (not (or (== name ".") (== name ".."))) {
-                names @= append (move names) name
+                names = append (move names) name
             }
         }
-        entry @= c-readdir directory
+        entry = c-readdir directory
     }
     move names
 }

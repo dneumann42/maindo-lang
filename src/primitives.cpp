@@ -258,7 +258,7 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
         return sequence("list", Boolean{false}, list->items);
     if (const auto *tuple = value.get_if<Apply>())
     {
-        if (tuple->ident == "=" && tuple->arguments.size() == 2)
+        if (tuple->ident == pair_value_tag && tuple->arguments.size() == 2)
             return pair(tuple->arguments[0], tuple->arguments[1]);
         return sequence("tuple", String{tuple->ident}, tuple->arguments);
     }
@@ -404,7 +404,8 @@ namespace
     X(PickleOpen, "pickle-open", 1, "String -> Int") \
     X(PickleDescribe, "pickle-describe", 1, "Int -> Record") \
     X(PickleFetch, "pickle-fetch", 3, "Int Int (| Record Nothing) -> Object") \
-    X(PickleClose, "pickle-close", 1, "Int -> Boolean")
+    X(PickleClose, "pickle-close", 1, "Int -> Boolean") \
+    X(FailAt, "fail-at", 2, "Syntax String -> Never")
 
 enum class Opcode : std::uint32_t
 {
@@ -1218,6 +1219,16 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         return parse_number(string_bytes(args[0]));
     case Opcode::Fail:
         raise_value(String{string_bytes(args[0])});
+    case Opcode::FailAt:
+    {
+        auto message = string_bytes(args[1]);
+        if (const auto source = args[0].syntax_source())
+        {
+            auto details = source_trace(*source, as<Node>(args[0]).offset, "checking syntax");
+            if (!details.empty()) throw Diagnostic(std::move(message), std::move(details));
+        }
+        raise_value(String{std::move(message)});
+    }
     case Opcode::RaiseValue:
         raise_value(std::move(args[0]));
     case Opcode::Char:
@@ -1446,7 +1457,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         const auto &items = as<List>(args[0]).items;
         for (std::size_t i = 0; i < items.size(); ++i)
         {
-            if (const auto *pair = items[i].get_if<Apply>(); pair && pair->ident == "=")
+            if (const auto *pair = items[i].get_if<Apply>(); pair && pair->ident == pair_value_tag)
             {
                 if (pair->arguments.size() != 2) throw std::runtime_error("record entry must be a pair");
                 record.values.insert_or_assign(pair->arguments[0], pair->arguments[1]);
@@ -1458,7 +1469,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::Pair:
     {
-        Apply pair{"=", {}};
+        Apply pair{pair_value_tag, {}};
         pair.arguments.reserve(2);
         pair.arguments.push_back(std::move(args[0]));
         pair.arguments.push_back(std::move(args[1]));
@@ -1497,7 +1508,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (const auto *node = receiver->get_if<Node>())
             return Object(item_at(node->children, offset, "syntax"), receiver->syntax_source());
         if (const auto *tuple = receiver->get_if<Apply>();
-            tuple && tuple->ident == "=" && tuple->arguments.size() == 2)
+            tuple && tuple->ident == pair_value_tag && tuple->arguments.size() == 2)
             return item_at(tuple->arguments, offset, "tuple");
         if (const auto *string = receiver->get_if<String>(); string || text_index)
         {
@@ -1690,7 +1701,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     case Opcode::SyntaxPair:
     {
         // Each part is a list of items, or a syntax list spliced with ~@.
-        Node form{Node::Type::List, op == Opcode::SyntaxPair ? "=" : "", {}};
+        Node form{Node::Type::List, op == Opcode::SyntaxPair ? ":" : "", {}};
         for (const auto &part : as<List>(args[0]).items)
         {
             if (const auto *items = part.get_if<List>())
@@ -1704,9 +1715,9 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::SyntaxAnnotate:
     {
-        // A parameter (name = default) carries its type on the name.
+        // A parameter (name : default) carries its type on the name.
         auto node = syntax_node(args[0]);
-        auto &target = node.lexeme == "=" && node.children.size() == 3 ? node.children[1] : node;
+        auto &target = node.lexeme == ":" && node.children.size() == 3 ? node.children[1] : node;
         const auto *literal = args[1].get_if<Node>();
         if (const auto *type = args[1].get_if<Type>()) target.annotation = std::make_shared<const Type>(*type);
         else if (literal && is_type_node(*literal)) target.annotation = literal->annotation;
@@ -1728,7 +1739,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         switch (syntax.type)
         {
         case Node::Type::List:
-            return String{syntax.lexeme.empty() ? "list" : syntax.lexeme == "=" ? "pair" : "postfix"};
+            return String{syntax.lexeme.empty() ? "list" : syntax.lexeme == ":" ? "pair" : "postfix"};
         case Node::Type::Number: return String{"number"};
         case Node::Type::Symbol: return String{"symbol"};
         case Node::Type::String: return String{"string"};
@@ -1753,7 +1764,7 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     {
         auto node = syntax_node(args[0]);
         node.offset = as<Node>(args[1]).offset;
-        return node;
+        return Object(std::move(node), args[1].syntax_source());
     }
     case Opcode::FfiCall:
         throw std::runtime_error("ffi-call needs literal library, symbol and signature text at the call");
@@ -1883,7 +1894,7 @@ Object builtin(std::string_view name, std::vector<Object> args)
         for (auto &item : args) list.push_item(std::move(item));
         return list;
     }
-    if (primitive->opcode == static_cast<std::uint32_t>(Opcode::Pair)) return Apply{"=", std::move(args)};
+    if (primitive->opcode == static_cast<std::uint32_t>(Opcode::Pair)) return Apply{pair_value_tag, std::move(args)};
     std::array<Object *, 3> operands{};
     for (std::size_t i = 0; i < args.size(); ++i) operands[i] = &args[i];
     return execute_primitive(primitive->opcode, std::span(operands).first(args.size()));

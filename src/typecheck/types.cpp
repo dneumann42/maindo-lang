@@ -285,7 +285,7 @@ Type Checker::index(const Type &receiver, const Type &key, const Node &node) con
     return signature_call(*find_primitive("[]"), {plain, key}, node);
 }
 
-// A record literal with only name = value entries has those fields;
+// A record literal with only name : value entries has those fields;
 // any other has the keys and values its entries give it.
 Type Checker::record(const Node &entries, Scope &scope)
 {

@@ -115,7 +115,7 @@ fun default-font-file -> String {
     when (is executable String) {
         components := split-text executable "/"
         for index (range 0 (- (length components) 2)) {
-            prefix @= join-text prefix (join-text components.(index) "/")
+            prefix = join-text prefix (join-text components.(index) "/")
         }
     }
     for file (
@@ -140,7 +140,7 @@ fun checked success Number -> Nothing {
 fun copy-to-clipboard text String -> Nothing { checked (sdl-copy text) }
 
 fun with-sdl-driver title String action (SdlDriver -> Nothing) \
-    (base-style (| (-> (| Style TerminalTheme)) Nothing) = nothing) -> Nothing {
+    (base-style (| (-> (| Style TerminalTheme)) Nothing) : nothing) -> Nothing {
         video := 32, checked (sdl-init video)
         window     := 0
         renderer   := 0
@@ -156,14 +156,14 @@ fun with-sdl-driver title String action (SdlDriver -> Nothing) \
             with-buffer buffer 16512 {
                 ; SDL_WINDOW_RESIZABLE | SDL_WINDOW_TRANSPARENT
                 checked (sdl-create title 1280 800 1073741856 buffer (+ buffer 8))
-                window @= c-load-pointer (check-type buffer Int)
-                renderer @= c-load-pointer (check-type (+ buffer 8) Int)
+                window = c-load-pointer (check-type buffer Int)
+                renderer = c-load-pointer (check-type (+ buffer 8) Int)
                 checked (sdl-scale renderer 1 1)
                 checked (sdl-start-text window)
                 checked (sdl-blend renderer 1)
                 try {
-                    ttf-active @= != (ttf-init) 0
-                    when ttf-active { engine @= ttf-engine renderer }
+                    ttf-active = != (ttf-init) 0
+                    when ttf-active { engine = ttf-engine renderer }
                 } catch error { nothing }
                 action (
                     SdlDriver window renderer buffer (&+ false) (&+ [0 0 0 1])
@@ -171,7 +171,7 @@ fun with-sdl-driver title String action (SdlDriver -> Nothing) \
                         base-style
                 )
             }
-        } catch error { failure @= error, failed @= true }
+        } catch error { failure = error, failed = true }
         when (!= engine 0) { ttf-close-engine engine }
         for font (items (@ fonts)) { ttf-clear-fallbacks font.handle }
         for font (items (@ fonts)) { ttf-close font.handle }
@@ -199,7 +199,7 @@ method measure-text driver SdlDriver text String width Number -> Extent {
     lines  := $terminal-lines text width
     widest := 0
     for line (items lines) {
-        when (> line.width widest) { widest @= line.width }
+        when (> line.width widest) { widest = line.width }
     }
     Extent widest (length lines)
 }
@@ -217,7 +217,7 @@ fun rgb-style ink (List Number) paper (List Number) -> Style {
         (term.on-rgb paper.0 paper.1 paper.2)
 }
 
-fun chicago-theme (accent (List Number) = [35 52 124]) -> TerminalTheme {
+fun chicago-theme (accent (List Number) : [35 52 124]) -> TerminalTheme {
     ink       := [32 40 54]
     white     := [255 255 255]
     end-color := [
@@ -269,48 +269,48 @@ fun sdl-paint style Style default-paper (List Number) -> Paint {
     while (< index (length codes)) {
         code := codes.(index)
         cond {
-            (== code 0)  = {
-                foreground @= ink-palette.7
-                surface @= default-paper, reverse @= false, dim @= false
-                bold @= false, italic @= false
+            (== code 0)  : {
+                foreground = ink-palette.7
+                surface = default-paper, reverse = false, dim = false
+                bold = false, italic = false
             }
-            (== code 1)  = { bold @= true }
-            (== code 2)  = { dim @= true }
-            (== code 3)  = { italic @= true }
-            (== code 7)  = { reverse @= true }
-            (== code 22) = { dim @= false, bold @= false }
-            (== code 23) = { italic @= false }
-            (== code 27) = { reverse @= false }
-            (== code 39) = { foreground @= ink-palette.7 }
-            (== code 49) = { surface @= default-paper }
-            (and (>= code 30) (<= code 37)) = {
-                foreground @= ink-palette.(- code 30)
+            (== code 1)  : { bold = true }
+            (== code 2)  : { dim = true }
+            (== code 3)  : { italic = true }
+            (== code 7)  : { reverse = true }
+            (== code 22) : { dim = false, bold = false }
+            (== code 23) : { italic = false }
+            (== code 27) : { reverse = false }
+            (== code 39) : { foreground = ink-palette.7 }
+            (== code 49) : { surface = default-paper }
+            (and (>= code 30) (<= code 37)) : {
+                foreground = ink-palette.(- code 30)
             }
-            (and (>= code 40) (<= code 47)) = {
-                surface @= palette.(- code 40)
+            (and (>= code 40) (<= code 47)) : {
+                surface = palette.(- code 40)
             }
-            (and (>= code 90) (<= code 97)) = {
-                foreground @= ink-palette.(- code 90)
+            (and (>= code 90) (<= code 97)) : {
+                foreground = ink-palette.(- code 90)
             }
-            (and (>= code 100) (<= code 107)) = {
-                surface @= palette.(- code 100)
+            (and (>= code 100) (<= code 107)) : {
+                surface = palette.(- code 100)
             }
-            (and (one-of code [38 48]) (< (+ index 1) (length codes))) = {
+            (and (one-of code [38 48]) (< (+ index 1) (length codes))) : {
                 mode := codes.(+ index 1)
                 when (and (== mode 2) (< (+ index 4) (length codes))) {
                     color := [
                         (/ codes.(+ index 2) 255) (/ codes.(+ index 3) 255) \
                             (/ codes.(+ index 4) 255)
                     ]
-                    if (== code 38) { foreground @= color } else {
-                        surface @= color
+                    if (== code 38) { foreground = color } else {
+                        surface = color
                     }
                     index += 4
                 }
                 when (and (== mode 5) (< (+ index 2) (length codes))) {
                     color := indexed-color codes.(+ index 2)
-                    if (== code 38) { foreground @= color } else {
-                        surface @= color
+                    if (== code 38) { foreground = color } else {
+                        surface = color
                     }
                     index += 2
                 }
@@ -320,7 +320,7 @@ fun sdl-paint style Style default-paper (List Number) -> Paint {
     }
     ink   := if reverse surface else foreground
     paper := if reverse foreground else surface
-    when dim { ink @= [(* 0.65 ink.0) (* 0.65 ink.1) (* 0.65 ink.2)] }
+    when dim { ink = [(* 0.65 ink.0) (* 0.65 ink.1) (* 0.65 ink.2)] }
     Paint ink paper bold italic
 }
 
@@ -334,8 +334,8 @@ fun indexed-color code Number -> (List Number) {
     [(/ (// cube 36) 5) (/ (% (// cube 6) 6) 5) (/ (% cube 6) 5)]
 }
 
-fun draw-color driver SdlDriver color (List Number) (alpha Number = 1) -> Nothing {
-    driver.paint-color @= [color.0 color.1 color.2 alpha]
+fun draw-color driver SdlDriver color (List Number) (alpha Number : 1) -> Nothing {
+    driver.paint-color = [color.0 color.1 color.2 alpha]
     checked (sdl-color driver.renderer color.0 color.1 color.2 alpha)
 }
 
@@ -350,8 +350,8 @@ fun fill driver SdlDriver x Number y Number width Number height Number -> Nothin
     nothing
 }
 
-fun render-clip driver SdlDriver rect Rect (stretch Number = 1) \
-    (vertical Number = 1) -> Nothing {
+fun render-clip driver SdlDriver rect Rect (stretch Number : 1) \
+    (vertical Number : 1) -> Nothing {
         buffer := driver.buffer
         x      := // (/ (* rect.x column-width) stretch) 1
         y      := // (/ (* rect.y row-height) vertical) 1
@@ -369,8 +369,8 @@ bind sdl-geometry ["libSDL3.so.0" "SDL_RenderGeometry"] (
 ) -> bool
 
 fun rounded-box driver SdlDriver bounds Rect corners Corners \
-    (contract Number = 0) \
-    (gradient (| (List Number) Nothing) = nothing) -> Nothing {
+    (contract Number : 0) \
+    (gradient (| (List Number) Nothing) : nothing) -> Nothing {
         x := + (* bounds.x column-width) contract
         y := + (* bounds.y row-height) contract
         w := - (* bounds.width column-width) (* 2 contract)
@@ -400,7 +400,7 @@ fun chicago-corners radius Number -> Corners {
 }
 
 fun rounded-gradient driver SdlDriver bounds Rect corners Corners start \
-    (List Number) end (List Number) (contract Number = 0) -> Nothing {
+    (List Number) end (List Number) (contract Number : 0) -> Nothing {
         rounded-box driver bounds corners contract \
             [start.0 start.1 start.2 1 end.0 end.1 end.2 1]
     }
@@ -419,10 +419,10 @@ fun paint-bevel driver SdlDriver bounds Rect corners Corners paper \
 
 fun chicago-box-radius role WidgetRole popup Boolean framed Boolean -> Number {
     cond {
-        (or popup (and (== role panel-role) framed)) = 0.34
-        (== role panel-role) = 0
-        (== role title-role) = 0.29
-        true = 0.24
+        (or popup (and (== role panel-role) framed)) : 0.34
+        (== role panel-role) : 0
+        (== role title-role) : 0.29
+        true : 0.24
     }
 }
 
@@ -430,7 +430,7 @@ fun paint-chicago-box driver SdlDriver box DrawBox paint Paint relief Relief -> 
     bounds := box.bounds
     radius := box.rounding
     when box.auto-round {
-        radius @= chicago-corners \
+        radius = chicago-corners \
             (chicago-box-radius box.role box.popup (> box.thickness 0))
     }
     when (== box.role title-role) {
@@ -461,9 +461,9 @@ fun paint-chicago-toggle driver SdlDriver command DrawToggle bounds Rect \
         visual := command.visual
         radius := chicago-corners (if visual.sliding 0.42 else 0.22)
         surface := cond {
-            visual.checked = relief.title-end
-            visual.sliding = relief.shadow
-            true = paint.paper
+            visual.checked : relief.title-end
+            visual.sliding : relief.shadow
+            true : paint.paper
         }
         paint-bevel driver bounds radius surface relief true
         if visual.sliding {
@@ -597,15 +597,15 @@ fun paint-box driver SdlDriver box DrawBox paint Paint relief \
             )
         ) {
             value := cond {
-                box.popup                = 1.16
-                (== box.role panel-role) = 1.45
-                (== box.role badge-role) = 1.2
-                true                     = 0.83
+                box.popup                : 1.16
+                (== box.role panel-role) : 1.45
+                (== box.role badge-role) : 1.2
+                true                     : 0.83
             }
-            radius @= Corners value value value value
+            radius = Corners value value value value
         }
-        when (== box.role field-role) { width @= larger 1 width }
-        when box.focused { width @= larger 2 width }
+        when (== box.role field-role) { width = larger 1 width }
+        when box.focused { width = larger 2 width }
         when (> width 0) {
             border := [
                 (+ paint.paper.0 (* 0.11 (- paint.ink.0 paint.paper.0)))
@@ -641,7 +641,7 @@ fun paint-shadow driver SdlDriver box DrawShadow relief \
         opacity-layer := * (/ opacity (+ steps 1)) (* progress 2)
         radius        := box.rounding
         when box.auto-round {
-            radius @= chicago-corners \
+            radius = chicago-corners \
                 (if (is relief Relief) (+ 0.34 spread) else 1.45)
         }
         draw-color driver (if (is relief Relief) [0.03 0.04 0.07] else \
@@ -663,7 +663,7 @@ fun font-size spec Font -> Number {
 fun open-font driver SdlDriver spec Font -> Number {
     file := spec.file
     when (== file "") {
-        file @= if (and spec.monospace (!= driver.mono-font "")) \
+        file = if (and spec.monospace (!= driver.mono-font "")) \
             driver.mono-font else driver.default-font
     }
     when (== file "") { ^ 0 }
@@ -676,7 +676,7 @@ fun open-font driver SdlDriver spec Font -> Number {
         semibold := join-text \
             (slice-text file 0 (- (length file) (length "Regular.ttf"))) \
             "SemiBold.ttf"
-        when (file-exists semibold) { file @= semibold, flags @= 0 }
+        when (file-exists semibold) { file = semibold, flags = 0 }
     }
     for cached (items (@ driver.fonts)) {
         when (
@@ -722,8 +722,8 @@ fun paint-text driver SdlDriver command DrawText paint Paint -> Nothing {
     y     := * command.y row-height
     color := paint.ink
     font  := command.font
-    font.bold @= or font.bold paint.bold
-    font.italic @= or font.italic paint.italic
+    font.bold = or font.bold paint.bold
+    font.italic = or font.italic paint.italic
     handle := if (== driver.text-engine 0) 0 else (open-font driver font)
     when (and (== handle 0) (!= font.file "")) {
         fail "An explicit GUI font needs SDL3_ttf"
@@ -732,7 +732,7 @@ fun paint-text driver SdlDriver command DrawText paint Paint -> Nothing {
         draw-color driver color, fallback := ""
         for letter (items command.text) {
             point := codepoint letter
-            fallback @= join-text fallback \
+            fallback = join-text fallback \
                 (if (and (>= point 32) (< point 127)) (byte point) else "?")
         }
         checked (sdl-text driver.renderer x (+ y 6) fallback)
@@ -786,17 +786,17 @@ method present driver SdlDriver app Ui tree Mounted -> Nothing {
     checked (sdl-clear driver.renderer)
     for command (items queue.commands) {
         cond {
-            (is command DrawBox)       = paint-box driver command \
+            (is command DrawBox)       : paint-box driver command \
                 (sdl-paint command.style background) relief
-            (is command DrawToggle)    = paint-toggle driver command \
+            (is command DrawToggle)    : paint-toggle driver command \
                 (sdl-paint command.style background) relief
-            (is command DrawScrollbar) = paint-scrollbar driver command relief
-            (is command DrawIndicator) = paint-indicator driver command \
+            (is command DrawScrollbar) : paint-scrollbar driver command relief
+            (is command DrawIndicator) : paint-indicator driver command \
                 (sdl-paint command.style background)
-            (is command DrawShadow)    = paint-shadow driver command relief
-            (is command DrawText)      = paint-text driver command \
+            (is command DrawShadow)    : paint-shadow driver command relief
+            (is command DrawText)      : paint-text driver command \
                 (sdl-paint command.style background)
-            (is command DrawCaret)     = {
+            (is command DrawCaret)     : {
                 checked (sdl-clip driver.renderer 0)
                 draw-color driver (sdl-paint queue.background background).ink
                 cell := command.cell
@@ -812,23 +812,23 @@ method present driver SdlDriver app Ui tree Mounted -> Nothing {
 
 fun key-name key Int -> String {
     cond {
-        (== key 8)                   = "backspace"
-        (== key 9)                   = "tab"
-        (== key 13)                  = "enter"
-        (== key 27)                  = "escape"
-        (== key 32)                  = "space"
-        (== key 127)                 = "delete"
-        (== key 1073741897)          = "insert"
-        (== key 1073741898)          = "home"
-        (== key 1073741899)          = "page-up"
-        (== key 1073741900)          = "end"
-        (== key 1073741901)          = "page-down"
-        (== key 1073741902)          = "right"
-        (== key 1073741903)          = "left"
-        (== key 1073741904)          = "down"
-        (== key 1073741905)          = "up"
-        (and (> key 32) (< key 127)) = byte key
-        true                         = ""
+        (== key 8)                   : "backspace"
+        (== key 9)                   : "tab"
+        (== key 13)                  : "enter"
+        (== key 27)                  : "escape"
+        (== key 32)                  : "space"
+        (== key 127)                 : "delete"
+        (== key 1073741897)          : "insert"
+        (== key 1073741898)          : "home"
+        (== key 1073741899)          : "page-up"
+        (== key 1073741900)          : "end"
+        (== key 1073741901)          : "page-down"
+        (== key 1073741902)          : "right"
+        (== key 1073741903)          : "left"
+        (== key 1073741904)          : "down"
+        (== key 1073741905)          : "up"
+        (and (> key 32) (< key 127)) : byte key
+        true                         : ""
     }
 }
 
@@ -873,29 +873,29 @@ method next-input driver SdlDriver -> (| Input Nothing) {
         kind := if (== (sdl-wait event 50) 0) 0 else (ffi-load-u32 event)
         cond {
             ; Quit and window close. Remember it across nested read prompts.
-            (one-of kind [256 528]) = { driver.closed @= true, ^ nothing }
-            (one-of kind [516 518 519 523 532 8192 8193]) = {
+            (one-of kind [256 528]) : { driver.closed = true, ^ nothing }
+            (one-of kind [516 518 519 523 532 8192 8193]) : {
                 ^ ui.key-input "resize"
             }
-            (== kind 768)             = {
+            (== kind 768)             : {
                 input := keyboard-input event
                 when (is input Input) { ^ input }
             }
-            (== kind 771)             = {
+            (== kind 771)             : {
                 text := c-text (c-load-pointer (check-type (+ event 24) Int))
                 when (and (is text String) (!= text "")) {
                     ^ ui.key-input text text
                 }
             }
-            (== kind 1024)            = {
+            (== kind 1024)            : {
                 ^ pointer-event ui.pointer-move event 0
             }
-            (one-of kind [1025 1026]) = {
+            (one-of kind [1025 1026]) : {
                 button := - (% (ffi-load-u32 (+ event 24)) 256) 1
                 type   := if (== kind 1025) ui.pointer-down else ui.pointer-up
                 ^ pointer-event type event button
             }
-            (== kind 1027)            = {
+            (== kind 1027)            : {
                 direction := ffi-load-u32 (+ event 32)
                 amount    := ffi-load-float (+ event 28)
                 when (!= amount 0) {

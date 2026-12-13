@@ -63,7 +63,7 @@ jobs:
           test -f /usr/local/lib/owl/runtime.a
           test -f /usr/local/lib/owl/stdlib/base.owl
           test -f /usr/local/include/owl/value_abi.hpp
-          test -f /usr/local/share/owl/README.md
+          test -f /usr/local/share/owl/README.org
           "$owl" --help
           apt-get install -y --no-install-recommends libstdc++-14-dev
           mkdir /project
