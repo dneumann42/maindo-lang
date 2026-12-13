@@ -11,7 +11,7 @@ written in owl.
 
 ## Install and run
 
-Download and extract the [Linux x86-64 release](https://github.com/dneumann42/maindo-lang/releases).
+Download and extract the [Linux x86-64 release](https://github.com/dneumann42/owl-lang/releases).
 From the extracted directory, run `sudo ./install.sh` to install under `/usr/local`.
 For a user installation, run `./install.sh "$HOME/.local"` and add
 `$HOME/.local/bin` to your `PATH`. You can also run `bin/owl` directly from
