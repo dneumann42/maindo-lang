@@ -163,18 +163,43 @@ When nil, look next to this mode, then on `exec-path'."
 ;;; Parenthesis depth highlighting
 
 ;; Tint each nested group by depth so grouping is visible at a
-;; glance.  Every "(" "[" or "{" and its match gets the face for
-;; its depth: the bracket itself in the depth's strong color,
-;; everything between the brackets on a faint tint of the same
-;; color.  A nested group replaces its parent's tint (inner
-;; overlays have higher priority), so each stretch of text shows
-;; the color of its innermost enclosing group.  Eight colors
-;; cycle.  Brackets inside strings and comments are ignored.
+;; glance.  By default only "(" groups are tinted (see
+;; `owl-paren-depth-brackets' for also tinting "[" and "{"): each
+;; "(" and its match gets the face for its depth, the bracket
+;; itself in the depth's strong color and everything between the
+;; brackets on a faint tint of the same color.  A nested group
+;; replaces its parent's tint (inner overlays have higher
+;; priority), so each stretch of text shows the color of its
+;; innermost enclosing group.  Eight colors cycle.  Brackets
+;; inside strings and comments are ignored.
 
 (defcustom owl-highlight-paren-depths t
   "Tint nested bracketed groups by depth in owl buffers.
 When non-nil, `owl-mode' enables `owl-paren-depth-mode'."
   :type 'boolean
+  :group 'owl)
+
+(defun owl--paren-depth-refresh-buffers ()
+  "Re-tint every buffer that has `owl-paren-depth-mode' on."
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (bound-and-true-p owl-paren-depth-mode)
+        (owl--paren-depth-fontify (point-min) (point-max))))))
+
+(defun owl--paren-depth-brackets-setter (variable value)
+  "Set VARIABLE to VALUE and re-tint buffers with the new setting."
+  (set-default variable value)
+  (owl--paren-depth-refresh-buffers))
+
+(defcustom owl-paren-depth-brackets 'parens
+  "Which bracketed groups `owl-paren-depth-mode' tints by depth.
+With `parens', only (...) expressions are tinted, inline with
+the depth of their enclosing parentheses; [] and {} count as
+plain text.  With `all', lists and blocks are tinted too, and
+every kind of bracket counts toward the depth."
+  :type '(choice (const :tag "Parentheses only: ()" parens)
+                 (const :tag "All brackets: (), [], {}" all))
+  :set #'owl--paren-depth-brackets-setter
   :group 'owl)
 
 (eval-and-compile
@@ -249,6 +274,22 @@ enclosing group is visible without changing the text's own colors."
   '((?\( . ?\)) (?\[ . ?\]) (?\{ . ?\}))
   "Grouping characters and their matches in owl buffers.")
 
+(defun owl--paren-depth-active-pairs ()
+  "Return the grouping pairs `owl-paren-depth-mode' currently tints."
+  (if (eq owl-paren-depth-brackets 'all)
+      owl--paren-depth-pairs
+    (list (assq ?\( owl--paren-depth-pairs))))
+
+(defun owl--paren-depth-active-depth (state)
+  "Count the enclosing openers in STATE that are currently tinted.
+STATE is a value from `syntax-ppss'; element 9 lists the
+positions of the enclosing openers, outermost first."
+  (let ((pairs (owl--paren-depth-active-pairs))
+        (depth 0))
+    (dolist (opener (nth 9 state) depth)
+      (when (assq (char-after opener) pairs)
+        (setq depth (1+ depth))))))
+
 (defun owl--paren-depth--overlay (beg end face priority)
   "Make a parenthesis-depth overlay from BEG to END with FACE and PRIORITY."
   (let ((overlay (make-overlay beg end nil t)))
@@ -298,12 +339,18 @@ Called by Jit Lock; see `owl-paren-depth-mode'."
       (let* ((bounds (owl--paren-depth-expand-region beg end))
              (start (car bounds))
              (limit (cdr bounds))
-             (base-depth (car (syntax-ppss start)))
+             (pairs (owl--paren-depth-active-pairs))
+             (base-depth (owl--paren-depth-active-depth
+                          (syntax-ppss start)))
              stack)
         (owl--paren-depth-clear-region start limit)
         (save-excursion
           (goto-char start)
-          (while (re-search-forward "[][(){}]" limit t)
+          (while (re-search-forward
+                      (if (eq owl-paren-depth-brackets 'all)
+                          "[][(){}]"
+                        "[()]")
+                      limit t)
             (let* ((pos (match-beginning 0))
                    (next (match-end 0))
                    (char (char-after pos))
@@ -313,7 +360,7 @@ Called by Jit Lock; see `owl-paren-depth-mode'."
               (goto-char next)
               (unless (or (nth 3 state) (nth 4 state))
                 (cond
-                 ((assq char owl--paren-depth-pairs)
+                 ((assq char pairs)
                   (let ((depth (+ base-depth (1+ (length stack)))))
                     (owl--paren-depth--overlay
                      pos (1+ pos)
@@ -323,14 +370,15 @@ Called by Jit Lock; see `owl-paren-depth-mode'."
                  (t
                   (let* ((top (car stack))
                          (opener-char (and top (char-after (car top))))
-                         (expected (car (rassq char owl--paren-depth-pairs))))
+                         (expected (car (rassq char pairs))))
                     (if (eq opener-char expected)
                         (progn
                           (setq stack (cdr stack))
                           (let ((depth (cdr top)))
                             (owl--paren-depth--overlay
                              pos (1+ pos)
-                             (owl--paren-depth-face owl--paren-depth-faces depth)
+                             (owl--paren-depth-face owl--paren-depth-faces
+                                                      depth)
                              (+ 1000 depth))
                             (when (> pos (1+ (car top)))
                               (owl--paren-depth--overlay
@@ -341,7 +389,8 @@ Called by Jit Lock; see `owl-paren-depth-mode'."
                       ;; Unmatched closer: color it by the depth it
                       ;; sits at, and leave the stack alone so a
                       ;; later match still pairs with its opener.
-                      (let ((depth (max 1 (car state))))
+                      (let ((depth (max 1 (owl--paren-depth-active-depth
+                                                   state))))
                         (owl--paren-depth--overlay
                          pos (1+ pos)
                          (owl--paren-depth-face owl--paren-depth-faces depth)
@@ -358,7 +407,7 @@ Called by Jit Lock; see `owl-paren-depth-mode'."
   "Tint nested parenthesis expressions by depth in the current buffer.
 Each group gets a faint background tint, and its brackets the same
 color at full strength; the color cycles every eight depths.  See
-`owl-highlight-paren-depths'."
+`owl-highlight-paren-depths' and `owl-paren-depth-brackets'."
   :init-value nil
   (if owl-paren-depth-mode
       (progn

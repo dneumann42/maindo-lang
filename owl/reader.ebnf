@@ -1,0 +1,311 @@
+(*
+  Owl reader grammar
+
+  EBNF notation
+    "text" and 'text' are literals, with backslash escapes. Juxtaposition
+    is concatenation.
+    [X] is optional and {X} repeats zero or more times.
+    (X | Y) is a choice. For a PEG, try the alternatives left to right
+    and make optionals and repetitions greedy.
+    &X and !X are non-consuming positive and negative PEG lookahead.
+    ? ... ? is a character class, a predicate, or an action supplied by
+    the reader. Predicates must not change state. Actions that change
+    scope or registry state are explained below.
+
+  The grammar takes reader and postfix registries as input. Both can
+  be empty. The declaration protocol at the end describes how to load
+  the registries from Owl source.
+*)
+
+file                 = [ bom ], trivia,
+                       { file-form, ( line-end | &end ), trivia }, end ;
+file-form            = line-run, &( line-end | end ) ;
+block                = "{", trivia,
+                       { block-form, ( line-end | &"}" ), trivia }, "}" ;
+block-form           = line-run, &( line-end | "}" ) ;
+
+list                 = "[", inline-trivia,
+                       { list-line, ( line-end, inline-trivia | &"]" )
+                       | line-end, inline-trivia }, "]" ;
+list-line            = line-terms-command
+                     | term, inline-trivia, line-tail ;
+
+call                 = "(", group-run, ")" ;
+expression-group     = "(", group-run, ")", ? run contains at least one term ? ;
+
+line-run             = expression-marker, inline-trivia, line-tail
+                     | line-terms-command
+                     | term, inline-trivia, line-tail ;
+line-tail            = { !terms-marker, term, inline-trivia },
+                       [ line-terms-command ] ;
+line-terms-command   = terms-marker, inline-trivia, [ line-run ] ;
+
+group-run            = trivia, [ expression-marker, trivia ],
+                       { !terms-marker, term, trivia }, [ group-terms-command ] ;
+group-terms-command  = terms-marker, group-run ;
+
+(*
+  A terms marker takes every remaining term in its own run as separate
+  operands, including an empty run. Inside parentheses a terms command
+  that occupies the whole group is already the result of that group.
+  An expression marker can appear only at the head of a run, including
+  a run owned by a terms command. A list line has no expression-marker
+  head of its own. Its terms commands still own ordinary line runs.
+*)
+
+term                 = !( ".", ( !symbol-character | digit ) ),
+                       primary,
+                       [ ? primary is a symbol ?, "...", !symbol-character ],
+                       { path-suffix } ;
+
+primary              = reference-type
+                     | unique-reference-symbol
+                     | typed-block
+                     | leading-dot-symbol
+                     | reader-block
+                     | type-name
+                     | call | list | block
+                     | string | quote | template | insertion
+                     | number
+                     | !( reference-start | block-marker | number-start ), symbol ;
+
+path-suffix          = ".", ( expression-group | index | !digit, symbol ) ;
+leading-dot-symbol   = ".", symbol ;
+index                = digit, { digit }, !symbol-character ;
+number-start         = [ "+" | "-" ], digit ;
+number               = [ "+" | "-" ], digit, { digit },
+                       [ ".", digit, { digit } ], !symbol-character ;
+symbol               = symbol-character, { symbol-character } ;
+symbol-character     = ? any character except NUL, whitespace, intrinsic
+                         delimiters, and registered expression markers ? ;
+
+intrinsic-delimiter  = "(" | ")" | "[" | "]" | "{" | "}" | "'" | ","
+                     | "." | ";" | '"' | "\\" | "`" | "~" ;
+
+type-name            = &capital, symbol ;
+reference-start      = reference-operator, &( capital | "(" ) ;
+reference-type       = reference-operator, ( type-name | call ),
+                       ? require a type or a call containing just a type ? ;
+reference-operator   = "&", [ "!" | "^" | "+" ] ;
+unique-reference-symbol = !reference-start, "&^" ;
+
+typed-block          = ? block type probes are enabled ?,
+                       arrow, inline-trivia, &( capital | "(" | "&" ),
+                       block-type-probe, inline-trivia, &"{", block ;
+block-type-probe     = ? read one term with block type probes disabled,
+                         then require that the term produced a type ? ;
+arrow                = "->", !symbol-character ;
+
+(*
+  The typed-block choice probes exactly one term. A well-formed probe
+  which produces a non-type or has no following brace leaves the arrow
+  available as a symbol. A malformed candidate term reports its own
+  parse error. The disabled state is local to the probe.
+
+  Classify the raw terms of a call before ordinary postfix grouping.
+  "Type" below refers to a term that produced a type, not a spelling.
+
+    (&), (&!), (&^), (&+)             unapplied reference type
+    (reference-operator Type)        reference type applied to Type
+    (Type* -> Type)                   function type
+    (& Type Type [more types])        intersection
+    (| Type [more types])             union
+    (type Type)                       metatype
+    (constructor Type [more types])   type application
+
+  A constructor is an unapplied List, Record, or reference type. The
+  function arrow must be the penultimate term. Recognized compound
+  shapes require all type operands to be types. A call wrapping a
+  single already-applied type also returns that type. Ordinary calls,
+  including empty calls and calls with only a path, stay calls.
+  Bool normalizes to Boolean. The reference operators name Ref,
+  WeakRef, UniqueRef, and SharedRef in the order shown above.
+*)
+
+reader-block         = block-marker, inline-trivia,
+                       { !block-body-start, term, inline-trivia },
+                       ( block | list | typed-block, !"." ) ;
+block-body-start     = "{" | "[" | arrow ;
+
+expression-marker    = ? one character registered in expression mode ? ;
+terms-marker         = ? one character registered in terms mode ?,
+                       !symbol-character ;
+block-marker         = ? one character registered in block mode ?,
+                       ? its trigger permits this position ? ;
+
+(*
+  A block marker ends at the first body on the same logical line.
+  A literal brace or bracket body is consumed directly, so a following
+  path suffix applies to the entire command. A typed brace body is read
+  as a term and must remain a block after suffix handling.
+
+  Current Owl has two trigger policies. A lambda target claims the
+  marker wherever a primary can start. Other targets claim it only
+  before a brace or bracket, with optional spaces and tabs between.
+  Current Owl also rejects a double quote immediately after its
+  hash-lambda marker. See the source-owned policy below.
+*)
+
+quote                = "'", inline-trivia, term ;
+template             = "`", ? templates are inactive ?, inline-trivia,
+                       ? read one term with templates active ? ;
+insertion            = "~", ? templates are active ?, [ "@" ],
+                       ? read an insertion-value with templates inactive ? ;
+insertion-value      = expression-group | !"(", primary ;
+
+string               = '"', { interpolation | string-escape | string-character }, '"' ;
+interpolation        = "\\", expression-group ;
+string-escape        = "\\", ( "0" | "n" | "r" | "t" | '"' | "\\" ) ;
+string-character     = ? any character except double quote and backslash ? ;
+
+inline-trivia        = { horizontal-space | comment | continuation } ;
+trivia               = { horizontal-space | newline | comment | continuation } ;
+comment              = ";", { !newline, any-character } ;
+continuation         = "\\", ( carriage-return, line-feed | newline ) ;
+line-end             = newline | "," ;
+newline              = carriage-return | line-feed ;
+horizontal-space     = " " | ? tab, vertical tab, or form feed ? ;
+whitespace           = horizontal-space | newline ;
+carriage-return      = ? U+000D ? ;
+line-feed            = ? U+000A ? ;
+capital              = ? ASCII A through Z ? ;
+digit                = ? ASCII 0 through 9 ? ;
+bom                  = ? U+FEFF at the start of the file ? ;
+any-character        = ? one input character ? ;
+end                  = !any-character ;
+
+(*
+  Grouping terms and building syntax
+
+  1. For a call, first classify the compound type cases above unless a
+     terms command occupied the entire group. Then apply the rules
+     below to the remaining forms. In file, block, and expression runs,
+     one ordinary term is its own expression; multiple terms form a call.
+
+  2. A postfix candidate is an unannotated symbol found in the visible
+     postfix registry. Inspect the second term, or the third if the second
+     is a type. If the third is a postfix candidate, attach that type to
+     the first term and remove the type before continuing.
+
+  3. An expression marker at the head builds a call to its declared
+     target with the combined remainder as its one operand. Otherwise
+     a postfix command after a left operand builds a call with that left
+     operand and the combined remainder. Both require a remainder.
+     The heads command and postfix-command suppress postfix grouping at
+     their header, so the declared name can itself be a known command.
+
+  4. In lists, keep terms pending across line endings and commas.
+     Consume one term for an ordinary item or the left term, optional
+     type, postfix command, and one right term for a postfix item.
+     Wait for one more term when the operator or a type could still
+     belong to the item. Report a leading postfix command or an
+     unfinished right operand at the end. Before feeding a line's
+     terms into this process, collapse it to a single bare call if it
+     starts with a bare symbol and ends with a literal brace body, has
+     no postfix grouping at its head, and no preceding item is waiting
+     for a right operand. A typed brace body is not a literal brace head
+     for this rule.
+
+  5. A bare numeric or parenthesized path suffix indexes; a symbol
+     suffix selects a field. Apply suffixes left to right. An insertion
+     consumes a primary or parenthesized expression, so an unparenthesized
+     path suffix after it belongs to the template. Template expansion
+     quotes literal syntax, inserts the value of each ~, and splices
+     the list from each ~@ into its containing form. A splice at the
+     root is an error. String interpolation combines one expression per
+     escape with the surrounding literal text.
+
+  Keep the postfix spelling and source origin on a generic postfix node.
+  To reproduce the C++ tree, its compatibility adapter marks colon-origin
+  pairs separately and diagnoses equals and double-at-equals at the head
+  of a form. In the self-hosted reader, an Owl command can inspect generic
+  postfix nodes and implement its own behavior. Colon can expand to a
+  call to owl.Core.pair once the compiler dispatches that declaration
+  normally. Record entries and parameter defaults still need access to
+  the original postfix syntax before expansion.
+*)
+
+(*
+  Syntax declaration protocol
+
+  These productions describe declarations after lexical recognition,
+  so the quoted words below match complete symbol tokens.
+  Only a reader-command at the head of a file run registers punctuation;
+  reject it at the head of a brace-block run. The postfix discovery pass
+  inspects top-level forms headed by postfix-command, including
+  parenthesized forms. Nested declarations do not register postfix names.
+  The declaration header and body are Owl syntax. The reader only needs
+  the declaration kind, spelling, and, for a reader marker, its mode and
+  target. Later command processing validates parameters and the body.
+*)
+
+reader-declaration   = "reader-command", inline-trivia, marker-literal,
+                       inline-trivia, reader-mode, inline-trivia, target-symbol ;
+reader-mode          = "expression" | "block" | "terms" ;
+marker-literal       = string, ? require a plain string containing one
+                         ASCII punctuation character other than an
+                         intrinsic delimiter, ampersand, plus, or minus ? ;
+target-symbol        = ? one term that produced an unannotated symbol ? ;
+postfix-header       = "postfix-command", inline-trivia, target-symbol,
+                       inline-trivia, term, { inline-trivia, term } ;
+
+(*
+  Bootstrap and module loading
+
+  1. Invoke the parser on the standard library's syntax source
+     (currently src/owl/base.owl) with empty registries. Keep the syntax
+     declaration headers in ordinary Owl forms. In particular, they
+     need neither assignment syntax nor a reader marker to declare
+     assignment syntax or a reader marker. Reading a declaration does
+     not evaluate its command body or load its target module.
+
+  2. Commit each reader declaration only after consuming its complete
+     file form. Its marker affects lexing from that position onward.
+     Repeating an identical declaration is valid. Conflicting mappings
+     for the same character are errors. A declaration target can be
+     resolved later, after the library is loaded. Use an uncached PEG
+     or key memoization by registry version and scoped parser state.
+
+  3. Discover the file's postfix headers in a first pass, as the native
+     reader does. Seed the pass with the initial reader registry and
+     the visible postfix registry supplied by the module loader. Keep
+     the discovered postfix names and replay the file from its original
+     reader registry. Install the union of visible and discovered
+     postfix names before parsing the file again. A forward use of a
+     postfix name then works, while a punctuation declaration still
+     affects only the source that follows it. Registry changes made
+     during lookahead or failed alternatives must never leak into the
+     replay or another module.
+
+  4. Export the registries produced by the bootstrap source to initialize
+     normal module reads. Merge the module's imported postfix names
+     with the standard-library registry before discovery. Ordinary
+     file-local punctuation declarations remain local. No table of Base
+     spellings needs to be duplicated in the host reader.
+
+  Source-owned block policy for the self-hosted reader
+
+  Move block trigger choices into reader-command data as well. The
+  following is a proposed declaration extension, using ordinary
+  symbols so it works during bootstrap:
+
+      reader-command "#" block lambda leading-terms reject-adjacent-string
+      reader-command "@" block record immediate-body
+
+  The block policy names are part of the declaration protocol, like
+  expression, block, and terms. The standard library supplies the
+  marker, target, and policy. With leading-terms, claim the marker
+  wherever a primary begins and require a body after its header;
+  immediate-body claims it only before a brace or bracket with optional
+  intervening spaces or tabs. The optional reject-adjacent-string
+  flag gives the current hash-lambda rejection without singling out a
+  character in the grammar. The resolver for existing three-operand
+  declarations can use the current trigger rules during migration.
+*)
+
+source-owned-block-declaration
+                     = "reader-command", inline-trivia, marker-literal,
+                       inline-trivia, "block", inline-trivia, target-symbol,
+                       inline-trivia, block-trigger,
+                       [ inline-trivia, "reject-adjacent-string" ] ;
+block-trigger        = "leading-terms" | "immediate-body" ;
