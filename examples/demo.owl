@@ -166,7 +166,7 @@ raw := record [label : "sensor", amount : 42]
 assert (is reading Reading)
 assert (is raw LabeledAmount)
 assert (is Reading HasAmount)
-assert (== (class-name (value-class reading)) "Reading")
+assert (== (class-name (value-class reading)) "record")
 
 generic reading-text Self -> String
 method reading-text reading Reading { "\(reading.label) = \(reading.amount)" }

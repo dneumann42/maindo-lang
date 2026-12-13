@@ -140,7 +140,6 @@ std::string_view object_type(const Object &value) noexcept
     if (value.get_if<Node>()) return "syntax";
     if (value.get_if<List>()) return "list";
     if (value.get_if<Record>()) return "record";
-    if (value.get_if<Struct>()) return "struct";
     if (value.get_if<ClassRef>()) return "class";
     if (value.get_if<GenericRef>()) return "generic";
     if (value.get_if<Apply>()) return "tuple";
@@ -208,7 +207,8 @@ std::vector<FieldSpec> field_specs(const List &entries)
     {
         const auto &spec = as<List>(entry).items;
         if (spec.size() != 2) throw std::runtime_error("expected a field name and optional type");
-        auto name = has_type(spec[0], {"String", {}}) ? Symbol{string_bytes(spec[0])} : as<Symbol>(spec[0]);
+        const auto *symbol = spec[0].get_if<Symbol>();
+        auto name = symbol ? *symbol : Symbol{string_bytes(spec[0])};
         if (std::ranges::find(fields, name, &FieldSpec::name) != fields.end())
             throw std::runtime_error("duplicate class field: " + name.name);
         std::optional<Type> type;
@@ -262,14 +262,11 @@ Object collection_parts(const GenericRef &tostring, const Object &value)
             return pair(tuple->arguments[0], tuple->arguments[1]);
         return sequence("tuple", String{tuple->ident}, tuple->arguments);
     }
-    const auto *instance = value.get_if<Struct>();
-    const auto &record = instance ? instance->fields : as<Record>(value);
+    const auto &record = as<Record>(value);
     if (record.namespace_record) return String{"<module>"};
     List fields;
     fields.items.reserve(record.values.size());
     for (const auto &[key, item] : record.values) fields.items.emplace_back(pair(key, item));
-    if (instance)
-        return List{{String{"struct"}, String{std::string(public_nominal_name(instance->klass->name))}, std::move(fields)}};
     return List{{String{"record"}, Boolean{false}, std::move(fields)}};
 }
 
@@ -741,8 +738,7 @@ Object terminal_lines(std::string_view input, const Object &limit)
 // and blank cells share immutable backing storage with the final grid.
 const Object &surface_field(const Object &object, std::string_view name)
 {
-    const auto *instance = object.get_if<Struct>();
-    const auto &record = instance ? instance->fields : as<Record>(object);
+    const auto &record = as<Record>(object);
     const auto field = record.values.find(name);
     if (field == record.values.end()) throw std::out_of_range("record key not found");
     return field->second;
@@ -1336,7 +1332,9 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
     }
     case Opcode::DeclareClass:
     {
-        Class klass{type_argument(args[0]).name, {}, {}, field_specs(as<List>(args[2])), true};
+        Class klass{type_argument(args[0]).name, {}, {}, {}, true};
+        if (const auto *fields = args[2].get_if<List>()) klass.fields = field_specs(*fields);
+        else if (args[2] != Object{Boolean{false}}) throw std::runtime_error("expected class fields or false");
         for (const auto &requirement : as<List>(args[1]).items)
             klass.requirements.push_back(as<GenericRef>(requirement));
         auto result = std::make_shared<const Class>(std::move(klass));
@@ -1445,9 +1443,15 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
                 }
         if (klass->fields)
             for (const auto &field : *klass->fields)
-                if (!fields->values.contains(field.name))
+            {
+                const auto found = fields->values.find(field.name);
+                if (found == fields->values.end())
                     throw std::runtime_error("missing field: " + field.name.name);
-        return Struct{klass, *fields};
+                if (field.annotation && !has_type(found->second, *field.annotation))
+                    throw std::runtime_error("expected " + type_text(*field.annotation) +
+                                             " for field " + field.name.name);
+            }
+        return std::move(args[1]);
     }
     case Opcode::Supports:
         return Boolean{supports_generic(args[0], as<GenericRef>(args[1]))};
@@ -1482,7 +1486,6 @@ Object execute_primitive(std::uint32_t id, std::span<Object *const> operands)
         if (const auto *borrow = receiver->get_if<BorrowedRef>())
             receiver = &live_binding(*borrow)->value;
         const auto *record = receiver->get_if<Record>();
-        if (const auto *instance = receiver->get_if<Struct>()) record = &instance->fields;
         const bool text_index = record && is_number(args[1]) && has_type(*receiver, {"String", {}});
         if (record && !text_index)
         {

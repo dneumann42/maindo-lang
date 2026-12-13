@@ -66,7 +66,7 @@ fun matching-field-key value Object key String -> (| Symbol String Nothing) {
     parts := collection-parts owl.Tostring.tostring value
     when (not (is parts List)) { ^ nothing }
     when (not (== (length parts) 3)) { ^ nothing }
-    when (not (one-of parts.0 ["record" "struct"])) { ^ nothing }
+    when (not (== parts.0 "record")) { ^ nothing }
     entries := parts.2
     when (not (is entries List)) { ^ nothing }
     quoted := concat-text ["\"" key "\""]

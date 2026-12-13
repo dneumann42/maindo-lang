@@ -106,14 +106,18 @@ const Type *Checker::named_type(std::string_view name) const
 {
     const auto *binding = declaration("$type-", name, global_types);
     const auto *form = binding ? type_declaration(*binding) : nullptr;
-    return form ? form->children[2].annotation.get() : nullptr;
+    if (form) return form->children[2].annotation.get();
+    return public_nominal_name(name) != name ? owl::named_type(name) : nullptr;
 }
 
 ClassRef Checker::declared_class(std::string_view name) const
 {
     const auto *binding = declaration("$class-", name, global_classes);
-    return binding && binding_form(*binding) && head(binding->children[2]) == "declare-class"
-        ? static_class(*binding) : nullptr;
+    if (binding && binding_form(*binding) && head(binding->children[2]) == "declare-class")
+        return static_class(*binding);
+    // Saved callables can still refer to declarations from before a reload.
+    // Their versioned names let the checker recover those field requirements.
+    return public_nominal_name(name) != name ? owl::declared_class(name) : nullptr;
 }
 
 bool Checker::closure_subtype(const Type &actual, const Type &expected) const
@@ -121,7 +125,7 @@ bool Checker::closure_subtype(const Type &actual, const Type &expected) const
     return const_cast<Checker *>(this)->closure_conforms(actual, expected);
 }
 
-// The class ($bind name (declare-class Name (list requirements...) (list fields...)))
+// A class has optional record fields and a list of required operations.
 ClassRef Checker::static_class(const Node &binding) const
 {
     const auto [found, added] = classes.try_emplace(&binding);
@@ -131,11 +135,11 @@ ClassRef Checker::static_class(const Node &binding) const
     const auto &form = binding.children[2];
     const auto &parts = form.children;
     if (parts.size() != 4 || head(parts[2]) != "list") return nullptr;
-    Class klass{{}, {}, {}, std::vector<FieldSpec>{}, true};
+    Class klass{{}, {}, {}, {}, true};
     const auto add_field = [&](std::string_view name, std::optional<Type> type) {
         klass.fields->push_back({Symbol{std::string(name)}, std::move(type)});
     };
-    if (head(form) == "declare-class" && head(parts[3]) == "list")
+    if (head(form) == "declare-class" && (head(parts[3]) == "list" || parts[3].lexeme == "false"))
     {
         klass.name = term_name(parts[1]);
         for (const auto &requirement : parts[2].children | std::views::drop(1))
@@ -144,8 +148,12 @@ ClassRef Checker::static_class(const Node &binding) const
             klass.requirements.push_back(operation ? operation->generic
                 : std::make_shared<const Generic>(Generic{std::string(symbol(requirement)), 0}));
         }
-        for (const auto &field : parts[3].children | std::views::drop(1))
-            if (field.children.size() == 3) add_field(field.children[1].lexeme, type_from_node(field.children[2]));
+        if (head(parts[3]) == "list")
+        {
+            klass.fields.emplace();
+            for (const auto &field : parts[3].children | std::views::drop(1))
+                if (field.children.size() == 3) add_field(field.children[1].lexeme, type_from_node(field.children[2]));
+        }
     }
     else return nullptr;
     return classes[&binding] = std::make_shared<const Class>(std::move(klass));
@@ -321,7 +329,9 @@ void Checker::collect_methods(std::size_t m)
         const auto &generic = *operation->generic;
         if (std::ranges::find(generic.methods, added.types, &TypedMethod::types) == generic.methods.end())
             generic.methods.push_back({added.types, {}});
-        const auto same = std::ranges::find(operation->methods, added.types, &StaticMethod::types);
+        const auto same = std::ranges::find_if(operation->methods, [&](const StaticMethod &previous) {
+            return previous.class_method == added.class_method && previous.types == added.types;
+        });
         if (same == operation->methods.end()) operation->methods.push_back(std::move(added));
         else *same = std::move(added);
     }

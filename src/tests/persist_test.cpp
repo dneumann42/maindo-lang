@@ -303,20 +303,26 @@ TEST_CASE("Pickle restores classes and generics with their methods, in a new pro
         struct Vec3 x Number y Number
         generic length2 Self -> Number
         method length2 v Vec3 -> Number { + (* v.x v.x) (* v.y v.y) }
+        generic x-coordinate Object -> Object
+        register-method (class-of (Vec3 0 0)) x-coordinate (lambda v Vec3 { v.x })
         thing := make-generic "thing" 1
         register-typed-method thing [(make-type "Int" [])] (lambda x Int { if (<= x 0) { 100 } else { + 1 (thing (- x 1)) } })
         origin := (Vec3 0 0)
-        assert (pickle.save (record [p : (Vec3 3 4), len : length2, thing : thing, corners : [origin origin]])
+        assert (pickle.save (record [
+            p : (Vec3 3 4), len : length2, x : x-coordinate, thing : thing, corners : [origin origin]
+        ])
                             )owl" + document.text() + R"owl()
     )owl");
     pickle(R"owl(
         state := check-type (pickle.load )owl" + document.text() + R"owl() Record
-        assert (== (class-name (value-class state.p)) "Vec3")
+        assert (== (class-name (value-class state.p)) "record")
         len := check-type state.len Generic
         assert (== (len state.p) 25)
-        built := owl.Core.make-struct (value-class state.p) (record [x : 6, y : 8])
+        built := record [x : 6, y : 8]
         assert (== (len built) 100)
-        assert (== (tostring state.p) "(Vec3 (x : 3) (y : 4))")
+        coordinate := check-type state.x Generic
+        assert (== (coordinate built) 6)
+        assert (== (tostring state.p) "(record [(x : 3) (y : 4)])")
         thing := check-type state.thing Generic
         assert (== (thing 3) 103)
         corners := check-type state.corners List

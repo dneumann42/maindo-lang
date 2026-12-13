@@ -207,8 +207,48 @@ fi
 test ! -s "$fixture/output"
 grep -F '<stdin>' "$fixture/error" >/dev/null
 
-[ "$("$owl" --run --no-eval "$script_dir/compatibility_tests/fixtures/class-composition.owl")" = 'CliParser
+[ "$("$owl" --run --no-eval "$script_dir/compatibility_tests/fixtures/class-composition.owl")" = 'record
 42' ]
+
+cat > "$fixture/structural.owl" <<'owl'
+struct Quantity [amount Number, unit String : "items"]
+struct SameShape amount Number unit String
+struct Empty []
+made := Quantity (amount : 42)
+plain := record [amount : 42, unit : "items"]
+assert (== made plain)
+assert (is made SameShape)
+assert (is plain Quantity)
+assert (is (record [amount : 42, unit : "items", extra : true]) Quantity)
+assert (not (is (record [amount : "42", unit : "items"]) Quantity))
+assert (not (is (record [amount : 42]) Quantity))
+assert (== (Empty) (record []))
+assert (is plain Empty)
+assert (not (is 42 Empty))
+assert (== (class-name (class-of made)) "Quantity")
+assert (== (class-name (value-class made)) "record")
+assert (== (tostring made) (tostring plain))
+assert (== (to-source made) (to-source plain))
+generic measure Object -> Int
+method measure value Record { 0 }
+method measure value Quantity { 42 }
+assert (== (measure made) 42)
+assert (== (measure plain) 42)
+assert (== (measure (record [unrelated : true])) 0)
+owl
+"$owl" --run --no-eval "$fixture/structural.owl"
+"$owl" --run "$fixture/structural.owl"
+
+# A snapshot produced by Owl before constructors returned plain records.
+cat > "$fixture/legacy-struct.owl" <<'owl'
+use owl.Pickle as pickle
+arguments := into-list (args)
+path := arguments.0
+loaded := pickle.load path
+assert (== loaded (record [x : 42]))
+assert (== (class-name (value-class loaded)) "record")
+owl
+"$owl" --run "$fixture/legacy-struct.owl" -- "$script_dir/compatibility_tests/fixtures/legacy-struct.pkl"
 
 for source in 'class Old [] {}' 'old := class Old [] {}' 'echo (class Old [] {})'; do
     if printf '%s\n' "$source" |

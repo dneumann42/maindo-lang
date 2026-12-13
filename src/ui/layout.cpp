@@ -74,8 +74,7 @@ struct Unsupported {};
 
 const Object &field(const Object &value, std::string_view key)
 {
-    const auto *structure = value.get_if<Struct>();
-    const auto *record = structure ? &structure->fields : value.get_if<Record>();
+    const auto *record = value.get_if<Record>();
     if (!record) throw Unsupported{};
     const auto found = record->values.find(key);
     if (found == record->values.end()) throw Unsupported{};
@@ -148,11 +147,14 @@ struct Resolve
     ClassRef node_class;
     ClassRef widget_class;
 
-    static void require_instance(const Object &value, const ClassRef &expected)
+    static void require_shape(const Object &value, const ClassRef &expected)
     {
-        const auto *instance = value.get_if<Struct>();
-        if (!instance || !expected || instance->klass != expected || !expected->fields ||
-            instance->fields.values.size() != expected->fields->size()) throw Unsupported{};
+        const auto *record = value.get_if<Record>();
+        if (!record || record->namespace_record || !expected || !expected->fields ||
+            record->values.size() != expected->fields->size() ||
+            !std::ranges::all_of(*expected->fields, [&](const FieldSpec &spec) {
+                return record->values.contains(spec.name);
+            })) throw Unsupported{};
     }
 
     double length(const Object &value) const
@@ -176,9 +178,9 @@ struct Resolve
 
     Work tree(const Object &source, bool widgets, std::optional<std::array<double, 2>> root = {}) const
     {
-        if (widgets) require_instance(source, widget_class);
+        if (widgets) require_shape(source, widget_class);
         const auto &value = widgets ? field(source, "layout") : source;
-        require_instance(value, node_class);
+        require_shape(value, node_class);
         const auto &padding = field(value, "padding");
         const auto self = [&](std::string_view name) {
             const auto &entry = field(value, name);
@@ -446,27 +448,27 @@ void place_children(Work &node)
     place_main(node, main.position + main.before, overridden);
 }
 
-Object bounds(const Work &node, const ClassRef &rect, std::optional<double> shift = {})
+Object bounds(const Work &node, std::optional<double> shift = {})
 {
     Record result;
     result.values = {{Symbol{"x"}, Real{node.axes[0].position}},
                      {Symbol{"y"}, Real{shift ? node.axes[1].position + *shift : node.axes[1].position}},
                      {Symbol{"width"}, Real{node.axes[0].size}},
                      {Symbol{"height"}, Real{node.axes[1].size}}};
-    return Struct{rect, std::move(result)};
+    return result;
 }
 
-Object place(Work &node, const ClassRef &rect, const ClassRef &placement)
+Object place(Work &node)
 {
     place_children(node);
     List children;
     children.items.reserve(node.children.size());
-    for (auto &child : node.children) children.items.push_back(place(child, rect, placement));
+    for (auto &child : node.children) children.items.push_back(place(child));
     Record result;
     result.values.emplace(Symbol{"id"}, node.id);
-    result.values.emplace(Symbol{"bounds"}, bounds(node, rect));
+    result.values.emplace(Symbol{"bounds"}, bounds(node));
     result.values.emplace(Symbol{"children"}, std::move(children));
-    return Struct{placement, std::move(result)};
+    return result;
 }
 
 std::string child_key(std::string_view parent, const Object &widget, std::size_t index)
@@ -480,8 +482,7 @@ std::string child_key(std::string_view parent, const Object &widget, std::size_t
     return key;
 }
 
-Object mount(Work &node, const ClassRef &rect, const ClassRef &mounted,
-             std::string key, double shift)
+Object mount(Work &node, std::string key, double shift)
 {
     place_children(node);
     double child_shift = shift;
@@ -510,14 +511,14 @@ Object mount(Work &node, const ClassRef &rect, const ClassRef &mounted,
         auto next = child_key(key, *child.widget, i);
         if (!as<String>(field(*child.widget, "id")).text.empty() && !keys.insert(next).second)
             raise_value(String{"Duplicate widget key " + next});
-        children.items.push_back(mount(child, rect, mounted, std::move(next), child_shift));
+        children.items.push_back(mount(child, std::move(next), child_shift));
     }
     Record result;
     result.values.emplace(Symbol{"key"}, String{std::move(key)});
     result.values.emplace(Symbol{"widget"}, *node.widget);
-    result.values.emplace(Symbol{"bounds"}, bounds(node, rect, shift));
+    result.values.emplace(Symbol{"bounds"}, bounds(node, shift));
     result.values.emplace(Symbol{"children"}, std::move(children));
-    return Struct{mounted, std::move(result)};
+    return result;
 }
 }
 
@@ -525,8 +526,8 @@ Object native_layout(const Object &root, const Object &viewport, const List &bin
 {
     // Select the fallback before invoking any user measurement callback.
     std::optional<Work> tree;
-    const auto *metrics = bindings.items.size() >= 4 ? &bindings.items[3] : nullptr;
-    const auto *styled = bindings.items.size() == 5 ? &bindings.items[4] : nullptr;
+    const auto *metrics = bindings.items.size() >= 2 ? &bindings.items[1] : nullptr;
+    const auto *styled = bindings.items.size() == 3 ? &bindings.items[2] : nullptr;
     const auto &measure = bindings.items.at(0);
     try
     {
@@ -540,17 +541,15 @@ Object native_layout(const Object &root, const Object &viewport, const List &bin
     }
     catch (const Unsupported &) { return Nothing{}; }
 
-    const auto &rect = as<ClassRef>(bindings.items.at(1));
-    const auto &placement = as<ClassRef>(bindings.items.at(2));
     std::vector<Share> shares;
     for (int axis = 0; axis < 2; ++axis)
     {
         fit(*tree, axis, measure, metrics, styled);
         grow(*tree, axis, shares);
     }
-    if (!metrics) return place(*tree, rect, placement);
+    if (!metrics) return place(*tree);
     Record mounted;
-    mounted.values.emplace(Symbol{"tree"}, mount(*tree, rect, placement, child_key("", root, 0), 0));
+    mounted.values.emplace(Symbol{"tree"}, mount(*tree, child_key("", root, 0), 0));
     mounted.values.emplace(Symbol{"hooks"}, Boolean{tree->hooks});
     return mounted;
 }

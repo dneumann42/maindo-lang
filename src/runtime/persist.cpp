@@ -76,6 +76,8 @@ enum : std::uint8_t
     tag_environment = 23,
     tag_backref = 24,
     tag_diagnostic = 25,
+    tag_generic_with_types = 26,
+    tag_empty_record_class = 27,
 };
 
 enum : std::uint8_t
@@ -561,6 +563,12 @@ private:
     std::unordered_set<const void *> strong_cells;
     std::unordered_map<const void *, EnvironmentSnapshot> environments;
     std::unordered_map<const void *, std::vector<TypedMethod>> generic_methods;
+    struct TypeDeclarations
+    {
+        std::map<std::string, Type> aliases;
+        std::map<std::string, ClassRef> classes;
+    };
+    std::unordered_map<const Generic *, TypeDeclarations> generic_declarations;
     std::unordered_map<const void *, std::vector<std::pair<GenericRef, Callable>>> class_methods;
     std::map<std::string, Object, std::less<>> slot_values;
     std::map<std::string, std::vector<std::pair<std::string, Bound>>, std::less<>> namespaces;
@@ -653,17 +661,6 @@ private:
                 }
             return;
         }
-        if (const auto *instance = entry.get_if<Struct>())
-        {
-            if (!first_visit(instance)) return;
-            tally(Object{instance->klass}, depth + 1);
-            for (const auto &[key, value] : instance->fields.values)
-            {
-                tally(key, depth + 1);
-                tally(value, depth + 1);
-            }
-            return;
-        }
         if (const auto *node = entry.get_if<Node>())
         {
             first_visit(node);
@@ -715,11 +712,39 @@ private:
             if (named_as(entry) || standard_global(entry)) return;
             if (!first_visit(generic->get())) return;
             auto &methods = generic_methods[generic->get()];
+            auto &declarations = generic_declarations[generic->get()];
+            std::vector<ClassRef> receivers;
             {
                 std::lock_guard lock(method_mutation_mutex());
                 methods = (*generic)->methods;
+                if ((*generic)->has_receiver_methods)
+                    for (const auto &klass : declared_classes())
+                        if (klass->methods.contains(*generic)) receivers.push_back(klass);
             }
+            if ((*generic)->signature) collect_types(*(*generic)->signature, declarations);
+            for (const auto &method : methods)
+                for (const auto &parameter : method.types) collect_types(parameter, declarations);
+            for (const auto &receiver : receivers) collect_types({receiver->name, {}}, declarations);
+            for (const auto &[name, klass] : declarations.classes) tally(Object{klass}, depth + 1);
             for (const auto &method : methods) tally_callable(method.implementation, depth + 1);
+        }
+    }
+
+    void collect_types(const Type &term, TypeDeclarations &declarations)
+    {
+        for (const auto &parameter : term.subclass) collect_types(parameter, declarations);
+        if (!term.subclass.empty()) return;
+        if (const auto *definition = named_type(term.name))
+        {
+            if (declarations.aliases.try_emplace(term.name, *definition).second)
+                collect_types(*definition, declarations);
+        }
+        else if (const auto klass = declared_class(term.name))
+        {
+            if (!declarations.classes.try_emplace(term.name, klass).second) return;
+            if (klass->fields)
+                for (const auto &field : *klass->fields)
+                    if (field.annotation) collect_types(*field.annotation, declarations);
         }
     }
 
@@ -1173,21 +1198,6 @@ private:
         if (const auto *klass = entry.get_if<ClassRef>(); klass && *klass) return write_class(*klass, depth);
         if (const auto *generic = entry.get_if<GenericRef>(); generic && *generic)
             return write_generic(*generic, depth);
-        if (const auto *instance = entry.get_if<Struct>())
-        {
-            const auto id = identity(instance, false);
-            if (!id) return;
-            put_byte(tree, tag_struct);
-            put_varint(tree, *id);
-            value(Object{instance->klass}, depth + 1);
-            put_varint(tree, instance->fields.values.size());
-            for (const auto &[key, field] : instance->fields.values)
-            {
-                value(key, depth + 1);
-                value(field, depth + 1);
-            }
-            return;
-        }
         throw std::runtime_error("pickle: cannot save a " + std::string(object_type(entry)));
     }
 
@@ -1343,7 +1353,7 @@ private:
         }
         const auto id = identity(klass.get(), true);
         if (!id) return;
-        put_byte(tree, tag_class);
+        put_byte(tree, klass->fields && klass->fields->empty() ? tag_empty_record_class : tag_class);
         put_varint(tree, *id);
         put_lengthed(tree, klass->name);
         put_byte(tree, klass->extensible ? 1 : 0);
@@ -1376,11 +1386,24 @@ private:
         if (write_name(Object{generic})) return;
         const auto id = identity(generic.get(), true);
         if (!id) return;
-        put_byte(tree, tag_generic);
+        const auto &declarations = generic_declarations.at(generic.get());
+        const bool linked = !declarations.aliases.empty() || !declarations.classes.empty();
+        put_byte(tree, linked ? tag_generic_with_types : tag_generic);
         put_varint(tree, *id);
         put_lengthed(tree, generic->name);
         put_varint(tree, generic->arity);
         optional_type(generic->signature);
+        if (linked)
+        {
+            put_varint(tree, declarations.aliases.size());
+            for (const auto &[name, definition] : declarations.aliases)
+            {
+                put_lengthed(tree, name);
+                type(definition);
+            }
+            put_varint(tree, declarations.classes.size());
+            for (const auto &[name, klass] : declarations.classes) value(Object{klass}, depth + 1);
+        }
         const auto &methods = generic_methods.at(generic.get());
         put_varint(tree, methods.size());
         for (const auto &method : methods)
@@ -1765,7 +1788,8 @@ private:
             if (!klass) throw std::runtime_error("pickle: unknown built-in class " + name);
             return Object{std::move(klass)};
         }
-        case tag_class: return class_value(depth);
+        case tag_class: return class_value(depth, false);
+        case tag_empty_record_class: return class_value(depth, true);
         case tag_struct:
         {
             const auto id = in.varint();
@@ -1779,9 +1803,10 @@ private:
                 auto key = value(depth + 1);
                 fields.values.insert_or_assign(std::move(key), value(depth + 1));
             }
-            return register_id(id, Object{Struct{*owner, std::move(fields)}});
+            return register_id(id, Object{std::move(fields)});
         }
-        case tag_generic: return generic_value(depth);
+        case tag_generic: return generic_value(depth, false);
+        case tag_generic_with_types: return generic_value(depth, true);
         case tag_reference: return reference(depth);
         case tag_environment: return environment_value(depth);
         case tag_backref: return backref(in.varint());
@@ -1995,16 +2020,20 @@ private:
         return Object{environment};
     }
 
-    Object class_value(std::size_t depth)
+    Object class_value(std::size_t depth, bool empty_record_class)
     {
         const auto id = in.varint();
-        Class klass;
+        const auto shell = std::make_shared<Class>();
+        auto &klass = *shell;
         klass.name = in.string();
         klass.extensible = in.byte() != 0;
         if (in.byte())
         {
-            klass.fields.emplace();
             const auto count = in.count();
+            // Before structural constructors, an empty field list imposed
+            // no record requirement. Newly saved empty record classes carry
+            // their own tag so old capability classes retain their meaning.
+            if (count || empty_record_class) klass.fields.emplace();
             for (std::uint64_t index = 0; index < count; ++index)
             {
                 Symbol name{in.string()};
@@ -2012,6 +2041,11 @@ private:
             }
         }
         klass.expression = read_optional_type();
+        // A required generic can refer to this class in its signature.
+        // Make the reference available before reading those generics.
+        const auto existing = declared_class(klass.name);
+        const ClassRef result = existing ? existing : ClassRef{shell};
+        register_id(id, Object{result});
         auto count = in.count();
         for (std::uint64_t index = 0; index < count; ++index)
         {
@@ -2029,9 +2063,7 @@ private:
             klass.requirements.push_back(*entry);
         }
         // A program that already declares the class keeps its own methods.
-        const auto existing = declared_class(klass.name);
-        const auto result = existing ? existing : declare_class(std::make_shared<const Class>(std::move(klass)));
-        register_id(id, Object{result});
+        if (!existing) declare_class(result);
         count = in.count();
         for (std::uint64_t index = 0; index < count; ++index)
         {
@@ -2041,14 +2073,12 @@ private:
             const auto *callable = method.get_if<Callable>();
             if (!key || !*key || !callable) throw std::runtime_error("pickle: corrupt document: bad class method");
             if (existing) continue;
-            std::lock_guard lock(method_mutation_mutex());
-            result->methods.insert_or_assign(*key, *callable);
+            register_method(result, *key, *callable);
         }
-        if (!existing && count) invalidate_dispatch_cache();
         return Object{result};
     }
 
-    Object generic_value(std::size_t depth)
+    Object generic_value(std::size_t depth, bool linked)
     {
         const auto id = in.varint();
         auto name = in.string();
@@ -2058,6 +2088,20 @@ private:
         generic->arity = static_cast<std::size_t>(arity);
         generic->signature = read_optional_type();
         register_id(id, Object{GenericRef{generic}});
+        if (linked)
+        {
+            auto count = in.count();
+            for (std::uint64_t index = 0; index < count; ++index)
+            {
+                const Type name{in.string(), {}};
+                auto definition = read_type();
+                if (!named_type(name.name)) declare_named_type(name, definition);
+            }
+            count = in.count();
+            for (std::uint64_t index = 0; index < count; ++index)
+                if (!value(depth + 1).get_if<ClassRef>())
+                    throw std::runtime_error("pickle: corrupt document: a type declaration is not a class");
+        }
         const auto count = in.count();
         std::vector<TypedMethod> methods;
         for (std::uint64_t index = 0; index < count; ++index)

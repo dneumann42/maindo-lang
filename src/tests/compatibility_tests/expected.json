@@ -1131,14 +1131,14 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: undeclared field in class Empty: extra\n<stdin>:3:1\n 2 | empty-class := value-class (Empty)\n 3 | struct empty-class (record [extra : 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:3:1)\n"
+      "stderr": "owl: undeclared field in class Empty: extra\n<stdin>:3:1\n 2 | empty-class := class-of (Empty)\n 3 | struct empty-class (record [extra : 1])\n   | ^\nStack trace (most recent call first)\n  at Main (<stdin>:3:1)\n"
     }
   ],
   "diagnostic-runtime-assert": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/owl/core.owl:69:39)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "owl: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/owl/core.owl:98:39)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-raise": [
@@ -1731,7 +1731,7 @@
   "class-composition": [
     {
       "exit": 0,
-      "stdout": "CliParser\n42\n",
+      "stdout": "record\n42\n",
       "stderr": ""
     }
   ],
@@ -2134,7 +2134,7 @@
     {
       "exit": 1,
       "stdout": "4\n",
-      "stderr": "owl: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/core.owl:103:47)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
+      "stderr": "owl: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/core.owl:132:47)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
     }
   ],
   "lists-reject-nothing": [

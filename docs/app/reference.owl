@@ -1007,19 +1007,18 @@ assert (is (&+ 1) OwningReference)
                         "Records and structural classes"
 
                     p {
-                        "The declaration defines a class with three fields and a constructor "
-                        "named ", code { "Vec3" }
-                        ". You can supply constructor arguments by position or by name. Field "
-                        "annotations are optional, and you can write a regular "
-                        code { "fun" }
-                        " with default arguments for a custom constructor."
+                        code { "struct Vec3 x Number y Number z Number" }
+                        " defines a class that requires three numeric fields and a constructor "
+                        "whose return type is ", code { "Vec3" }
+                        ". The constructor builds a plain record. Field annotations are optional. "
+                        "Constructor arguments can be positional or named, and fields can have defaults."
                     }
 
                     p {
                         "Use "
                         code { "class Point [x Number, y Number]" }
-                        " when you only want to describe the fields. Any record or struct with numeric "
-                        "values in both fields satisfies "
+                        " to declare a class on its own. Any record with numeric values in both "
+                        "fields satisfies "
                         code { "Point" }, "."
                     }
 
@@ -1214,8 +1213,8 @@ assert (== (render label 42) \"42\")
 
                     p {
                         "If no method signature matches, owl tries a method registered on the "
-                        "first argument's class. Named structural classes are looked up among the "
-                        "classes registered in the current program."
+                        "most specific class that the first argument satisfies. Multiple fallback "
+                        "methods with no single most specific match make the call ambiguous."
                     }
 
                     Handbook.subheading \
@@ -1226,19 +1225,22 @@ assert (== (render label 42) \"42\")
                         code { "class-of" }
                         " reports the inferred class without evaluating its operand. "
                         code { "value-class" }
-                        " reports the runtime class of a value. "
+                        " reports the runtime class of a value. A record built by a constructor "
+                        "has runtime class ", code { "record" }, ". "
                         code { "register-method class generic callable" }
-                        " attaches a receiver method directly to an existing class."
+                        " adds a fallback method for values that satisfy that class."
                     }
 
                     Handbook.example \
                         "struct Meter value Number
 generic measure Object -> Object
 sample := Meter 42
-register-method (value-class sample) measure (lambda self Meter { self.value })
+register-method (class-of sample) measure (lambda self Meter { self.value })
 fun send operation Generic value { operation value }
 assert (== (class-name (class-of sample)) \"Meter\")
+assert (== (class-name (value-class sample)) \"record\")
 assert (== (send measure sample) 42)
+assert (== (send measure (record [value : 43])) 43)
 "
 
                     Handbook.subheading \

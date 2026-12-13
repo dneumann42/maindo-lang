@@ -60,6 +60,16 @@ ClassRef owl::declared_class(std::string_view name)
     return it == modules->classes.end() ? ClassRef{} : it->second;
 }
 
+std::vector<ClassRef> owl::declared_classes()
+{
+    if (!modules) return {};
+    std::shared_lock lock(modules->declarations_mutex);
+    std::vector<ClassRef> result;
+    result.reserve(modules->classes.size());
+    for (const auto &[name, klass] : modules->classes) result.push_back(klass);
+    return result;
+}
+
 extern "C" Box *md_global(const char *name)
 {
     auto &cache = modules->globals_fast;

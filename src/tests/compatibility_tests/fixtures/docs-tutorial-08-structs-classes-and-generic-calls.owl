@@ -5,12 +5,12 @@ method magnitude self Measurable { self.amount }
 method + self Quantity increment Number { + (magnitude self) increment }
 
 value := Quantity 40
-assert (== (value-class value) (class-of value))
+assert (== (class-name (value-class value)) "record")
 assert (== (class-name (class-capabilities (class-of 1)).0) "Number")
 assert (is Int Algebraic)
 assert (is Real Algebraic)
 assert (== (class-name (class-of 1.0)) "Real")
-assert (== (class-name (value-class value)) "Quantity")
+assert (== (class-name (class-of value)) "Quantity")
 assert (== value.amount 40)
 assert (== value.(symbol "amount") 40)
 assert (supports value magnitude)

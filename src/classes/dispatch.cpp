@@ -63,14 +63,6 @@ std::uint32_t class_shape(const std::vector<Object> &args,
 
 bool narrower(const Type &left, const Type &right, const Object &argument)
 {
-    // Both specializers match here. Prefer a struct's own type over the
-    // record view of its fields, even when the struct has no fields.
-    if (const auto *instance = argument.get_if<Struct>())
-    {
-        const Type own{instance->klass->name, {}};
-        if (left == own && right.name == "Record") return true;
-        if (right == own && left.name == "Record") return false;
-    }
     if (is_subtype(left, right)) return true;
     if (left.name == "List" && right.name == "List" &&
         left.subclass.size() == 1 && right.subclass.size() == 1)
@@ -170,7 +162,7 @@ DispatchTarget prepare_dispatch(const GenericRef &generic, const std::vector<Obj
                           selected->program};
         }
     }
-    if (!selected && !args.empty()) selected = find_method(*class_of(args.front()), generic);
+    if (!selected && !args.empty()) selected = receiver_method(args.front(), generic);
     if (selected)
     {
         if (candidate && selected->native == candidate && can_call_native(selected->program)) return {{}, true};

@@ -1866,7 +1866,7 @@
           "--run",
           "-"
         ],
-        "stdin": "struct Empty\nempty-class := value-class (Empty)\nstruct empty-class (record [extra : 1])\n"
+        "stdin": "struct Empty\nempty-class := class-of (Empty)\nstruct empty-class (record [extra : 1])\n"
       }
     ]
   },

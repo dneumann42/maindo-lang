@@ -23,12 +23,7 @@ fun layout-boxed root Node viewport Viewport -> Placement {
     grow-axis tree layout-y, place-tree tree
 }
 
-layout-rect-class      := class-of (Rect 0 0 0 0)
-layout-placement-class := class-of (Placement "" (Rect 0 0 0 0) [])
-
 fun layout root Node viewport Viewport -> Placement {
-    result := $native-layout root viewport [
-        measure layout-rect-class layout-placement-class
-    ]
+    result := $native-layout root viewport [measure]
     if (== result nothing) (layout-boxed root viewport) else result
 }

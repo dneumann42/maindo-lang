@@ -414,9 +414,7 @@ fun struct-declarations forms (List Syntax) {
 
 ; class Name [field Type ...] operations... declares a class whose members
 ; have the fields and support the operations. struct
-; Name fields... declares a class with the fields and a function Name that
-; builds one. Both return nothing for forms that build a class or struct
-; while the program runs.
+; Name fields... declares a record class and a constructor that returns it.
 fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     when (== (length forms) 0) {
         fail (
@@ -457,6 +455,7 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
     requirements := []
     parameters   := []
     entries      := []
+    record-class := constructor
     index = 0
     while (< index (length members)) {
         member := members.(index)
@@ -469,6 +468,7 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
                 "a class lists its fields in brackets: class Name [field Type]"
         }
         if (and (not constructor) (list-form member)) {
+            record-class = true
             listed-fields := class-fields member
             field-index   := 0
             while (< field-index (length listed-fields)) {
@@ -501,8 +501,11 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
                 parameters = append (move parameters) parameter
                 fields = append (move fields) \
                     `(list ~(syntax-atom-text field) ~annotation)
-                reference := symbol (syntax-atom-text field)
-                entries = append (move entries) `(~reference : ~reference)
+                field-name := syntax-atom-text field
+                reference  := symbol field-name
+                entries = append (move entries) `(
+                    owl.Core.pair (owl.Core.symbol ~field-name) ~reference
+                )
             } else { requirements = append (move requirements) field }
         }
         index = number-add index 1
@@ -510,27 +513,20 @@ fun class-or-struct-declarations forms (List Syntax) constructor Boolean {
 
     label       := syntax-atom-text declared
     binding     := symbol (concat-text ["$class-" label])
+    field-list  := if record-class { `(list ~@fields) } else { 'false }
     declaration := `(
         $bind ~binding (
             owl.Core.declare-class ~declared (list ~@requirements)
-                (list ~@fields)
+                ~field-list
         )
     )
     unless constructor { ^ [declaration] }
-    body := syntax-annotate `(
-        owl.Core.make-struct ~binding (owl.Core.record (list ~@entries))
-    ) declared
+    ; Keep the declared class when the checker infers the constructor body.
+    result := syntax-annotate `(owl.Core.$record (owl.Core.list ~@entries)) declared
+    body   := syntax-annotate `{ ~result } declared
     [
         declaration
         `(fun ~(symbol label) ~@parameters ~body)
-        `(
-            owl.Core.register-method ~binding owl.Tostring.tostring (
-                lambda self (
-                    owl.Tostring.collection-text owl.Tostring.tostring
-                        self
-                )
-            )
-        )
     ]
 }
 

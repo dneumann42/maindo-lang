@@ -13,6 +13,23 @@ namespace
 {
 std::shared_mutex method_mutex;
 thread_local unsigned method_read_depth;
+
+std::vector<TypedMethod> receiver_candidates(const Object &value, const GenericRef &generic,
+                                             bool first_only = false)
+{
+    std::vector<TypedMethod> candidates;
+    if (!generic->has_receiver_methods) return candidates;
+    for (const auto &klass : declared_classes())
+    {
+        const auto method = klass->methods.find(generic);
+        if (method == klass->methods.end()) continue;
+        Type receiver{klass->name, {}};
+        if (!has_type(value, receiver)) continue;
+        candidates.push_back({{std::move(receiver)}, method->second});
+        if (first_only) break;
+    }
+    return candidates;
+}
 }
 
 MethodReadLock::MethodReadLock()
@@ -27,7 +44,6 @@ bool class_detail::conforms(const Type &actual, const GenericRef &generic, const
                             const Object *value)
 {
     ++unstable_checks;
-    if (value && find_method(*class_of(*value), generic)) return true;
     const auto &methods = generic->methods;
     const MethodReadLock lock;
     return std::ranges::any_of(methods, [&](const auto &method) {
@@ -57,7 +73,7 @@ bool class_detail::conforms(const Type &actual, const GenericRef &generic, const
             }
         }
         return true;
-    });
+    }) || (value && !receiver_candidates(*value, generic, true).empty());
 }
 
 namespace
@@ -119,6 +135,7 @@ void register_method(const ClassRef &target, const GenericRef &generic, const Ca
         throw std::runtime_error("cannot add methods to built-in class " + target->name);
     std::lock_guard mutation(method_mutation_mutex());
     std::unique_lock lock(method_mutex);
+    generic->has_receiver_methods = true;
     update_reload_methods(target, std::pair{generic, method},
         [](auto &effective, const auto &entry) { effective.insert_or_assign(entry.first, entry.second); },
         [](auto &versions, const auto &effective) {
@@ -145,21 +162,28 @@ void register_typed_method(const GenericRef &generic, std::vector<Type> types, c
         [](const TypedMethod &left, const TypedMethod &right) { return left.types == right.types; });
 }
 
-std::optional<Callable> find_method(const Class &klass, const GenericRef &generic)
+std::optional<Callable> receiver_method(const Object &value, const GenericRef &generic)
 {
     const MethodReadLock lock;
-    if (const auto method = klass.methods.find(generic); method != klass.methods.end())
-        return method->second;
-    return std::nullopt;
+    const auto candidates = receiver_candidates(value, generic);
+    if (candidates.empty()) return std::nullopt;
+    if (candidates.size() == 1) return candidates.front().implementation;
+    std::vector<const TypedMethod *> pointers;
+    for (const auto &candidate : candidates) pointers.push_back(&candidate);
+    bool ambiguous = false;
+    const auto *winner = most_specific(pointers, [](std::size_t, const Type &left, const Type &right) {
+        return is_subtype(left, right);
+    }, ambiguous);
+    if (!winner) throw std::runtime_error("ambiguous methods for " + generic->name);
+    return winner->implementation;
 }
 
 bool supports_generic(const Object &value, const GenericRef &generic)
 {
-    if (find_method(*class_of(value), generic)) return true;
     const auto &methods = generic->methods;
     const MethodReadLock lock;
     return std::ranges::any_of(methods, [&](const auto &method) {
         return !method.types.empty() && has_type(value, method.types.front());
-    });
+    }) || !receiver_candidates(value, generic, true).empty();
 }
 }

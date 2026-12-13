@@ -11,12 +11,6 @@ extern "C" Box *md_primitive(std::uint32_t opcode, Box *first, Box *second, Box 
 
 namespace
 {
-const Record *record_fields(const Object &value)
-{
-    if (const auto *instance = value.get_if<Struct>()) return &instance->fields;
-    return value.get_if<Record>();
-}
-
 bool reference_value(const Object &value)
 {
     return value.get_if<BorrowedRef>() || value.get_if<SharedRef>() ||
@@ -49,8 +43,7 @@ bool write_reference(Object &target, Object &value)
 std::optional<Object> update_field(const Object &target, std::span<const Object> path, Object value,
                                    FieldAssignment mode)
 {
-    const auto *instance = target.get_if<Struct>();
-    const auto *record = record_fields(target);
+    const auto *record = target.get_if<Record>();
     if (!record || record->namespace_record)
         throw std::runtime_error("field assignment requires a record");
     const auto &key = path.front();
@@ -75,15 +68,12 @@ std::optional<Object> update_field(const Object &target, std::span<const Object>
         else if (mode == FieldAssignment::Rebind)
             throw std::runtime_error("record key not found: " + name);
     }
-    if (instance && instance->klass->fields && !owl::declares_field(*instance->klass, key))
-        throw std::runtime_error("undeclared field in class " + instance->klass->name + ": " + name);
     // Records are copyable values, so like `record [...]` they reject a live
     // unique reference. Copying throws "unique reference must be moved".
     (void)Object(value);
 
     auto updated = *record;
     updated.values.insert_or_assign(key, std::move(value));
-    if (instance) return Struct{instance->klass, std::move(updated)};
     return updated;
 }
 
@@ -132,7 +122,7 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
     const std::string_view field(key, length);
     if (!immediate(receiver))
     {
-        if (const auto *record = record_fields(receiver->value))
+        if (const auto *record = receiver->value.get_if<Record>())
         {
             const auto found = record->values.find(field);
             if (found == record->values.end())
@@ -158,7 +148,7 @@ extern "C" Box *md_member(Box *receiver, const char *key, std::uint64_t length)
 extern "C" Box *md_member_slot(Box *slot, const char *key, std::uint64_t length)
 {
     if (immediate(slot)) return md_member(slot, key, length);
-    const auto *record = record_fields(slot->value);
+    const auto *record = slot->value.get_if<Record>();
     if (!record) return md_member(md_copy(slot), key, length);
 
     const auto found = record->values.find(std::string_view(key, length));

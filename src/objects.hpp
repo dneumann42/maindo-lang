@@ -23,7 +23,6 @@
 struct Environment;
 struct Object;
 struct Record;
-struct Struct;
 struct Class;
 struct Generic;
 using ClassRef = std::shared_ptr<const Class>;
@@ -257,6 +256,8 @@ struct Generic
         }
     };
     mutable ClassStability class_stability;
+    // Set on the first receiver registration and read under the method lock.
+    mutable bool has_receiver_methods = false;
 };
 
 struct Object
@@ -300,7 +301,6 @@ struct Object
         storage.unique_values = std::ranges::any_of(storage.list.items, &Object::may_contain_unique);
     }
     Object(Record value);
-    Object(Struct value);
     Object(ClassRef value) : value(std::move(value)) {}
     Object(GenericRef value) : value(std::move(value)) {}
     Object(std::shared_ptr<Environment> scope) : value(std::move(scope)) {}
@@ -317,7 +317,7 @@ struct Object
             const auto *entry = std::get_if<std::shared_ptr<ListStorage>>(&value);
             return entry && *entry ? &(*entry)->list : nullptr;
         }
-        else if constexpr (std::is_same_v<T, Record> || std::is_same_v<T, Struct>)
+        else if constexpr (std::is_same_v<T, Record>)
         {
             const auto *entry = std::get_if<std::shared_ptr<const T>>(&value);
             return entry ? entry->get() : nullptr;
@@ -331,7 +331,7 @@ struct Object
     template <typename T> auto get_if()
     {
         if constexpr (std::is_same_v<T, List> || std::is_same_v<T, Record> ||
-                      std::is_same_v<T, Struct> || std::is_same_v<T, Node>)
+                      std::is_same_v<T, Node>)
             return static_cast<const Object &>(*this).get_if<T>();
         else
             return std::get_if<T>(&value);
@@ -369,7 +369,6 @@ struct Object
     std::weak_ptr<const void> record_storage() const
     {
         if (const auto *record = std::get_if<std::shared_ptr<const Record>>(&value)) return *record;
-        if (const auto *instance = std::get_if<std::shared_ptr<const Struct>>(&value)) return *instance;
         return {};
     }
 
@@ -414,7 +413,7 @@ struct Object
     std::variant<Nothing, Int, Real, Boolean, Symbol, Apply, Type, std::shared_ptr<ListStorage>,
                  std::shared_ptr<const Record>, std::shared_ptr<Environment>,
                  String, std::shared_ptr<const Syntax>, SharedRef, UniqueRef, WeakRef, BorrowedRef, Callable,
-                 ClassRef, GenericRef, std::shared_ptr<const Struct>, Char> value;
+                 ClassRef, GenericRef, Char> value;
 };
 
 class SharedCell
@@ -543,19 +542,6 @@ struct Class
     mutable std::vector<std::pair<std::string, std::pair<GenericRef, Callable>>> reload_methods{};
 };
 
-struct Struct
-{
-    ClassRef klass;
-    Record fields;
-
-    bool operator==(const Struct &) const = default;
-};
-
-inline Object::Object(Struct value)
-    : value(std::make_shared<const Struct>(std::move(value)))
-{
-}
-
 inline Object::Object(Record value)
     : value(std::make_shared<const Record>(std::move(value)))
 {
@@ -587,11 +573,6 @@ inline bool Object::operator==(const Object &other) const
             std::get_if<std::shared_ptr<const Record>>(&other.value);
         return other_record && (*record == *other_record ||
                                 (*record && *other_record && **record == **other_record));
-    }
-    if (const auto *instance = get_if<Struct>())
-    {
-        const auto *other_instance = other.get_if<Struct>();
-        return other_instance && (instance == other_instance || *instance == *other_instance);
     }
     if (const auto *syntax = get_if<Node>())
     {
@@ -698,8 +679,6 @@ inline std::size_t Object::hash() const
                 return 0;
             else if constexpr (std::is_same_v<T, std::shared_ptr<const Record>>)
                 return entry ? hash_record(*entry) : 0;
-            else if constexpr (std::is_same_v<T, std::shared_ptr<const Struct>>)
-                return entry ? combine(std::hash<ClassRef>{}(entry->klass), hash_record(entry->fields)) : 0;
             else
                 return std::hash<T>{}(entry);
         },

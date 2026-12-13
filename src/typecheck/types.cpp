@@ -114,7 +114,7 @@ std::string Checker::kind(const Type &type) const
     for (const auto *builtin : {"Nothing", "Boolean", "Char", "String", "Symbol", "Syntax", "Tuple",
                                 "Environment", "Class", "Int", "Real"})
         if (name == builtin) return name;
-    if (const auto klass = plain.subclass.empty() ? class_named(name) : nullptr; klass && has_fields(*klass))
+    if (const auto klass = plain.subclass.empty() ? class_named(name) : nullptr; klass && is_record_class(*klass))
         return "Record";
     return {};
 }
@@ -209,7 +209,7 @@ Type Checker::general(const Type &type) const
     return type;
 }
 
-// The fields of a record or struct type, by name.
+// The fields required by a record type or class, by name.
 std::optional<std::map<std::string, Type>> Checker::fields_of(const Type &type) const
 {
     const auto plain = expand(type);
@@ -220,7 +220,7 @@ std::optional<std::map<std::string, Type>> Checker::fields_of(const Type &type) 
         return fields;
     }
     const auto klass = plain.subclass.empty() ? class_named(plain.name) : nullptr;
-    if (!klass || !has_fields(*klass)) return std::nullopt;
+    if (!klass || !is_record_class(*klass)) return std::nullopt;
     const auto add = [&](const auto &add, const Class &current) -> void {
         if (current.fields)
             for (const auto &field : *current.fields)
@@ -347,7 +347,12 @@ Type Checker::make_struct(const std::vector<Node> &p, Scope &scope)
     auto value = literal ? record(p[2].children[1], scope) : expression(p[2], scope);
     if (scope.dead) return never;
     if (literal) note(p[2], value);
-    if (const auto fields = fields_of(value); fields && field_record(value))
+    if (!klass->fields)
+    {
+        require(value, named("Record"), p[2]);
+        return named("Record");
+    }
+    if (const auto fields = fields_of(value); fields && (field_record(value) || literal))
     {
         const auto declared_fields = *fields_of(type);
         for (const auto &[name, field] : *fields)

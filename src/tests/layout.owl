@@ -154,11 +154,7 @@ sample          := row {
         height     : 4
     }
 }
-native-bindings := [
-    Layout.measure
-    (class-of (Layout.Rect 0 0 0 0))
-    (class-of (Layout.Placement "" (Layout.Rect 0 0 0 0) []))
-]
+native-bindings := [Layout.measure]
 native          := $native-layout sample viewport native-bindings
 assert (not (== native nothing))
 native-calls := @ calls, calls = []

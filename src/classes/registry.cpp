@@ -56,7 +56,6 @@ const TypeScope &runtime_types()
 
 ClassRef class_of(const Object &value)
 {
-    if (const auto *instance = value.get_if<Struct>()) return instance->klass;
     const auto &classes = builtin_classes();
     if (value.get_if<String>()) return classes.at("String");
     if (value.get_if<List>()) return classes.at("List");
@@ -72,7 +71,6 @@ namespace class_detail
 {
 Type value_type(const Object &value)
 {
-    if (const auto *instance = value.get_if<Struct>()) return {instance->klass->name, {}};
     if (const auto *symbol = value.get_if<Symbol>(); symbol && is_symbol_type({symbol->name, {}}))
         return {symbol->name, {}};
     if (const auto *type = value.get_if<Type>()) return {"Type", {*type}};
@@ -165,9 +163,9 @@ const FieldSpec *find_field(const Class &klass, std::string_view name)
     return nullptr;
 }
 
-bool has_fields(const Class &klass)
+bool is_record_class(const Class &klass)
 {
-    return klass.fields && !klass.fields->empty();
+    return klass.fields.has_value();
 }
 
 bool declares_field(const Class &klass, const Object &key)

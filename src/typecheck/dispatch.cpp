@@ -84,7 +84,8 @@ Type Checker::dispatch_case(StaticGeneric &operation, const std::vector<Type> &a
             if (method.class_method == class_methods && applies(method, args)) candidates.push_back(&method);
         if (candidates.empty()) continue;
         std::vector<TypedMethod> views;
-        for (const auto *candidate : candidates) views.push_back({candidate->types, {}});
+        for (const auto *candidate : candidates)
+            views.push_back({class_methods ? std::vector{candidate->types.front()} : candidate->types, {}});
         std::vector<const TypedMethod *> pointers;
         for (const auto &view : views) pointers.push_back(&view);
         bool ambiguous = false;
@@ -102,23 +103,25 @@ Type Checker::dispatch_case(StaticGeneric &operation, const std::vector<Type> &a
     }
     candidate = winner->lambda;
     auto result = method_result(*winner, args, node);
-    if (!winner->class_method)
-        for (const auto &method : operation.methods)
+    for (const auto &method : operation.methods)
+    {
+        if (&method == winner || applies(method, args)) continue;
+        if (method.class_method && (!winner->class_method ||
+            !subtype(method.types.front(), winner->types.front()))) continue;
+        std::vector<Type> narrowed;
+        bool reachable = true;
+        for (std::size_t i = 0; i < args.size() && reachable; ++i)
         {
-            if (&method == winner || method.class_method || applies(method, args)) continue;
-            std::vector<Type> narrowed;
-            bool reachable = true;
-            for (std::size_t i = 0; i < args.size() && reachable; ++i)
-            {
-                narrowed.push_back(meet(args[i], method.types[i]));
-                reachable = subtype(method.types[i], winner->types[i]) && narrowed.back() != never;
-            }
-            if (reachable)
-            {
-                candidate = nullptr;
-                result = join(result, method_result(method, narrowed, node));
-            }
+            narrowed.push_back(meet(args[i], method.types[i]));
+            reachable = narrowed.back() != never &&
+                        (winner->class_method || subtype(method.types[i], winner->types[i]));
         }
+        if (reachable)
+        {
+            candidate = nullptr;
+            result = join(result, method_result(method, narrowed, node));
+        }
+    }
     return result;
 }
 

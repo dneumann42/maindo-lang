@@ -71,6 +71,11 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
             if (op == "read") require(expression(p[1], scope), text, p[1]);
             return syntax;
         }
+        if (op == "register-method" && p.size() == 4)
+        {
+            require(expression(p[1], scope), named("Class"), p[1]);
+            return scope.dead ? never : none;
+        }
         if (is_command_declaration(op) || op == "fun" || op == "require" || op == "include" ||
             op == "native-library" || op == "import" || op == "use" || op == "export" || op == "declare-type" ||
             op == "register-typed-method" || op == "register-method")

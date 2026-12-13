@@ -452,8 +452,15 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
             const auto inferred = inferred_types.find(&p[1]);
             const auto type = inferred == inferred_types.end() ? Type{"Never", {}} : inferred->second;
             if (type.subclass.empty())
-                if (const auto *entry = resolve(scope, "$class-" + std::string(public_nominal_name(type.name))))
-                    return entry_value(code, scope, *entry);
+                if (const auto *entry = resolve(scope, "$class-" + std::string(public_nominal_name(type.name)));
+                    entry && entry->form && head(*entry->form) == "$bind" && entry->form->children.size() == 3)
+                {
+                    const auto &initializer = entry->form->children[2];
+                    if (head(initializer) == "declare-class" && initializer.children.size() == 4 &&
+                        initializer.children[1].annotation &&
+                        initializer.children[1].annotation->name == type.name)
+                        return entry_value(code, scope, *entry);
+                }
             return primitive_call(code, *primitive, {constant(code, type)});
         }
         if (op == "declare-type")

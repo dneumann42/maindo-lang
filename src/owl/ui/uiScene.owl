@@ -174,10 +174,6 @@ fun run-layout-hooks app Ui node Mounted parents (List Mounted) {
     nothing
 }
 
-frame-rect-class    := class-of (Layout.Rect 0 0 0 0)
-frame-mounted-class := class-of \
-    (Mounted "" (Widget "") (Layout.Rect 0 0 0 0) [])
-
 fun clear-stale-key tree state {
     key := @ state
     when (and (not (== key "")) (not ($mounted-has-key tree key))) {
@@ -366,9 +362,7 @@ fun update-overlay-focus app Ui previous (List OverlayEntry) {
 fun frame app Ui root Widget viewport Viewport metrics \
     (String Number -> Extent) \
     (measure-font (| (Font String -> Extent) Nothing) : nothing) -> Mounted {
-        bindings := [
-            Layout.measure frame-rect-class frame-mounted-class metrics
-        ]
+        bindings := [Layout.measure metrics]
         when (not (== measure-font nothing)) {
             bindings = append (move bindings) #widget Widget width Number -> Extent {
                 widget-text-metrics widget width measure-font

@@ -51,7 +51,7 @@ std::string_view object_type(const Object &value) noexcept;
 ClassRef class_of(const Object &value);
 ClassRef class_from_expression(const Type &expression);
 std::string string_bytes(const Object &value);
-std::optional<Callable> find_method(const Class &klass, const GenericRef &generic);
+std::optional<Callable> receiver_method(const Object &value, const GenericRef &generic);
 void register_method(const ClassRef &target, const GenericRef &generic, const Callable &method);
 bool has_type(const Object &value, const Type &type);
 bool supports_generic(const Object &value, const GenericRef &generic);
@@ -62,6 +62,7 @@ std::shared_ptr<const CallableCode> decode_callable_code(std::string_view bytes)
 // The code of a function its module registered when it initialized, or null.
 std::shared_ptr<const CallableCode> module_function_code(std::string_view module, std::string_view name);
 ClassRef declared_class(std::string_view name);
+std::vector<ClassRef> declared_classes();
 // Whether name is a built-in type name.
 bool builtin_type(std::string_view name);
 ClassRef builtin_class(std::string_view name);
@@ -95,7 +96,7 @@ bool is_symbol_type(const Type &type, const TypeScope &scope = runtime_types());
 bool refers_to(const Type &type, std::string_view name, const TypeScope &scope);
 // The field a class or one of its capabilities declares.
 const FieldSpec *find_field(const Class &klass, std::string_view name);
-bool has_fields(const Class &klass);
+bool is_record_class(const Class &klass);
 
 // The applicable method that no other dominates, that is, none is at least
 // as narrow in every parameter and strictly narrower in one. Null when there
@@ -157,7 +158,7 @@ void invalidate_dispatch_cache();
 // Bumped by every change that can alter which method a dispatch selects.
 std::uint64_t current_dispatch_generation();
 // These scalar variants have no value-dependent type membership, so every
-// value of one kind selects the same method. Symbols, collections, structs,
+// value of one kind selects the same method. Symbols, collections,
 // and references can match based on their contents and have no kind.
 std::optional<unsigned> scalar_kind(const Object &value);
 inline constexpr std::size_t max_scalar_shape_arguments = 8;

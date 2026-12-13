@@ -22,7 +22,7 @@ assert (== ((check-type state.peek (Object -> Object)) nothing) 1)
 
 length2 := check-type state.length2 Generic
 assert (== (length2 state.point) 25)
-assert (== (class-name (value-class state.point)) "Vec3")
+assert (== (class-name (value-class state.point)) "record")
 
 env := check-type state.env Environment
 assert (== (eval "(+ base 2)" env) 42)

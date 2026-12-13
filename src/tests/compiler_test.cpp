@@ -651,13 +651,13 @@ counter.count = typed.count
         "a := record []\na.b.c = 1")), "record key not found: b");
 }
 
-TEST_CASE("Tostring dispatches through nested collections and struct defaults")
+TEST_CASE("Tostring dispatches through records built by constructors")
 {
     const auto source = R"owl(
 struct Sample value Int
 struct Empty []
-assert (== (tostring (Empty)) "(Empty)")
-assert (== (tostring (Sample 42)) "(Sample (value : 42))")
+assert (== (tostring (Empty)) "(record [])")
+assert (== (tostring (Sample 42)) "(record [(value : 42)])")
 assert (is (Sample 42) ToString)
 assert (is [false 42 "text"] (List ToString))
 assert (is (List Number) ToString)
@@ -1021,12 +1021,13 @@ TEST_CASE("Eval returns live values and keeps their compiled functions available
     const auto source = R"owl(
 generic operation Object -> Object
 struct Quantity amount Number
-register-method (value-class (Quantity 0)) operation (lambda self Quantity { self.amount })
+register-method (class-of (Quantity 0)) operation (lambda self Quantity { self.amount })
 value := eval "Quantity 42"
 assert (supports value operation)
 ; Methods a program registers while it runs dispatch through the generic as a value.
 fun send g Generic receiver { g receiver }
 assert (== (send operation value) 42)
+assert (== (send operation (record [amount : 43])) 43)
 assert (== (eval "operation") operation)
 
 callbacks := check-type (eval "[(lambda { lambda { 42 } })]") List
@@ -1043,10 +1044,36 @@ assert (== (@ unique-owner) 42)
 value
 )owl";
     const auto result = owl::eval(std::string_view(source));
-    const auto *instance = result.get_if<Struct>();
-    REQUIRE(instance != nullptr);
-    CHECK(public_nominal_name(instance->klass->name) == "Quantity");
-    CHECK(instance->fields.values.at(Symbol{"amount"}) == Object{Number{42}});
+    const auto *record = result.get_if<Record>();
+    REQUIRE(record != nullptr);
+    CHECK(record->values.at(Symbol{"amount"}) == Object{Number{42}});
+}
+
+TEST_CASE("Receiver methods match record shapes and follow typed overloads")
+{
+    CHECK(owl::eval(R"owl(
+        struct Amount value Number
+        struct Measured value Number unit String
+        generic choose Object -> Int
+        register-method (class-of (Amount 0)) choose (lambda value Amount -> Int { 1 })
+        register-method (class-of (Measured 0 "")) choose (lambda value Measured -> Int { 2 })
+        method choose value Int -> Int { 3 }
+        fun send operation Generic value { operation value }
+        assert (== (send choose (record [value : 42])) 1)
+        assert (== (send choose (record [value : 42, unit : "m"])) 2)
+        assert (== (send choose 42) 3)
+        42
+    )owl") == Object{Int{42}});
+
+    CHECK_THROWS_WITH(owl::eval(R"owl(
+        struct First value Number
+        struct Second value Number
+        generic choose Object -> Int
+        register-method (class-of (First 0)) choose (lambda value First -> Int { 1 })
+        register-method (class-of (Second 0)) choose (lambda value Second -> Int { 2 })
+        fun send operation Generic value { operation value }
+        send choose (record [value : 42])
+    )owl"), "ambiguous methods for choose");
 }
 
 TEST_CASE("Conditional bindings release their owners when the conditional ends")

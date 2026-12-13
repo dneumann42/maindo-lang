@@ -69,10 +69,6 @@ bool class_determined(const Type &type, std::vector<std::string_view> &resolving
     }
     const auto klass = declared_class(type.name);
     if (!klass) return false;
-    // Struct values match their own classes by identity; plain records never
-    // reach the class fast path (the call site excludes them) and every other
-    // value kind fails on its kind. Capability requirements instead resolve
-    // other generics' methods, whose checks can inspect a struct's fields.
     if (!klass->requirements.empty()) return false;
     for (const auto &capability : klass->capabilities)
     {
@@ -111,7 +107,7 @@ bool has_type(const Object &value, const Type &type)
             case BuiltinCheck::Boolean: return value.get_if<Boolean>();
             case BuiltinCheck::Nothing: return value.get_if<Nothing>();
             case BuiltinCheck::List: return value.get_if<List>();
-            case BuiltinCheck::Record: return value.get_if<Record>() || value.get_if<Struct>();
+            case BuiltinCheck::Record: return value.get_if<Record>();
             case BuiltinCheck::Symbol: return value.get_if<Symbol>();
             case BuiltinCheck::Callable: return value.get_if<Callable>() || value.get_if<GenericRef>();
             case BuiltinCheck::None: break;
@@ -182,7 +178,6 @@ bool has_type(const Object &value, const Type &type)
     if (type.name == "Record")
     {
         const auto *record = value.get_if<Record>();
-        if (const auto *instance = value.get_if<Struct>()) record = &instance->fields;
         if (record && field_record(type))
             return std::ranges::all_of(type.subclass, [&](const Type &field) {
                 const auto found = record->values.find(Symbol{field.name.substr(1)});
@@ -194,30 +189,15 @@ bool has_type(const Object &value, const Type &type)
             })));
     }
     if (!type.subclass.empty()) return false;
-    if (const auto *instance = value.get_if<Struct>(); instance && named_ancestor(*instance->klass, type.name))
-        // A struct is an instance of its own class and its declared
-        // capabilities by identity; its field annotations were established
-        // when it was constructed.
-        return true;
+    // Native strings satisfy String even during initialization, before the
+    // standard library's character and size methods have registered.
+    if (type.name == "String" && value.get_if<String>()) return true;
     if (is_number(value) && named_ancestor(*class_of(value), type.name)) return true;
     if (const auto klass = declared_class(type.name))
     {
-        if (public_nominal_name(type.name) != type.name)
-            if (const auto *instance = value.get_if<Struct>();
-                instance && !named_ancestor(*instance->klass, type.name)) return false;
-        const Record *record = nullptr;
-        const void *storage = nullptr;
-        if (klass->fields && !klass->fields->empty())
-        {
-            if (const auto *instance = value.get_if<Struct>())
-            {
-                record = &instance->fields;
-                storage = instance;
-            }
-            else
-                storage = record = value.get_if<Record>();
-            if (!record) return false;
-        }
+        const auto *record = klass->fields ? value.get_if<Record>() : nullptr;
+        if (klass->fields && !record) return false;
+        const auto *storage = record;
 
         const auto generation = current_dispatch_generation();
         const auto hash = (reinterpret_cast<std::uintptr_t>(storage) >> 4) ^
@@ -253,7 +233,6 @@ bool has_type(const Object &value, const Type &type)
             proof = {value.record_storage(), storage, klass.get(), generation};
         return true;
     }
-    if (type.name == "String") return value.get_if<String>();
     for (const auto &[name, kind] : builtin_types)
         if (type.name == name) return object_type(value) == kind;
     return named_ancestor(*class_of(value), type.name);

@@ -81,7 +81,7 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
         return actual.name == "List" && subtype(any_list, expected);
     }
     const auto source = actual.subclass.empty() ? scope.class_named(actual.name) : ClassRef{};
-    if (field_record(expected) && (field_record(actual) || (source && has_fields(*source))))
+    if (field_record(expected) && (field_record(actual) || (source && is_record_class(*source))))
         return std::ranges::all_of(expected.subclass, [&](const Type &field) {
             const auto found = field_of(actual, std::string_view(field.name).substr(1), source);
             return found && subtype(*found, field.subclass.front());
@@ -117,8 +117,8 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
         return true;
     }
     if (!expected.subclass.empty()) return false;
-    // A struct with fields is also a record of them.
-    if (expected.name == "Record" && source && has_fields(*source)) return true;
+    // A record class guarantees that its values are records.
+    if (expected.name == "Record" && source && is_record_class(*source)) return true;
     if (const auto target = scope.declared_class(expected.name))
     {
         // A field of a recursive class may hold the class again: that query
@@ -141,9 +141,9 @@ bool is_subtype(const Type &actual, const Type &expected, const TypeScope &scope
         }
         active.push_back({actual, expected, true});
         struct Pop { std::vector<Query> &active; ~Pop() { active.pop_back(); } } pop{active};
-        if (has_fields(*target))
+        if (is_record_class(*target))
         {
-            if (!source && !field_record(actual)) return false;
+            if (!(source && is_record_class(*source)) && actual.name != "Record") return false;
             for (const auto &field : *target->fields)
             {
                 const auto found = field_of(actual, field.name.name, source);

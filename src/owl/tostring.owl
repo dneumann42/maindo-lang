@@ -10,9 +10,6 @@ class ToString tostring
 class Stringable tostring
 
 method tostring self (List ToString) { collection-text tostring (move self) }
-method tostring self (Record ToString ToString) {
-    collection-text tostring self
-}
 method tostring self (& String (Record ToString ToString)) { to-text self }
 method tostring self Tuple { collection-text tostring (move self) }
 ; Every other value shows its parts, so tostring accepts any value.
@@ -45,7 +42,7 @@ fun render-collection-parts part -> String {
             (render-collection-parts items.(index))
         index += 1
     }
-    when (or (== kind "record") (== kind "struct")) {
+    when (== kind "record") {
         rendered = sort-text (move rendered)
     }
     text := join-with rendered " "

@@ -208,7 +208,7 @@ assert (== person.(key) 42)
                     " adds the quotes and escapes needed to represent it as owl source. Both"
                     " can format values such as numbers and lists. Formatting raises an error "
                     "for values without a standalone source representation, including live "
-                    "references, functions, classes, generics, and structs. This also applies "
+                    "references, functions, classes, and generics. This also applies "
                     "when one of these values occurs inside a list or record being formatted."
                 }
 
@@ -578,35 +578,41 @@ assert (is true Bool)
             "Structs, classes, and generic calls" (
                 Html.fragment {
                     p {
-                        "Use ", code { "struct" }
-                        " to declare named fields and create a constructor under the same name. Each "
-                        "field can have a class annotation. You can pass constructor arguments by "
-                        "position or by name and use a dot to read a field."
+                        "The ", code { "struct" }, " command defines a class and a constructor "
+                        "with the same name. A class describes the fields a record needs. "
+                        "Calling the constructor builds a record and gives the call that class "
+                        "as its return type."
                     }
 
                     Handbook.example \
                         "struct Quantity amount Number unit String
-class HasAmount [amount Number]
 
-value := Quantity 40 (unit : \"items\")
-assert (== value.amount 40)
-assert (== (class-name (class-of value)) \"Quantity\")
-assert (is value HasAmount)
-assert (is (record [amount : 42]) HasAmount)
+made := Quantity 40 (unit : \"items\")
+plain := record [amount : 40, unit : \"items\"]
+
+assert (== made plain)
+assert (== made.amount 40)
+assert (is made Quantity)
+assert (is plain Quantity)
+assert (is (record [amount : 40, unit : \"items\", exact : true]) Quantity)
+assert (not (is (record [amount : 40]) Quantity))
+assert (not (is (record [amount : \"40\", unit : \"items\"]) Quantity))
 " "{\"no_eval\": true}"
 
                     p {
-                        "Use ", code { "class" }
-                        " to declare a classification. List its fields in brackets after the name, "
-                        "as in "
-                        code { "class HasAmount [amount Number]" }
-                        ", and name any operations it requires after them. In the example, "
-                        code { "Quantity" }
-                        " and the record both satisfy "
-                        code { "HasAmount" }, " through their "
-                        code { "amount" }
-                        " field. The next example uses "
-                        code { "Measurable" }, " to require a method."
+                        "The generated constructor has the signature "
+                        code { "fun Quantity amount Number unit String -> Quantity" }
+                        ". Supply arguments by position or by name. Use brackets to list fields "
+                        "with defaults, as in "
+                        code { "struct Quantity [amount Number, unit String : \"items\"]" }
+                        ". A field without an annotation accepts any value."
+                    }
+
+                    p {
+                        "Use ", code { "class HasAmount [amount Number]" }
+                        " to declare a field requirement on its own. Any record with a numeric "
+                        code { "amount" }, " satisfies ", code { "HasAmount" }
+                        ". Classes can also require generic operations. Owl has no class inheritance."
                     }
 
                     p {
@@ -634,8 +640,11 @@ method combine left Quantity right String -> String {
 }
 
 value := Quantity 40
+plain := record [amount : 42]
 assert (is value Measurable)
+assert (is plain Measurable)
 assert (== (magnitude value) 40)
+assert (== (magnitude plain) 42)
 assert (== (combine value \"items\") \"40 items\")
 assert (== (combine value 2) \"unsupported\")
 " "{\"no_eval\": true}"
@@ -1084,7 +1093,7 @@ assert (== (callback 40) 42)
 
                 p {
                     "Evaluated code runs in the same process and can modify reachable state. "
-                    "Functions, references, and structs returned by "
+                    "Functions, references, and records returned by "
                     code { "eval" }, " remain usable. See "
                     a { href : "#evaluation", "How evaluation works" }
                     " for details."

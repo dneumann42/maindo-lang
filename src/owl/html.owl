@@ -3,10 +3,12 @@ export [
         fragment-markup
 ]
 
-struct HtmlElement markup String
-html-class := value-class (HtmlElement "")
+struct HtmlElement markup String proof Callable
+html-proof := lambda { nothing }
 
-method tostring self HtmlElement { self.markup }
+method tostring self HtmlElement {
+    if (== self.proof html-proof) self.markup else (collection-text tostring self)
+}
 
 fun escape-html value String -> String {
     parts := []
@@ -38,7 +40,7 @@ fun html-name value String -> String {
 }
 
 fun markup text String -> HtmlElement {
-    HtmlElement text
+    HtmlElement text html-proof
 }
 
 fun attribute key String value -> String {
@@ -77,7 +79,7 @@ fun child-markup value text-only Boolean raw-text Boolean -> String {
         }
         ^ concat-text parts
     }
-    when (and (== (value-class value) html-class) (is value HtmlElement)) {
+    when (and (is value HtmlElement) (== value.proof html-proof)) {
         when text-only { fail "expected text inside this HTML element" }
         ^ value.markup
     }

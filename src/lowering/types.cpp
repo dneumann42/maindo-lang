@@ -12,8 +12,8 @@ void Lowering::version_nominal_types(Node *overlay)
         return space.native || (!native_emission && live_mode() && space.source && !space.key.empty() &&
                                 !builtin_library(space.source->library));
     };
-    // A struct has a constructor function of the same name. Other classes
-    // are structural, so they keep their names.
+    // Version constructor classes so saved functions can keep using the
+    // field requirements they were checked against before a reload.
     const auto collect = [](Declarations &local, const Node &program, const Node *more = nullptr) {
         std::set<std::string_view> constructors;
         for (const auto *forms : {&program, more})

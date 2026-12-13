@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory(prefix="owl-reload-") as directory:
     )
     extension = folder / "extension.owl"
     extension.write_text("import Operation\nmethod choose x Int { 1 }\n")
-    nominal = folder / "shape.owl"
-    nominal.write_text("struct ShapeValue amount Int\nfun amount x ShapeValue -> Int { x.amount }\n")
+    shape = folder / "shape.owl"
+    shape.write_text("struct ShapeValue amount Int\nfun amount x ShapeValue -> Int { x.amount }\n")
     left = folder / "left.owl"
     right = folder / "right.owl"
     left.write_text("use Right\nfun left-value -> Int { (Right.right-value) }\n")
@@ -110,15 +110,20 @@ with tempfile.TemporaryDirectory(prefix="owl-reload-") as directory:
             expect(process, "use Shape import [ShapeValue]", "nothing")
             expect(process, "old-value := ShapeValue 7", "nothing")
             expect(process, "old-amount := Shape.amount", "nothing")
-            nominal.write_text(
+            expect(process, "is (record [amount : 7]) ShapeValue", "true")
+            expect(process, "== old-value (record [amount : 7])", "true")
+            shape.write_text(
                 "struct ShapeValue label String amount Int\n"
                 "fun amount x ShapeValue -> Int { + x.amount 1 }\n"
             )
             expect(process, "reload Shape", "nothing")
             expect(process, "Shape.amount (ShapeValue \"new\" 7)", "8")
-            # A saved function value calls the current definition.
+            # Saved function signatures keep the earlier class requirements.
+            # Function values still call the current definition.
+            expect(process, 'old-amount (ShapeValue "new" 7)', "8")
             expect(process, "old-amount old-value", "8")
             expect(process, "is old-value ShapeValue", "false")
+            expect(process, 'is (record [amount : 7, label : "new"]) ShapeValue', "true")
 
             expect(process, "use Left", "nothing")
             expect(process, "(Left.left-value)", "11")
@@ -321,7 +326,7 @@ def check_live_definitions(folder):
         # The running entry module accepts definitions but not a reload.
         status, message = http_eval(port, "reload Main", token)
         assert status == 422 and "still running" in message, message
-        # Reloading an unchanged struct preserves its class identity.
+        # Reloading an unchanged declaration preserves its field requirements.
         assert http_eval(port, "in-module Main\nshape := Shape 4 5", token) == (200, "nothing")
         expect(process, "", "N1 D2 20")
         status, message = http_eval(port, "in-module Main\nfun label n Number -> String { missing }", token)

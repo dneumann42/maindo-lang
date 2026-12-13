@@ -184,12 +184,12 @@ TEST_CASE("Structs dispatch generics through typed and registered methods")
         class Measurable [amount Number]
         struct Quantity amount Number
         method measure self Measurable { self.amount }
-        register-method (value-class (Quantity 0)) combine (lambda self Quantity other Number {
+        register-method (class-of (Quantity 0)) combine (lambda self Quantity other Number {
             + (check-type (measure-value measure self) Number) other
         })
         value := Quantity 40
-        unless (is value Record) { fail "expected a struct" }
-        assert (== (value-class value) (class-of value))
+        unless (is value Record) { fail "expected a record" }
+        assert (== (class-name (value-class value)) "record")
         assert (== (class-name (class-capabilities (class-of 1)).0) "Number")
         assert (== (class-name (value-class (&+ 0))) "shared-reference")
         assert (== (class-name (value-class (&^ 0))) "unique-reference")
