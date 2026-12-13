@@ -251,7 +251,7 @@ Type Checker::primitive_call(const Primitive &primitive, const Node &node, Scope
     if (op == "declare-class") return named("Class");
     if (op == "declare-generic") return generic_type;
     if (op == "make-struct") return make_struct(p, scope);
-    if (op == "record") return record(p[1], scope);
+    if (op == "$record") return record(p[1], scope);
     if (op == "&+" || op == "&^")
     {
         const auto *name = op == "&+" ? "SharedRef" : "UniqueRef";

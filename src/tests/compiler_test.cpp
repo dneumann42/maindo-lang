@@ -325,10 +325,10 @@ assert (== (first-match) 2)
 TEST_CASE("Pair lists stay lists, record builds records, and classes list their fields")
 {
     const auto source = R"owl(
-pairs := [x : 1, y : 2]
+pairs := [(pair (symbol "x") 1), (pair (symbol "y") 2)]
 assert (is pairs List)
 assert (== (length pairs) 2)
-assert (is (list (x : 1) (y : 2)) List)
+assert (is (list (pair (symbol "x") 1) (pair (symbol "y") 2)) List)
 point := record [x : 1, y : 2]
 assert (is point Record)
 assert (== point.y 2)

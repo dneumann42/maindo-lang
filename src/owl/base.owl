@@ -20,9 +20,11 @@ command set target value { `($set ~target ~value) }
 postfix-command = target value { `(owl.Base.set ~target ~value) }
 postfix-command @@= target value { `($rebind ~target ~value) }
 
-; The compiler implements : itself: (key : value) builds a pair, using the
-; name itself when the key is a symbol. This declaration gives it postfix
-; spelling, and name resolution skips it, so this body never runs.
+; The compiler implements : itself: (key : value) builds a pair from the
+; two evaluated sides, like (pair key value). This declaration gives it
+; postfix spelling, and name resolution skips it, so this body never runs.
+; A record entry's bare name is not a pair key: the record command in
+; owl.Core rewrites name : value entries before they are evaluated.
 postfix-command : left right { fail ": is built into the compiler" }
 
 postfix-command += target value {

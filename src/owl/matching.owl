@@ -14,6 +14,8 @@
 ; statements is a block: pattern : { ... }. Clauses try in order. Each
 ; clause binds its names only when every test of its pattern passes, and a
 ; failed clause falls through to the next. The subject is evaluated once.
+; A check guard is the exception: once its pattern matches, a false guard
+; raises its message instead of falling through.
 ; When no clause matches, match raises a MatchFailure holding the value, so
 ; callers can try ... catch it.
 ;
@@ -30,12 +32,19 @@
 ;   Type (k : p ...)  values of class Type, matched field by field
 ;   (or p q ...)      first arm that matches; each binds the body's names
 ;   (p if guard)      pattern p, then guard, with p's names in scope
+;   (p check guard)   pattern p, then guard must hold or the match fails
+;   (p check guard message)
+;                     as above, failing with message
 ;   (p @ name)        pattern p, with the matched value also in name
 
 struct MatchFailure value
 
 ; match-failed raises a value that matched no clause.
 fun match-failed value { raise (MatchFailure (move value)) }
+
+; check-guard raises message when value is false. A pattern's check guard
+; runs it after the pattern matches, instead of falling through.
+fun check-guard value message { when (not value) { fail message } }
 
 ; The elements of items after start, dropping back from the end.
 fun matching-slice items List start Number back Number -> List {
@@ -245,6 +254,13 @@ fun match-code pattern target then else -> Syntax {
                 guard := pattern.2
                 ^ match-code pattern.0 target `{ $if ~guard ~then ~else } else
             }
+            when (== label "check") {
+                guard := pattern.2
+                ^ match-code pattern.0 target `{
+                    owl.Matching.check-guard ~guard "check failed"
+                    ~then
+                } else
+            }
             when (== label "@") {
                 when (== (syntax-kind pattern.2) "symbol") {
                     alias := pattern.2
@@ -253,6 +269,20 @@ fun match-code pattern target then else -> Syntax {
                 }
                 fail "a pattern alias is written (pattern @ name)"
             }
+        }
+    }
+    if (== (length pattern) 4) {
+        ; p check guard message stays flat too, like the if guards. A
+        ; false guard raises message instead of falling through.
+        marker := pattern.1
+        if (
+            and (== (syntax-kind marker) "symbol")
+                (== (syntax-atom-text marker) "check")
+        ) {
+            ^ match-code pattern.0 target `{
+                owl.Matching.check-guard ~(pattern.2) ~(pattern.3)
+                ~then
+            } else
         }
     }
     if (== (length pattern) 4) {
@@ -270,6 +300,13 @@ fun match-code pattern target then else -> Syntax {
                 guard := pattern.3
                 ^ match-code base target `{ $if ~guard ~then ~else } else
             }
+            when (== label "check") {
+                guard := pattern.3
+                ^ match-code base target `{
+                    owl.Matching.check-guard ~guard "check failed"
+                    ~then
+                } else
+            }
             when (== label "@") {
                 when (== (syntax-kind pattern.3) "symbol") {
                     alias := pattern.3
@@ -278,6 +315,24 @@ fun match-code pattern target then else -> Syntax {
                 }
                 fail "a pattern alias is written (pattern @ name)"
             }
+        }
+    }
+    if (== (length pattern) 5) {
+        ; name Type check guard message stays flat too, like the guards
+        ; above. A false guard raises message instead of falling through.
+        marker := pattern.2
+        if (
+            and (== (syntax-kind pattern.0) "symbol")
+                (== (syntax-kind pattern.1) "type") (
+                    and (== (syntax-kind marker) "symbol")
+                        (== (syntax-atom-text marker) "check")
+                )
+        ) {
+            base := syntax-annotate pattern.0 pattern.1
+            ^ match-code base target `{
+                owl.Matching.check-guard ~(pattern.3) ~(pattern.4)
+                ~then
+            } else
         }
     }
     if (== (length pattern) 2) {

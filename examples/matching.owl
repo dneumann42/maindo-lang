@@ -264,6 +264,31 @@ assert (
     ) "a fibonacci step"
 )
 
+; Append check guard message to a pattern. Like if, the guard runs with
+; the pattern's names bound, but a false guard raises the message instead
+; of moving to the next clause. A pattern that does not match still
+; falls through with the guard unchecked.
+assert (
+    == (
+        match 15 {
+            n Number check (> n 10) "large enough" : "large"
+            _ : "small"
+        }
+    ) "large"
+)
+assert (
+    == (
+        match "15" {
+            n Number check (> n 10) "large enough" : "large"
+            _ : "not a number"
+        }
+    ) "not a number"
+)
+checked := nothing
+try { match 5 { n Number check (> n 10) "too small" : "large" } } catch \
+    raised { checked = raised }
+assert (== checked "too small")
+
 ; (or p q ...) matches the first arm that fits. Every arm of a shared
 ; body must bind each name the body uses.
 assert (

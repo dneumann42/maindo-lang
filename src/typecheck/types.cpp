@@ -285,8 +285,10 @@ Type Checker::index(const Type &receiver, const Type &key, const Node &node) con
     return signature_call(*find_primitive("[]"), {plain, key}, node);
 }
 
-// A record literal with only name : value entries has those fields;
-// any other has the keys and values its entries give it.
+// A record literal whose entries are all (pair (symbol "name") value)
+// has those fields; any other has the keys and values its entries give it.
+// The record command in owl.Core produces that form for a bare
+// name : value entry, and passes every other entry through unchanged.
 Type Checker::record(const Node &entries, Scope &scope)
 {
     if (!is_list_form(entries)) return expression(entries, scope) == never ? never : named("Record");
@@ -294,12 +296,21 @@ Type Checker::record(const Node &entries, Scope &scope)
     std::vector<Type> keys, values;
     for (const auto &entry : entries.children | std::views::drop(1))
     {
+        const auto &key = entry.children.size() == 3 ? entry.children[1] : entry;
+        if (head(entry) == "pair" && entry.children.size() == 3 &&
+            head(key) == "symbol" && key.children.size() == 2 &&
+            key.children[1].type == Node::Type::String)
+        {
+            keys.push_back(named("Symbol"));
+            values.push_back(expression(entry.children[2], scope));
+            fields.insert_or_assign(key.children[1].lexeme, values.back());
+            if (values.back() != never) note(entry, tuple);
+            continue;
+        }
         if (pair_form(entry))
         {
-            const auto name = symbol(entry.children[1]);
-            keys.push_back(name.empty() ? expression(entry.children[1], scope) : named("Symbol"));
+            keys.push_back(expression(entry.children[1], scope));
             values.push_back(expression(entry.children[2], scope));
-            if (!name.empty()) fields.insert_or_assign(std::string(name), values.back());
             if (values.back() != never) note(entry, tuple);
             continue;
         }
@@ -332,7 +343,7 @@ Type Checker::make_struct(const std::vector<Node> &p, Scope &scope)
         return scope.dead ? never : object;
     }
     const Type type = named(klass->name);
-    const bool literal = head(p[2]) == "record" && p[2].children.size() == 2;
+    const bool literal = head(p[2]) == "$record" && p[2].children.size() == 2;
     auto value = literal ? record(p[2].children[1], scope) : expression(p[2], scope);
     if (scope.dead) return never;
     if (literal) note(p[2], value);

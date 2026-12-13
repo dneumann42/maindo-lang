@@ -9,6 +9,31 @@ fun block-forms block -> List {
     move forms
 }
 
+; record builds a record from entries. A bare name : value entry takes the
+; name itself as its symbol key, as (pair (symbol "name") value); every
+; other entry keeps its place: a pair supplies its key and value, and
+; anything else takes its position. A non-list argument passes to $record
+; unchanged, so records built from computed entries keep working.
+command record entries {
+    unless (list-form entries) { ^ `(owl.Core.$record ~entries) }
+    transformed := []
+    index       := 1
+    while (< index (length entries)) {
+        entry := entries.(index)
+        if (
+            and (== (syntax-kind entry) "pair") (== (length entry) 3)
+                (== (syntax-kind entry.1) "symbol")
+        ) {
+            transformed = append (move transformed) `(
+                owl.Core.pair (owl.Core.symbol ~(syntax-atom-text entry.1))
+                    ~(entry.2)
+            )
+        } else { transformed = append (move transformed) entry }
+        index = number-add index 1
+    }
+    `(owl.Core.$record (owl.Core.list ~@transformed))
+}
+
 ; generic declares an operation that methods extend, at file scope:
 ; generic name Types -> Result. generic "label" arity builds an anonymous
 ; one while the program runs.

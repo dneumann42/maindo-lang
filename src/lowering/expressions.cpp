@@ -422,12 +422,13 @@ Value Lowering::lower_expression(Code &code, Scope &scope, const Node &node)
 
     if (op == ":")
     {
-        // A bare symbol in a pair is its own key.
+        // Both sides evaluate, like (pair left right). Record entries with
+        // a bare name never reach here: the record command in owl.Core
+        // rewrites them to (pair (symbol "name") value) during expansion.
         check(node.lexeme == ":", ": requires postfix pair syntax (key : value)");
         arity(2);
-        const auto key = symbol(p[1]).empty() ? expression(code, scope, p[1])
-                                             : constant(code, Symbol{p[1].lexeme});
-        return primitive_call(code, *find_primitive("pair"), {key, expression(code, scope, p[2])});
+        return primitive_call(code, *find_primitive("pair"),
+                              {expression(code, scope, p[1]), expression(code, scope, p[2])});
     }
     if (const auto *primitive = find_primitive(op))
     {

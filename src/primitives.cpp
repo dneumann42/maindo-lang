@@ -318,7 +318,7 @@ namespace
     X(Lock, "lock", 1, "(WeakRef a) -> (| (SharedRef a) Nothing); Nothing -> Nothing") \
     X(Length, "length", 1, "(| List String Syntax) -> Int") \
     X(Append, "append", 2, "(List a) b -> (List (| a b))") \
-    X(Record, "record", 1, "") \
+    X(Record, "$record", 1, "") \
     X(Pair, "pair", 2, "Object Object -> Tuple") \
     X(Member, ".", 2, "") \
     X(MakeStruct, "make-struct", 2, "") \

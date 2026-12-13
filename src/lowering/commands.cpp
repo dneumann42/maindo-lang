@@ -177,7 +177,24 @@ std::vector<const Entry *> Lowering::command_batch(const Entry &command)
         check(visiting.insert(&entry).second,
               "command " + entry.name + " uses itself while compiling");
         std::set<std::string_view> names;
-        compile_time_calls(*entry.definition->body, names);
+        std::set<const Entry *> scanned;
+        std::vector<const Node *> bodies{entry.definition->body};
+        while (!bodies.empty())
+        {
+            const auto *body = bodies.back();
+            bodies.pop_back();
+            std::set<std::string_view> called;
+            compile_time_calls(*body, called);
+            for (const auto name : called)
+            {
+                names.insert(name);
+                // A command runs helpers from its own module while compiling,
+                // so commands those helpers run wait in an earlier batch too.
+                if (const auto *dep = own(space, name);
+                    dep && dep != &entry && dep->definition && scanned.insert(dep).second)
+                    bodies.push_back(dep->definition->body);
+            }
+        }
         unsigned result = 0;
         for (const auto name : names)
             if (const auto *other = own(space, name); other && other->is_command() && other != &entry)

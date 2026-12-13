@@ -1418,7 +1418,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: wrong argument count for record\n<stdin>:1:1\n 1 | (record)\n   | ^\nSource trace\n  at type check (<stdin>:1:1)\n"
+      "stderr": "owl: wrong argument count for command record\n<stdin>:1:1\n 1 | (record)\n   | ^\nSource trace\n  at expanding record (<stdin>:1:1)\n"
     }
   ],
   "arity-pair": [

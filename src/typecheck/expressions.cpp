@@ -115,7 +115,9 @@ Type Checker::infer(const Node &node, Scope &scope, const Type *expected)
         }
         if (op == ":" && node.lexeme == ":" && p.size() == 3)
         {
-            if (symbol(p[1]).empty()) expression(p[1], scope);
+            // Both sides evaluate, like (pair left right). Bare-name record
+            // entries were already rewritten by the record command.
+            expression(p[1], scope);
             expression(p[2], scope);
             return tuple;
         }
