@@ -1,7 +1,8 @@
 owner    := shared 1
 observer := weak owner
 alias    := owner
-alias = 7, assert (== (@ owner) 7), owner @@= nothing
+alias    = 7
+assert (== (@ owner) 7), owner @@= nothing
 assert (not (== (lock observer) nothing))
 alias @@= nothing
 assert (== (lock observer) nothing)

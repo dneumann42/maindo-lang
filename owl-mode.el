@@ -16,6 +16,7 @@
 ;;; Code:
 
 (require 'prog-mode)
+(require 'jit-lock)
 (require 'pulse)
 (require 'subr-x)
 
@@ -158,6 +159,219 @@ When nil, look next to this mode, then on `exec-path'."
      1 font-lock-keyword-face)
     ;; #params { body } is a lambda when # starts a term.
     ("\\(?:^\\|[ \t([{,`]\\)\\(#\\)" 1 font-lock-keyword-face)))
+
+;;; Parenthesis depth highlighting
+
+;; Tint each nested group by depth so grouping is visible at a
+;; glance.  Every "(" "[" or "{" and its match gets the face for
+;; its depth: the bracket itself in the depth's strong color,
+;; everything between the brackets on a faint tint of the same
+;; color.  A nested group replaces its parent's tint (inner
+;; overlays have higher priority), so each stretch of text shows
+;; the color of its innermost enclosing group.  Eight colors
+;; cycle.  Brackets inside strings and comments are ignored.
+
+(defcustom owl-highlight-paren-depths t
+  "Tint nested bracketed groups by depth in owl buffers.
+When non-nil, `owl-mode' enables `owl-paren-depth-mode'."
+  :type 'boolean
+  :group 'owl)
+
+(eval-and-compile
+  (defconst owl--paren-depth-palette
+    ;; Per depth, in spectrum order: dark-theme foreground,
+    ;; dark-theme background, light-theme foreground, light-theme
+    ;; background.  Each background is its foreground hue blended
+    ;; 15% (dark) or 12% (light) over the usual theme background,
+    ;; so the tint reads faint against either kind of theme.
+    '(("#ff6b61" "#412b2a" "#c0392b" "#efdedd")
+      ("#ff9f43" "#413325" "#b35c00" "#ede3d8")
+      ("#e3c341" "#3d3825" "#8a6d00" "#e8e5d8")
+      ("#6fce62" "#2c3a2a" "#2e7d32" "#dde7de")
+      ("#3fc1c9" "#253839" "#0f766e" "#d9e6e5")
+      ("#61afef" "#2a353f" "#2266cc" "#dce4f0")
+      ("#b48ead" "#363035" "#7b3fb3" "#e6dfed")
+      ("#e06c9f" "#3d2b33" "#c2187a" "#efdae6"))
+    "Colors for the `owl-paren-depth-N-face' faces, indexed from 1."))
+
+(defmacro owl--define-paren-depth-faces ()
+  "Define a bracket face and a background face per palette depth."
+  (let (forms (depth 0))
+    (dolist (colors owl--paren-depth-palette (cons 'progn (nreverse forms)))
+      (setq depth (1+ depth))
+      (let ((dark-fg (nth 0 colors)) (dark-bg (nth 1 colors))
+            (light-fg (nth 2 colors)) (light-bg (nth 3 colors)))
+        (push
+         `(defface ,(intern (format "owl-paren-depth-%d-face" depth))
+            '((((class color) (background dark))
+               :foreground ,dark-fg :background ,dark-bg)
+              (((class color) (background light))
+               :foreground ,light-fg :background ,light-bg)
+              (t :foreground ,dark-fg :background ,dark-bg))
+            ,(format "Face for brackets at parenthesis depth %d.
+The foreground is the depth's color; the background is a faint tint of it."
+                     depth)
+            :group 'owl)
+         forms)
+        (push
+         `(defface ,(intern (format "owl-paren-depth-%d-background-face" depth))
+            '((((class color) (background dark)) :background ,dark-bg)
+              (((class color) (background light)) :background ,light-bg)
+              (t :background ,dark-bg))
+            ,(format "Face for text inside brackets at parenthesis depth %d.
+Only the background is set, to a faint tint of the depth's color, so the
+enclosing group is visible without changing the text's own colors."
+                     depth)
+            :group 'owl)
+         forms)))))
+
+(owl--define-paren-depth-faces)
+
+(defconst owl--paren-depth-faces
+  (vconcat
+   (mapcar (lambda (depth)
+             (intern (format "owl-paren-depth-%d-face" depth)))
+           (number-sequence 1 (length owl--paren-depth-palette))))
+  "Faces for brackets, indexed by parenthesis depth from 1.")
+
+(defconst owl--paren-depth-background-faces
+  (vconcat
+   (mapcar (lambda (depth)
+             (intern (format "owl-paren-depth-%d-background-face" depth)))
+           (number-sequence 1 (length owl--paren-depth-palette))))
+  "Faces for text inside brackets, indexed by parenthesis depth from 1.")
+
+(defun owl--paren-depth-face (faces depth)
+  "Return the face in FACES for nesting DEPTH, cycling at the palette end."
+  (aref faces (% (1- (max 1 depth)) (length faces))))
+
+(defconst owl--paren-depth-pairs
+  '((?\( . ?\)) (?\[ . ?\]) (?\{ . ?\}))
+  "Grouping characters and their matches in owl buffers.")
+
+(defun owl--paren-depth--overlay (beg end face priority)
+  "Make a parenthesis-depth overlay from BEG to END with FACE and PRIORITY."
+  (let ((overlay (make-overlay beg end nil t)))
+    (overlay-put overlay 'face face)
+    (overlay-put overlay 'priority priority)
+    (overlay-put overlay 'owl-paren-depth t)
+    (overlay-put overlay 'evaporate t)
+    overlay))
+
+(defun owl--paren-depth-clear-region (beg end)
+  "Delete parenthesis-depth overlays overlapping BEG to END."
+  (dolist (overlay (overlays-in beg end))
+    (when (overlay-get overlay 'owl-paren-depth)
+      (delete-overlay overlay))))
+
+(defun owl--paren-depth-expand-region (beg end)
+  "Expand BEG to END so it starts and ends outside any group it cuts.
+The start moves back to the outermost enclosing opener and the end
+forward past its match, so depths computed inside are absolute and
+every group the region touches is rebuilt whole."
+  (let ((start beg) (limit end))
+    (save-excursion
+      (goto-char beg)
+      (while (let ((opener (nth 1 (syntax-ppss))))
+               (and opener (< opener (point))
+                    (progn (goto-char opener) t))))
+      (setq start (point)))
+    (save-excursion
+      (goto-char end)
+      (let (outermost)
+        (while (let ((opener (nth 1 (syntax-ppss))))
+                 (and opener (< opener (point))
+                      (progn (setq outermost opener)
+                             (goto-char opener) t))))
+        (when outermost
+          (condition-case nil
+              (forward-list 1)
+            (error (goto-char (point-max))))
+          (setq limit (max limit (point))))))
+    (cons start limit)))
+
+(defun owl--paren-depth-fontify (beg end)
+  "Tint groups between BEG and END by nesting depth.
+Called by Jit Lock; see `owl-paren-depth-mode'."
+  (when (bound-and-true-p owl-paren-depth-mode)
+    (save-match-data
+      (let* ((bounds (owl--paren-depth-expand-region beg end))
+             (start (car bounds))
+             (limit (cdr bounds))
+             (base-depth (car (syntax-ppss start)))
+             stack)
+        (owl--paren-depth-clear-region start limit)
+        (save-excursion
+          (goto-char start)
+          (while (re-search-forward "[][(){}]" limit t)
+            (let* ((pos (match-beginning 0))
+                   (next (match-end 0))
+                   (char (char-after pos))
+                   (state (syntax-ppss pos)))
+              ;; `syntax-ppss' leaves point at POS; put it back so
+              ;; the next search advances past this bracket.
+              (goto-char next)
+              (unless (or (nth 3 state) (nth 4 state))
+                (cond
+                 ((assq char owl--paren-depth-pairs)
+                  (let ((depth (+ base-depth (1+ (length stack)))))
+                    (owl--paren-depth--overlay
+                     pos (1+ pos)
+                     (owl--paren-depth-face owl--paren-depth-faces depth)
+                     (+ 1000 depth))
+                    (push (cons pos depth) stack)))
+                 (t
+                  (let* ((top (car stack))
+                         (opener-char (and top (char-after (car top))))
+                         (expected (car (rassq char owl--paren-depth-pairs))))
+                    (if (eq opener-char expected)
+                        (progn
+                          (setq stack (cdr stack))
+                          (let ((depth (cdr top)))
+                            (owl--paren-depth--overlay
+                             pos (1+ pos)
+                             (owl--paren-depth-face owl--paren-depth-faces depth)
+                             (+ 1000 depth))
+                            (when (> pos (1+ (car top)))
+                              (owl--paren-depth--overlay
+                               (1+ (car top)) pos
+                               (owl--paren-depth-face
+                                owl--paren-depth-background-faces depth)
+                               depth))))
+                      ;; Unmatched closer: color it by the depth it
+                      ;; sits at, and leave the stack alone so a
+                      ;; later match still pairs with its opener.
+                      (let ((depth (max 1 (car state))))
+                        (owl--paren-depth--overlay
+                         pos (1+ pos)
+                         (owl--paren-depth-face owl--paren-depth-faces depth)
+                         (+ 1000 depth))))))))))
+        (cons 'jit-lock-bounds (cons start limit)))))))
+
+(defun owl--paren-depth-disable ()
+  "Turn off `owl-paren-depth-mode' in the current buffer, if it is on."
+  (when (bound-and-true-p owl-paren-depth-mode)
+    (owl-paren-depth-mode -1)))
+
+;;;###autoload
+(define-minor-mode owl-paren-depth-mode
+  "Tint nested parenthesis expressions by depth in the current buffer.
+Each group gets a faint background tint, and its brackets the same
+color at full strength; the color cycles every eight depths.  See
+`owl-highlight-paren-depths'."
+  :init-value nil
+  (if owl-paren-depth-mode
+      (progn
+        (jit-lock-register #'owl--paren-depth-fontify t)
+        (let ((windows (get-buffer-window-list nil nil t)))
+          (if windows
+              (dolist (window windows)
+                (owl--paren-depth-fontify (window-start window)
+                                          (window-end window t)))
+            (owl--paren-depth-fontify (line-beginning-position)
+                                      (line-end-position)))))
+    (jit-lock-unregister #'owl--paren-depth-fontify)
+    (owl--paren-depth-clear-region (point-min) (point-max))))
 
 (defun owl-indent-line ()
   "Indent the current owl line relative to its enclosing form."
@@ -400,6 +614,9 @@ The module's top level runs again, so its values start over."
   (setq-local comment-start-skip ";+[ \t]*")
   (setq-local indent-line-function #'owl-indent-line)
   (setq-local indent-tabs-mode nil)
+  (when owl-highlight-paren-depths
+    (owl-paren-depth-mode 1))
+  (add-hook 'change-major-mode-hook #'owl--paren-depth-disable nil t)
   (add-hook 'before-save-hook #'owl--format-before-save nil t)
   (setq-local imenu-generic-expression
               `((nil ,owl--definition-regexp 2))))

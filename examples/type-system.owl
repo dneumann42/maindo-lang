@@ -98,9 +98,8 @@ fun make-parcel input WeightInput -> Parcel {
     ; The is test runs at runtime. It lets the compiler use Int in the
     ; first branch and String in the second, where number parses the text.
     grams := if (is input Int) input else (number input)
-    when (not (and (is grams Int) (< 0 grams))) {
-        fail "weight must be a positive integer in grams"
-    }
+    when (not (and (is grams Int) (< 0 grams))) \
+        { fail "weight must be a positive integer in grams" }
     ; The compiler infers grams from the two branches and narrows it to Int
     ; after the guard. The positive-weight rule is checked at runtime.
     Parcel grams
@@ -130,9 +129,8 @@ struct FlatRate carrier String cents Int
 struct ShippingQuote carrier String cents Int
 
 method shipping-cents rate GroundRate parcel Parcel -> Int {
-    if (<= parcel.grams 1000) rate.base-cents else {
-        + rate.base-cents rate.surcharge-cents
-    }
+    if (<= parcel.grams 1000) rate.base-cents else \
+        { + rate.base-cents rate.surcharge-cents }
 }
 
 method shipping-cents rate FlatRate parcel Parcel -> Int { rate.cents }
@@ -149,16 +147,18 @@ fun quote-parcel provider RateProvider parcel Parcel -> ShippingQuote {
 ; The list can contain different implementations of RateProvider. The
 ; compiler checks the element types at the call site and the function's
 ; result annotation inside its body.
-fun quote-request providers (List RateProvider) payload Object -> (List ShippingQuote) {
-    parcel := decode-parcel payload
-    quotes := []
-    for provider (items providers) {
-        quotes = append (move quotes) (quote-parcel provider parcel)
+fun quote-request providers (List RateProvider) payload Object \
+    -> (List ShippingQuote) {
+        parcel := decode-parcel payload
+        quotes := []
+        for provider (items providers) \
+            { quotes = append (move quotes) (quote-parcel provider parcel) }
+        quotes
     }
-    quotes
-}
 
-ground := GroundRate (carrier : "Ground") (base-cents : 500) \
+ground := GroundRate \
+    (carrier : "Ground") \
+    (base-cents : 500) \
     (surcharge-cents : 200)
 ; This record has FlatRate's declared fields, so its method applies too.
 express   := record [
@@ -183,7 +183,7 @@ assert (== (quote-request providers (record [weight-grams : 750])).0.cents 500)
 bad-shape := try { quote-request providers (record [order-id : "OW-1042"]) } \
     catch error { error }
 assert (error-details bad-shape)
-bad-weight := try {
-    quote-request providers (record [weight-grams : "heavy"])
-} catch error { error }
+bad-weight := try \
+    { quote-request providers (record [weight-grams : "heavy"]) } catch error \
+    { error }
 assert (== bad-weight "weight must be a positive integer in grams")

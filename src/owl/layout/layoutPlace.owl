@@ -15,7 +15,7 @@ fun offset alignment Place room Number -> Number {
 fun pack children (List Work) axis Axis start Number gap Number {
     cursor := start
     for child (items children) {
-        data := axis-work child axis
+        data          := axis-work child axis
         data.position = cursor
         cursor += + (@ data.dimension) gap
     }
@@ -29,15 +29,15 @@ fun place-justified node Work start Number {
     extra := 0.0
     cond {
         (is node.justify Place)   : { lead = offset node.justify free }
-        (== node.justify between) : {
-            when (> count 1) { extra = / free (- count 1) }
-        }
+        (== node.justify between) : \
+            { when (> count 1) { extra = / free (- count 1) } }
         (== node.justify around)  : {
-            extra = / free count, lead = / extra 2
+            extra = / free count
+            lead  = / extra 2
         }
         (== node.justify evenly)  : {
             extra = / free (+ count 1)
-            lead = extra
+            lead  = extra
         }
     }
     pack node.children node.direction (+ start lead) (+ node.gap extra)
@@ -88,25 +88,26 @@ fun place-tree node Work -> Placement {
     transverse := axis-work node cross-axis
     overridden := false
     for child (items node.children) {
-        data  := axis-work child cross-axis
-        align := if (== child.align-self nothing) node.align else \
+        data          := axis-work child cross-axis
+        align         := if (== child.align-self nothing) node.align else \
             child.align-self
-        shift := offset align (- (inner transverse) (@ data.dimension))
+        shift         := offset align (- (inner transverse) (@ data.dimension))
         data.position = + (+ (@ transverse.position) transverse.before) shift
         when (not (== child.justify-self nothing)) { overridden = true }
     }
     when (> (length node.children) 0) {
         start := + (@ main.position) main.before
-        if overridden { place-bins node start } else {
-            place-justified node start
-        }
+        if overridden { place-bins node start } else \
+            { place-justified node start }
     }
 
     children := []
-    for child (items node.children) {
-        children = append (move children) (place-tree child)
-    }
-    bounds := Rect (@ node.x.position) (@ node.y.position) \
-        (@ node.x.dimension) (@ node.y.dimension)
+    for child (items node.children) \
+        { children = append (move children) (place-tree child) }
+    bounds := Rect \
+        (@ node.x.position) \
+        (@ node.y.position) \
+        (@ node.x.dimension) \
+        (@ node.y.dimension)
     Placement node.id bounds (move children)
 }

@@ -6,22 +6,18 @@ cell := shared [1]
 echo (try { $append-list-ref cell nothing } catch error { error })
 echo (@ cell)
 echo (into-list (items [false 0 ""]))
-echo (
-    Html.fragment {
-        if false "hidden"
-        "visible"
-        p {
-            when false "x"
-            "y"
-        }
+echo (Html.fragment {
+    if false "hidden"
+    "visible"
+    p {
+        when false "x"
+        "y"
     }
-)
-echo (
-    Html.div {
-        if false "hidden"
-        "visible"
-    }
-)
+})
+echo (Html.div {
+    if false "hidden"
+    "visible"
+})
 struct Point x y
 echo (Point 1 2)
 struct Sample label amount Number

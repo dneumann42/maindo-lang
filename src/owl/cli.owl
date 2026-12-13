@@ -35,44 +35,40 @@ fun dispatch parsed {
     }
     when (and options.gui options.tui) { fail "Choose either --gui or --tui" }
     display-mode := or options.gui options.tui
-    repl-mode := or options.repl options.connect (and display-mode (not options.run))
-    actions   := 0
+    repl-mode    := or options.repl options.connect \
+        (and display-mode (not options.run))
+    actions      := 0
     when repl-mode { actions += 1 }
     when options.run { actions += 1 }
     when options.build { actions += 1 }
     when options.ast { actions += 1 }
     when options.format { actions += 1 }
     when (> actions 1) {
-        fail "choose one of --repl or --gui, --run, --build, --ast, or --format"
+        fail \
+            "choose one of --repl or --gui, --run, --build, --ast, or --format"
     }
-    when (and (not options.run) (> (length parsed.rest) 0)) {
-        fail "program arguments require --run"
-    }
+    when (and (not options.run) (> (length parsed.rest) 0)) \
+        { fail "program arguments require --run" }
     when options.format {
-        when (
-            or options.output options.ir options.no-eval options.keep-ir
-                options.link-ir
-        ) { fail "--format does not accept build options" }
+        when (or options.output options.ir options.no-eval options.keep-ir
+            options.link-ir) { fail "--format does not accept build options" }
         source := options.source
         path   := if (is source String) source else "-"
         name   := if (== path "-") "<stdin>" else path
         write (format-source (read-source-file path) name)
         ^ nothing
     }
-    when (and options.repl-port (not (or repl-mode options.run))) {
-        fail "--repl-port requires --repl, --gui, --connect, or --run"
-    }
+    when (and options.repl-port (not (or repl-mode options.run))) \
+        { fail "--repl-port requires --repl, --gui, --connect, or --run" }
     when repl-mode {
-        when (
-            or options.source options.output options.ir options.no-eval
-                options.keep-ir options.link-ir
-        ) { fail "--repl does not accept a source path or build options" }
+        when (or options.source options.output options.ir options.no-eval
+            options.keep-ir options.link-ir) \
+            { fail "--repl does not accept a source path or build options" }
         target := options.connect
         when (is target String) {
             remote := number target
-            unless (and (is remote Int) (> remote 0)) {
-                fail "--connect requires a port number"
-            }
+            unless (and (is remote Int) (> remote 0)) \
+                { fail "--connect requires a port number" }
             owl.ReplEval.connect-remote remote
         }
         port-option := options.repl-port
@@ -97,9 +93,8 @@ fun dispatch parsed {
     run-port := options.repl-port
     when (is run-port String) {
         port := number run-port
-        unless (and (is port Int) (>= port 0) (<= port 65535)) {
-            fail "--repl-port requires a port number"
-        }
+        unless (and (is port Int) (>= port 0) (<= port 65535)) \
+            { fail "--repl-port requires a port number" }
         when options.no-eval {
             fail \
                 "--repl-port needs dynamic evaluation, so it does not accept --no-eval"
@@ -107,24 +102,20 @@ fun dispatch parsed {
     }
     output := options.output
     when (and options.build (not output)) { output = "a.out" }
-    when (and (== options.ir "-") (or options.run output)) {
-        fail "linking requires an IR file"
-    }
-    when (
-        and options.ast (
-            or output options.ir options.no-eval options.keep-ir
-                options.link-ir
-        )
-    ) { fail "--ast does not accept build options" }
-    when (
-        and options.link-ir (not (and options.source (or options.run output)))
-    ) {
+    when (and (== options.ir "-") (or options.run output)) \
+        { fail "linking requires an IR file" }
+    when (and options.ast (or output options.ir options.no-eval options.keep-ir
+        options.link-ir)) { fail "--ast does not accept build options" }
+    when (and options.link-ir
+        (not (and options.source (or options.run output)))) {
         fail \
             "--link-ir expects an LLVM IR input and an executable output or --run"
     }
     program-args := parsed.rest
     when display-mode {
-        program-args = append (move program-args) (if options.gui "--gui" else "--tui")
+        program-args = append \
+            (move program-args) \
+            (if options.gui "--gui" else "--tui")
     }
     record [
         source       : (or options.source "-")
@@ -141,6 +132,5 @@ fun dispatch parsed {
 }
 
 arguments := (argv)
-if (== (length arguments) 0) { (launch-repl) } else {
-    dispatch (parse-args parser arguments)
-}
+if (== (length arguments) 0) { (launch-repl) } else \
+    { dispatch (parse-args parser arguments) }

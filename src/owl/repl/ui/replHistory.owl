@@ -1,18 +1,18 @@
 import owl.Ui
 use owl.LayoutResolve import [larger smaller]
-use owl.ReplViewModel import [
-    ReplCard ReplScreen card-width card-lines panel-edge repl-panel
-]
+use owl.ReplViewModel import \
+    [ReplCard ReplScreen card-width card-lines panel-edge repl-panel]
 use owl.ReplPrompt import [repl-transcript transcript-text]
 
 widget history-actions model ReplScreen index Number card ReplCard -> Widget {
     row {
         height : 1
-        when card.result.editable { button "copy" "Copy" #delivery { model.copy index } }
-        when card.result.editable { button "delete" "Delete" #delivery { model.delete index } }
-        when (and (>= model.width 26) (not (== card.result.ir ""))) {
-            button "inspect-ir" "LLVM IR" #delivery { model.inspect index }
-        }
+        when card.result.editable \
+            { button "copy" "Copy" #delivery { model.copy index } }
+        when card.result.editable \
+            { button "delete" "Delete" #delivery { model.delete index } }
+        when (and (>= model.width 26) (not (== card.result.ir ""))) \
+            { button "inspect-ir" "LLVM IR" #delivery { model.inspect index } }
     }
 }
 
@@ -20,21 +20,24 @@ widget inspection-actions model ReplScreen -> Widget {
     row {
         height : 1
         button "close-ir" "History" model.close-ir
-        button "ir-mode" (if model.full-ir "Mapped IR" else "Full IR") model.toggle-ir
+        button "ir-mode" (if model.full-ir "Mapped IR" else "Full IR") \
+            model.toggle-ir
     }
 }
 
-widget result-card model ReplScreen index Number card ReplCard first \
-    Number last Number -> Widget {
+widget result-card model ReplScreen index Number card ReplCard first Number \
+    last Number -> Widget {
         event activated delivery {
-            if card.result.editable { model.select index } else { reemit delivery }
+            if card.result.editable { model.select index } else \
+                { reemit delivery }
         }
         selected     := == model.selected index
         total        := card-lines card
         top          := and (== card.edge 1) (== first 0)
         bottom       := and (== card.edge 1) (== last total)
         framed       := and (== card.edge 1) top bottom
-        body-rows    := - (- last first) \
+        body-rows    := - \
+            (- last first) \
             (+ (if top 1 else 0) (if bottom 1 else 0))
         source-top   := + card.edge 1
         source-first := larger 0 (- first source-top)
@@ -45,44 +48,37 @@ widget result-card model ReplScreen index Number card ReplCard first \
         body         := column {
             width  : card-width model.width
             height : body-rows
-            when (and (<= first card.edge) (> last card.edge)) {
-                history-actions model index card
-            }
+            when (and (<= first card.edge) (> last card.edge)) \
+                { history-actions model index card }
             when (> source-last source-first) {
-                item (
-                    repl-transcript (
-                        transcript-text card.source source-first
-                            (- source-last source-first)
-                    ) (- source-last source-first)
-                ) { role : heading-role }
+                item (repl-transcript
+                    (transcript-text card.source source-first
+                        (- source-last source-first))
+                    (- source-last source-first)) { role : heading-role }
             }
             when (> output-last output-first) {
-                repl-transcript (
-                    transcript-text card.output output-first
-                        (- output-last output-first)
-                ) (- output-last output-first)
+                repl-transcript \
+                    (transcript-text card.output output-first
+                        (- output-last output-first)) \
+                    (- output-last output-first)
             }
         }
         ; A fully visible card gets a real panel outline, which both the
         ; terminal and the GUI draw. A card clipped by the pane edge shows
         ; its content rows without a frame.
-        item (
-            if framed (repl-panel model.width (- last first) selected body) \
-                else body
-        ) {
+        item (if framed (repl-panel model.width (- last first) selected body)
+            else body) {
             id        : interpolate "evaluation-" index
             height    : - last first
             focusable : card.result.editable
         }
     }
 
-fun result-start model ReplScreen index Number -> Number {
-    model.cards.(index).start
-}
+fun result-start model ReplScreen index Number \
+    -> Number { model.cards.(index).start }
 
-fun result-end model ReplScreen index Number -> Number {
-    + (result-start model index) (card-lines model.cards.(index))
-}
+fun result-end model ReplScreen index Number \
+    -> Number { + (result-start model index) (card-lines model.cards.(index)) }
 
 widget result-cards model ReplScreen -> Widget {
     top := @ model.offset
@@ -101,12 +97,13 @@ widget result-cards model ReplScreen -> Widget {
                     else { limit = middle }
             }
             while (and (< index count) (< (result-start model index) bottom)) {
-                start := result-start model index
-                card  := model.cards.(index)
-                end   := result-end model index
-                first := larger 0 (- top start)
-                last  := - (smaller end bottom) start
-                children = append (move children) \
+                start    := result-start model index
+                card     := model.cards.(index)
+                end      := result-end model index
+                first    := larger 0 (- top start)
+                last     := - (smaller end bottom) start
+                children = append \
+                    (move children) \
                     (result-card model index card first last)
                 index += 1
             }
@@ -124,12 +121,12 @@ widget inspected-card model ReplScreen -> Widget {
         height : inside
         inspection-actions model
         when (> source-rows 0) {
-            item (repl-transcript model.inspection-source 1) {
-                role : heading-role
-            }
+            item (repl-transcript model.inspection-source 1) \
+                { role : heading-role }
         }
         when (> inside (+ 1 source-rows)) {
-            repl-transcript (check-type model.inspection String) \
+            repl-transcript \
+                (check-type model.inspection String) \
                 (- inside (+ 1 source-rows))
         }
     }

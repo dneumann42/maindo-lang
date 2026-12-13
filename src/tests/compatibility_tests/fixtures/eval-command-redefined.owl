@@ -1,4 +1,3 @@
-code := (argv).0
-echo (eval code)
+code := (argv).0, echo (eval code)
 echo (eval "command bar { `1 }\nbar")
 echo (eval "command bar { `2 }\nbar")

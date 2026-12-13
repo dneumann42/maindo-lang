@@ -1,6 +1,6 @@
 use owl.Pickle as pickle
 
-state := check-type (pickle.load "/tmp/owl-pickle-cross.mdo") Record
+state   := check-type (pickle.load "/tmp/owl-pickle-cross.mdo") Record
 samples := check-type state.samples List
 assert (== (length samples) 64)
 assert (== samples.63 63)
@@ -17,7 +17,7 @@ assert (== (helper 5) 105)
 fact := check-type state.fact (Number -> Number)
 assert (== (fact 5) 120)
 bump := check-type state.bump (Object -> Object)
-(bump nothing)
+bump nothing
 assert (== ((check-type state.peek (Object -> Object)) nothing) 1)
 
 length2 := check-type state.length2 Generic

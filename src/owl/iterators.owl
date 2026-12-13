@@ -21,7 +21,7 @@ fun range start Number end Number {
     #{
         current := @ cursor
         when (not (< current end)) { ^ nothing }
-        next := + current 1
+        next   := + current 1
         cursor = if (< current next) next else end
         current
     }
@@ -34,9 +34,8 @@ command for binding iterator body {
     `{
         $bind ~(syntax-annotate cursor 'Callable) ~iterator
         $bind ~item (~cursor)
-        $while (owl.Control.not (owl.Core.== ~item nothing)) {
-            $local ~binding ~item, ~body, $set ~item (~cursor)
-        }
+        $while (owl.Control.not (owl.Core.== ~item nothing)) \
+            { $local ~binding ~item, ~body, $set ~item (~cursor) }
     }
 }
 
@@ -79,24 +78,21 @@ fun drop-last values List {
 }
 
 fun replace-at values List index Number value {
-    when (or (< index 0) (not (< index (length values)))) {
-        fail "replace-at index out of range"
-    }
+    when (or (< index 0) (not (< index (length values)))) \
+        { fail "replace-at index out of range" }
     result := []
     cursor := 0
     while (< cursor (length values)) {
-        if (== cursor index) { result = append (move result) value } else {
-            result = append (move result) values.(cursor)
-        }
+        if (== cursor index) { result = append (move result) value } else \
+            { result = append (move result) values.(cursor) }
         cursor += 1
     }
     move result
 }
 
 fun insert-at values List index Number value {
-    when (or (< index 0) (< (length values) index)) {
-        fail "insert-at index out of range"
-    }
+    when (or (< index 0) (< (length values) index)) \
+        { fail "insert-at index out of range" }
     result := []
     cursor := 0
     while (< cursor (length values)) {

@@ -15,22 +15,18 @@ echo "1. Forms, values, and bindings"
 
 ; Newlines and commas separate forms. Parentheses delimit calls, including
 ; zero-argument calls. A block evaluates to its final expression.
-amount := 40, amount += 2
-assert (== amount 42)
+amount := 40, amount += 2, assert (== amount 42)
 assert (== { local := 40, + local 2 } 42)
 assert (== (do 40 41 42) 42)
 
 ; Integer, real, Boolean, Nothing, Char, String, Symbol, and Tuple values.
-assert (is -40 Int)
-assert (is +2.5 Real)
+assert (is -40 Int), assert (is +2.5 Real)
 assert (is false Boolean)
 assert (is nothing Nothing)
 assert (is (char "é") Char)
 assert (is "é" String)
 assert (is (symbol "amount") Symbol)
-entry := ('amount : 42)
-assert (is entry Tuple)
-assert (== entry.1 42)
+entry := 'amount : 42, assert (is entry Tuple), assert (== entry.1 42)
 assert (== "Answer: \(+ 40 2)\n" "Answer: 42\n")
 
 ; Prefix arithmetic and comparisons. $ enables infix precedence and grouping.
@@ -39,8 +35,7 @@ assert (== (/ 84 2) 42)
 assert (and (< 41 42) (> 43 42) (not false))
 assert (== ($ 2 + 5 * 8) 42)
 assert (== ($ (2 + 5) * 6) 42)
-assert \
-    (== (% 86 44) 42)
+assert (== (% 86 44) 42)
 
 echo "2. Lists, records, and text"
 
@@ -51,8 +46,11 @@ assert (== (length values) 3)
 index := 1
 assert (== values.(+ index 1) 22)
 
-sample := record [label : "owl", data : (record [amount : 40])]
-key := symbol "amount"
+sample := record [
+    label : "owl"
+    data  : (record [amount : 40])
+]
+key    := symbol "amount"
 sample.data.amount += 2
 assert (== sample.data.(key) 42)
 assert (== (eval (to-source sample)) sample)
@@ -78,16 +76,14 @@ unless (== counter 42) { fail "unexpected counter" }
 assert (== (if false "first" else if true "second" else "third") "second")
 assert (== (if false "skipped") nothing)
 category := cond {
-    (< counter 0) : "negative"
+    (< counter 0)   : "negative"
     (== counter 42) : "answer"
-    true : "other"
+    true            : "other"
 }
 assert (== category "answer")
 assert (== (and false (fail "unreachable")) false)
 assert (== (or nothing "fallback" (fail "unreachable")) "fallback")
-counter -= 2
-counter /= 2
-assert (== counter 20)
+counter -= 2, counter /= 2, assert (== counter 20)
 
 ; raise accepts an arbitrary value. fail produces a runtime error with details.
 caught := try { raise ('invalid : 42) } catch error { error }
@@ -101,9 +97,8 @@ assert (== bounds "list index 5 out of range (size 2)")
 
 echo "4. Functions, closures, and argument binding"
 
-fun typed-factorial n Int -> Int {
-    if (< n 2) 1 else { ^ * n (typed-factorial (- n 1)) }
-}
+fun typed-factorial n Int \
+    -> Int { if (< n 2) 1 else { ^ * n (typed-factorial (- n 1)) } }
 assert (== (typed-factorial 5) 120)
 
 ; Defaults can reference earlier parameters. Named arguments can be reordered.
@@ -125,7 +120,8 @@ assert (== (sum 10 12 20) 42)
 ; lambda and # both create functions. The returned closure retains its scope.
 fun make-adder amount { lambda value { + amount value } }
 add-two := make-adder 2
-fun apply operation (Number -> Number) value Number -> Number { operation value }
+fun apply operation (Number -> Number) value Number \
+    -> Number { operation value }
 assert (== (apply add-two 40) 42)
 add := #a { #b { + a b } }
 assert (== ((add 40) 2) 42)
@@ -162,7 +158,10 @@ class HasLabel [label String]
 class LabeledAmount (& HasLabel HasAmount)
 
 reading := Reading "sensor" (amount : 40)
-raw := record [label : "sensor", amount : 42]
+raw     := record [
+    label  : "sensor"
+    amount : 42
+]
 assert (is reading Reading)
 assert (is raw LabeledAmount)
 assert (is Reading HasAmount)
@@ -183,16 +182,14 @@ method combine left (List Number) right Number { + left.0 right }
 assert (== (combine true false) nothing)
 assert (== (combine 40 2) 42)
 assert (== (combine [40] 2) 42)
-method + reading Reading delta Number -> Reading {
-    Reading reading.label (+ reading.amount delta)
-}
+method + reading Reading delta Number \
+    -> Reading { Reading reading.label (+ reading.amount delta) }
 assert (== (+ reading 2).amount 42)
 
 echo "7. Iterators and program arguments"
 
 ; An iterator is a callable that returns nothing at exhaustion.
-next := range 0 4
-assert (== (next) 0)
+next := range 0 4, assert (== (next) 0)
 assert (== (into-list next) [1 2 3])
 assert (== (into-list next) [])
 assert (== (into-list (items [false 0 ""])) [false 0 ""])
@@ -203,8 +200,7 @@ fun one-shot value {
     pending := shared true
     #{
         unless (@ pending) { ^ nothing }
-        pending = false
-        value
+        pending = false, value
     }
 }
 assert (== (into-list (one-shot 42)) [42])
@@ -213,25 +209,20 @@ assert (== (into-list (args)) (argv))
 echo "8. Borrowed, shared, weak, and unique references"
 
 number-cell Number := 40
-borrow := & number-cell
-borrow = 41
+borrow      := & number-cell
+borrow      = 41
 number-cell = 42
 assert (== (@ borrow) 42)
 
 owner := &+ 40
 alias := owner
 observer &!Number := &! owner
-alias = 42
-assert (== (@ owner) 42)
-owner @@= nothing
-held := lock observer
+alias = 42, assert (== (@ owner) 42), owner @@= nothing, held := lock observer
 unless held { fail "expected a live shared reference" }
-assert (== (@ held) 42)
-held @@= nothing
-alias @@= nothing
+assert (== (@ held) 42), held @@= nothing, alias @@= nothing
 assert (== (lock observer) nothing)
 
-original := &^ 42
+original    := &^ 42
 transferred := move original
 assert (== original nothing)
 assert (== (@ transferred) 42)
@@ -246,7 +237,10 @@ command replace-head form { `(+ ~@(block-forms form)) }
 command define-here name value { `(~name := ~value) }
 command doubled-once expression {
     temporary := fresh-name 'temporary
-    `{ ~temporary := ~expression, + ~temporary ~temporary }
+    `{
+        ~temporary := ~expression
+        + ~temporary ~temporary
+    }
 }
 
 define-here answer 40
@@ -266,7 +260,7 @@ register-binary-operator "++" 35 decimal-join
 assert (== ($ 1 + 2 ++ 3 * 4) 33)
 
 ; Quote preserves syntax. read parses source. eval executes syntax or source.
-base := 40
+base   := 40
 quoted := '(+ base 2)
 assert (== quoted (quote (+ base 2)))
 assert (== (eval quoted) 42)
@@ -293,7 +287,7 @@ assert (== (trim-text "  owl  ") "owl")
 
 ; A module expression produces a record of its current exports.
 module-value := check-type (eval "text") Record
-trim-export := check-type module-value.trim-text (String -> Object)
+trim-export  := check-type module-value.trim-text (String -> Object)
 assert (== (trim-export "  owl  ") "owl")
 
 ; include a imports the public factorial and version bindings from a.owl.
@@ -312,14 +306,14 @@ assert (== (stream-read buffer) nothing)
 
 custom := stream #{ "ready" } #line { write line }
 assert (== (stream-read custom) "ready")
-operations := string-stream-operations "raw\n"
+operations  := string-stream-operations "raw\n"
 read-string := operations.0
 assert (== (read-string) "raw")
 
 ; The optional stdin example reads two lines and checks end-of-input.
 arguments := (argv)
 when (and (> (length arguments) 0) (== arguments.0 "--stdin")) {
-    first-line := (read-line)
+    first-line  := (read-line)
     second-line := stream-read stdin
     assert (== first-line "first")
     assert (== second-line "second")
@@ -331,7 +325,7 @@ when (and (> (length arguments) 0) (== arguments.0 "--stdin")) {
 file-output := open-file-stream "/dev/null" "w"
 file-output.write "discarded\n"
 file-output = nothing
-file-input := open-file-stream "/dev/null" "r"
+file-input  := open-file-stream "/dev/null" "r"
 assert (== (stream-read file-input) nothing)
 file-input = nothing
 
@@ -340,7 +334,8 @@ parser := command-line {
     option "output" ["--output" "-o"] "FILE" "Output file"
     operand "input" "PATH" "Input file"
 }
-parsed := cli.parse-args parser ["-v" "-o" "result.txt" "input.txt" "--" "--extra"]
+parsed := cli.parse-args parser \
+    ["-v" "-o" "result.txt" "input.txt" "--" "--extra"]
 assert parsed.values.verbose
 assert (== parsed.values.output "result.txt")
 assert (== parsed.values.input "input.txt")
@@ -350,4 +345,6 @@ assert (cli.parse-args parser ["--help"]).values.help
 ; exec runs a program with separate arguments and captures its stdout.
 assert (== (exec { printf "%s" "owl" }) "owl")
 assert (== (exec-words ["printf" "%s" "42"]) "42")
-write "All ", print "language demo sections", echo " passed."
+write "All "
+print "language demo sections"
+echo " passed."

@@ -23,6 +23,5 @@ fun snippet language String source String (options : nothing) {
     }
 }
 
-fun example source String (options String : "{}") {
-    snippet "owl" source options
-}
+fun example source String (options String : "{}") \
+    { snippet "owl" source options }

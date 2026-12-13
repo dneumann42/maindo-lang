@@ -36,18 +36,22 @@ clean:
 run: all
 	./$(TARGET)
 
+# Raw parser and formatter inputs use .owl.in so this pass leaves them intact.
 format: $(TARGET)
-	find . \( -path ./.git -o -path ./$(CACHE_DIR) \) -prune -o -type f -name '*.owl' \
-	  -exec sh -eu -c 'for file do \
+	find . \( -name .git -o -path ./$(CACHE_DIR) -o -path ./$(GENERATED_DIR) \) -prune \
+	  -o -type f -name '*.owl' -exec sh -eu -c '\
+	  formatter=$$1; shift; \
+	  for file do \
 	    tmp=$$(mktemp "$$file.XXXXXX"); \
 	    trap '\''rm -f -- "$$tmp"'\'' EXIT; \
-	    ./$(TARGET) --format "$$file" > "$$tmp"; \
-	    if ! cmp -s "$$file" "$$tmp"; then \
+	    "$$formatter" --format "$$file" > "$$tmp"; \
+	    if cmp -s "$$file" "$$tmp"; then \
+	      rm -f -- "$$tmp"; \
+	    else \
 	      chmod --reference="$$file" "$$tmp"; \
 	      mv -- "$$tmp" "$$file"; \
 	    fi; \
-	    rm -f -- "$$tmp"; \
 	    trap - EXIT; \
-	  done' sh {} +
+	  done' sh ./$(TARGET) {} +
 
 -include $(DEPS) $(TEST_OBJECTS:.o=.d)

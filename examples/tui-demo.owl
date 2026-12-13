@@ -1,16 +1,14 @@
 ; Run with bin/owl -r examples/tui-demo.owl.
 
 use owl.Ui as ui
-use owl.Ui import [
-    Disclosure EditorState NumberState CalendarSchedule DurationValue
-]
+use owl.Ui import \
+    [Disclosure EditorState NumberState CalendarSchedule DurationValue]
 use owl.UiLaunch import [run-app]
 use owl.Layout import [grow end]
 
 ; Define a typed component with a body slot and compose existing widgets.
-ui.widget settings-card title String body Callable {
-    ui.item (ui.card-panel title body) { width : (grow) }
-}
+ui.widget settings-card title String body Callable \
+    { ui.item (ui.card-panel title body) { width : (grow) } }
 
 enabled             := &+ false
 name                := &+ ""
@@ -32,34 +30,24 @@ notes        := &+ \
 notes-editor := (EditorState)
 
 stock        := [
-    (
-        record [
-            name  : "Apples"
-            units : 12
-        ]
-    ) (
-        record [
-            name  : "Pears"
-            units : 8
-        ]
-    )
-    (
-        record [
-            name  : "Plums"
-            units : 19
-        ]
-    ) (
-        record [
-            name  : "Peaches"
-            units : 4
-        ]
-    )
-    (
-        record [
-            name  : "Quinces"
-            units : 7
-        ]
-    )
+    (record [
+        name  : "Apples"
+        units : 12
+    ]) (record [
+        name  : "Pears"
+        units : 8
+    ])
+    (record [
+        name  : "Plums"
+        units : 19
+    ]) (record [
+        name  : "Peaches"
+        units : 4
+    ])
+    (record [
+        name  : "Quinces"
+        units : 7
+    ])
 ]
 stock-sort   := &+ (ui.TableSort 1)
 stock-offset := &+ 0
@@ -68,55 +56,50 @@ sales        := ui.ChartLine "Sales" [2 3 6 5 7 9]
 returns      := ui.ChartLine "Returns" [1 0 2 1]
 file-menu    := (Disclosure)
 
-controls := ui.slot (
-    with {
-        ui.widget-list {
-            ui.switch "enabled" "Notifications" enabled
-            ui.labeled "Your name" {
-                ui.text-field "name" name 24 (placeholder : "Type here…") \
-                    (state : name-editor)
+controls := ui.slot (with {
+    ui.widget-list {
+        ui.switch "enabled" "Notifications" enabled
+        ui.labeled "Your name" {
+            ui.text-field "name" name 24 \
+                (placeholder : "Type here…") \
+                (state : name-editor)
+        }
+        ui.row {
+            gap : 2
+            ui.labeled "Volume · ↑ / ↓" {
+                ui.number-field "volume" volume 1 0 10 (state : volume-edit)
             }
-            ui.row {
-                gap : 2
-                ui.labeled "Volume · ↑ / ↓" {
-                    ui.number-field "volume" volume 1 0 10 \
-                        (state : volume-edit)
-                }
-                ui.labeled "Colour" {
-                    ui.combo-box "colour" ["Blue" "Green" "Amber"] colour \
-                        colour-picker
-                }
-                ui.labeled "Alerts" {
-                    ui.multi-select "alerts" ["Email" "Desktop" "SMS"] \
-                        notifications notification-picker
-                }
+            ui.labeled "Colour" {
+                ui.combo-box "colour" ["Blue" "Green" "Amber"] colour \
+                    colour-picker
             }
-            ui.button "apply" "Apply" #delivery {
-                clicks = + (@ clicks) 1
-                status = interpolate "Applied " (@ clicks) " time(s)"
+            ui.labeled "Alerts" {
+                ui.multi-select "alerts" ["Email" "Desktop" "SMS"] \
+                    notifications notification-picker
             }
         }
+        ui.button "apply" "Apply" #delivery {
+            clicks = + (@ clicks) 1
+            status = interpolate "Applied " (@ clicks) " time(s)"
+        }
     }
-)
+})
 
-records := ui.slot (
-    with {
-        ui.widget-list {
-            ui.data-table "stock" [
-                (ui.TableColumn "Name" 14) (ui.TableColumn "Units" 8)
-            ] (length stock) #row column {
-                ui.table-text (
-                    if (== column 0) stock.(row).name else stock.(row).units
-                ) 8
-            } stock-sort stock-offset (selected : stock-row) (rows : 3) (
-                compare : #left right column {
-                    - stock.(left).units stock.(right).units
-                }
-            )
-            ui.line-chart "stock-chart" [sales returns] 30 5
-        }
+records := ui.slot (with {
+    ui.widget-list {
+        ui.data-table "stock" \
+            [(ui.TableColumn "Name" 14) (ui.TableColumn "Units" 8)] \
+            (length stock) #row column {
+                ui.table-text (if (== column 0) stock.(row).name else
+                    stock.(row).units) 8
+            } stock-sort stock-offset \
+            (selected : stock-row) \
+            (rows : 3) \
+            (compare : #left right column \
+                { - stock.(left).units stock.(right).units })
+        ui.line-chart "stock-chart" [sales returns] 30 5
     }
-)
+})
 
 view := #{
     ui.column {
@@ -144,17 +127,13 @@ view := #{
                 cond {
                     (== index 0) : settings-card "Settings" controls
                     (== index 1) : settings-card "Stock and sales" records
-                    (== index 2) : ui.card "Notes" {
-                        ui.code-editor "notes" notes notes-editor 48 5
-                    }
-                    true         : (
-                        ui.card "Scheduling" {
-                            ui.calendar-picker "schedule" schedule
-                            ui.labeled "Duration" {
-                                ui.duration-picker "duration" duration
-                            }
-                        }
-                    )
+                    (== index 2) : ui.card "Notes" \
+                        { ui.code-editor "notes" notes notes-editor 48 5 }
+                    true         : (ui.card "Scheduling" {
+                        ui.calendar-picker "schedule" schedule
+                        ui.labeled "Duration" \
+                            { ui.duration-picker "duration" duration }
+                    })
                 }
             }
         ui.label (@ status)

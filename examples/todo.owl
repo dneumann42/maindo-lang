@@ -24,9 +24,8 @@ fun edit todos action target {
                 done : (not item.done)
             ]
         }
-        when (not (and selected (== action "d"))) {
-            result = append result item
-        }
+        when (not (and selected (== action "d"))) \
+            { result = append result item }
         i += 1
     }
     ^ result
@@ -41,20 +40,17 @@ while true {
     when (== action "a") {
         text := read-line "Task: "
         when (not (== text nothing)) {
-            todos = (
-                append (@ todos) (
-                    record [
-                        text : text
-                        done : false
-                    ]
-                )
-            )
+            todos = (append
+                (@ todos)
+                (record [
+                    text : text
+                    done : false
+                ]))
         }
     }
     when (or (== action "t") (== action "d")) {
         target := read-line "Task number: "
-        when (not (== target nothing)) {
-            todos = edit (@ todos) action (number target)
-        }
+        when (not (== target nothing)) \
+            { todos = edit (@ todos) action (number target) }
     }
 }

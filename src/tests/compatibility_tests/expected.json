@@ -438,7 +438,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: unknown option --unknown\nsrc/owl/cli.owl:145:14\n 144 | if (== (length arguments) 0) { (launch-repl) } else {\n 145 |     dispatch (parse-args parser arguments)\n     |              ^\n 146 | }\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:71:21)\n  at <lambda> (<builtin>/owl/cligen.owl:107:5)\n  at Cli (src/owl/cli.owl:145:14)\n",
+      "stderr": "owl: unknown option --unknown\nsrc/owl/cli.owl:136:16\n 135 | if (== (length arguments) 0) { (launch-repl) } else \\\n 136 |     { dispatch (parse-args parser arguments) }\n     |                ^\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:66:23)\n  at <lambda> (<builtin>/owl/cligen.owl:102:7)\n  at Cli (src/owl/cli.owl:136:16)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -450,7 +450,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: -o expects FILE\nsrc/owl/cli.owl:145:14\n 144 | if (== (length arguments) 0) { (launch-repl) } else {\n 145 |     dispatch (parse-args parser arguments)\n     |              ^\n 146 | }\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:65:25)\n  at <lambda> (<builtin>/owl/cligen.owl:107:5)\n  at Cli (src/owl/cli.owl:145:14)\n",
+      "stderr": "owl: -o expects FILE\nsrc/owl/cli.owl:136:16\n 135 | if (== (length arguments) 0) { (launch-repl) } else \\\n 136 |     { dispatch (parse-args parser arguments) }\n     |                ^\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:60:27)\n  at <lambda> (<builtin>/owl/cligen.owl:102:7)\n  at Cli (src/owl/cli.owl:136:16)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -462,7 +462,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: --emit-ir expects FILE\nsrc/owl/cli.owl:145:14\n 144 | if (== (length arguments) 0) { (launch-repl) } else {\n 145 |     dispatch (parse-args parser arguments)\n     |              ^\n 146 | }\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:65:25)\n  at <lambda> (<builtin>/owl/cligen.owl:107:5)\n  at Cli (src/owl/cli.owl:145:14)\n",
+      "stderr": "owl: --emit-ir expects FILE\nsrc/owl/cli.owl:136:16\n 135 | if (== (length arguments) 0) { (launch-repl) } else \\\n 136 |     { dispatch (parse-args parser arguments) }\n     |                ^\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:60:27)\n  at <lambda> (<builtin>/owl/cligen.owl:102:7)\n  at Cli (src/owl/cli.owl:136:16)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -474,7 +474,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: unexpected argument \"b\"\nsrc/owl/cli.owl:145:14\n 144 | if (== (length arguments) 0) { (launch-repl) } else {\n 145 |     dispatch (parse-args parser arguments)\n     |              ^\n 146 | }\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:74:21)\n  at <lambda> (<builtin>/owl/cligen.owl:107:5)\n  at Cli (src/owl/cli.owl:145:14)\n",
+      "stderr": "owl: unexpected argument \"b\"\nsrc/owl/cli.owl:136:16\n 135 | if (== (length arguments) 0) { (launch-repl) } else \\\n 136 |     { dispatch (parse-args parser arguments) }\n     |                ^\nStack trace (most recent call first)\n  at parse (<builtin>/owl/cligen.owl:68:21)\n  at <lambda> (<builtin>/owl/cligen.owl:102:7)\n  at Cli (src/owl/cli.owl:136:16)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -486,7 +486,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: choose one of --repl or --gui, --run, --build, --ast, or --format\nsrc/owl/cli.owl:46:9\n 45 |     when (> actions 1) {\n 46 |         fail \"choose one of --repl or --gui, --run, --build, --ast, or --format\"\n    |         ^\n 47 |     }\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:46:9)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: choose one of --repl or --gui, --run, --build, --ast, or --format\nsrc/owl/cli.owl:47:9\n 46 |     when (> actions 1) {\n 47 |         fail \\\n    |         ^\n 48 |             \"choose one of --repl or --gui, --run, --build, --ast, or --format\"\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:47:9)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -498,7 +498,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: --run expects PATH\nsrc/owl/cli.owl:95:51\n 94 | \n 95 |     when (and options.run (not options.source)) { fail \"--run expects PATH\" }\n    |                                                   ^\n 96 |     ; With --run, start the program's HTTP REPL on this port.\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:95:51)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: --run expects PATH\nsrc/owl/cli.owl:91:51\n 90 | \n 91 |     when (and options.run (not options.source)) { fail \"--run expects PATH\" }\n    |                                                   ^\n 92 |     ; With --run, start the program's HTTP REPL on this port.\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:91:51)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -510,7 +510,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: program arguments require --run\nsrc/owl/cli.owl:49:9\n 48 |     when (and (not options.run) (> (length parsed.rest) 0)) {\n 49 |         fail \"program arguments require --run\"\n    |         ^\n 50 |     }\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:49:9)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: program arguments require --run\nsrc/owl/cli.owl:51:11\n 50 |     when (and (not options.run) (> (length parsed.rest) 0)) \\\n 51 |         { fail \"program arguments require --run\" }\n    |           ^\n 52 |     when options.format {\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:51:11)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -522,7 +522,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: --format does not accept build options\nsrc/owl/cli.owl:55:13\n 54 |                 options.link-ir\n 55 |         ) { fail \"--format does not accept build options\" }\n    |             ^\n 56 |         source := options.source\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:55:13)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: --format does not accept build options\nsrc/owl/cli.owl:54:32\n 53 |         when (or options.output options.ir options.no-eval options.keep-ir\n 54 |             options.link-ir) { fail \"--format does not accept build options\" }\n    |                                ^\n 55 |         source := options.source\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:54:32)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -534,7 +534,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: --repl does not accept a source path or build options\nsrc/owl/cli.owl:69:13\n 68 |                 options.keep-ir options.link-ir\n 69 |         ) { fail \"--repl does not accept a source path or build options\" }\n    |             ^\n 70 |         target := options.connect\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:69:13)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: --repl does not accept a source path or build options\nsrc/owl/cli.owl:66:15\n 65 |             options.keep-ir options.link-ir) \\\n 66 |             { fail \"--repl does not accept a source path or build options\" }\n    |               ^\n 67 |         target := options.connect\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:66:15)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -546,7 +546,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: --repl does not accept a source path or build options\nsrc/owl/cli.owl:69:13\n 68 |                 options.keep-ir options.link-ir\n 69 |         ) { fail \"--repl does not accept a source path or build options\" }\n    |             ^\n 70 |         target := options.connect\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:69:13)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: --repl does not accept a source path or build options\nsrc/owl/cli.owl:66:15\n 65 |             options.keep-ir options.link-ir) \\\n 66 |             { fail \"--repl does not accept a source path or build options\" }\n    |               ^\n 67 |         target := options.connect\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:66:15)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -558,7 +558,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: linking requires an IR file\nsrc/owl/cli.owl:111:9\n 110 |     when (and (== options.ir \"-\") (or options.run output)) {\n 111 |         fail \"linking requires an IR file\"\n     |         ^\n 112 |     }\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:111:9)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: linking requires an IR file\nsrc/owl/cli.owl:106:11\n 105 |     when (and (== options.ir \"-\") (or options.run output)) \\\n 106 |         { fail \"linking requires an IR file\" }\n     |           ^\n 107 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:106:11)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -606,7 +606,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: cannot open source: missing\nsrc/owl/cli.owl:59:30\n 58 |         name   := if (== path \"-\") \"<stdin>\" else path\n 59 |         write (format-source (read-source-file path) name)\n    |                              ^\n 60 |         ^ nothing\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:59:30)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: cannot open source: missing\nsrc/owl/cli.owl:58:30\n 57 |         name   := if (== path \"-\") \"<stdin>\" else path\n 58 |         write (format-source (read-source-file path) name)\n    |                              ^\n 59 |         ^ nothing\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:58:30)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "cache": {
         "exists": false,
         "builds": [],
@@ -935,27 +935,27 @@
   "format-layout": [
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(echo \"abcdefghijklmnopqrstuvwxyz\"\n        \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") suffix\"\n}\n\nrun-app #viewport {\n    gallery-viewport = viewport\n    gallery-view (@ gallery)\n} \\\n    (title : \"Widget Gallery\") \\\n    (quit-key : \"ctrl-q\") \\\n    (theme : gallery-style) \\\n    (reuse-hover : true) \\\n    (gui-theme : #{\n        model  := @ gallery\n        choice := @ model.theme\n        cond {\n            (== choice 1) : chicago-theme [0 76 153]\n            true          : (default-sdl-theme)\n        }\n    })\n\necho [{ [\n    width  : 120\n    height : 80\n] }]\n\necho (compute value ; retain the closing delimiter\n)\necho (width : 10) (height : 20)\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(echo \"abcdefghijklmnopqrstuvwxyz\"\n        \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") suffix\"\n}\n\nrun-app #viewport {\n    gallery-viewport = viewport\n    gallery-view (@ gallery)\n} \\\n    (title : \"Widget Gallery\") \\\n    (quit-key : \"ctrl-q\") \\\n    (theme : gallery-style) \\\n    (reuse-hover : true) \\\n    (gui-theme : #{\n        model  := @ gallery\n        choice := @ model.theme\n        cond {\n            (== choice 1) : chicago-theme [0 76 153]\n            true          : (default-sdl-theme)\n        }\n    })\n\necho [{ [\n    width  : 120\n    height : 80\n] }]\n\necho (compute value ; retain the closing delimiter\n)\necho (width : 10) (height : 20)\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(\n        echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\"\n            \"abcdefghijklmnopqrstuvwxyz\"\n    ) suffix\"\n}\n",
+      "stdout": "; retain comments\nx         := + 2 3\nlong-name := record [\n    a     : 1\n    width : (+ 2 3)\n]\n\nfun render (value : 42) {\n    echo ((value)), echo (value : 20)\n    echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \\\n        \"abcdefghijklmnopqrstuvwxyz\"\n    echo \"prefix \\(echo \"abcdefghijklmnopqrstuvwxyz\"\n        \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") suffix\"\n}\n\nrun-app #viewport {\n    gallery-viewport = viewport\n    gallery-view (@ gallery)\n} \\\n    (title : \"Widget Gallery\") \\\n    (quit-key : \"ctrl-q\") \\\n    (theme : gallery-style) \\\n    (reuse-hover : true) \\\n    (gui-theme : #{\n        model  := @ gallery\n        choice := @ model.theme\n        cond {\n            (== choice 1) : chicago-theme [0 76 153]\n            true          : (default-sdl-theme)\n        }\n    })\n\necho [{ [\n    width  : 120\n    height : 80\n] }]\n\necho (compute value ; retain the closing delimiter\n)\necho (width : 10) (height : 20)\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (: a 1) (: width (+ 2 3))))) (fun render (: value 42) (do (echo ((value))) (echo (: value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (: a 1) (: width (+ 2 3))))) (fun render (: value 42) (do (echo ((value))) (echo (: value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))) (run-app (lambda viewport (do (= gallery-viewport viewport) (gallery-view (@ gallery)))) (: title \"Widget Gallery\") (: quit-key \"ctrl-q\") (: theme gallery-style) (: reuse-hover true) (: gui-theme (lambda (do (:= model (@ gallery)) (:= choice (@ (. model theme))) (cond (do (: (== choice 1) (chicago-theme ((. (. owl Core) list) 0 76 153))) (: true (default-sdl-theme)))))))) (echo ((. (. owl Core) list) (do ((. (. owl Core) list) (: width 120) (: height 80))))) (echo (compute value)) (echo (: width 10) (: height 20)))\n",
       "stderr": ""
     },
     {
       "exit": 0,
-      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (: a 1) (: width (+ 2 3))))) (fun render (: value 42) (do (echo ((value))) (echo (: value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))))\n",
+      "stdout": "(do (:= x (+ 2 3)) (:= long-name (record ((. (. owl Core) list) (: a 1) (: width (+ 2 3))))) (fun render (: value 42) (do (echo ((value))) (echo (: value 20)) (echo value \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") (echo (interpolate \"prefix \" (echo \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\" \"abcdefghijklmnopqrstuvwxyz\") \" suffix\")))) (run-app (lambda viewport (do (= gallery-viewport viewport) (gallery-view (@ gallery)))) (: title \"Widget Gallery\") (: quit-key \"ctrl-q\") (: theme gallery-style) (: reuse-hover true) (: gui-theme (lambda (do (:= model (@ gallery)) (:= choice (@ (. model theme))) (cond (do (: (== choice 1) (chicago-theme ((. (. owl Core) list) 0 76 153))) (: true (default-sdl-theme)))))))) (echo ((. (. owl Core) list) (do ((. (. owl Core) list) (: width 120) (: height 80))))) (echo (compute value)) (echo (: width 10) (: height 20)))\n",
       "stderr": ""
     }
   ],
@@ -1138,7 +1138,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/owl/core.owl:98:39)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "owl: assertion failed\n<stdin>:1:1\n 1 | assert false\n   | ^\nStack trace (most recent call first)\n  at assert (<builtin>/owl/core.owl:88:39)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-raise": [
@@ -1180,28 +1180,28 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: cannot open file stream: missing\n<stdin>:1:1\n 1 | open-file-stream \"missing\" \"r\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/owl/io.owl:46:19)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "owl: cannot open file stream: missing\n<stdin>:1:1\n 1 | open-file-stream \"missing\" \"r\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/owl/io.owl:46:21)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-invalid-file-mode": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: file stream mode must be r, w, or a\n<stdin>:1:1\n 1 | open-file-stream \"unused\" \"invalid\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/owl/io.owl:46:19)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "owl: file stream mode must be r, w, or a\n<stdin>:1:1\n 1 | open-file-stream \"unused\" \"invalid\"\n   | ^\nStack trace (most recent call first)\n  at open-file-stream (<builtin>/owl/io.owl:46:21)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdin-write": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/io.owl:59:43)\n  at stream-write (<builtin>/owl/io.owl:55:39)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "owl: stdin is read-only\n<stdin>:1:1\n 1 | stream-write stdin \"bad\"\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/io.owl:57:43)\n  at stream-write (<builtin>/owl/io.owl:53:39)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-runtime-stdout-read": [
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/io.owl:60:21)\n  at stream-read (<builtin>/owl/io.owl:53:25)\n  at Main (<stdin>:1:1)\n"
+      "stderr": "owl: stdout is write-only\n<stdin>:1:1\n 1 | stream-read stdout\n   | ^\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/io.owl:58:21)\n  at stream-read (<builtin>/owl/io.owl:51:25)\n  at Main (<stdin>:1:1)\n"
     }
   ],
   "diagnostic-eval-disabled": [
@@ -1710,7 +1710,7 @@
   "eval-detail-rethrow": [
     {
       "exit": 0,
-      "stdout": "raised 42\n<stdin>:1:15\n 1 | fun blow-up { raise 42 }\n   |               ^\n 2 | error := try { (blow-up) } catch caught { caught }\nStack trace (most recent call first)\n  at raise (<builtin>/owl/errors.owl:1:19)\n  at blow-up (<stdin>:1:15)\n  at Main (<stdin>:2:16)\n\ntrue\nlist index 1 out of range (size 0)\n<read>:2:1\n 1 | first := 0\n 2 | [].(+ first 1)\n   | ^\nStack trace (most recent call first)\n  at Main (<read>:2:1)\n  at Main (<stdin>:8:18)\n",
+      "stdout": "raised 42\n<stdin>:1:15\n 1 | fun blow-up { raise 42 }\n   |               ^\n 2 | error := try { (blow-up) } catch caught { caught }\nStack trace (most recent call first)\n  at raise (<builtin>/owl/errors.owl:1:19)\n  at blow-up (<stdin>:1:15)\n  at Main (<stdin>:2:16)\n\ntrue\nlist index 1 out of range (size 0)\n<read>:2:1\n 1 | first := 0\n 2 | [].(+ first 1)\n   | ^\nStack trace (most recent call first)\n  at Main (<read>:2:1)\n  at Main (<stdin>:7:18)\n",
       "stderr": ""
     }
   ],
@@ -2035,7 +2035,7 @@
     {
       "exit": 1,
       "stdout": "",
-      "stderr": "owl: --ast does not accept build options\nsrc/owl/cli.owl:118:9\n 117 |         )\n 118 |     ) { fail \"--ast does not accept build options\" }\n     |         ^\n 119 |     when (\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:118:9)\n  at Cli (src/owl/cli.owl:145:5)\n",
+      "stderr": "owl: --ast does not accept build options\nsrc/owl/cli.owl:108:29\n 107 |     when (and options.ast (or output options.ir options.no-eval options.keep-ir\n 108 |         options.link-ir)) { fail \"--ast does not accept build options\" }\n     |                             ^\n 109 |     when (and options.link-ir\nStack trace (most recent call first)\n  at dispatch (src/owl/cli.owl:108:29)\n  at Cli (src/owl/cli.owl:136:7)\n",
       "artifacts": {
         "out": null
       }
@@ -2126,15 +2126,15 @@
   "errors-catch-runtime": [
     {
       "exit": 1,
-      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:14:13\n 13 | echo (try { check-type \"text\" Number } catch error { error })\n 14 | fun inner { [].0 }\n    |             ^\n 15 | echo (\nStack trace (most recent call first)\n  at inner (<stdin>:14:13)\n  at Main (<stdin>:16:17)\n\n('runtime-error : \"list index 0 out of range (size 0)\")\n",
-      "stderr": "owl: integer division by zero\n<stdin>:21:13\n 20 | echo (try { eval \"[].0\" } catch error { error })\n 21 | echo (try { number-floor-divide 1 0 } catch error { \"caught a fault\" })\n    |             ^\nStack trace (most recent call first)\n  at Main (<stdin>:21:13)\n"
+      "stdout": "list index 5 out of range (size 2)\nrecord key not found\nno method for speak on class Int\nexpected Number, got string\nlist index 0 out of range (size 0)\n<stdin>:13:13\n 12 | echo (try { check-type \"text\" Number } catch error { error })\n 13 | fun inner { [].0 }\n    |             ^\n 14 | echo (try { try { (inner) } catch error { raise error } } catch error\nStack trace (most recent call first)\n  at inner (<stdin>:13:13)\n  at Main (<stdin>:14:19)\n\n('runtime-error : \"list index 0 out of range (size 0)\")\n",
+      "stderr": "owl: integer division by zero\n<stdin>:17:13\n 16 | echo (try { eval \"[].0\" } catch error { error })\n 17 | echo (try { number-floor-divide 1 0 } catch error { \"caught a fault\" })\n    |             ^\nStack trace (most recent call first)\n  at Main (<stdin>:17:13)\n"
     }
   ],
   "errors-overflow-fault": [
     {
       "exit": 1,
       "stdout": "4\n",
-      "stderr": "owl: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/core.owl:132:47)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
+      "stderr": "owl: integer overflow\n<stdin>:1:25\n 1 | fun grow n Int -> Int { + n n }\n   |                         ^\n 2 | echo (grow 2)\nStack trace (most recent call first)\n  at <lambda> (<builtin>/owl/core.owl:119:47)\n  at grow (<stdin>:1:25)\n  at Main (<stdin>:3:13)\n"
     }
   ],
   "lists-reject-nothing": [

@@ -14,9 +14,8 @@ fun checklist-summary report ReleaseChecklist -> ChecklistSummary {
     for section (items report.sections) {
         for check (items section.checks) {
             total += 1
-            if check.ready { ready += 1 } else {
-                when check.required { blockers += 1 }
-            }
+            if check.ready { ready += 1 } else \
+                { when check.required { blockers += 1 } }
         }
     }
     ChecklistSummary ready total blockers
@@ -45,10 +44,9 @@ fun print-checklist report ReleaseChecklist {
 ; expressions, and ~@ splices generated statements into a block.
 fun checklist-body-code block Syntax checks Syntax -> Syntax {
     statements := []
-    for entry (
-        items (checked-block-forms block "expected a checklist body in braces")
-    ) {
-        statement := checklist-entry-code entry checks
+    for entry (items
+        (checked-block-forms block "expected a checklist body in braces")) {
+        statement  := checklist-entry-code entry checks
         statements = append (move statements) statement
     }
     `{ ~@statements }
@@ -56,12 +54,9 @@ fun checklist-body-code block Syntax checks Syntax -> Syntax {
 
 fun checklist-item-code checks Syntax label Syntax condition Syntax required \
     Boolean -> Syntax {
-        `(
-            $set ~checks (
-                append (move ~checks)
-                    (ChecklistItem ~label ~condition ~required)
-            )
-        )
+        `($set ~checks (append
+            (move ~checks)
+            (ChecklistItem ~label ~condition ~required)))
     }
 
 ; syntax-terms turns the head and operands into a list. Owl.Matching's
@@ -75,9 +70,8 @@ fun checklist-entry-code entry Syntax checks Syntax -> Syntax {
         ['when condition block]     : \
             `(when ~condition ~(checklist-body-code block checks))
         ['each name iterator block] : {
-            unless (== (syntax-kind name) "symbol") {
-                fail-at name "expected a loop variable name after each"
-            }
+            unless (== (syntax-kind name) "symbol") \
+                { fail-at name "expected a loop variable name after each" }
             `(for ~name ~iterator ~(checklist-body-code block checks))
         }
         _                           : fail-at entry \
@@ -91,11 +85,8 @@ fun checklist-section-code entry Syntax -> Syntax {
             ; A fresh accumulator keeps the expansion from shadowing caller names.
             checks := fresh-name 'checks
             body   := checklist-body-code block checks
-            `(
-                ChecklistSection ~title {
-                    $bind ~checks [], ~body, move ~checks
-                }
-            )
+            `(ChecklistSection ~title
+                { $bind ~checks [], ~body, move ~checks })
         }
         _                      : fail-at entry "expected section title { ... }"
     }
@@ -104,9 +95,8 @@ fun checklist-section-code entry Syntax -> Syntax {
 command checklist title block {
     sections := []
     for entry \
-        (items (checked-block-forms block "expected a block of sections")) {
-            sections = append (move sections) (checklist-section-code entry)
-        }
+        (items (checked-block-forms block "expected a block of sections")) \
+        { sections = append (move sections) (checklist-section-code entry) }
     `(ReleaseChecklist ~title [~@sections])
 }
 
@@ -123,9 +113,8 @@ fun release-review title String checks (List BuildTarget) production Boolean \
                     check (interpolate target.name " smoke tests passed") \
                         target.tested
                     when production {
-                        check (
-                            interpolate target.name " build is reproducible"
-                        ) target.reproducible
+                        check (interpolate target.name
+                            " build is reproducible") target.reproducible
                     }
                 }
                 advisory "Release notes translated" false

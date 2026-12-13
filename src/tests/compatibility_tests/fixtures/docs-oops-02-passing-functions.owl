@@ -1,6 +1,5 @@
-fun render operation (Number -> (| String Nothing)) value Number {
-    operation value
-}
+fun render operation (Number -> (| String Nothing)) value Number \
+    { operation value }
 
 fun label value Object -> String { tostring value }
 

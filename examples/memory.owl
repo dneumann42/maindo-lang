@@ -106,9 +106,11 @@ assert (== (lock watch-inner) nothing)
 ; already has a strong cycle, clear at least one owning link before letting
 ; go of the handles you can use to reach it.
 
-parent := &+ nothing
-child  := &+ (&! parent)
-parent = child, watch-child := &! child, child @@= nothing
+parent      := &+ nothing
+child       := &+ (&! parent)
+parent      = child
+watch-child := &! child
+child @@= nothing
 
 when true {
     ; A cell holding cells has no type of its own, so each step checks one.

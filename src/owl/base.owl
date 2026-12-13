@@ -28,15 +28,11 @@ postfix-command @@= target value { `($rebind ~target ~value) }
 ; owl.Core rewrites name : value entries before they are evaluated.
 postfix-command : left right { fail ": is built into the compiler" }
 
-postfix-command += target value {
-    `(owl.Base.set ~target (owl.Core.+ ~target ~value))
-}
-postfix-command *= target value {
-    `(owl.Base.set ~target (owl.Core.* ~target ~value))
-}
-postfix-command /= target value {
-    `(owl.Base.set ~target (owl.Core./ ~target ~value))
-}
-postfix-command -= target value {
-    `(owl.Base.set ~target (owl.Core.- ~target ~value))
-}
+postfix-command += target value \
+    { `(owl.Base.set ~target (owl.Core.+ ~target ~value)) }
+postfix-command *= target value \
+    { `(owl.Base.set ~target (owl.Core.* ~target ~value)) }
+postfix-command /= target value \
+    { `(owl.Base.set ~target (owl.Core./ ~target ~value)) }
+postfix-command -= target value \
+    { `(owl.Base.set ~target (owl.Core.- ~target ~value)) }

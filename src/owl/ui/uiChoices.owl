@@ -40,11 +40,12 @@ fun tab-strip id String labels (List String) selected &+Number \
             tab-index : tab-index
             emits changed
             event key-event delivery {
-                next := choice-key (input-payload delivery) (@ selected) \
+                next := choice-key \
+                    (input-payload delivery) \
+                    (@ selected) \
                     (length labels)
-                if (< next 0) { reemit delivery } else {
-                    change-choice delivery id selected next
-                }
+                if (< next 0) { reemit delivery } else \
+                    { change-choice delivery id selected next }
             }
             do {
                 children := []
@@ -56,7 +57,7 @@ fun tab-strip id String labels (List String) selected &+Number \
                             set-focus delivery.app (parent-key delivery)
                         } -1
                     ; The strip owns focus and event delivery. Tabs still accept clicks.
-                    item := owl.UiWidgetDsl.item tab {
+                    item     := owl.UiWidgetDsl.item tab {
                         role : if active selected-role else tab-role
                         wrap : false
                         emits changed
@@ -74,9 +75,8 @@ fun tabbed-view id String labels (List String) selected &+Number body \
             id    : id
             width : (grow)
             tab-strip id labels selected
-            when (and (>= (@ selected) 0) (< (@ selected) (length labels))) {
-                body (@ selected)
-            }
+            when (and (>= (@ selected) 0) (< (@ selected) (length labels))) \
+                { body (@ selected) }
         }
     }
 
@@ -90,28 +90,31 @@ fun disclosure title String id String state Disclosure options List option \
     (tab-index Number : 0) -> Widget {
         count  := length options
         anchor := item "disclosure" {
-            id        : id
-            text      : interpolate title (if (@ state.open) " ▴" else " ▾")
-            role      : field-role
-            padding   : (Layout.Edges (Layout.px 0) (Layout.px 0.35) \
-                (Layout.px 0) (Layout.px 0.5))
+            id          : id
+            text        : interpolate title (if (@ state.open) " ▴" else " ▾")
+            role        : field-role
+            padding     : Layout.Edges \
+                (Layout.px 0) \
+                (Layout.px 0.35) \
+                (Layout.px 0) \
+                (Layout.px 0.5)
             visual-text : title
-            indicator : (@ state.open)
-            wrap      : false
-            focusable : true
-            tab-index : tab-index
+            indicator   : @ state.open
+            wrap        : false
+            focusable   : true
+            tab-index   : tab-index
             emits changed
             event activated delivery {
                 when (> count 0) {
                     input := payload delivery
                     if (not (@ state.open)) { state.open = true } else {
-                        if (
-                            and (is input Input)
-                                (== input.kind.identity pointer-up.identity)
-                        ) { state.open = false } else {
-                            choose delivery \
-                                (choice-index (@ state.cursor) count)
-                        }
+                        if (and
+                            (is input Input)
+                            (== input.kind.identity pointer-up.identity)) \
+                            { state.open = false } else {
+                                choose delivery \
+                                    (choice-index (@ state.cursor) count)
+                            }
                     }
                 }
             }
@@ -125,7 +128,8 @@ fun disclosure title String id String state Disclosure options List option \
                 cond {
                     (== input.name "escape") : { state.open = false }
                     (>= next 0)              : {
-                        state.open = true, state.cursor = next
+                        state.open   = true
+                        state.cursor = next
                     }
                     true                     : reemit delivery
                 }
@@ -139,41 +143,36 @@ fun disclosure title String id String state Disclosure options List option \
             }
         }
         when (or (not (@ state.open)) (== count 0)) { ^ anchor }
-        option-face := #index selected {
-            interpolate (if selected "› " else "  ") (option index)
-        }
-        width-for := #text-width {
+        option-face    := #index selected \
+            { interpolate (if selected "› " else "  ") (option index) }
+        width-for      := #text-width {
             width := text-width anchor.text
             for index (range 0 count) {
-                width = LayoutResolve.larger width \
-                    (+ 3 (LayoutResolve.larger \
-                        (text-width (option-face index true)) \
-                        (text-width (option-face index false))))
+                width = LayoutResolve.larger width (+ 3 (LayoutResolve.larger
+                    (text-width (option-face index true))
+                    (text-width (option-face index false))))
             }
             width
         }
-        measured-width := #measure (Font String -> Extent) -> Number {
-            width-for #text { (measure (Font) text).width }
-        }
+        measured-width := #measure (Font String -> Extent) \
+            -> Number { width-for #text { (measure (Font) text).width } }
         popover anchor "options" (width-for #text { text-column text 0 }) \
-            (LayoutResolve.smaller count 6) \
-            #{ state.open = false } #columns rows {
+            (LayoutResolve.smaller count 6) #{ state.open = false } \
+            #columns rows {
                 cursor  := choice-index (@ state.cursor) count
                 first   := LayoutResolve.clamp-size (- cursor (- rows 1)) 0 \
                     (LayoutResolve.larger 0 (- count rows))
                 choices := []
-                for index (
-                    range first (LayoutResolve.smaller count (+ first rows))
-                ) {
-                    face := option-face index (== index cursor)
-                    item := button (tostring index) face #delivery {
+                for index (range first
+                    (LayoutResolve.smaller count (+ first rows))) {
+                    face    := option-face index (== index cursor)
+                    item    := button (tostring index) face #delivery {
                         state.cursor = index, choose delivery index
                         owner := top-overlay delivery.app
-                        when (not (== owner nothing)) {
-                            set-focus delivery.app owner.owner
-                        }
+                        when (not (== owner nothing)) \
+                            { set-focus delivery.app owner.owner }
                     } -1
-                    row  := owl.UiWidgetDsl.item item {
+                    row     := owl.UiWidgetDsl.item item {
                         width  : (grow)
                         height : 1
                         wrap   : false
@@ -195,25 +194,25 @@ fun disclosure title String id String state Disclosure options List option \
 ; moves the cursor, like the arrow keys.
 fun choice-scrollbar id String cursor &+Number count Number rows Number \
     (visible Boolean : true) -> Widget {
-        when (or (<= rows 0) (<= count 0) \
-            (and (not visible) (<= count rows))) { ^ box { id : id } }
+        when \
+            (or (<= rows 0) (<= count 0) (and (not visible) (<= count rows))) \
+            { ^ box { id : id } }
         span  := LayoutResolve.larger 1 (- count 1)
-        thumb := // (+ 0.5 (/ (* (choice-index (@ cursor) count) (- rows 1)) \
-            span)) 1
+        thumb := // \
+            (+ 0.5 (/ (* (choice-index (@ cursor) count) (- rows 1)) span)) 1
         parts := []
         for row (range 0 rows) {
             when (> row 0) { parts = append (move parts) "\n" }
             parts = append (move parts) (if (== row thumb) "█" else "│")
         }
-        face := concat-text parts
+        face       := concat-text parts
         move-thumb := #delivery {
             entry    := current-entry delivery
             y        := - (input-payload delivery).y entry.bounds.y
             view     := entry.bounds.height
-            position := if (<= view 1) (@ cursor) else (
-                // (+ 0.5 (/ (* (- y 0.5) span) (- view 1))) 1
-            )
-            cursor = choice-index position count
+            position := if (<= view 1) (@ cursor) else \
+                (// (+ 0.5 (/ (* (- y 0.5) span) (- view 1))) 1)
+            cursor   = choice-index position count
         }
         item "choice-scrollbar" {
             id        : id
@@ -224,23 +223,20 @@ fun choice-scrollbar id String cursor &+Number count Number rows Number \
             focusable : true
             tab-index : -1
             event pointer-down delivery {
-                when (== (input-payload delivery).button 0) {
-                    move-thumb delivery
-                }
+                when (== (input-payload delivery).button 0) \
+                    { move-thumb delivery }
             }
             event pointer-move delivery {
-                when (pressed delivery.app delivery.current) {
-                    move-thumb delivery
-                }
+                when (pressed delivery.app delivery.current) \
+                    { move-thumb delivery }
             }
         }
     }
 
 fun focus-within delivery EventDelivery -> Boolean {
     entries := widget-path (scene delivery.app) (key-payload delivery)
-    for entry (items entries) {
-        when (== entry.key delivery.current) { ^ true }
-    }
+    for entry (items entries) \
+        { when (== entry.key delivery.current) { ^ true } }
     false
 }
 
@@ -251,13 +247,15 @@ fun parent-key delivery EventDelivery -> String {
 }
 
 fun combo-box id String options (List String) selected &+Number state \
-    Disclosure (placeholder String : "Select…") (tab-index Number : 0) -> Widget {
+    Disclosure (placeholder String : "Select…") (tab-index Number : 0) \
+    -> Widget {
         index := @ selected
         face  := if (and (>= index 0) (< index (length options))) \
             options.(index) else placeholder
-        when (
-            and (not (@ state.open)) (>= index 0) (< index (length options))
-        ) { state.cursor = index }
+        when (and
+            (not (@ state.open))
+            (>= index 0)
+            (< index (length options))) { state.cursor = index }
         disclosure face id state options #i { options.(i) } #delivery choice {
             state.open = false
             change-choice delivery id selected choice
@@ -276,13 +274,11 @@ fun multi-select id String options List selected &+List state Disclosure \
         disclosure face id state options option #delivery choice {
             next := []
             for index (items (@ selected)) {
-                when (not (== index choice)) {
-                    next = append (move next) index
-                }
+                when (not (== index choice)) \
+                    { next = append (move next) index }
             }
-            when (== (length next) (length (@ selected))) {
-                next = append (move next) choice
-            }
+            when (== (length next) (length (@ selected))) \
+                { next = append (move next) choice }
             selected = next
             notify-change delivery id next
         } tab-index

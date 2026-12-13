@@ -58,9 +58,8 @@ struct Rect x Number y Number width Number height Number
 ; and zero to measure the minimum unbreakable width.
 generic measure Self Number -> Extent
 class Measurable measure
-method measure callback (Number -> Extent) width Number -> Extent {
-    callback width
-}
+method measure callback (Number -> Extent) width Number \
+    -> Extent { callback width }
 
 struct Node [
     id String : ""
@@ -85,9 +84,8 @@ fun fixed length Length -> Size { Size fixed-size length }
 fit := (Size)
 fun grow (weight Number : 1) -> Size { Size grow-size (weight : weight) }
 
-fun limits size Size minimum Length (maximum (| Length Nothing) : nothing) -> Size {
-    Size size.kind size.basis size.weight minimum maximum
-}
+fun limits size Size minimum Length (maximum (| Length Nothing) : nothing) \
+    -> Size { Size size.kind size.basis size.weight minimum maximum }
 
 fun inset length Length -> Edges { Edges length length length length }
 

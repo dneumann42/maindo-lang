@@ -2,24 +2,23 @@ import owl.Ui
 use owl.Layout import [grow]
 use owl.LayoutResolve import [larger smaller]
 
-fun show-footer width Number height Number -> Boolean {
-    and (>= width 34) (>= height 5)
-}
+fun show-footer width Number height Number \
+    -> Boolean { and (>= width 34) (>= height 5) }
 
-fun frame-input width Number height Number -> Boolean {
-    and (>= width 20) (>= height 8)
-}
+fun frame-input width Number height Number \
+    -> Boolean { and (>= width 20) (>= height 8) }
 
 class TranscriptLine [text String]
 
-fun transcript-text output (List TranscriptLine) start Number rows Number -> String {
-    parts := []
-    for index (range start (smaller (length output) (+ start rows))) {
-        when (> index start) { parts = append (move parts) "\n" }
-        parts = append (move parts) output.(index).text
+fun transcript-text output (List TranscriptLine) start Number rows Number \
+    -> String {
+        parts := []
+        for index (range start (smaller (length output) (+ start rows))) {
+            when (> index start) { parts = append (move parts) "\n" }
+            parts = append (move parts) output.(index).text
+        }
+        concat-text parts
     }
-    concat-text parts
-}
 
 widget repl-heading title String -> Widget {
     box {
@@ -75,11 +74,13 @@ widget repl-input id String value &+String editor EditorState width Number \
                 }
             }
             if (== keymap nothing) {
-                text-field id value field-width (state : editor) \
+                text-field id value field-width \
+                    (state : editor) \
                     (tab-index : 1)
             } else {
                 code-editor id value editor field-width rows \
-                    (tab-index : 1) (keymap : keymap)
+                    (tab-index : 1) \
+                    (keymap : keymap)
             }
         }
     }
@@ -93,8 +94,8 @@ widget read-prompt text String -> Widget {
     }
 }
 
-widget read-screen prompt String text String width Number height Number \
-    value &+String editor EditorState submit EventAction -> Widget {
+widget read-screen prompt String text String width Number height Number value \
+    &+String editor EditorState submit EventAction -> Widget {
         event committed delivery { handle-event submit delivery }
         column {
             repl-transcript text (larger 0 (- height 2))

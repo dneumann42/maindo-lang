@@ -9,8 +9,8 @@ struct ModuleExpansion [name String, exports (| (List (List String)) String)]
 ; in layout cells.
 struct ModuleRow [
     text String role WidgetRole (module String : "") item String : ""
-    (indent Number : 0) (expanded (| Boolean Nothing) : nothing)
-    (label String : "")
+    (indent Number : 0) expanded (| Boolean Nothing) : nothing
+    label String : ""
 ]
 class ModuleLine [text String, width Number]
 
@@ -26,36 +26,37 @@ fun module-lines text String width Number -> (List ModuleLine) {
                     (concat-text [character]) nothing
                 span := glyph.0.width
                 when (and (> cells 0) (> (+ cells span) width)) {
-                    lines = append (move lines) (
-                        record [
+                    lines = append \
+                        (move lines) \
+                        (record [
                             text  : (concat-text parts)
                             width : cells
-                        ]
-                    )
-                    parts = [], cells = 0
+                        ])
+                    parts = []
+                    cells = 0
                 }
                 parts = append (move parts) character
                 cells += span
             }
-            lines = append (move lines) (
-                record [
+            lines = append \
+                (move lines) \
+                (record [
                     text  : (concat-text parts)
                     width : cells
-                ]
-            )
+                ])
         }
     }
     move lines
 }
 
-fun matches text String query String -> Boolean {
-    contains-text (lowercase text) (lowercase query)
-}
+fun matches text String query String \
+    -> Boolean { contains-text (lowercase text) (lowercase query) }
 
-fun find-expansion expansions (List ModuleExpansion) name String -> (| ModuleExpansion Nothing) {
-    for item (items expansions) { when (== item.name name) { ^ item } }
-    nothing
-}
+fun find-expansion expansions (List ModuleExpansion) name String \
+    -> (| ModuleExpansion Nothing) {
+        for item (items expansions) { when (== item.name name) { ^ item } }
+        nothing
+    }
 
 ; The module browser's rows. A query shows the modules whose names or
 ; definitions match it, with the matching definitions revealed. Staged
@@ -76,9 +77,8 @@ fun module-tree names (List String) expanded (List ModuleExpansion) selected \
                 hits (List (List String)) := []
                 when (is all List) {
                     for entry (items all) {
-                        when (matches entry.0 query) {
-                            hits = append (move hits) entry
-                        }
+                        when (matches entry.0 query) \
+                            { hits = append (move hits) entry }
                     }
                 }
                 cond {
@@ -89,62 +89,59 @@ fun module-tree names (List String) expanded (List ModuleExpansion) selected \
             }
             when shown {
                 changes := 0
-                for change (items staged) {
-                    when (== change.0 name) { changes += 1 }
-                }
-                role := if (== selected name) title-role else \
-                    heading-role
-                mark := if (> changes 0) (interpolate " ●" changes) else ""
+                for change (items staged) \
+                    { when (== change.0 name) { changes += 1 } }
+                role  := if (== selected name) title-role else heading-role
+                mark  := if (> changes 0) (interpolate " ●" changes) else ""
                 label := interpolate name mark
                 if (== details nothing) {
-                    tree = append (move tree) (
-                        ModuleRow (interpolate "▸ " label) role name "" 0
-                            false label
-                    )
+                    tree = append \
+                        (move tree) \
+                        (ModuleRow (interpolate "▸ " label) role name "" 0
+                            false label)
                 } else {
-                    tree = append (move tree) (
-                        ModuleRow (interpolate "▾ " label) role name "" 0
-                            true label
-                    )
+                    tree        = append \
+                        (move tree) \
+                        (ModuleRow (interpolate "▾ " label) role name "" 0 true
+                            label)
                     entry-width := larger 1 (- width 2)
                     if (is details String) {
-                        tree = append (move tree) (
-                            ModuleRow "Cannot inspect module" heading-role
-                                "" "" 1
-                        )
+                        tree = append \
+                            (move tree) \
+                            (ModuleRow "Cannot inspect module" heading-role ""
+                                "" 1)
                         for line (items (module-lines details entry-width)) {
-                            tree = append (move tree) (
-                                ModuleRow line.text muted-role "" "" 1
-                            )
+                            tree = append \
+                                (move tree) \
+                                (ModuleRow line.text muted-role "" "" 1)
                         }
                     } else {
                         when (== (length details) 0) {
-                            tree = append (move tree) (
-                                ModuleRow "No exports" muted-role "" "" 1
-                            )
+                            tree = append \
+                                (move tree) \
+                                (ModuleRow "No exports" muted-role "" "" 1)
                         }
                         for entry (items details) {
-                            edited := one-of [name entry.0] staged
-                            item-role := if \
+                            edited     := one-of [name entry.0] staged
+                            item-role  := if \
                                 (and searching (matches entry.0 query)) \
                                 title-role else heading-role
-                            label-text := if edited \
-                                (join-text entry.0 " ●") else entry.0
-                            for line (items (
-                                module-lines label-text entry-width
-                            )) {
-                                tree = append (move tree) (
-                                    ModuleRow line.text item-role name \
-                                        entry.0 1
-                                )
-                            }
-                            for line (items (
-                                module-lines entry.1 entry-width
-                            )) {
-                                tree = append (move tree) (
-                                    ModuleRow line.text muted-role "" "" 2
-                                )
-                            }
+                            label-text := if edited (join-text entry.0 " ●") \
+                                else entry.0
+                            for line \
+                                (items (module-lines label-text entry-width)) {
+                                    tree = append \
+                                        (move tree) \
+                                        (ModuleRow line.text item-role name
+                                            entry.0 1)
+                                }
+                            for line \
+                                (items (module-lines entry.1 entry-width)) {
+                                    tree = append \
+                                        (move tree) \
+                                        (ModuleRow line.text muted-role "" ""
+                                            2)
+                                }
                         }
                     }
                 }

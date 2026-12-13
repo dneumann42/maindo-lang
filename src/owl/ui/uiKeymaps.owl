@@ -16,24 +16,21 @@ fun make-keymap (parents List : []) -> Keymap { Keymap (&+ []) parents }
 
 fun key-sequence text String -> (List String) {
     keys (List String) := []
-    for part (items (split-text text " ")) {
-        unless (== part "") { keys = append keys part }
-    }
+    for part (items (split-text text " ")) \
+        { unless (== part "") { keys = append keys part } }
     keys
 }
 
 fun binding-target map Keymap key String -> Object {
-    for binding (items (@ map.bindings)) {
-        when (== binding.key key) { ^ binding.target }
-    }
+    for binding (items (@ map.bindings)) \
+        { when (== binding.key key) { ^ binding.target } }
     nothing
 }
 
 fun set-binding map Keymap key String target Object -> Nothing {
     kept (List KeyBinding) := []
-    for binding (items (@ map.bindings)) {
-        unless (== binding.key key) { kept = append kept binding }
-    }
+    for binding (items (@ map.bindings)) \
+        { unless (== binding.key key) { kept = append kept binding } }
     map.bindings = append kept (KeyBinding key target)
     nothing
 }
@@ -103,16 +100,16 @@ fun emacs-key name String -> String {
                 rest = slice-text rest 5
             }
             (and (starts-with rest "alt-") (> (length rest) 4)) : {
-                alt = true
+                alt  = true
                 rest = slice-text rest 4
             }
             (and (starts-with rest "meta-") (> (length rest) 5)) : {
-                alt = true
+                alt  = true
                 rest = slice-text rest 5
             }
             (and (starts-with rest "shift-") (> (length rest) 6)) : {
                 shift = true
-                rest = slice-text rest 6
+                rest  = slice-text rest 6
             }
             true : { reading = false }
         }
@@ -137,7 +134,8 @@ fun emacs-key name String -> String {
     }
     ; Use the uppercase letter for Shift unless Ctrl is also pressed.
     when (and shift (not ctrl) (== (length base) 1)) {
-        shift = false, base = uppercase base
+        shift = false
+        base  = uppercase base
     }
     concat-text [
         (if ctrl "C-" else "") (if alt "M-" else "") (if shift "S-" else "") \
@@ -153,14 +151,15 @@ fun unshifted-key key String -> String { replace-text key "S-" "" }
 ; returns true. An undefined sequence after a prefix also returns true,
 ; because the prefix consumed it. Otherwise the result is the command name,
 ; or nothing for a key that is not bound.
-fun keymap-dispatch map Keymap pending (&+ (List String)) key String -> Object {
-    keys  := append (@ pending) key
-    found := keymap-lookup map keys
-    when (and (== found nothing) (contains-text key "S-")) {
-        found = keymap-lookup map (append (@ pending) (unshifted-key key))
+fun keymap-dispatch map Keymap pending (&+ (List String)) key String \
+    -> Object {
+        keys  := append (@ pending) key
+        found := keymap-lookup map keys
+        when (and (== found nothing) (contains-text key "S-")) {
+            found = keymap-lookup map (append (@ pending) (unshifted-key key))
+        }
+        when (is found Keymap) { pending = keys, ^ true }
+        pending = []
+        when (is found String) { ^ found }
+        if (> (length keys) 1) true else nothing
     }
-    when (is found Keymap) { pending = keys, ^ true }
-    pending = []
-    when (is found String) { ^ found }
-    if (> (length keys) 1) true else nothing
-}

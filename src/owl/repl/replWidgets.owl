@@ -1,8 +1,8 @@
 export [
-    session-screen show-footer frame-input repl-read-transcript transcript-text read-screen ReplResult ReplCard \
-        ReplScreen repl-screen ModuleExpansion ModuleRow module-tree \
-        module-panel module-list-rows card-lines card-width card-inset \
-        panel-edge repl-panel
+    session-screen show-footer frame-input repl-read-transcript \
+        transcript-text read-screen ReplResult ReplCard ReplScreen \
+        repl-screen ModuleExpansion ModuleRow module-tree module-panel \
+        module-list-rows card-lines card-width card-inset panel-edge repl-panel
     DefinitionChosen event-DefinitionChosen ModuleToggled event-ModuleToggled \
         ModuleCommand event-ModuleCommand
     ModuleSearched event-ModuleSearched SaveRequested event-SaveRequested

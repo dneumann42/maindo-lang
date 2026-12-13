@@ -14,23 +14,25 @@ struct TextLine [text String width Number height Number]
 
 fun widget-font widget Widget -> Font {
     font := widget.font
-    when (
-        or (and (== widget.role field-role) (!= widget.name "disclosure"))
-            (one-of widget.name ["scroll-track" "line-chart"])
-    ) { font.monospace = true }
+    when (or
+        (and (== widget.role field-role) (!= widget.name "disclosure"))
+        (one-of widget.name ["scroll-track" "line-chart"])) \
+        { font.monospace = true }
     when (== widget.role heading-role) { font.bold = true }
     font
 }
 
 fun widget-lines widget Widget text String width (| Number Nothing) \
-    (measure-font (| (Font String -> Extent) Nothing) : nothing) -> (List TextLine) {
+    (measure-font (| (Font String -> Extent) Nothing) : nothing) \
+    -> (List TextLine) {
         font  := widget-font widget
         scale := font-scale font
         lines (List TextLine) := []
         if (or (== measure-font nothing) font.monospace) {
             limit := if (is width Number) (/ width scale) else nothing
             for line (items ($terminal-lines text limit)) {
-                lines = append (move lines) \
+                lines = append \
+                    (move lines) \
                     (TextLine line.text (* line.width scale) scale)
             }
         } else {
@@ -38,35 +40,41 @@ fun widget-lines widget Widget text String width (| Number Nothing) \
             for source (items ($terminal-lines text nothing)) {
                 line    := source.text
                 natural := measure font line
-                if (
-                    or (== width nothing) (<= natural.width (+ width 0.01))
-                        (== line "")
-                ) {
-                    lines = append (move lines) \
+                if (or
+                    (== width nothing)
+                    (<= natural.width (+ width 0.01))
+                    (== line "")) {
+                    lines = append \
+                        (move lines) \
                         (TextLine line natural.width natural.height)
                 } else {
                     current   := ""
                     separator := ""
                     size      := measure font ""
                     for word (items (split-text line " ")) {
-                        if (== word "") {
-                            separator = join-text separator " "
-                        } else {
-                            next     := concat-text [current separator word]
-                            measured := measure font next
-                            if (
-                                and (!= current "")
-                                    (> measured.width (+ width 0.01))
-                            ) {
-                                lines = append (move lines) \
-                                    (TextLine current size.width size.height)
-                                current = word
-                                size = measure font word
-                            } else { current = next, size = measured }
-                            separator = " "
-                        }
+                        if (== word "") \
+                            { separator = join-text separator " " } else {
+                                next     := concat-text \
+                                    [current separator word]
+                                measured := measure font next
+                                if (and
+                                    (!= current "")
+                                    (> measured.width (+ width 0.01))) {
+                                    lines   = append \
+                                        (move lines) \
+                                        (TextLine current size.width
+                                            size.height)
+                                    current = word
+                                    size    = measure font word
+                                } else {
+                                    current = next
+                                    size    = measured
+                                }
+                                separator = " "
+                            }
                     }
-                    lines = append (move lines) \
+                    lines = append \
+                        (move lines) \
                         (TextLine current size.width size.height)
                 }
             }
@@ -74,9 +82,8 @@ fun widget-lines widget Widget text String width (| Number Nothing) \
         move lines
     }
 
-fun toggle-inset visual ToggleFace -> Number {
-    if visual.sliding 4.25 else 2.5
-}
+fun toggle-inset visual ToggleFace \
+    -> Number { if visual.sliding 4.25 else 2.5 }
 
 fun widget-text-metrics widget Widget width Number measure-font \
     (Font String -> Extent) -> Extent {
@@ -84,7 +91,7 @@ fun widget-text-metrics widget Widget width Number measure-font \
         text   := widget.text
         inset  := 0
         when (is visual ToggleFace) {
-            text = visual.label
+            text  = visual.label
             inset = toggle-inset visual
         }
         label := widget.visual-text
@@ -106,21 +113,21 @@ fun widget-text-metrics widget Widget width Number measure-font \
 fun widget-node widget Widget metrics (String Number -> Extent) \
     (measure-font (| (Font String -> Extent) Nothing) : nothing) -> Node {
         node := widget.layout
-        when (> (length node.children) 0) {
-            ^ fail "Declare children in the widget block"
-        }
+        when (> (length node.children) 0) \
+            { ^ fail "Declare children in the widget block" }
         children := []
         for child (items widget.children) {
-            children = append (move children) \
+            children = append \
+                (move children) \
                 (widget-node child metrics measure-font)
         }
         node.children = move children
-        when (
-            and (== node.content nothing) (== (length node.children) 0)
-                (not (== widget.text ""))
-        ) {
-            text  := widget.text
-            scale := font-scale widget.font
+        when (and
+            (== node.content nothing)
+            (== (length node.children) 0)
+            (not (== widget.text ""))) {
+            text         := widget.text
+            scale        := font-scale widget.font
             node.content = #width Number -> Extent {
                 if (== measure-font nothing) {
                     size := metrics text (/ width scale)
@@ -131,54 +138,54 @@ fun widget-node widget Widget metrics (String Number -> Extent) \
         node
     }
 
-fun mount widget Widget placed Placement key String (shift Number : 0) -> Mounted {
-    bounds := placed.bounds, bounds.y += shift
-    child-shift := shift
-    offset      := widget.scroll-offset
-    when (not (== offset nothing)) {
-        bottom := + placed.bounds.y placed.bounds.height
-        for child (items placed.children) {
-            edge := + child.bounds.y child.bounds.height
-            when (> edge bottom) { bottom = edge }
+fun mount widget Widget placed Placement key String (shift Number : 0) \
+    -> Mounted {
+        bounds := placed.bounds, bounds.y += shift
+        child-shift := shift
+        offset      := widget.scroll-offset
+        when (not (== offset nothing)) {
+            bottom := + placed.bounds.y placed.bounds.height
+            for child (items placed.children) {
+                edge := + child.bounds.y child.bounds.height
+                when (> edge bottom) { bottom = edge }
+            }
+            limit  := - bottom (+ placed.bounds.y placed.bounds.height)
+            scroll := @ offset
+            scroll = if (< scroll 0) 0 else \
+                (if (> scroll limit) limit else scroll)
+            offset = scroll
+            child-shift -= scroll
         }
-        limit  := - bottom (+ placed.bounds.y placed.bounds.height)
-        scroll := @ offset
-        scroll = if (< scroll 0) 0 else \
-            (if (> scroll limit) limit else scroll)
-        offset = scroll, child-shift -= scroll
-    }
-    children := []
-    keys     := []
-    index    := 0
-    for child (items widget.children) {
-        next-key := child-key key child index
-        when (one-of next-key keys) {
-            fail (interpolate "Duplicate widget key " next-key)
+        children := []
+        keys     := []
+        index    := 0
+        for child (items widget.children) {
+            next-key := child-key key child index
+            when (one-of next-key keys) \
+                { fail (interpolate "Duplicate widget key " next-key) }
+            keys     = append (move keys) next-key
+            children = append \
+                (move children) \
+                (mount child placed.children.(index) next-key child-shift)
+            index += 1
         }
-        keys = append (move keys) next-key
-        children = append (move children) \
-            (mount child placed.children.(index) next-key child-shift)
-        index += 1
+        Mounted key widget bounds (move children)
     }
-    Mounted key widget bounds (move children)
-}
 
 fun run-layout-hooks app Ui node Mounted parents (List Mounted) {
     route := [node]
     for parent (items parents) { route = append (move route) parent }
     callback := node.widget.after-layout
-    when (not (== callback nothing)) {
-        with-route app route false #{ callback app node }
-    }
+    when (not (== callback nothing)) \
+        { with-route app route false #{ callback app node } }
     for child (items node.children) { run-layout-hooks app child route }
     nothing
 }
 
 fun clear-stale-key tree state {
     key := @ state
-    when (and (not (== key "")) (not ($mounted-has-key tree key))) {
-        state = ""
-    }
+    when (and (not (== key "")) (not ($mounted-has-key tree key))) \
+        { state = "" }
     nothing
 }
 
@@ -214,16 +221,15 @@ fun overlay-bounds spec Overlay anchor Rect viewport Viewport -> Rect {
     bottom    := cell-edge (+ anchor.y anchor.height)
     below     := - rows bottom
     use-above := and (< below height) (> above below)
-    height = smaller height (if use-above above else below)
-    x := clamp-size (cell-edge anchor.x) 0 (- columns width)
+    height    = smaller height (if use-above above else below)
+    x         := clamp-size (cell-edge anchor.x) 0 (- columns width)
     Rect x (if use-above (- above height) else bottom) width height
 }
 
 fun translate-overlay node Mounted x Number y Number -> Mounted {
     bounds := node.bounds, bounds.x += x, bounds.y += y, children := []
-    for child (items node.children) {
-        children = append (move children) (translate-overlay child x y)
-    }
+    for child (items node.children) \
+        { children = append (move children) (translate-overlay child x y) }
     Mounted node.key node.widget bounds (move children)
 }
 
@@ -239,10 +245,10 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
     (String Number -> Extent) previous (List OverlayEntry) measure-font \
     (| (Font String -> Extent) Nothing) -> (| Mounted Nothing) {
         anchor := clipped-anchor node.bounds clip
-        when (
-            or (not node.widget.enabled) (<= anchor.width 0)
-                (<= anchor.height 0)
-        ) { ^ nothing }
+        when (or
+            (not node.widget.enabled)
+            (<= anchor.width 0)
+            (<= anchor.height 0)) { ^ nothing }
         children := node.children
         attached := false
         index    := 0
@@ -258,7 +264,8 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
         spec := node.widget.overlay
         when (not (== spec nothing)) {
             measure-width := spec.measure-width
-            when (and (is measure-width ((Font String -> Extent) -> Number)) \
+            when (and
+                (is measure-width ((Font String -> Extent) -> Number))
                 (is measure-font (Font String -> Extent))) {
                 ; Round up so the rightmost glyph stays inside the clip.
                 spec.width = - 0 (// (- 0 (measure-width measure-font)) 1)
@@ -275,16 +282,20 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
                 build   := spec.body
                 body    := to-widget (build columns rows)
                 when (> border 0) {
-                    content := Node (direction : Layout.layout-y) \
+                    content := Node \
+                        (direction : Layout.layout-y) \
                         (width : (Layout.fixed (Layout.px columns))) \
                         (height : (Layout.fixed (Layout.px rows)))
-                    body = Widget "dialog-content" (layout : content) \
+                    body    = Widget "dialog-content" \
+                        (layout : content) \
                         (children : [body])
                 }
-                surface := Widget "overlay" spec.id (
-                    Node (direction : Layout.layout-y)
-                        (padding : (Layout.inset (Layout.px border)))
-                ) (role : panel-role) (children : [body]) \
+                surface := Widget "overlay" spec.id \
+                    (Node
+                        (direction : Layout.layout-y)
+                        (padding : (Layout.inset (Layout.px border)))) \
+                    (role : panel-role) \
+                    (children : [body]) \
                     (box-shadow : (BoxShadow 0.25 0.3 0.5 0 0.34))
                 key     := interpolate node.key "/overlay:" (length spec.id) \
                     ":" spec.id
@@ -293,14 +304,14 @@ fun mount-overlays app Ui node Mounted clip Rect viewport Viewport metrics \
                 popup   := translate-overlay (mount surface placed key) \
                     bounds.x bounds.y
                 saved   := @ app.focus
-                for old (items previous) {
-                    when (== old.key key) { saved = old.return-focus }
-                }
+                for old (items previous) \
+                    { when (== old.key key) { saved = old.return-focus } }
                 $append-list-ref app.overlays \
                     (OverlayEntry key node.key spec saved)
-                nested := mount-overlays app popup popup.bounds viewport \
+                nested   := mount-overlays app popup popup.bounds viewport \
                     metrics previous measure-font
-                children = append (move children) \
+                children = append \
+                    (move children) \
                     (if (== nested nothing) popup else nested)
                 attached = true
             }
@@ -318,13 +329,12 @@ fun order-overlays app Ui {
     background := []
     foreground := []
     for entry (items (overlays app)) {
-        if (== (length (widget-path root entry.key)) 0) {
-            background = append (move background) entry
-        } else { foreground = append (move foreground) entry }
+        if (== (length (widget-path root entry.key)) 0) \
+            { background = append (move background) entry } else \
+            { foreground = append (move foreground) entry }
     }
-    for entry (items foreground) {
-        background = append (move background) entry
-    }
+    for entry (items foreground) \
+        { background = append (move background) entry }
     app.overlays = move background
     nothing
 }
@@ -338,19 +348,16 @@ fun update-overlay-focus app Ui previous (List OverlayEntry) {
     while (> index 0) {
         index -= 1, old := previous.(index)
         when (and old.spec.modal (not (is-overlay app old.key))) {
-            set-focus app (
-                if (== (find-widget app old.return-focus) nothing) "" else
-                    old.return-focus
-            )
+            set-focus app (if (== (find-widget app old.return-focus) nothing)
+                "" else old.return-focus)
         }
     }
     modal := active-modal app
     when (not (== modal nothing)) {
         root := find-widget app modal.key
-        when (
-            and (not (== root nothing))
-                (== (length (widget-path root (@ app.focus))) 0)
-        ) {
+        when (and
+            (not (== root nothing))
+            (== (length (widget-path root (@ app.focus))) 0)) {
             ordered := tab-order (focusables app root)
             set-focus app \
                 (if (== (length ordered) 0) root.key else ordered.0.key)
@@ -364,9 +371,9 @@ fun frame app Ui root Widget viewport Viewport metrics \
     (measure-font (| (Font String -> Extent) Nothing) : nothing) -> Mounted {
         bindings := [Layout.measure metrics]
         when (not (== measure-font nothing)) {
-            bindings = append (move bindings) #widget Widget width Number -> Extent {
-                widget-text-metrics widget width measure-font
-            }
+            bindings = append (move bindings) \
+                #widget Widget width Number \
+                    -> Extent { widget-text-metrics widget width measure-font }
         }
         native := $native-layout root viewport bindings
         tree   := nothing
@@ -374,23 +381,29 @@ fun frame app Ui root Widget viewport Viewport metrics \
         if (== native nothing) {
             placed := Layout.layout (widget-node root metrics measure-font) \
                 viewport
-            tree = mount root placed (child-key "" root 0)
-        } else { tree = native.tree, hooks = native.hooks }
-        previous := overlays app, app.overlays = []
-        layered := mount-overlays app tree tree.bounds viewport metrics \
+            tree   = mount root placed (child-key "" root 0)
+        } else {
+            tree  = native.tree
+            hooks = native.hooks
+        }
+        previous     := overlays app
+        app.overlays = []
+        layered      := mount-overlays app tree tree.bounds viewport metrics \
             previous measure-font
         when (not (== layered nothing)) { tree = layered }
-        app.mounted = tree, app.events = [], order-overlays app
+        app.mounted = tree
+        app.events  = []
+        order-overlays app
         when (not (== (overlay-key previous) (overlay-key (overlays app)))) {
-            app.hover = "", app.pressed = ""
+            app.hover   = ""
+            app.pressed = ""
         }
         clear-stale-key tree app.focus
         clear-stale-key tree app.hover
         clear-stale-key tree app.pressed
         update-overlay-focus app previous
-        when (or hooks (> (length (overlays app)) 0)) {
-            run-layout-hooks app tree []
-        }
+        when (or hooks (> (length (overlays app)) 0)) \
+            { run-layout-hooks app tree [] }
         tree
     }
 
@@ -401,9 +414,8 @@ fun render-checked driver UiDriver app Ui view WidgetLike -> Mounted {
     present driver app tree, tree
 }
 
-fun render-frame driver UiDriver app Ui view WidgetLike -> Mounted {
-    render-checked driver app view
-}
+fun render-frame driver UiDriver app Ui view WidgetLike \
+    -> Mounted { render-checked driver app view }
 
 ; Where a widget's caret is, or nothing when it shows none.
 fun widget-caret app Ui entry Mounted -> (| Caret Nothing) {
@@ -417,8 +429,7 @@ fun widget-face app Ui entry Mounted -> String {
 }
 
 fun hovered-tooltip app Ui -> String {
-    for entry (items (widget-path (scene app) (@ app.hover))) {
-        when (not (== entry.widget.tooltip "")) { ^ entry.widget.tooltip }
-    }
+    for entry (items (widget-path (scene app) (@ app.hover))) \
+        { when (not (== entry.widget.tooltip "")) { ^ entry.widget.tooltip } }
     ""
 }

@@ -25,9 +25,9 @@ fun remote-port -> (| Int Nothing) { @ remote }
 fun remote-module-text port Int source String -> String {
     boundary := "\n[owl:module-data]\n"
     literal  := to-source boundary
-    request  := interpolate "owl.Io.print " literal " (if true {\n" \
-        source "\n}) " literal
-    reply := $repl-remote-eval port request
+    request  := interpolate "owl.Io.print " literal " (if true {\n" source \
+        "\n}) " literal
+    reply    := $repl-remote-eval port request
     unless reply.ok { fail (trim-line-ending reply.text) }
     parts := split-text reply.text boundary
     unless (== (length parts) 3) { fail "Invalid module browser reply" }
@@ -40,7 +40,8 @@ fun repl-modules -> (List String) {
     unless (is port Int) { ^ ($repl-modules) }
     names (List String) := []
     try {
-        names = lines (remote-module-text port "join-with ($repl-modules) \"\\n\"")
+        names = lines \
+            (remote-module-text port "join-with ($repl-modules) \"\\n\"")
     } catch error { nothing }
     names
 }
@@ -51,8 +52,8 @@ fun repl-module-exports name String -> (| (List (List String)) String) {
     unless (is port Int) { ^ $repl-module-exports name }
     ; The program answers one export per line as name, a tab and its type.
     ; A line that starts with ! reports an error instead.
-    source := interpolate "exports := $repl-module-exports " (to-source name) "\n" \
-        "if (is exports String) (join-text \"!\" exports) else {\n" \
+    source := interpolate "exports := $repl-module-exports " (to-source name) \
+        "\n" "if (is exports String) (join-text \"!\" exports) else {\n" \
         "    rows := []\n" \
         "    for entry (items exports) { rows = append rows (join-with entry \"\\t\") }\n" \
         "    join-with rows \"\\n\"\n" "}"
@@ -62,7 +63,8 @@ fun repl-module-exports name String -> (| (List (List String)) String) {
         rows (List (List String)) := []
         for line (items (lines text)) {
             fields := split-text line "\t"
-            unless (== (length fields) 2) { ^ "Invalid module export in browser reply" }
+            unless (== (length fields) 2) \
+                { ^ "Invalid module export in browser reply" }
             rows = append (move rows) fields
         }
         rows
@@ -71,8 +73,7 @@ fun repl-module-exports name String -> (| (List (List String)) String) {
 
 fun repl-title -> String {
     port := @ remote
-    if (is port Int) (interpolate "owl REPL → 127.0.0.1:" port) else \
-        "owl REPL"
+    if (is port Int) (interpolate "owl REPL → 127.0.0.1:" port) else "owl REPL"
 }
 
 ; Print the result or error of evaluating input in scope. Report whether it succeeded.
@@ -101,22 +102,17 @@ struct InputModule [module String code String]
 ; Other input runs in the selected module.
 fun input-module input String -> InputModule {
     text := trim-left input
-    unless (starts-with text "in-module ") {
-        ^ InputModule (@ current-module) input
-    }
+    unless (starts-with text "in-module ") \
+        { ^ InputModule (@ current-module) input }
     rest := trim-left (slice-text text (length "in-module ") (length text))
     end  := 0
-    while (
-        and (< end (length rest)) (
-            not (
-                one-of (slice-text rest end (+ end 1)) [" " "\t" "\r" "\n" ","]
-            )
-        )
-    ) { end += 1 }
+    while (and
+        (< end (length rest))
+        (not (one-of (slice-text rest end (+ end 1))
+            [" " "\t" "\r" "\n" ","]))) { end += 1 }
     code := trim-left (slice-text rest end (length rest))
-    when (starts-with code ",") {
-        code = trim-left (slice-text code 1 (length code))
-    }
+    when (starts-with code ",") \
+        { code = trim-left (slice-text code 1 (length code)) }
     InputModule (slice-text rest 0 end) code
 }
 
@@ -136,10 +132,9 @@ fun select-module line String -> (| Boolean Nothing) {
         echo "Evaluating in the REPL"
         ^ true
     }
-    when (
-        or (contains-text name ",")
-            (or (contains-text name " ") (contains-text name "\n"))
-    ) { ^ nothing }
+    when (or
+        (contains-text name ",")
+        (or (contains-text name " ") (contains-text name "\n"))) { ^ nothing }
     modules := (repl-modules)
     unless (one-of name modules) {
         echo "no project module " name "; modules: " (join-with modules " ")
@@ -153,7 +148,10 @@ fun select-module line String -> (| Boolean Nothing) {
 ; reload, use and include act on the session, not on the selected module.
 fun session-command input String -> Boolean {
     words := split-text (trim-text input) " "
-    one-of words.0 ["reload" "use" "include" "load-session" "(reset-session)" "reset-session"]
+    one-of words.0 [
+        "reload" "use" "include" "load-session" "(reset-session)" \
+            "reset-session"
+    ]
 }
 
 ; Evaluate in the connected program, or locally when there is none. Input
@@ -162,20 +160,22 @@ fun evaluate input String -> Boolean {
     selected := select-module input
     unless (== selected nothing) { ^ check-type selected Boolean }
     name     := @ current-module
-    explicit := or (== name "") (starts-with (trim-text input) "in-module") \
+    explicit := or \
+        (== name "") \
+        (starts-with (trim-text input) "in-module") \
         (session-command input)
     line     := if explicit input else \
         (interpolate "in-module " name "\n" input)
     port     := @ remote
-    ok := if (is port Int) {
+    ok       := if (is port Int) {
         try {
             reply := $repl-remote-eval port line
             print reply.text, reply.ok
         } catch error { echo error, false }
     } else { evaluate-in environment line }
-    when (and ok (one-of (trim-text input) ["(reset-session)" "reset-session"])) {
-        current-module = ""
-    }
+    when (and ok
+        (one-of (trim-text input) ["(reset-session)" "reset-session"])) \
+        { current-module = "" }
     ok
 }
 
@@ -190,9 +190,8 @@ fun start-http-repl port Int scope Environment -> Int {
 ; so their input appears in its transcript.
 http-handler (&+ (String -> Boolean)) := &+ evaluate
 
-fun handle-http-input handler (String -> Boolean) -> Nothing {
-    http-handler = handler
-}
+fun handle-http-input handler (String -> Boolean) \
+    -> Nothing { http-handler = handler }
 
 fun serve-local-repl-over-http port Int -> Int {
     $serve-http-repl port #source String -> Boolean { (@ http-handler) source }

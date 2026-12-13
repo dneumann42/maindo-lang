@@ -95,14 +95,12 @@ fun matching-is-pair value -> Boolean { is value Tuple }
 
 ; At expansion time. The syntax of a dotted field access on an expression.
 ; syntax-form takes parts to splice, so the one form is a single part list.
-fun matching-field-code target key-node {
-    syntax-form [[(symbol ".") target key-node]]
-}
+fun matching-field-code target key-node \
+    { syntax-form [[(symbol ".") target key-node]] }
 
 ; At expansion time. The syntax of an index access on an expression.
-fun matching-index-code target index {
-    syntax-form [[(symbol "[]") target index]]
-}
+fun matching-index-code target index \
+    { syntax-form [[(symbol "[]") target index]] }
 
 ; The pattern and body of a clause, written pattern : body. Clauses whose
 ; pattern or body spans several terms, such as Reading (label : text) or a
@@ -133,9 +131,9 @@ fun match-split clause split -> (List Syntax) {
     }
     pattern := if (== split 1) clause.0 else (syntax-form parts)
     tail    := []
-    index = number-add split 1
+    index   = number-add split 1
     while (< index (length clause)) {
-        tail = append (move tail) [clause.(index)]
+        tail  = append (move tail) [clause.(index)]
         index = number-add index 1
     }
     unless (< 0 (length tail)) { fail "match expects a body after :" }
@@ -144,12 +142,10 @@ fun match-split clause split -> (List Syntax) {
 }
 
 fun match-error clause {
-    fail (
-        concat-text [
-            "match expects clauses of the form pattern : body (got kind="
-            (syntax-kind clause) " len=" (to-text (length clause)) "]"
-        ]
-    )
+    fail (concat-text [
+        "match expects clauses of the form pattern : body (got kind="
+        (syntax-kind clause) " len=" (to-text (length clause)) "]"
+    ])
 }
 
 ; The name a ...rest or rest... marker binds, or nothing when it ignores.
@@ -175,23 +171,24 @@ fun match-entries pattern from -> (List Syntax) {
     index   := from
     while (< index (length pattern)) {
         term := pattern.(index)
-        if (== (syntax-kind term) "pair") {
-            entries = append (move entries) term
-        } else {
-            unless (and (== (syntax-kind term) "list")
-                        (or (list-form term) (syntax-head term "do"))) {
-                fail "record and class patterns take key : pattern entries"
-            }
-            inner := 1
-            while (< inner (length term)) {
-                entry := term.(inner)
-                unless (== (syntax-kind entry) "pair") {
+        if (== (syntax-kind term) "pair") \
+            { entries = append (move entries) term } else {
+                unless (and
+                    (== (syntax-kind term) "list")
+                    (or (list-form term) (syntax-head term "do"))) {
                     fail "record and class patterns take key : pattern entries"
                 }
-                entries = append (move entries) entry
-                inner = number-add inner 1
+                inner := 1
+                while (< inner (length term)) {
+                    entry := term.(inner)
+                    unless (== (syntax-kind entry) "pair") {
+                        fail \
+                            "record and class patterns take key : pattern entries"
+                    }
+                    entries = append (move entries) entry
+                    inner   = number-add inner 1
+                }
             }
-        }
         index = number-add index 1
     }
     move entries
@@ -204,26 +201,20 @@ fun match-code pattern target then else -> Syntax {
     if (== kind "symbol") {
         name := syntax-atom-text pattern
         when (== name "_") { ^ then }
-        when (one-of name ["nothing" "true" "false"]) {
-            ^ `($if (owl.Core.== ~target ~pattern) ~then ~else)
-        }
+        when (one-of name ["nothing" "true" "false"]) \
+            { ^ `($if (owl.Core.== ~target ~pattern) ~then ~else) }
         annotation := syntax-type pattern
         if (not (== annotation nothing)) {
             type-node := syntax-at annotation pattern
-            ^ `(
-                $if (owl.Core.is ~target ~type-node) {
-                    $local ~pattern ~target, ~then
-                } ~else
-            )
+            ^ `($if (owl.Core.is ~target ~type-node)
+                { $local ~pattern ~target, ~then } ~else)
         }
         ^ `{ $local ~pattern ~target, ~then }
     }
-    if (or (== kind "number") (== kind "string")) {
-        ^ `($if (owl.Core.== ~target ~pattern) ~then ~else)
-    }
-    when (== kind "type") {
-        ^ `($if (owl.Core.is ~target ~pattern) ~then ~else)
-    }
+    if (or (== kind "number") (== kind "string")) \
+        { ^ `($if (owl.Core.== ~target ~pattern) ~then ~else) }
+    when (== kind "type") \
+        { ^ `($if (owl.Core.is ~target ~pattern) ~then ~else) }
     ; A (key : value) pair pattern matches a pair value by its two parts.
     when (== kind "pair") {
         first      := fresh-name 'first
@@ -234,12 +225,10 @@ fun match-code pattern target then else -> Syntax {
             ~after-key
         }
         after-pair := match-code pattern.2 second key-side else
-        ^ `(
-            $if (owl.Matching.matching-is-pair ~target) {
-                $bind ~second ~(matching-index-code target 1)
-                ~after-pair
-            } ~else
-        )
+        ^ `($if (owl.Matching.matching-is-pair ~target) {
+            $bind ~second ~(matching-index-code target 1)
+            ~after-pair
+        } ~else)
     }
     ; Forms. Bracketed lists read as list literals; every other parenthesized
     ; form keeps its terms flat, so grouped patterns are found by position:
@@ -276,10 +265,9 @@ fun match-code pattern target then else -> Syntax {
         ; p check guard message stays flat too, like the if guards. A
         ; false guard raises message instead of falling through.
         marker := pattern.1
-        if (
-            and (== (syntax-kind marker) "symbol")
-                (== (syntax-atom-text marker) "check")
-        ) {
+        if (and
+            (== (syntax-kind marker) "symbol")
+            (== (syntax-atom-text marker) "check")) {
             ^ match-code pattern.0 target `{
                 owl.Matching.check-guard ~(pattern.2) ~(pattern.3)
                 ~then
@@ -290,11 +278,10 @@ fun match-code pattern target then else -> Syntax {
         ; name Type if guard, and name Type @ alias, stay flat too: the
         ; type only fuses into an annotation before registered commands.
         marker := pattern.2
-        if (
-            and (== (syntax-kind pattern.0) "symbol")
-                (== (syntax-kind pattern.1) "type")
-                (== (syntax-kind marker) "symbol")
-        ) {
+        if (and
+            (== (syntax-kind pattern.0) "symbol")
+            (== (syntax-kind pattern.1) "type")
+            (== (syntax-kind marker) "symbol")) {
             label := syntax-atom-text marker
             base  := syntax-annotate pattern.0 pattern.1
             when (== label "if") {
@@ -322,13 +309,12 @@ fun match-code pattern target then else -> Syntax {
         ; name Type check guard message stays flat too, like the guards
         ; above. A false guard raises message instead of falling through.
         marker := pattern.2
-        if (
-            and (== (syntax-kind pattern.0) "symbol")
-                (== (syntax-kind pattern.1) "type") (
-                    and (== (syntax-kind marker) "symbol")
-                        (== (syntax-atom-text marker) "check")
-                )
-        ) {
+        if (and
+            (== (syntax-kind pattern.0) "symbol")
+            (== (syntax-kind pattern.1) "type")
+            (and
+                (== (syntax-kind marker) "symbol")
+                (== (syntax-atom-text marker) "check"))) {
             base := syntax-annotate pattern.0 pattern.1
             ^ match-code base target `{
                 owl.Matching.check-guard ~(pattern.3) ~(pattern.4)
@@ -338,10 +324,9 @@ fun match-code pattern target then else -> Syntax {
     }
     if (== (length pattern) 2) {
         ; (name Type) binds name with a class test, like an annotated name.
-        if (
-            and (== (syntax-kind pattern.0) "symbol")
-                (== (syntax-kind pattern.1) "type")
-        ) {
+        if (and
+            (== (syntax-kind pattern.0) "symbol")
+            (== (syntax-kind pattern.1) "type")) {
             name := pattern.0
             test := `(owl.Core.is ~target ~(pattern.1))
             ^ `($if ~test { $local ~name ~target, ~then } ~else)
@@ -357,9 +342,8 @@ fun match-code pattern target then else -> Syntax {
         when (== label "record") { ^ match-record pattern target then else }
         ^ match-literal pattern target then else
     }
-    when (== (syntax-kind head) "type") {
-        ^ match-class pattern target then else
-    }
+    when (== (syntax-kind head) "type") \
+        { ^ match-class pattern target then else }
     match-literal pattern target then else
 }
 
@@ -376,9 +360,9 @@ fun match-arms pattern target then else -> Syntax {
     result := else
     index  := number-subtract (length pattern) 1
     while (< 0 index) {
-        arm := pattern.(index)
+        arm    := pattern.(index)
         result = match-code arm target then (move result)
-        index = number-subtract index 1
+        index  = number-subtract index 1
     }
     move result
 }
@@ -397,11 +381,11 @@ fun match-list pattern target then else -> Syntax {
         name := matching-rest-marker term
         if name {
             when marker { fail "a list pattern has one ... marker" }
-            marker = true, rest = name
+            marker = true
+            rest   = name
         } else {
-            if marker { tails = append (move tails) term } else {
-                heads = append (move heads) term
-            }
+            if marker { tails = append (move tails) term } else \
+                { heads = append (move heads) term }
         }
         index = number-add index 1
     }
@@ -409,15 +393,15 @@ fun match-list pattern target then else -> Syntax {
     body  := then
     ; Trailing elements, outermost first, indexed back from the end.
     length-temp := fresh-name 'length
-    index = number-subtract (length tails) 1
+    index       = number-subtract (length tails) 1
     while (< -1 index) {
         element  := fresh-name 'element
         offset   := number-add index 1
         from-end := `(owl.Core.- ~length-temp ~offset)
         access   := matching-index-code target from-end
         inner    := match-code tails.(index) element (move body) else
-        body = `{ $bind ~element ~access, ~inner }
-        index = number-subtract index 1
+        body     = `{ $bind ~element ~access, ~inner }
+        index    = number-subtract index 1
     }
     when (< 0 (length tails)) {
         body = `{
@@ -427,11 +411,9 @@ fun match-list pattern target then else -> Syntax {
     }
     ; The rest elements, bound when named.
     when rest {
-        slice := `(
-            owl.Matching.matching-slice ~target ~(length heads)
-                ~(length tails)
-        )
-        body = `{ $local ~rest ~slice, ~body }
+        slice := `(owl.Matching.matching-slice ~target ~(length heads)
+            ~(length tails))
+        body  = `{ $local ~rest ~slice, ~body }
     }
     ; Leading elements, outermost first.
     index = number-subtract (length heads) 1
@@ -439,14 +421,14 @@ fun match-list pattern target then else -> Syntax {
         element := fresh-name 'element
         access  := matching-index-code target index
         inner   := match-code heads.(index) element (move body) else
-        body = `{ $bind ~element ~access, ~inner }
-        index = number-subtract index 1
+        body    = `{ $bind ~element ~access, ~inner }
+        index   = number-subtract index 1
     }
     ; A class test precedes the length check, so a value the checker saw
     ; as anything, like a record field, narrows before it is measured.
-    test  := if marker {
-        `(number-less-or-equal ~fixed (owl.Core.length ~target))
-    } else { `(owl.Core.== (owl.Core.length ~target) ~fixed) }
+    test  := if marker \
+        { `(number-less-or-equal ~fixed (owl.Core.length ~target)) } else \
+        { `(owl.Core.== (owl.Core.length ~target) ~fixed) }
     sized := `($if ~test ~body ~else)
     `($if (owl.Core.is ~target List) ~sized ~else)
 }
@@ -478,15 +460,12 @@ fun match-record pattern target then else {
         cast   := `(owl.Core.unsafe-as ~target ~any-record)
         access := matching-index-code cast keyv
         test   := `(owl.Matching.matching-field-key ~target ~key)
-        body = `{
+        body   = `{
             $bind ~keyv ~test
-            (
-                $if (owl.Core.== ~keyv nothing) ~else {
-                    $bind ~field ~access, ~inner
-                }
-            )
+            ($if (owl.Core.== ~keyv nothing) ~else
+                { $bind ~field ~access, ~inner })
         }
-        index = number-subtract index 1
+        index  = number-subtract index 1
     }
     `($if (owl.Core.is ~target ~records) ~body ~else)
 }
@@ -503,8 +482,8 @@ fun match-class pattern target then else -> Syntax {
         field  := fresh-name 'field
         access := matching-field-code target entry.1
         inner  := match-code entry.2 field (move body) else
-        body = `{ $bind ~field ~access, ~inner }
-        index = number-subtract index 1
+        body   = `{ $bind ~field ~access, ~inner }
+        index  = number-subtract index 1
     }
     head := pattern.0
     `($if (owl.Core.is ~target ~head) ~body ~else)
@@ -519,23 +498,22 @@ command match forms... {
     }
     last    := number-subtract (length forms) 1
     clauses := []
-    if (syntax-head forms.(last) "do") {
-        clauses = block-forms forms.(last)
-    } else {
-        index := 1
-        while (< index (length forms)) {
-            clauses = append (move clauses) forms.(index)
-            index = number-add index 1
+    if (syntax-head forms.(last) "do") { clauses = block-forms forms.(last) } \
+        else {
+            index := 1
+            while (< index (length forms)) {
+                clauses = append (move clauses) forms.(index)
+                index   = number-add index 1
+            }
         }
-    }
     unless (< 0 (length clauses)) { fail "match expects at least one clause" }
     subject := fresh-name 'subject
     result  := `(owl.Matching.match-failed ~subject)
     index   := number-subtract (length clauses) 1
     while (< -1 index) {
-        pair := match-clause clauses.(index)
+        pair   := match-clause clauses.(index)
         result = match-code pair.0 subject pair.1 (move result)
-        index = number-subtract index 1
+        index  = number-subtract index 1
     }
     `{
         $bind ~subject ~(forms.0)

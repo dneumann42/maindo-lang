@@ -67,13 +67,11 @@ read-size := 16384
 slot-size := 8
 
 ; A failed C call reports with the reason the library gave.
-fun report-error operation String code Int -> Never {
-    fail (concat-text [operation ": " (c-error code)])
-}
+fun report-error operation String code Int \
+    -> Never { fail (concat-text [operation ": " (c-error code)]) }
 
-fun report-failure operation String -> Never {
-    report-error operation (c-errno)
-}
+fun report-failure operation String \
+    -> Never { report-error operation (c-errno) }
 
 fun path-exists path String -> Boolean { == (c-access path exists-test) 0 }
 
@@ -82,9 +80,8 @@ fun directory-exists path String -> Boolean {
     and (not (== path "")) (path-exists (concat-text [path "/"]))
 }
 
-fun file-exists path String -> Boolean {
-    and (path-exists path) (not (directory-exists path))
-}
+fun file-exists path String \
+    -> Boolean { and (path-exists path) (not (directory-exists path)) }
 
 ; Create one directory: true when created, false when one already stood
 ; there, and a raised error with the library's reason for anything else.
@@ -104,19 +101,17 @@ fun create-directories path String -> Boolean {
     created := false
     index   := 0
     while (< index (length parts)) {
-        part := parts.(index)
-        index += 1
+        part := parts.(index), index += 1
         when (not (== part "")) {
             current = if (== current "/") (concat-text [current part]) else \
                 (if (== current "") part else (concat-text [current "/" part]))
-            status := c-mkdir current directory-mode
+            status  := c-mkdir current directory-mode
             if (== status 0) { created = true } else {
                 when (not (== (c-errno) error-exists)) {
                     report-failure (concat-text ["create directory " current])
                 }
-                when (not (directory-exists current)) {
-                    fail (concat-text ["not a directory: " current])
-                }
+                when (not (directory-exists current)) \
+                    { fail (concat-text ["not a directory: " current]) }
             }
         }
     }
@@ -147,7 +142,7 @@ fun file-size path String -> (| Number Nothing) {
     file := c-fopen path "re"
     when (== file 0) { ^ nothing }
     status := c-fseek file 0 seek-end
-    size := if (== status 0) (c-ftell file) else -1
+    size   := if (== status 0) (c-ftell file) else -1
     c-fclose file
     if (< size 0) nothing else size
 }
@@ -160,7 +155,9 @@ fun slurp file Number -> String {
             taken := c-fread buffer 1 read-size file
             code  := (c-errno)
             when (< 0 taken) {
-                pieces = append (move pieces) (check-type (c-bytes buffer taken) String)
+                pieces = append \
+                    (move pieces) \
+                    (check-type (c-bytes buffer taken) String)
             }
             when (not (== (c-ferror file) 0)) { report-error "file read" code }
             when (not (== (c-feof file) 0)) { ^ join-with (move pieces) "" }
@@ -174,17 +171,15 @@ fun slurp file Number -> String {
 fun read-file path String -> (| String Nothing) {
     file := c-fopen path "re"
     when (== file 0) { ^ nothing }
-    contents := try { slurp file } catch failure {
-        c-fclose file, raise failure
-    }
+    contents := try { slurp file } catch failure \
+        { c-fclose file, raise failure }
     when (== (c-fclose file) -1) { ^ nothing }
     contents
 }
 
 fun write-chunk file Number path String text String -> Nothing {
-    when (and (not (== text "")) (not (== (c-fwrite text 1 file) 1))) {
-        report-failure (concat-text ["write " path])
-    }
+    when (and (not (== text "")) (not (== (c-fwrite text 1 file) 1))) \
+        { report-failure (concat-text ["write " path]) }
 }
 
 ; Replace the file's contents, or append to it. fclose reports what the
@@ -192,12 +187,10 @@ fun write-chunk file Number path String text String -> Nothing {
 fun spill path String text String mode String -> Boolean {
     file := c-fopen path mode
     when (== file 0) { report-failure (concat-text ["open " path]) }
-    try { write-chunk file path text } catch failure {
-        c-fclose file, raise failure
-    }
-    when (== (c-fclose file) -1) {
-        report-failure (concat-text ["close " path])
-    }
+    try { write-chunk file path text } catch failure \
+        { c-fclose file, raise failure }
+    when (== (c-fclose file) -1) \
+        { report-failure (concat-text ["close " path]) }
     true
 }
 
@@ -214,18 +207,16 @@ fun stream-line file Number -> (| String Nothing) {
         address := c-load-pointer (check-type slots Int)
         line    := try {
             if (< taken 0) {
-                when (== (c-feof file) 0) {
-                    report-error "file stream read" code
-                }
+                when (== (c-feof file) 0) \
+                    { report-error "file stream read" code }
                 nothing
             } else {
-                bytes := if (== (c-bytes (pointer-offset address (- taken 1)) 1) "\n") \
+                bytes := if (==
+                    (c-bytes (pointer-offset address (- taken 1)) 1) "\n") \
                     (- taken 1) else taken
                 c-bytes address bytes
             }
-        } catch failure {
-            c-free address, raise failure
-        }
+        } catch failure { c-free address, raise failure }
         c-free address, line
     }
 }
@@ -236,34 +227,27 @@ fun stream-line file Number -> (| String Nothing) {
 fun open-input-file path String {
     file := c-fopen path "re"
     when (== file 0) { report-failure (concat-text ["open " path]) }
-    live   := &+ true
+    live := &+ true
     record [
-        read  : (
-            check-type (
-                lambda {
-                    when (not (@ live)) { ^ fail "file stream is closed" }
-                    stream-line file
-                }
-            ) (-> (| String Nothing))
-        )
-        write : (
-            check-type
-                (lambda text String { fail "input file stream is read-only" })
-                (String -> Nothing)
-        )
+        read  : (check-type
+            (lambda {
+                when (not (@ live)) { ^ fail "file stream is closed" }
+                stream-line file
+            })
+            (-> (| String Nothing)))
+        write : (check-type
+            (lambda text String { fail "input file stream is read-only" })
+            (String -> Nothing))
         flush : (check-type (lambda { nothing }) (-> Nothing))
-        close : (
-            check-type (
-                lambda {
-                    when (@ live) {
-                        live = false
-                        when (== (c-fclose file) -1) {
-                            report-failure (concat-text ["close " path])
-                        }
-                    }
+        close : (check-type
+            (lambda {
+                when (@ live) {
+                    live = false
+                    when (== (c-fclose file) -1) \
+                        { report-failure (concat-text ["close " path]) }
                 }
-            ) (-> Nothing)
-        )
+            })
+            (-> Nothing))
     ]
 }
 
@@ -273,40 +257,31 @@ fun open-writable path String mode String {
     when (== file 0) { report-failure (concat-text ["open " path]) }
     live := &+ true
     record [
-        read  : (
-            check-type (lambda { fail "output file stream is write-only" })
-                (-> (| String Nothing))
-        )
-        write : (
-            check-type (
-                lambda text String {
-                    when (not (@ live)) { ^ fail "file stream is closed" }
-                    write-chunk file path text
+        read  : (check-type
+            (lambda { fail "output file stream is write-only" })
+            (-> (| String Nothing)))
+        write : (check-type
+            (lambda text String {
+                when (not (@ live)) { ^ fail "file stream is closed" }
+                write-chunk file path text
+            })
+            (String -> Nothing))
+        flush : (check-type
+            (lambda {
+                when (not (@ live)) { ^ fail "file stream is closed" }
+                when (== (c-fflush file) -1) \
+                    { report-failure (concat-text ["flush " path]) }
+            })
+            (-> Nothing))
+        close : (check-type
+            (lambda {
+                when (@ live) {
+                    live = false
+                    when (== (c-fclose file) -1) \
+                        { report-failure (concat-text ["close " path]) }
                 }
-            ) (String -> Nothing)
-        )
-        flush : (
-            check-type (
-                lambda {
-                    when (not (@ live)) { ^ fail "file stream is closed" }
-                    when (== (c-fflush file) -1) {
-                        report-failure (concat-text ["flush " path])
-                    }
-                }
-            ) (-> Nothing)
-        )
-        close : (
-            check-type (
-                lambda {
-                    when (@ live) {
-                        live = false
-                        when (== (c-fclose file) -1) {
-                            report-failure (concat-text ["close " path])
-                        }
-                    }
-                }
-            ) (-> Nothing)
-        )
+            })
+            (-> Nothing))
     ]
 }
 
@@ -318,45 +293,32 @@ fun flush-file file { (file.flush) }
 
 ; (with-input-file name path block) reads the file through the named
 ; stream and closes it however the block ends.
-command with-input-file name path block {
-    with-file-declaration name path block 'owl.Os.open-input-file
-}
+command with-input-file name path block \
+    { with-file-declaration name path block 'owl.Os.open-input-file }
 
-command with-output-file name path block {
-    with-file-declaration name path block 'owl.Os.open-output-file
-}
+command with-output-file name path block \
+    { with-file-declaration name path block 'owl.Os.open-output-file }
 
-command with-append-file name path block {
-    with-file-declaration name path block 'owl.Os.open-append-file
-}
+command with-append-file name path block \
+    { with-file-declaration name path block 'owl.Os.open-append-file }
 
 ; The declaration the with-...-file commands expand to.
 fun with-file-declaration name path block opener {
-    when (not (== (syntax-kind name) "symbol")) {
-        ^ fail "with-input-file expects a binding name"
-    }
-    when (not (== (syntax-kind block) "list")) {
-        ^ fail "with-input-file expects a block"
-    }
-    when (not (== (syntax-atom-text block.0) "do")) {
-        ^ fail "with-input-file expects a block"
-    }
+    when (not (== (syntax-kind name) "symbol")) \
+        { ^ fail "with-input-file expects a binding name" }
+    when (not (== (syntax-kind block) "list")) \
+        { ^ fail "with-input-file expects a block" }
+    when (not (== (syntax-atom-text block.0) "do")) \
+        { ^ fail "with-input-file expects a block" }
     file    := fresh-name `file
     result  := fresh-name `result
     failure := fresh-name `failure
     closing := fresh-name `closing
-    `(
-        do ($bind ~file (~opener ~path)) (
-            $bind ~result (
-                owl.Errors.try ((lambda ~name ~block) ~file) catch ~failure (
-                    do (
-                        owl.Errors.try (do (owl.Os.close-file ~file)) catch ~closing
-                            (do nothing)
-                    ) (owl.Errors.raise ~failure)
-                )
-            )
-        ) (owl.Os.close-file ~file) ~result
-    )
+    `(do ($bind ~file (~opener ~path)) ($bind ~result (owl.Errors.try
+        ((lambda ~name ~block) ~file) catch ~failure (do
+            (owl.Errors.try (do (owl.Os.close-file ~file)) catch ~closing
+                (do nothing))
+            (owl.Errors.raise ~failure)))) (owl.Os.close-file ~file) ~result)
 }
 
 fun read-directory directory Number -> (List String) {
@@ -365,9 +327,8 @@ fun read-directory directory Number -> (List String) {
     while (not (== entry 0)) {
         name := c-text (pointer-offset entry directory-name-offset)
         when name {
-            when (not (or (== name ".") (== name ".."))) {
-                names = append (move names) name
-            }
+            when (not (or (== name ".") (== name ".."))) \
+                { names = append (move names) name }
         }
         entry = c-readdir directory
     }
@@ -378,8 +339,7 @@ fun read-directory directory Number -> (List String) {
 fun directory-entries path String -> (| (List String) Nothing) {
     directory := c-opendir path
     when (== directory 0) { ^ nothing }
-    names := try { read-directory directory } catch failure {
-        c-closedir directory, raise failure
-    }
+    names := try { read-directory directory } catch failure \
+        { c-closedir directory, raise failure }
     c-closedir directory, move names
 }

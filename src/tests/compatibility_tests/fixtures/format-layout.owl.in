@@ -1,0 +1,44 @@
+; retain comments
+x         := + 2 3
+long-name := record [
+    a     : 1
+    width : (+ 2 3)
+]
+
+fun render (value : 42) {
+    echo ((value)), echo (value : 20)
+    echo value "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz" \
+        "abcdefghijklmnopqrstuvwxyz"
+    echo "prefix \(
+        echo "abcdefghijklmnopqrstuvwxyz" "abcdefghijklmnopqrstuvwxyz"
+            "abcdefghijklmnopqrstuvwxyz"
+    ) suffix"
+}
+
+run-app #viewport {
+    gallery-viewport = viewport
+    gallery-view (@ gallery)
+} (title : "Widget Gallery") (quit-key : "ctrl-q") (theme : gallery-style) \
+    (reuse-hover : true) (
+        gui-theme : #{
+            model := @ gallery
+            choice := @ model.theme
+            cond {
+                (== choice 1) : chicago-theme [0 76 153]
+                true          : (default-sdl-theme)
+            }
+        }
+    )
+
+echo [
+    {
+        [
+            width : 120
+            height : 80
+        ]
+    }
+]
+
+echo (compute value ; retain the closing delimiter
+)
+echo (width : 10) (height : 20)

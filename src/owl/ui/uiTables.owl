@@ -27,12 +27,10 @@ fun table-merge left (List Number) right (List Number) sort TableSort compare \
                 b += 1
             }
         }
-        for index (range a (length left)) {
-            ordered = append (move ordered) left.(index)
-        }
-        for index (range b (length right)) {
-            ordered = append (move ordered) right.(index)
-        }
+        for index (range a (length left)) \
+            { ordered = append (move ordered) left.(index) }
+        for index (range b (length right)) \
+            { ordered = append (move ordered) right.(index) }
         move ordered
     }
 
@@ -74,9 +72,8 @@ fun table-text text Object width Number -> Widget {
     }
 }
 
-fun table-tooltip id String text Object width Number -> Widget {
-    item (table-text text width) { id : id }
-}
+fun table-tooltip id String text Object width Number \
+    -> Widget { item (table-text text width) { id : id } }
 
 fun table-cell spec TableColumn child Object -> Widget {
     box {
@@ -88,7 +85,8 @@ fun table-cell spec TableColumn child Object -> Widget {
 }
 
 fun table-header-cell id String spec TableColumn \
-    (action (| EventAction Nothing) : nothing) (indicator String : "") -> Widget {
+    (action (| EventAction Nothing) : nothing) (indicator String : "") \
+    -> Widget {
         title   := join-text spec.title indicator
         control := if (== action nothing) (label title) else \
             (text-link id title action)
@@ -103,9 +101,8 @@ fun table-head content Callable -> Widget {
     }
 }
 
-fun table-container id String header Widget body Widget -> Widget {
-    column { id : id, header, body }
-}
+fun table-container id String header Widget body Widget \
+    -> Widget { column { id : id, header, body } }
 
 fun table-body id String count Number offset &+Number row-view \
     (Number -> Object) rows Number -> Widget {
@@ -114,7 +111,8 @@ fun table-body id String count Number offset &+Number row-view \
     }
 
 fun table-row id String content Callable \
-    (select (| EventAction Nothing) : nothing) (selected Boolean : false) -> Widget {
+    (select (| EventAction Nothing) : nothing) (selected Boolean : false) \
+    -> Widget {
         item "table-row" {
             id        : id
             gap       : 1
@@ -138,7 +136,8 @@ fun data-table id String columns (List TableColumn) count Number cell \
         comparator := if \
             (and (>= criteria.column 0) (< criteria.column (length columns))) \
             compare else nothing
-        indices    := if (and (== order nothing) (not (== comparator nothing))) \
+        indices    := if \
+            (and (== order nothing) (not (== comparator nothing))) \
             (table-order count criteria comparator) else order
         header     := table-head #{
             headers := []
@@ -148,14 +147,15 @@ fun data-table id String columns (List TableColumn) count Number cell \
                 action    := when \
                     (and spec.sortable (not (== compare nothing))) {
                         #delivery {
-                            sort = TableSort index \
+                            sort   = TableSort index \
                                 (and active (not criteria.descending))
                             offset = 0
                         }
                     }
                 indicator := if active \
                     (if criteria.descending " ↓" else " ↑") else ""
-                headers = append (move headers) \
+                headers   = append \
+                    (move headers) \
                     (table-header-cell (tostring index) spec action indicator)
             }
             move headers
@@ -175,7 +175,8 @@ fun data-table id String columns (List TableColumn) count Number cell \
             content := #{
                 cells := []
                 for col (range 0 (length columns)) {
-                    cells = append (move cells) \
+                    cells = append \
+                        (move cells) \
                         (table-cell columns.(col) (cell index col))
                 }
                 move cells

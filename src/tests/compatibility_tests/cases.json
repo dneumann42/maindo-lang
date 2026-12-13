@@ -1545,7 +1545,7 @@
           "--format",
           "-"
         ],
-        "stdin_file": "format-layout.owl"
+        "stdin_file": "format-layout.owl.in"
       },
       {
         "args": [
@@ -1566,11 +1566,11 @@
           "--ast",
           "-"
         ],
-        "stdin_file": "format-layout.owl"
+        "stdin_file": "format-layout.owl.in"
       }
     ],
     "files": {
-      "source.owl": "format-layout.owl"
+      "source.owl": "format-layout.owl.in"
     }
   },
   {
@@ -3643,7 +3643,7 @@
     "files": {
       "app/main.owl": "module-reach-main.owl",
       "app/numbers.owl": "module-reach-numbers.owl",
-      "app/unparsable.owl": "module-reach-unparsable.owl",
+      "app/unparsable.owl": "module-reach-unparsable.owl.in",
       "app/unlinkable.owl": "module-reach-unlinkable.owl"
     }
   },

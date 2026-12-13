@@ -3,11 +3,11 @@ use owl.Pickle as pickle
 path := "/tmp/owl-pickle-cross.mdo"
 
 offset := 100
-tally := 0
+tally  := 0
 fun helper x Number -> Number { + x offset }
 fun fact n Number -> Number { if (<= n 1) { 1 } else { * n (fact (- n 1)) } }
-bump := (lambda ignored { tally += 1 })
-peek := (lambda ignored { tally })
+bump       := lambda ignored { tally += 1 }
+peek       := lambda ignored { tally }
 make-adder := #n Number { #x { + x n } }
 
 struct Vec3 x Number y Number
@@ -15,27 +15,37 @@ generic length2 Self -> Number
 method length2 v Vec3 -> Number { + (* v.x v.x) (* v.y v.y) }
 
 samples := []
-index := 0
+index   := 0
 while (< index 64) {
     samples = append (move samples) index
     index += 1
 }
 payload := "seed"
-round := 0
+round   := 0
 while (< round 8) {
     payload = concat-text [payload payload]
     round += 1
 }
 
 counter := &+ 0
-env := (make-environment)
+env     := (make-environment)
 environment-define env "base" 40
 eval "fun double { * base 2 }" env
 
 state := record [
-    samples : samples, payload : payload, counter : counter, weak : (&! counter),
-    add : (make-adder 2), helper : helper, fact : fact, bump : bump, peek : peek,
-    point : (Vec3 3 4), length2 : length2, env : env
+    samples : samples
+    payload : payload
+    counter : counter
+    weak    : (&! counter)
+    add     : (make-adder 2)
+    helper  : helper
+    fact    : fact
+    bump    : bump
+    peek    : peek
+    point   : (Vec3 3 4)
+    length2 : length2
+    env     : env
 ]
 assert (pickle.save state path)
-echo (concat-text ["saved " (to-text (length (read-source-file path))) " bytes"])
+echo (concat-text
+    ["saved " (to-text (length (read-source-file path))) " bytes"])

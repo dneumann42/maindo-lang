@@ -26,14 +26,12 @@ struct EventKind [
 struct EventState payload Object bubble Boolean
 class Change [id String, value Object]
 
-struct EventDelivery [
-    kind EventKind, source String, current String, state &+EventState, app Ui
-]
+struct EventDelivery \
+    [kind EventKind, source String, current String, state &+EventState, app Ui]
 generic handle-event Self EventDelivery -> Nothing
 class EventAction handle-event
-method handle-event action (EventDelivery -> Object) delivery EventDelivery -> Nothing {
-    action delivery, nothing
-}
+method handle-event action (EventDelivery -> Object) delivery EventDelivery \
+    -> Nothing { action delivery, nothing }
 struct EventHandler kind EventKind action EventAction
 struct EventRecord kind EventKind source String path (List String) handled-by \
     (List String) consumed Boolean
@@ -96,13 +94,11 @@ struct Widget [
     indicator (| Boolean Nothing) : nothing
 ]
 
-struct Mounted [
-    key String, widget Widget, bounds Rect, children (List Mounted)
-]
+struct Mounted \
+    [key String, widget Widget, bounds Rect, children (List Mounted)]
 
-struct OverlayEntry [
-    key String, owner String, spec Overlay, return-focus String
-]
+struct OverlayEntry \
+    [key String, owner String, spec Overlay, return-focus String]
 
 struct Ui [
     mounted (&+ (| Mounted Nothing))
@@ -130,6 +126,5 @@ generic next-input Self -> (| Input Nothing)
 class UiDriver driver-viewport measure-text present next-input
 
 generic driver-font-metrics Self -> (| (Font String -> Extent) Nothing)
-method driver-font-metrics driver Object -> (| (Font String -> Extent) Nothing) {
-    nothing
-}
+method driver-font-metrics driver Object \
+    -> (| (Font String -> Extent) Nothing) { nothing }

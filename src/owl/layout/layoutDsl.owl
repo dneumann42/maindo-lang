@@ -21,28 +21,22 @@ fun as-padding value {
 }
 
 ; The syntax target.field.
-fun member-code target field Symbol {
-    syntax-form [[(symbol ".") target field]]
-}
+fun member-code target field Symbol \
+    { syntax-form [[(symbol ".") target field]] }
 
 ; The code that sets layout property name of the node at target to value.
 ; Lengths and sizes may also be given as numbers.
 fun layout-property-code target name String value {
     field := member-code target (symbol name)
-    when (one-of name ["width" "height"]) {
-        ^ `($set-field ~field (owl.LayoutDsl.as-size ~value))
-    }
-    when (== name "padding") {
-        ^ `($set-field ~field (owl.LayoutDsl.as-padding ~value))
-    }
-    when (== name "gap") {
-        ^ `($set-field ~field (owl.LayoutDsl.as-length ~value))
-    }
-    unless (
-        one-of name [
-            "id" "align" "justify" "align-self" "justify-self" "content"
-        ]
-    ) { fail (interpolate "Unknown layout property: " name) }
+    when (one-of name ["width" "height"]) \
+        { ^ `($set-field ~field (owl.LayoutDsl.as-size ~value)) }
+    when (== name "padding") \
+        { ^ `($set-field ~field (owl.LayoutDsl.as-padding ~value)) }
+    when (== name "gap") \
+        { ^ `($set-field ~field (owl.LayoutDsl.as-length ~value)) }
+    unless (one-of name
+        ["id" "align" "justify" "align-self" "justify-self" "content"]) \
+        { fail (interpolate "Unknown layout property: " name) }
     `($set-field ~field ~value)
 }
 
@@ -63,25 +57,22 @@ fun add-children children (List Node) value -> (List Node) {
 ; row, column and box run while the program compiles. A block's name : value
 ; forms set layout properties; its other forms are children.
 fun node-code direction block {
-    when (or (== (length block) 0) (not (== block.0 'do))) {
-        ^ fail "Expected a layout block"
-    }
+    when (or (== (length block) 0) (not (== block.0 'do))) \
+        { ^ fail "Expected a layout block" }
     node       := fresh-name 'node
     children   := fresh-name 'children
     statements := []
     index      := 1
     while (< index (length block)) {
-        form      := block.(index)
-        statement := if (and (== (length form) 3) (== form.0 ':)) {
-            layout-property-code node (syntax-symbol-name form.1) form.2
-        } else {
-            `(
-                $set ~children
-                    (owl.LayoutDsl.add-children (move ~children) ~form)
-            )
-        }
+        form       := block.(index)
+        statement  := if (and (== (length form) 3) (== form.0 ':)) \
+            { layout-property-code node (syntax-symbol-name form.1) form.2 } \
+            else {
+                `($set ~children
+                    (owl.LayoutDsl.add-children (move ~children) ~form))
+            }
         statements = append (move statements) statement
-        index = number-add index 1
+        index      = number-add index 1
     }
     `{
         $bind ~node (owl.LayoutModel.Node (direction : ~direction))

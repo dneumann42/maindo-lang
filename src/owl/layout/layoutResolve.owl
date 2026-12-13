@@ -24,40 +24,42 @@ struct Work [
 
 fun smaller a Number b Number -> Number { if (< a b) a else b }
 fun larger a Number b Number -> Number { if (< a b) b else a }
-fun clamp-size value Number minimum Number maximum Number -> Number {
-    larger minimum (smaller value maximum)
-}
+fun clamp-size value Number minimum Number maximum Number \
+    -> Number { larger minimum (smaller value maximum) }
 
 fun checked-number value Number label String -> Number {
-    when (not (and (<= 0 value) (< value infinity))) {
-        fail (interpolate label " must be finite and nonnegative")
-    }
+    when (not (and (<= 0 value) (< value infinity))) \
+        { fail (interpolate label " must be finite and nonnegative") }
     * value 1.0
 }
 
-fun resolve-length length Length viewport Viewport -> Number {
-    checked-number (to-px length viewport) "Layout length"
-}
+fun resolve-length length Length viewport Viewport \
+    -> Number { checked-number (to-px length viewport) "Layout length" }
 
-fun resolve-axis size Size before Length after Length viewport Viewport -> ResolvedAxis {
-    minimum := resolve-length size.minimum viewport
-    maximum := if (== size.maximum nothing) infinity else \
-        (resolve-length size.maximum viewport)
-    ResolvedAxis size.kind (resolve-length size.basis viewport) \
-        (checked-number size.weight "Grow weight") minimum \
-        (larger minimum maximum) (resolve-length before viewport) \
-        (resolve-length after viewport) (&+ 0.0) (&+ 0.0) (&+ 0.0)
-}
+fun resolve-axis size Size before Length after Length viewport Viewport \
+    -> ResolvedAxis {
+        minimum := resolve-length size.minimum viewport
+        maximum := if (== size.maximum nothing) infinity else \
+            (resolve-length size.maximum viewport)
+        ResolvedAxis size.kind (resolve-length size.basis viewport) \
+            (checked-number size.weight "Grow weight") minimum \
+            (larger minimum maximum) \
+            (resolve-length before viewport) \
+            (resolve-length after viewport) \
+            (&+ 0.0) \
+            (&+ 0.0) \
+            (&+ 0.0)
+    }
 
 fun resolve-tree node Node viewport Viewport (root Boolean : false) -> Work {
-    when (and (not (== node.content nothing)) (> (length node.children) 0)) {
-        fail "Only a layout leaf can have measurable content"
-    }
+    when (and (not (== node.content nothing)) (> (length node.children) 0)) \
+        { fail "Only a layout leaf can have measurable content" }
     children := []
     count    := length node.children
     index    := 0
     while (< index count) {
-        children = append (move children) \
+        children = append \
+            (move children) \
             (resolve-tree node.children.(index) viewport)
         index += 1
     }
@@ -71,14 +73,12 @@ fun resolve-tree node Node viewport Viewport (root Boolean : false) -> Work {
         node.align-self node.justify-self node.content (move children)
 }
 
-fun axis-work node Work axis Axis -> ResolvedAxis {
-    if (== axis layout-x) node.x else node.y
-}
+fun axis-work node Work axis Axis \
+    -> ResolvedAxis { if (== axis layout-x) node.x else node.y }
 
 fun padding-sum axis ResolvedAxis -> Number { + axis.before axis.after }
-fun inner axis ResolvedAxis -> Number {
-    - (@ axis.dimension) (padding-sum axis)
-}
+fun inner axis ResolvedAxis \
+    -> Number { - (@ axis.dimension) (padding-sum axis) }
 
 fun gaps count Number gap Number -> Number { * gap (larger 0 (- count 1)) }
 

@@ -4,14 +4,11 @@ include uiInput
 use owl.LayoutResolve
 use owl.Layout import [infinity]
 
-struct ChartLine [
-    label String, values (List Object)
-    visible &+Boolean : (&+ true)
-]
+struct ChartLine \
+    [label String, values (List Object), visible &+Boolean : (&+ true)]
 
-fun finite value Number -> Boolean {
-    and (< (- 0 infinity) value) (< value infinity)
-}
+fun finite value Number \
+    -> Boolean { and (< (- 0 infinity) value) (< value infinity) }
 
 fun chart-range series (List ChartLine) {
     low-value  := 0
@@ -22,7 +19,7 @@ fun chart-range series (List ChartLine) {
             count = LayoutResolve.larger count (length line.values)
             for value (items line.values) {
                 when (and (is value Number) (finite value)) {
-                    low-value = LayoutResolve.smaller low-value value
+                    low-value  = LayoutResolve.smaller low-value value
                     high-value = LayoutResolve.larger high-value value
                 }
             }
@@ -37,9 +34,8 @@ fun chart-range series (List ChartLine) {
 
 fun chart-sample line ChartLine history Number sample Number {
     index := - (+ sample (length line.values)) history
-    when (and (>= index 0) (< index (length line.values))) {
-        ^ line.values.(index)
-    }
+    when (and (>= index 0) (< index (length line.values))) \
+        { ^ line.values.(index) }
     nothing
 }
 
@@ -56,9 +52,8 @@ fun chart-interpolate line ChartLine history Number position Number {
     when (== fraction 0) { ^ left }
     right := chart-sample line history (+ lo 1)
     when \
-        (and (is left Number) (finite left) (is right Number) (finite right)) {
-            ^ + left (* (- right left) fraction)
-        }
+        (and (is left Number) (finite left) (is right Number) (finite right)) \
+        { ^ + left (* (- right left) fraction) }
     nothing
 }
 
@@ -77,10 +72,11 @@ fun chart-text series (List ChartLine) bounds width Number height Number \
                 for line (items series) {
                     when (@ line.visible) {
                         value := chart-interpolate line bounds.count sample
-                        when (
-                            and (is value Number) (finite value)
-                                (== y (chart-point value bounds height))
-                        ) { glyph = symbols.(% index (length symbols)) }
+                        when (and
+                            (is value Number)
+                            (finite value)
+                            (== y (chart-point value bounds height))) \
+                            { glyph = symbols.(% index (length symbols)) }
                     }
                     index += 1
                 }
@@ -96,15 +92,16 @@ fun chart-hover app Ui plot Mounted -> Number {
     // (- pointer.x plot.bounds.x) 1
 }
 
-fun chart-legend-text line ChartLine unit String sample Number history Number -> String {
-    index  := if (< sample 0) (- (length line.values) 1) else \
-        (- (+ sample (length line.values)) history)
-    value  := if (and (>= index 0) (< index (length line.values))) \
-        line.values.(index) else nothing
-    suffix := if (and (is value Number) (finite value)) \
-        (interpolate " " value unit) else ""
-    interpolate (if (@ line.visible) "[x] " else "[ ] ") line.label suffix
-}
+fun chart-legend-text line ChartLine unit String sample Number history Number \
+    -> String {
+        index  := if (< sample 0) (- (length line.values) 1) else \
+            (- (+ sample (length line.values)) history)
+        value  := if (and (>= index 0) (< index (length line.values))) \
+            line.values.(index) else nothing
+        suffix := if (and (is value Number) (finite value)) \
+            (interpolate " " value unit) else ""
+        interpolate (if (@ line.visible) "[x] " else "[ ] ") line.label suffix
+    }
 
 fun line-chart id String series (List ChartLine) (width Number : 32) \
     (height Number : 8) (unit String : "") -> Widget {
@@ -140,18 +137,13 @@ fun line-chart id String series (List ChartLine) (width Number : 32) \
                                 plot   := path.2.children.0
                                 column := chart-hover app plot
                                 sample := if (or (< column 0) (== width 1)) \
-                                    column else (
-                                        // (
-                                            + 0.5 (
-                                                / (* column (- bounds.count 1))
-                                                    (- width 1)
-                                            )
-                                        ) 1
-                                    )
+                                    column else (// (+ 0.5 (/
+                                        (* column (- bounds.count 1))
+                                        (- width 1))) 1)
                                 chart-legend-text line unit sample bounds.count
                             }
                         }
-                        legend = append (move legend) item
+                        legend  = append (move legend) item
                     }
                     move legend
                 }

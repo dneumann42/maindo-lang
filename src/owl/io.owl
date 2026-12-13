@@ -2,8 +2,7 @@ command interpolate forms... {
     parts := []
     index := 0
     while (< index (length forms)) {
-        parts = append (move parts) \
-            `(owl.Tostring.tostring ~(forms.(index)))
+        parts = append (move parts) `(owl.Tostring.tostring ~(forms.(index)))
         index += 1
     }
     `(owl.Core.concat-text [~@parts])
@@ -12,17 +11,17 @@ command interpolate forms... {
 ; exec runs one command line and returns what it printed. Bare words are
 ; text; parenthesized words and interpolated strings are evaluated.
 command exec block {
-    when (not (and (== (length block) 2) (== block.0 'do))) {
-        ^ fail "exec expects a block containing one command"
-    }
+    when (not (and (== (length block) 2) (== block.0 'do))) \
+        { ^ fail "exec expects a block containing one command" }
     line  := block.1
     parts := if (and (< 0 (length line)) (not (== line.0 'interpolate))) line \
         else [line]
     words := []
     index := 0
     while (< index (length parts)) {
-        part := parts.(index)
-        words = append (move words) \
+        part  := parts.(index)
+        words = append \
+            (move words) \
             (if (< 0 (length part)) part else (syntax-atom-text part))
         index += 1
     }
@@ -38,17 +37,16 @@ fun stream read-operation write-operation {
 }
 
 fun native-stream operations (List Callable) {
-    stream (check-type operations.0 (-> (| String Nothing))) \
+    stream \
+        (check-type operations.0 (-> (| String Nothing))) \
         (check-type operations.1 (String -> Nothing))
 }
 
-fun open-file-stream path String mode String {
-    native-stream (file-stream-operations path mode)
-}
+fun open-file-stream path String mode String \
+    { native-stream (file-stream-operations path mode) }
 
-fun open-string-stream text String {
-    native-stream (string-stream-operations text)
-}
+fun open-string-stream text String \
+    { native-stream (string-stream-operations text) }
 
 fun stream-read input { (input.read) }
 
@@ -59,13 +57,8 @@ fun read-line (prompt String : "") { read-input-line prompt }
 stdin  := stream #{ (read-line) } #text { fail "stdin is read-only" }
 stdout := stream #{ fail "stdout is write-only" } #text { write text }
 
-command print forms... {
-    `(owl.Io.stream-write owl.Io.stdout (owl.Io.interpolate ~@forms))
-}
+command print forms... \
+    { `(owl.Io.stream-write owl.Io.stdout (owl.Io.interpolate ~@forms)) }
 
-command echo forms... {
-    `(
-        owl.Io.stream-write owl.Io.stdout
-            (owl.Io.interpolate ~@forms "\n")
-    )
-}
+command echo forms... \
+    { `(owl.Io.stream-write owl.Io.stdout (owl.Io.interpolate ~@forms "\n")) }

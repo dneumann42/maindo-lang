@@ -29,16 +29,17 @@ fun refresh-projects -> Nothing {
     exec-words ["mkdir" "-p" workspace]
     listing := exec-words ["ls" "-1" workspace]
     found (List String) := []
-    for entry (items (lines listing)) {
-        when (not (== entry "")) { found = append (move found) entry }
-    }
+    for entry (items (lines listing)) \
+        { when (not (== entry "")) { found = append (move found) entry } }
     projects = move found
     when (>= (@ selected) (length (@ projects))) { selected = -1 }
     nothing
 }
 
 fun valid-name text String -> Boolean {
-    and (not (== text "")) (not (contains-text text "/")) \
+    and \
+        (not (== text "")) \
+        (not (contains-text text "/")) \
         (not (starts-with text "."))
 }
 
@@ -54,15 +55,12 @@ fun find-index values (List String) value String -> Number {
 fun create-project -> Nothing {
     project := trim-text (@ name)
     cond {
-        (not (valid-name project)) : {
-            status = "Enter a project name without slashes."
-        }
-        (one-of project (@ projects)) : {
-            status = interpolate project " already exists."
-        }
-        (not (< (@ template-index) (length templates))) : {
-            status = "Choose a template."
-        }
+        (not (valid-name project)) : \
+            { status = "Enter a project name without slashes." }
+        (one-of project (@ projects)) : \
+            { status = interpolate project " already exists." }
+        (not (< (@ template-index) (length templates))) : \
+            { status = "Choose a template." }
         true : {
             exec-words ["mkdir" "-p" (project-path project)]
             output := open-file-stream \
@@ -70,7 +68,7 @@ fun create-project -> Nothing {
             stream-write output (template-source (@ template-index) project)
             (refresh-projects)
             selected = find-index (@ projects) project
-            name = ""
+            name     = ""
             ui.select-text name-editor 0 0
             status = interpolate "Created " project " from " \
                 templates.(@ template-index).name "."
@@ -81,9 +79,8 @@ fun create-project -> Nothing {
 
 fun project-details -> Object {
     index := @ selected
-    when (or (< index 0) (>= index (length (@ projects)))) {
-        ^ ui.caption "Select a project to see its source."
-    }
+    when (or (< index 0) (>= index (length (@ projects)))) \
+        { ^ ui.caption "Select a project to see its source." }
     project := (@ projects).(index)
     source  := read-source-file \
         (interpolate (project-path project) "/main.owl")
@@ -91,9 +88,8 @@ fun project-details -> Object {
         ui.label (interpolate (project-path project) "/main.owl")
         do {
             rows := []
-            for line (items (lines source)) {
-                rows = append (move rows) (ui.caption line)
-            }
+            for line (items (lines source)) \
+                { rows = append (move rows) (ui.caption line) }
             move rows
         }
     }
@@ -120,20 +116,18 @@ fun project-list -> Object {
 
 fun new-project-form -> Object {
     names (List String) := []
-    for template (items templates) {
-        names = append (move names) template.name
-    }
+    for template (items templates) \
+        { names = append (move names) template.name }
     ui.column {
         ui.labeled "Name" {
-            ui.text-field "name" name 24 (placeholder : "my-project") \
+            ui.text-field "name" name 24 \
+                (placeholder : "my-project") \
                 (state : name-editor)
         }
-        ui.labeled "Template" {
-            ui.combo-box "template" names template-index template-picker
-        }
-        when (< (@ template-index) (length templates)) {
-            ui.caption templates.(@ template-index).summary
-        }
+        ui.labeled "Template" \
+            { ui.combo-box "template" names template-index template-picker }
+        when (< (@ template-index) (length templates)) \
+            { ui.caption templates.(@ template-index).summary }
         ui.button "create" "Create" #delivery { (create-project) }
     }
 }
@@ -160,14 +154,13 @@ fun view -> Object {
 
 fun requested-port arguments (List String) -> Int {
     for argument (items arguments) {
-        unless (one-of argument ["--gui" "--tui"]) {
-            ^ check-type (number argument) Int
-        }
+        unless (one-of argument ["--gui" "--tui"]) \
+            { ^ check-type (number argument) Int }
     }
     8787
 }
 
-port := start-http-repl (requested-port (argv)) (make-environment)
+port   := start-http-repl (requested-port (argv)) (make-environment)
 status = interpolate "REPL on 127.0.0.1:" port ". Ctrl+Q quits."
 (refresh-projects)
 ; The view is a function value, so a new definition of view takes effect

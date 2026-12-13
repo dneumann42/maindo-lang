@@ -7,14 +7,12 @@ export [start-repl start-terminal-repl]
 bind c-isatty "isatty" (descriptor int) -> int
 
 fun start-terminal-repl {
-    unless (and (== (c-isatty 0) 1) (== (c-isatty 1) 1)) {
-        fail "--tui requires a terminal"
-    }
+    unless (and (== (c-isatty 0) 1) (== (c-isatty 1) 1)) \
+        { fail "--tui requires a terminal" }
     tui.with-terminal-driver terminal-repl
 }
 
 fun start-repl {
-    if (and (== (c-isatty 0) 1) (== (c-isatty 1) 1)) {
-        tui.with-terminal-driver terminal-repl
-    } else { (line-repl) }
+    if (and (== (c-isatty 0) 1) (== (c-isatty 1) 1)) \
+        { tui.with-terminal-driver terminal-repl } else { (line-repl) }
 }

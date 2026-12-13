@@ -12,9 +12,8 @@ export [
     replace-text lines sort-text drop-last-character trim-line-ending
 ]
 
-fun join-text left (| Char String) right (| Char String) -> String {
-    concat-text [left right]
-}
+fun join-text left (| Char String) right (| Char String) \
+    -> String { concat-text [left right] }
 
 ; The values' text with separator between each pair.
 fun join-with values (List ToString) separator (| Char String) -> String {
@@ -57,14 +56,15 @@ fun text-between characters (List Text) start Number end Number -> String {
 
 ; The characters of text from start up to end, or to its end. Both
 ; positions are clamped to the text.
-fun slice-text text String start Number (end (| Number Nothing) : nothing) -> String {
-    sliced := $slice-native-text text start end
-    when (is sliced NativeString) { ^ sliced }
-    all   := characters text
-    count := length all
-    last  := if (== end nothing) count else (clamp end 0 count)
-    text-between all (clamp start 0 count) last
-}
+fun slice-text text String start Number (end (| Number Nothing) : nothing) \
+    -> String {
+        sliced := $slice-native-text text start end
+        when (is sliced NativeString) { ^ sliced }
+        all   := characters text
+        count := length all
+        last  := if (== end nothing) count else (clamp end 0 count)
+        text-between all (clamp start 0 count) last
+    }
 
 ; Whether pattern occurs in characters at index.
 fun matches-at characters List index Number pattern List -> Boolean {
@@ -91,13 +91,11 @@ fun find-text text String needle String -> (| Number Nothing) {
     nothing
 }
 
-fun contains-text text String needle String -> Boolean {
-    not (== (find-text text needle) nothing)
-}
+fun contains-text text String needle String \
+    -> Boolean { not (== (find-text text needle) nothing) }
 
-fun starts-with text String prefix String -> Boolean {
-    matches-at (characters text) 0 (characters prefix)
-}
+fun starts-with text String prefix String \
+    -> Boolean { matches-at (characters text) 0 (characters prefix) }
 
 fun ends-with text String suffix String -> Boolean {
     all     := characters text
@@ -136,9 +134,8 @@ fun replace-text text String old String new (| Char String) -> String {
 ; line ending does not start another line.
 fun lines text String -> (List String) {
     pieces := split-text text "\n"
-    when (== pieces.(- (length pieces) 1) "") {
-        pieces = drop-last (move pieces)
-    }
+    when (== pieces.(- (length pieces) 1) "") \
+        { pieces = drop-last (move pieces) }
     result := []
     for piece (items pieces) {
         when (ends-with piece "\r") { piece = drop-last-character piece }
@@ -157,14 +154,10 @@ fun trim-between text String trim-start Boolean trim-end Boolean -> String {
     all   := characters text
     start := 0
     end   := length all
-    when trim-start {
-        while (and (< start end) (whitespace all.(start))) {
-            start += 1
-        }
-    }
-    when trim-end {
-        while (and (< start end) (whitespace all.(- end 1))) { end -= 1 }
-    }
+    when trim-start \
+        { while (and (< start end) (whitespace all.(start))) { start += 1 } }
+    when trim-end \
+        { while (and (< start end) (whitespace all.(- end 1))) { end -= 1 } }
     text-between all start end
 }
 
@@ -177,9 +170,8 @@ fun shift-case text String first Number last Number offset Number -> String {
     parts := []
     for character (items text) {
         point := codepoint character
-        when (and (<= first point) (<= point last)) {
-            character = char (+ point offset)
-        }
+        when (and (<= first point) (<= point last)) \
+            { character = char (+ point offset) }
         parts = append (move parts) character
     }
     concat-text parts
@@ -188,9 +180,8 @@ fun shift-case text String first Number last Number offset Number -> String {
 fun lowercase text String -> String { shift-case text 65 90 32 }
 fun uppercase text String -> String { shift-case text 97 122 -32 }
 
-fun drop-last-character text String -> String {
-    slice-text text 0 (- (length text) 1)
-}
+fun drop-last-character text String \
+    -> String { slice-text text 0 (- (length text) 1) }
 
 fun trim-line-ending text String -> String {
     all := characters text
@@ -224,12 +215,11 @@ fun sort-range values (List String) start Number end Number -> (List String) {
     i      := 0
     j      := 0
     while (or (< i (length left)) (< j (length right))) {
-        if (
-            and (< i (length left)) (
-                or (not (< j (length right)))
-                    (not (less-than right.(j) left.(i)))
-            )
-        ) {
+        if (and
+            (< i (length left))
+            (or
+                (not (< j (length right)))
+                (not (less-than right.(j) left.(i))))) {
             merged = append (move merged) left.(i)
             i += 1
         } else {
@@ -240,6 +230,5 @@ fun sort-range values (List String) start Number end Number -> (List String) {
     merged
 }
 
-fun sort-text values (List String) -> (List String) {
-    sort-range values 0 (length values)
-}
+fun sort-text values (List String) \
+    -> (List String) { sort-range values 0 (length values) }

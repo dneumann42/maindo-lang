@@ -34,8 +34,8 @@ fun fit-axis node Work axis Axis {
         if (== axis layout-x) {
             unwrapped   := measure content infinity
             unbreakable := measure content 0.0
-            natural = checked-number unwrapped.width "Measured width"
-            minimum = checked-number unbreakable.width \
+            natural     = checked-number unwrapped.width "Measured width"
+            minimum     = checked-number unbreakable.width \
                 "Measured minimum width"
         } else {
             wrapped := measure content (larger 0 (inner node.x))
@@ -44,11 +44,12 @@ fun fit-axis node Work axis Axis {
         }
     }
 
-    data := axis-work node axis
-    pad  := padding-sum data
+    data             := axis-work node axis
+    pad              := padding-sum data
     data.min-content = + minimum pad
-    basis := if (== data.kind fixed-size) data.basis else (+ natural pad)
-    data.dimension = clamp-size basis data.minimum data.maximum
+    basis            := if (== data.kind fixed-size) data.basis else \
+        (+ natural pad)
+    data.dimension   = clamp-size basis data.minimum data.maximum
     nothing
 }
 
@@ -60,17 +61,19 @@ fun shares children (List Work) axis Axis expanding Boolean -> (List Share) {
         data      := axis-work child axis
         dimension := @ data.dimension
         if expanding {
-            when (
-                and (== data.kind grow-size) (> data.weight 0)
-                    (< dimension data.maximum)
-            ) {
-                result = append (move result) \
+            when (and
+                (== data.kind grow-size)
+                (> data.weight 0)
+                (< dimension data.maximum)) {
+                result = append \
+                    (move result) \
                     (Share data data.weight (- data.maximum dimension))
             }
         } else {
             floor := floor-size data
             when (and (not (== data.kind fixed-size)) (> dimension floor)) {
-                result = append (move result) \
+                result = append \
+                    (move result) \
                     (Share data dimension (- dimension floor))
             }
         }
@@ -91,14 +94,15 @@ fun distribute children (List Work) axis Axis space Number {
         used    := 0.0
         pending := []
         for share (items active) {
-            wanted  := * remaining (/ share.factor total)
-            applied := smaller wanted share.room
-            data    := share.axis
-            delta   := if expanding applied else (- 0 applied)
+            wanted         := * remaining (/ share.factor total)
+            applied        := smaller wanted share.room
+            data           := share.axis
+            delta          := if expanding applied else (- 0 applied)
             data.dimension = + (@ data.dimension) delta
             used += applied
             when (< applied share.room) {
-                pending = append (move pending) \
+                pending = append \
+                    (move pending) \
                     (Share data share.factor (- share.room applied))
             }
         }
@@ -110,22 +114,22 @@ fun distribute children (List Work) axis Axis space Number {
 }
 
 fun grow-axis node Work axis Axis {
-    if (== node.direction axis) {
-        distribute node.children axis (free-space node axis)
-    } else {
-        available := inner (axis-work node axis)
-        for child (items node.children) {
-            data := axis-work child axis
-            when (== data.kind grow-size) {
-                data.dimension = clamp-size available data.minimum \
-                    data.maximum
-            }
-            when (== data.kind fit-size) {
-                data.dimension = larger (floor-size data) \
-                    (smaller (@ data.dimension) available)
+    if (== node.direction axis) \
+        { distribute node.children axis (free-space node axis) } else {
+            available := inner (axis-work node axis)
+            for child (items node.children) {
+                data := axis-work child axis
+                when (== data.kind grow-size) {
+                    data.dimension = clamp-size available data.minimum \
+                        data.maximum
+                }
+                when (== data.kind fit-size) {
+                    data.dimension = larger \
+                        (floor-size data) \
+                        (smaller (@ data.dimension) available)
+                }
             }
         }
-    }
     for child (items node.children) { grow-axis child axis }
     nothing
 }

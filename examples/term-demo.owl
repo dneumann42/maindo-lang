@@ -21,9 +21,8 @@ fun section name String {
     echo (styled (join-style bright-cyan bold) name)
 }
 
-fun swatch label String spec Style {
-    echo (interpolate "  " (styled spec (join-text label "  sample")))
-}
+fun swatch label String spec Style \
+    { echo (interpolate "  " (styled spec (join-text label "  sample"))) }
 
 ; ---------------------------------------------------------------------------
 ; 1. Escape sequence primitives
@@ -32,10 +31,8 @@ section "1. ANSI building blocks"
 echo (interpolate "  ansi:        " (to-source (ansi "31m")))
 echo (interpolate "  sgr:         " (to-source (sgr [1 31])))
 echo (interpolate "  sgr reset:   " (to-source (sgr [])))
-echo (
-    interpolate "  style-seq:   "
-        (to-source (style-sequence (join-style red bold)))
-)
+echo (interpolate "  style-seq:   "
+    (to-source (style-sequence (join-style red bold))))
 echo (interpolate "  paint code:  " (to-source (paint red "x")))
 
 ; ---------------------------------------------------------------------------
@@ -90,14 +87,10 @@ print-styled green "print-styled: green "
 echo "-> same line"
 echo (paint red underline "paint: red underline")
 echo (styled (style [4 38 5 201]) "custom style: underline + 256-color")
-echo (
-    styled (join-style (join-style red bold) no-bold)
-        "red + bold + no-bold: only red"
-)
-echo (
-    styled (join-style (join-style red on-blue) default-background)
-        "red + blue bg + default bg"
-)
+echo (styled (join-style (join-style red bold) no-bold)
+    "red + bold + no-bold: only red")
+echo (styled (join-style (join-style red on-blue) default-background)
+    "red + blue bg + default bg")
 (reset-style)
 echo "reset-style applied"
 
@@ -179,20 +172,16 @@ with-raw-mode #{
         echo (interpolate "  key-sequence-name [A] -> " arrow-name)
 
         first := (read-byte)
-        echo (
-            interpolate "  read-byte -> " (to-source first) " name="
-                (key-name first)
-        )
+        echo (interpolate "  read-byte -> " (to-source first) " name="
+            (key-name first))
         second := (read-char)
-        echo (
-            interpolate "  read-char -> " (to-source second) " name="
-                (key-name second)
-        )
+        echo (interpolate "  read-char -> " (to-source second) " name="
+            (key-name second))
         pause 0.5, (clear-screen)
         echo \
             "Arrows move the marker; letters are echoed as key names. q quits."
 
-        row = 12
+        row  = 12
         col  := 20
         done := false
         while (not done) {
@@ -220,11 +209,8 @@ with-raw-mode #{
             print " ", move-cursor row col
             print-styled (join-style bright-green bold) "@"
             move-cursor 1 1, (clear-line)
-            print (
-                interpolate "key=\(key.name) text=\(to-source key.text) pos=\(
-                    row
-                ),\(col)  q=quit"
-            )
+            print (interpolate "key=\(key.name) text=\(to-source
+                key.text) pos=\(row),\(col)  q=quit")
             (restore-cursor)
         }
         (reset-style), (clear-screen), (cursor-home)
