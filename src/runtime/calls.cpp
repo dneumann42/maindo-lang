@@ -80,8 +80,9 @@ std::shared_ptr<const CallableCode> owl::decode_callable_code(std::string_view b
 extern "C" void md_register_module_code(const char *key, std::uint64_t key_length, const char *table,
                                         std::uint64_t length)
 {
-    modules->module_code.insert_or_assign(std::string(key, key_length), std::string(table, length));
-    modules->module_functions.erase(std::string_view(key, key_length));
+    const auto entry = modules->module_code.insert_or_assign(std::string(key, key_length),
+                                                            std::string(table, length)).first;
+    modules->module_functions.erase(entry->first);
 }
 
 std::shared_ptr<const CallableCode> owl::module_function_code(std::string_view module, std::string_view name)
